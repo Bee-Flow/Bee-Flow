@@ -14,7 +14,8 @@ import { SourceEditFailure } from '../../utils/sourceEdits.mts';
 import { editProjectText, RANGE_HINT } from './projectEdits.mts';
 import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
 import { adoptCanonical, ops, unknownAction, UNKNOWN_ACTION_HINT } from '../builderTools/blockToolShared.mts';
-import { buildAndPin, captureCodePart, codeFileProblem, defaultCodeStore, writeCodeFile, type WriteResult, type CodeCtx } from './codeTree.mts';
+import { buildAndPin, captureCodePart, codeFileProblem, defaultCodeStore, writeCodeFile, type WriteResult, type CodeCtx, type BuildReport } from './codeTree.mts';
+import { ISOLATION_CODE, ISOLATION_MESSAGE } from './compilerProcess.mts';
 import { changePlacement, inspectPlacement } from './visualAssistant.mts';
 import { proposeProject, visualDeclarations, type ProjectEdit } from './visualProject.mts';
 import { extraFiles, projectMap, versionArg } from './projectModules.mts';
@@ -57,6 +58,12 @@ function ctxOf(wrap: CodeToolWrap): CodeCtx {
     return { appId: wrap.appId as string, orgId: wrap.orgId ?? null, userId: wrap.userId ?? null, def: wrap.def, dataModel: wrap.dataModel };
 }
 
+function buildHint(build: BuildReport | undefined, fallback: string): string {
+    return build?.diagnostics.some(d => d.code === ISOLATION_CODE)
+        ? `${ISOLATION_MESSAGE} Keep the current code. Do not retry until the isolated compiler is available.`
+        : fallback;
+}
+
 /** Build, pin in the draft, and answer with the build. */
 async function rebuilt(wrap: CodeToolWrap, extra: Obj = {}, budgetTaken = false): Promise<Obj> {
     const next = structuredClone(wrap.def);
@@ -68,7 +75,7 @@ async function rebuilt(wrap: CodeToolWrap, extra: Obj = {}, budgetTaken = false)
     }
     const report = await buildAndPin({ ...ctxOf(wrap), def: next });
     const result = adoptCanonical(wrap, next, { ...extra, build: report });
-    if (report.status !== 'ok') result._fixHint = 'Fix the first diagnostics (file:line, TypeScript code), change the file again, and repeat until build.status is "ok".';
+    if (report.status !== 'ok') result._fixHint = buildHint(report, 'Fix the first diagnostics (file:line, TypeScript code), change the file again, and repeat until build.status is "ok".');
     return result;
 }
 
@@ -114,7 +121,7 @@ async function propose(wrap: CodeToolWrap, def: Obj, edits: ProjectEdit[], extra
     const out = await proposeProject({ ...ctxOf(wrap), def, store: proposalFiles(wrap) }, edits, origin);
     if (!out.ok && out.structure) return splitModule(out.error);
     if (!out.ok) return {
-        ...fail(out.error, 'No changes were applied. Check the diagnostics and the current files, correct the proposal and submit it as a whole.'),
+        ...fail(out.error, buildHint(out.build, 'No changes were applied. Check the diagnostics and the current files, correct the proposal and submit it as a whole.')),
         build: out.build,
     };
     const file = out.files.find(f => f.path === extra.path);

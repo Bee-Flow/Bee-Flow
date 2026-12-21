@@ -27,12 +27,18 @@ export interface Queryable {
 export type TestOrigin = 'person' | 'ai' | 'characterise';
 export const TEST_ORIGINS: readonly TestOrigin[] = Object.freeze(['person', 'ai', 'characterise']);
 
+// A small, non-sensitive receipt travels with the version it describes. Older rows have none.
+export type TestResult = { roundId: string; ms: number; paths: string[]; code?: string };
+type TestStatusUpdate = {
+    id: string; status: string; revision?: number; release?: string; runId?: string | null; touch?: unknown; result?: TestResult;
+};
+
 export type TestRow = {
     id: string; appId: string; kind: string; target: Record<string, unknown>; targetKey: string; name: string;
     spec: Record<string, unknown>; revision: number; origin: TestOrigin; intent: string | null;
     confirmedBy: string | null; confirmedAt: string | null; touch: Record<string, unknown> | null;
     lastStatus: string | null; lastRunAt: string | null; lastRunId: string | null;
-    lastRelease?: { fingerprint: string; revision: number } | null;
+    lastRelease?: { fingerprint: string; revision: number; result?: TestResult } | null;
     createdBy: string | null; updatedBy: string | null; createdAt: string | null; updatedAt: string | null;
 };
 
@@ -41,9 +47,14 @@ export type RevisionRow = {
     createdBy: string | null; createdAt: string | null;
 };
 
+type SeenTest = Pick<TestRow, 'id' | 'revision' | 'confirmedBy'>;
+export class TestEditConflict extends Error {
+    constructor() { super('The saved test changed before this edit could be applied.'); }
+}
+
 export type TestInput = {
     kind: string; target: Record<string, unknown>; targetKey: string; name: string; spec: unknown;
-    intent?: string | null; origin: TestOrigin; userId: string;
+    intent?: string | null; clearIntent?: boolean; origin: TestOrigin; userId: string;
 };
 
 export type ImportedTest = {
@@ -61,15 +72,23 @@ const json = (v: unknown): Record<string, unknown> | null => {
 };
 const originOf = (v: unknown): TestOrigin => (TEST_ORIGINS.includes(v as TestOrigin) ? v as TestOrigin : 'person');
 
+function readResult(raw: unknown): TestResult | undefined {
+    const r = json(raw);
+    if (!r || typeof r.roundId !== 'string' || typeof r.ms !== 'number' || !Array.isArray(r.paths)) return;
+    const paths = r.paths.filter((path): path is string => typeof path === 'string').slice(0, 3);
+    return { roundId: r.roundId, ms: r.ms, paths, ...(typeof r.code === 'string' ? { code: r.code } : {}) };
+}
+
 function toTest(row: Record<string, unknown>): TestRow {
     const last = json(row.last_release);
+    const result = readResult(last?.result);
     return {
         id: String(row.id), appId: String(row.app_id), kind: String(row.kind), target: json(row.target) ?? {},
         targetKey: String(row.target_key), name: String(row.name), spec: json(row.spec) ?? {},
         revision: Number(row.revision ?? 1), origin: originOf(row.origin), intent: text(row.intent),
         confirmedBy: text(row.confirmed_by), confirmedAt: iso(row.confirmed_at), touch: json(row.touch),
         lastStatus: text(row.last_status), lastRunAt: iso(row.last_run_at), lastRunId: text(row.last_run_id),
-        lastRelease: typeof last?.fingerprint === 'string' ? { fingerprint: last.fingerprint, revision: Number(last.revision) } : null,
+        lastRelease: typeof last?.fingerprint === 'string' ? { fingerprint: last.fingerprint, revision: Number(last.revision), ...(result ? { result } : {}) } : null,
         createdBy: text(row.created_by), updatedBy: text(row.updated_by), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
     };
 }
@@ -94,21 +113,29 @@ const listOrNull = (v: string[] | undefined): string[] | null => (Array.isArray(
 const UPSERT_SQL = `
     WITH up AS (
         INSERT INTO studio_app_tests (id, app_id, kind, target, target_key, name, spec, revision, origin, intent, created_by, updated_by)
-        VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, 1, $8, $9, $10, $10)
+        SELECT $1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, 1, $8, $9, $10, $10
+         WHERE $13::text IS NULL OR EXISTS (
+             SELECT 1 FROM studio_app_tests
+              WHERE app_id = $2 AND id = $13 AND kind = $3 AND target_key = $5 AND name = $6
+                AND revision = $14::int AND confirmed_by IS NOT DISTINCT FROM $15::text AND undone_at IS NULL
+              FOR UPDATE
+         )
         ON CONFLICT (app_id, kind, target_key, name) WHERE undone_at IS NULL DO UPDATE SET
             draft_change = NULL,
             spec = EXCLUDED.spec,
             target = EXCLUDED.target,
-            intent = COALESCE(EXCLUDED.intent, studio_app_tests.intent),
+            intent = CASE WHEN $16::boolean THEN EXCLUDED.intent ELSE studio_app_tests.intent END,
             revision = studio_app_tests.revision + CASE
                 WHEN studio_app_tests.spec IS DISTINCT FROM EXCLUDED.spec OR studio_app_tests.target IS DISTINCT FROM EXCLUDED.target
-                  OR (EXCLUDED.intent IS NOT NULL AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent) THEN 1 ELSE 0 END,
-            confirmed_by = CASE WHEN EXCLUDED.intent IS NOT NULL AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent
+                  OR ($16::boolean AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent) THEN 1 ELSE 0 END,
+            confirmed_by = CASE WHEN $16::boolean AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent
                 THEN NULL ELSE studio_app_tests.confirmed_by END,
-            confirmed_at = CASE WHEN EXCLUDED.intent IS NOT NULL AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent
+            confirmed_at = CASE WHEN $16::boolean AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent
                 THEN NULL ELSE studio_app_tests.confirmed_at END,
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW()
+        WHERE $14::int IS NULL OR (studio_app_tests.id = $13 AND studio_app_tests.revision = $14
+              AND studio_app_tests.confirmed_by IS NOT DISTINCT FROM $15::text)
         RETURNING *, (xmax = 0) AS inserted
     ),
     rev AS (
@@ -130,7 +157,7 @@ const CONFIRM_SQL = `
         UPDATE studio_app_tests
            SET revision = revision + CASE WHEN intent IS DISTINCT FROM $3 THEN 1 ELSE 0 END,
                intent = $3, confirmed_by = $4, confirmed_at = NOW(), updated_by = $4, updated_at = NOW(), draft_change = NULL
-         WHERE app_id = $1 AND id = $2 AND undone_at IS NULL
+         WHERE app_id = $1 AND id = $2 AND undone_at IS NULL AND ($7::int IS NULL OR revision = $7)
         RETURNING *
     ),
     rev AS (
@@ -195,46 +222,56 @@ export function makeTestReads(db: Queryable, ready: Ready) {
 
 /** The write side: save, confirm and delete a test, and write the outcome of a run back. */
 export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => number, nextId = () => newId('sat')) {
-    /** Insert, or replace the same kind + target + name. `created` and `revisionAdded` tell what happened. */
-    async function upsertTest(appId: string, t: TestInput): Promise<{ test: TestRow; created: boolean; revisionAdded: boolean }> {
+    /** When a caller checked a test, only update that exact revision and confirmation. A null
+     * snapshot means the name was unused. Only callers without a snapshot upsert unconditionally. */
+    async function upsertTest(appId: string, t: TestInput, seen?: SeenTest | null): Promise<{ test: TestRow; created: boolean; revisionAdded: boolean }> {
         await ready();
         const max = Math.max(0, Math.floor(Number(revisionsMax()) || 0));
         const { rows } = await db.query(UPSERT_SQL, [
             nextId(), appId, t.kind, JSON.stringify(t.target ?? {}), t.targetKey, t.name, JSON.stringify(t.spec ?? {}),
             originOf(t.origin), t.intent ?? null, t.userId, newId('str'), max,
+            seen?.id ?? null, seen === null ? 0 : seen?.revision ?? null, seen?.confirmedBy ?? null,
+            t.intent != null || t.clearIntent === true,
         ]);
+        if (!rows.length) throw new TestEditConflict();
         const row = rows[0] as Record<string, unknown>;
         return { test: toTest(row), created: row.inserted === true, revisionAdded: Number(row.revision_added) > 0 };
     }
 
     /** A person confirms what the test is for; a new sentence adds a revision. */
-    async function confirmTest(appId: string, id: string, userId: string, intent: string): Promise<TestRow | null> {
+    async function confirmTest(appId: string, id: string, userId: string, intent: string, revision?: number): Promise<TestRow | null> {
         await ready();
         const max = Math.max(0, Math.floor(Number(revisionsMax()) || 0));
-        const { rows } = await db.query(CONFIRM_SQL, [appId, id, intent, userId, newId('str'), max]);
+        const { rows } = await db.query(CONFIRM_SQL, [appId, id, intent, userId, newId('str'), max, revision ?? null]);
         return rows[0] ? toTest(rows[0]) : null;
     }
 
-    async function deleteTest(appId: string, id: string): Promise<boolean> {
+    async function deleteTest(appId: string, id: string, seen?: SeenTest): Promise<boolean> {
         await ready();
-        return changed(await db.query('DELETE FROM studio_app_tests WHERE app_id = $1 AND id = $2 AND undone_at IS NULL', [appId, id])) > 0;
+        return changed(await db.query(
+            `DELETE FROM studio_app_tests WHERE app_id = $1 AND id = $2 AND undone_at IS NULL
+              AND ($3::int IS NULL OR (revision = $3 AND confirmed_by IS NOT DISTINCT FROM $4::text))`,
+            [appId, id, seen?.revision ?? null, seen?.confirmedBy ?? null],
+        )) > 0;
     }
 
     /** A run that finishes after an edit cannot replace the outcome of the new test revision. */
-    async function recordTestStatuses(appId: string, statuses: Array<{ id: string; status: string; revision?: number; release?: string; runId?: string | null; touch?: unknown }>): Promise<number> {
+    async function recordTestStatuses(appId: string, statuses: TestStatusUpdate[]): Promise<number> {
         if (!statuses.length) return 0;
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_tests t
                 SET last_status = u.status, last_run_at = NOW(), last_run_id = u.run_id,
-                    last_release = CASE WHEN u.fingerprint IS NOT NULL THEN jsonb_build_object('fingerprint', u.fingerprint, 'revision', t.revision) END,
+                    last_release = CASE WHEN u.fingerprint IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object(
+                        'fingerprint', u.fingerprint, 'revision', t.revision, 'result', u.result::jsonb)) END,
                     touch = COALESCE(u.touch::jsonb, t.touch)
-               FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[]) AS u(id, status, run_id, touch, revision, fingerprint)
+               FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[]) AS u(id, status, run_id, touch, revision, fingerprint, result)
               WHERE t.app_id = $1 AND t.id = u.id AND t.undone_at IS NULL AND (u.revision IS NULL OR t.revision = u.revision)`,
             [
                 appId, statuses.map((s) => s.id), statuses.map((s) => s.status), statuses.map((s) => s.runId ?? null),
                 statuses.map((s) => (s.touch === undefined || s.touch === null ? null : JSON.stringify(s.touch))),
                 statuses.map((s) => s.revision ?? null), statuses.map((s) => s.release ?? null),
+                statuses.map(s => s.result ? JSON.stringify(s.result) : null),
             ],
         ));
     }

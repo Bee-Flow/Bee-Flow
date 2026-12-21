@@ -34,9 +34,12 @@ A mocked step never writes, never reads files, a knowledge base or a model, and 
 
 Rate limit: a live run (dryRun false) takes one of the per-minute runs up front. A dry run takes one only when a step that is NOT mocked reaches the executor; a dry run whose AI steps are all mocked (or that reaches none) is free (free: true). Every call still takes a generous hygiene window (it reads the database), and a run has a read cap and a time budget; their errors name the variable.
 
-Saved tests make a check repeatable:
-- app_upsert_test { kind, target, name, spec: { scope?, mock?, expect: [{ path, op, value }] }, intent? } saves a test of any kind next to the app, never in its definition; app_save_test { actionId, name, … } is its older name for an action test. On a saved test (same target + name) it only adds: new expectations and mocks of steps that had none. It never drops or changes an expectation, the scope, a saved mock answer or a confirmed intent. app_list_tests lists the tests with their status and coverage. A person removes a test in the Tests tab of the editor. Editors may save; only the owner runs.
-- app_run_tests { actionIds?, names? } dry-runs every matching test against the latest draft (one definitionVersion for all) and reports pass | fail | error | not_run per test with the failing expectations ({ path, op, expected, actual }), the steps of a test that did not pass, and wasStatus (the previous result). A test whose mock or expectation names a step that no longer exists reports error with a fix hint.
+Saved tests and run details over MCP (include appId on every call)
+- Start with app_list_tests. Use compact: true and page with nextOffset as offset for large suites. app_get_test { testId } reads a current test with its spec and revision. Choose from action, screen, public, trigger, access, component, load, recipe and measure. Editors can run tests in the isolated test copy. Some checks require the owner. Never request a live run as a fallback.
+- app_upsert_test { kind, target, name, spec, intent?, expectRevision?, verify? } saves a test by kind, target and name. Pass expectRevision: 0 to create only, or the revision you read to extend existing checks. A saved test can gain expectations and new mocks. Preserve existing inputs and checks. Only a person can confirm intent. With verify: true check verification.status separately from the save. app_save_test { actionId, name, … } still works for actions.
+- app_run_tests {} checks affected, new and previously unsuccessful tests on the saved draft. Use { tier: "full" } for all, { only: ["<test id>"] } for specific tests, or { status: "issues" } to retry. Check selection and verdict. Outcomes are passed, failed, error, infra or not_run. A filtered or empty round cannot certify a whole app. With compact: true read failures and retry. Omit compact for the immediate step report.
+- Owners can look up stored results with app_list_test_runs { testId? } and app_get_test_run { roundId, testId? }. A testId alone returns the most recent result. Pass roundId and offset to continue. Only limited diagnostics are retained. For a logged action use app_get_run with its runId.
+- Only if the user requests deletion, read the test and call app_delete_test { testId, expectRevision }. This removes one test and its saved results. If the revision changed, read it again before taking any action. Never delete a failing test to get a pass.
 - Expectation paths: ok, stopped, vars.<name>…, result… (the last server step's result), or a step path followed by .status (ok | error | skipped | refused | not_run), .result…, .error, .code, .prompt (an ai_generate step's filled-in prompt), .count (how often it ran), .mocked. Example: "steps[0].result.rows[0].customer", "steps[2].status".
 - ops: is, isNot, eq, neq, contains, notContains, startsWith, endsWith, gt, gte, lt, lte, isEmpty, isNotEmpty (no value).
 - A test that has no expectation on ok or stopped also fails when the run stops on an error.
@@ -44,7 +47,7 @@ Saved tests make a check repeatable:
 
 Example: an ai_extract at steps[0] with resultVar "ex", then set_variable "who" = vars.ex.rows[0].customer:
 app_save_test { "actionId": "act_intake", "name": "customer is read", "mock": { "steps[0]": { "rows": [ { "customer": "ACME" } ] } }, "expect": [ { "path": "vars.who", "op": "is", "value": "ACME" } ] }
-Rename the schema field and app_run_tests reports fail with actual null.`;
+Rename the schema field and app_run_tests reports failed with actual null.`;
 
 const BACKGROUND_ACTIONS = `## Background actions (MCP)
 

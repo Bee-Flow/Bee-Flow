@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Blocks, PanelsTopLeft, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { errorBodyRecord } from '@/utils/caughtError';
 import { Button } from '@/ui/Button';
 import Modal from '@/components/shared/Modal';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -42,7 +43,8 @@ function useComponentDialog({ appId, add, close, disabled, notice }: DialogProps
     const { definition, streamLock, screenId, selectedNodeId } = useAppEditor();
     const cache = useQueryClient();
     const [label, setLabel] = useState('');
-    const [error, setError] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const failed = t('studio_visual.create_error', 'Could not add the component. Check for unsaved changes and try again.');
     const [busy, setBusy] = useState(false);
     const existing = availableComponents(definition, t);
     const duplicate = existing.some(c => c.label.toLowerCase() === label.trim().toLowerCase());
@@ -52,22 +54,24 @@ function useComponentDialog({ appId, add, close, disabled, notice }: DialogProps
     useLayoutEffect(() => () => { revision.current++; }, [appId, definition, streamLock, screenId, selectedNodeId, disabled, notice]);
     const insert = (name: string, part?: NewComponent) => {
         if (add(name, part)) close();
-        else setError(true);
+        else setError(failed);
     };
     const create = async () => {
         if (blocked || !label.trim() || duplicate) return;
         const original = revision.current;
         setBusy(true);
-        setError(false);
+        setError(null);
         try {
             const saved = await chrome?.flush?.();
-            if (original !== revision.current || (saved && saved.ok === false)) { setError(true); return; }
+            if (original !== revision.current || (saved && saved.ok === false)) { setError(failed); return; }
             const result = await createCustomComponent(appId, 'Part' + crypto.randomUUID().replaceAll('-', '').slice(0, 12), label.trim());
             void cache.invalidateQueries({ queryKey: ['app-code', appId] });
-            if (original !== revision.current) { setError(true); return; }
+            if (original !== revision.current) { setError(failed); return; }
             insert(result.name, result);
-        } catch {
-            setError(true);
+        } catch (e) {
+            setError(errorBodyRecord(e)?.code === 'studio_compiler_isolation'
+                ? t('studio_visual.isolation', 'The server could not safely build this component. Your app is unchanged. Contact the server administrator.')
+                : failed);
         } finally {
             setBusy(false);
         }
@@ -114,7 +118,7 @@ export function CustomComponentDialog(props: DialogProps) {
                             disabled={blocked} className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-3 py-2" />
                     </label>
                     {duplicate && <p role="status">{t('studio_visual.duplicate', 'Choose another name or reuse the existing component below.')}</p>}
-                    {error && <p role="alert">{t('studio_visual.create_error', 'Could not add the component. Check for unsaved changes and try again.')}</p>}
+                    {error && <p role="alert">{error}</p>}
                     <Button type="submit" variant="primary" icon={Plus} busy={busy} disabled={blocked || !label.trim() || duplicate}>
                         {busy ? t('common.saving', 'Saving…') : action}
                     </Button>

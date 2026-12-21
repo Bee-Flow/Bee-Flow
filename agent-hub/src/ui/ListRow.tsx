@@ -14,6 +14,8 @@ import { cx, TEXT_MD, TEXT_XS } from './cx';
 interface ListRowProps {
     icon?: LucideIcon;
     title: string;
+    /** Keep longer names legible when row actions leave little space. */
+    wrapTitle?: boolean;
     meta?: string;
     /** A status pill, avatars or a date on the right. */
     trailing?: React.ReactNode;
@@ -25,9 +27,10 @@ interface ListRowProps {
     href?: string;
 }
 
-export function ListRow({ icon: Icon, title, meta, trailing, menu, selected = false, onOpen, href }: ListRowProps) {
+export function ListRow({ icon: Icon, title, wrapTitle = false, meta, trailing, menu, selected = false, onOpen, href }: ListRowProps) {
     const target = cx(
-        'block min-w-0 truncate text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-md)] after:content-[\'\']',
+        wrapTitle ? 'line-clamp-3 break-words' : 'block truncate',
+        'min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-md)] after:content-[\'\']',
         'focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]',
         TEXT_MD,
     );

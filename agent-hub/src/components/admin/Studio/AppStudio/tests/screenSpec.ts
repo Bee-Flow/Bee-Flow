@@ -81,7 +81,10 @@ export function stepReady(s: JourneyStep): boolean {
 /** The spec with the form written into it, or why the form cannot be saved yet. */
 export function withScreenForm(spec: Obj, form: ScreenForm): { spec: Obj } | { missing: 'journey' | 'checks' } {
     if (form.journey.some((s) => !stepReady(s))) return { missing: 'journey' };
-    const others = (Array.isArray(spec.expect) ? spec.expect : []).filter((e) => !isShows(e));
+    // The form edits the first text check. Retain every other assertion added by a tool.
+    const all = Array.isArray(spec.expect) ? spec.expect : [];
+    const first = all.findIndex(isShows);
+    const others = all.filter((_, i) => i !== first);
     const shows = form.shows.trim();
     const expect = [...(shows ? [{ path: 'dom.text', op: 'contains', value: shows }] : []), ...others];
     if (!expect.length && !form.baseline) return { missing: 'checks' };

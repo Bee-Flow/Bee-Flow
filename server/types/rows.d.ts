@@ -4210,6 +4210,18 @@ declare namespace DbRow {
         spec: Json;
         test_id: string;
     }
+    /** Row of `studio_app_test_runs`. */
+    interface StudioAppTestRuns {
+        app_id: string;
+        created_at: Date;
+        detail: Json;
+        head: Json;
+        position: number;
+        round_id: string;
+        run_id: string | null;
+        status: string;
+        test_id: string;
+    }
     /** Row of `studio_app_tests`. */
     interface StudioAppTests {
         app_id: string;

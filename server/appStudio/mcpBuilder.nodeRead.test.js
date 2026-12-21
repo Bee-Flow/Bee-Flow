@@ -90,3 +90,21 @@ test('a real update still saves and bumps the version', () => withStubs(true, as
     assert.equal(saves.length, 1);
     assert.equal(result.version, 5);
 }));
+
+test('app_code_read gives the file version to app_code_edit independently of the app version', () => withStubs(true, async saves => {
+    const { _setCodeStore } = require('../stores/studioAppCode/index.mts');
+    const path = 'components/Invoice/index.tsx';
+    _setCodeStore({ readFile: async () => ({ text: 'const amount = 0;', fileVersion: 1 }) });
+    try {
+        const tool = (name, args) => mcpBuilder.callTool(name, { appId: 'app_1', path, ...args }, { userId: 'u1' });
+        const { result } = await tool('app_code_read', {});
+        assert.equal(result.version, 1, JSON.stringify(result));
+        assert.equal(result.fileVersion, 1);
+        assert.equal(result.definitionVersion, 4);
+        const stale = await tool('app_code_edit', { version: 4, edits: [{ find: '0', replace: '1' }] });
+        assert.match(stale.result.error, /version 1/);
+        assert.equal(saves.length, 0);
+    } finally {
+        _setCodeStore(null);
+    }
+}));

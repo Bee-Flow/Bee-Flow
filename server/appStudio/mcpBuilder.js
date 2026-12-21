@@ -111,8 +111,8 @@ function toMcpTool(fn) {
         || fn.name === 'app_save_as_template'
         || fn.name === 'studio_create_app'
         // Not a definition edit, but with dryRun false it writes records and makes files.
-        // A saved test is a row of its own; a test run spends AI budget and writes its status.
-        || ['app_run_action', 'app_save_test', 'app_upsert_test', 'app_run_tests', 'app_propose_expectation', 'app_propose_baseline'].includes(fn.name);
+        // Saved tests and fixtures have their own storage. A run writes the test status.
+        || ['app_run_action', 'app_save_test', 'app_delete_test', 'app_upsert_test', 'app_upsert_test_data', 'app_run_tests', 'app_propose_expectation', 'app_propose_baseline'].includes(fn.name);
 
     // Spread the source schema so sibling JSON Schema keys survive, then set
     // the two we own. `required` is deleted rather than left when empty: a
@@ -134,7 +134,7 @@ function toMcpTool(fn) {
             // Nothing here deletes an app; the destructive tools remove a
             // screen/node/table INSIDE one. Honest either way: a client that
             // confirms destructive calls should confirm those.
-            destructiveHint: writes && /remove|delete/.test(fn.name),
+            destructiveHint: writes && (/remove|delete/.test(fn.name) || fn.name === 'app_upsert_test_data'),
         },
     };
 }
@@ -352,9 +352,7 @@ async function callTool(name, rawArgs, { userId }) {
     // A call that waits for a person in the product has no confirmation card over MCP: refused (warehouse/heldSources.mts).
     const waits = require('./warehouse/heldSources.mts').mcpConfirmRefusal(name, args, draftWrap); if (waits) return { result: waits };
 
-    // A write that leaves the definition exactly as it was must not save: the
-    // CAS save bumps the version, and a caller that sees the number move
-    // believes something changed. Compared as JSON, before vs after the tool.
+    // A redundant save would advance the version of an unchanged draft.
     const defBefore = MUTATING_TOOLS.has(name) && !DATA_MODEL_TOOLS.has(name) ? JSON.stringify(draftWrap.def) : null;
     const widened = require('./codeReachPolicy.mts').guardCodeWidening(name, args, draftWrap); // no card here: refused
     // The span below holds the screenshot data-URL regex: linear, and it reads our own render, never caller input.
@@ -369,17 +367,12 @@ async function callTool(name, rawArgs, { userId }) {
                 ...result,
                 changed: false,
                 note: 'No change: the app already had these values, so nothing was saved and the version stays the same.',
-                appId: draftWrap.appId,
-                version: draftWrap.version,
+                ...toolVersions(name, draftWrap, result),
             },
         };
     }
 
-    // Persist on the SSE route's condition (savesDraftAfter: a rows-only tool such as
-    // app_run_derive saves nothing, its loaded definition may be stale; data tools and
-    // app_finalize/app_apply_template persisted themselves, a second CAS save would fight them).
-    // A save that found a newer version applies this call again on it (the answer then says so in
-    // _hints), or stops and keeps the newer version.
+    // Match SSE persistence. Templates and data tools already saved. Surface any automatic rebase.
     /** @type {string[]} */
     let rebaseNote = [];
     if (ok && savesDraftAfter(name)) {
@@ -407,14 +400,21 @@ async function callTool(name, rawArgs, { userId }) {
         payload = rest;
     }
 
-    // Echo the version every call so the caller can see its writes landing and
-    // spot a conflicting editor immediately.
     if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
         const hints = rebaseNote.length ? { _hints: [...(Array.isArray(payload._hints) ? payload._hints : []), ...rebaseNote] } : {};
-        payload = { ...payload, appId: draftWrap.appId, version: draftWrap.version, ...hints };
+        payload = { ...payload, ...toolVersions(name, draftWrap, payload), ...hints };
     }
 
     return { result: payload, image };
+}
+
+// app_code_edit checks the version of the file that app_code_read returned.
+// Adding a screen can change the app version while the file remains identical.
+function toolVersions(name, { appId, version }, result) {
+    if (name.startsWith('app_code_') && typeof result.path === 'string' && Number.isInteger(result.version)) {
+        return { appId, definitionVersion: version, version: result.version, fileVersion: result.version };
+    }
+    return { appId, version };
 }
 
 module.exports = {

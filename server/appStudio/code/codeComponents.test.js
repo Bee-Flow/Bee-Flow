@@ -16,7 +16,7 @@ const { nodeActionRefs } = require('../nodeActionRefs.mts');
 const { collectDataBindings, collectAppDataBindings } = require('../collectDataBindings');
 const { isNewerSchemaVersion } = require('../../shared/appDefinition/schemaEnvelope.mjs');
 const { codeComponentsSwitch, definitionForViewer } = require('../codePolicy.mts');
-const { switchMatrix } = require('../featureSwitch.testkit.mts');
+const { switchMatrix, withSwitchCase } = require('../featureSwitch.testkit.mts');
 const { schemaHash, canonCodeComponents, canonCodePin } = require('./codeComponents.mts');
 const { timelineApp, ORDERS_MODEL } = require('./code.testkit.mts');
 
@@ -171,4 +171,29 @@ switchMatrix(test, codeComponentsSwitch, async ({ on, orgId }) => {
     assert.equal(shown.code.bundle, undefined, 'no bundle for the frame to load either');
     assert.match(shown.code.off, /Code components/);
     assert.equal(def.code.build, `sha256:${'b'.repeat(64)}`, 'the stored definition is untouched');
+});
+
+test('existing and new apps can mix ordinary controls and typed components without feature settings', async () => {
+    const parent = process.env.STUDIO_APP_CODE_ENABLED;
+    delete process.env.STUDIO_APP_CODE_ENABLED;
+    try {
+        await withSwitchCase(codeComponentsSwitch, { name: 'default', on: true }, async () => {
+            const org = 'org_default';
+            assert.equal(await codeComponentsSwitch.isOn(org), true);
+            const plain = { schemaVersion: 3, screens: [{ id: 'existing', sections: [] }] };
+            assert.equal(await definitionForViewer(plain, org), plain, 'opening a plain definition never upgrades it');
+            const pinned = 'sha256:' + 'b'.repeat(64);
+            const mixed = timelineApp([{ id: 'cmp_a0000001' }], { code: { tree: 'sha256:' + 'a'.repeat(64), build: pinned } });
+            assert.equal((await definitionForViewer(mixed, org)).code.build, pinned);
+            process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED = '';
+            assert.equal(await codeComponentsSwitch.isOn(org), true, 'Compose passes an empty string');
+            process.env.STUDIO_APP_CODE_ENABLED = '0';
+            assert.equal(await codeComponentsSwitch.isOn(org), false);
+            assert.equal((await definitionForViewer(mixed, org)).code.build, undefined);
+            assert.equal(mixed.code.build, pinned);
+        });
+    } finally {
+        if (parent === undefined) delete process.env.STUDIO_APP_CODE_ENABLED;
+        else process.env.STUDIO_APP_CODE_ENABLED = parent;
+    }
 });

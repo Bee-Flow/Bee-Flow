@@ -71,14 +71,15 @@ describe('testsModel', () => {
             id: 't1', name: 'x', status: 'error', error: 'A step is not answered.', code: 'needs_mock', _fixHint: 'Give the step its answer in mock.',
             failures: [
                 { path: 'wouldWrite.count', op: 'eq', expected: 2, actual: 1 }, { path: 'vars.total', op: 'isEmpty', actual: 2 },
-                { path: 'sent.count', reason: 'nothing was sent' },
+                { path: 'sent.count', reason: 'nothing was sent' }, { path: 'vars.saved', op: 'eq', expected: false, actual: true },
             ],
         }, t)).toEqual([
             'A step is not answered.',
             'Give the step its answer in mock.',
-            'Rows it would write (count) is 1; the test expects: equals 2.',
+            'Simulated data changes · expected 2, got 1.',
             'The variable total is 2; the test expects: is empty.',
             'Mail it would send (count): nothing was sent',
+            'The variable saved · expected No, got Yes.',
         ]);
     });
 

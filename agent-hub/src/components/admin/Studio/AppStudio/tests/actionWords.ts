@@ -8,7 +8,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppAction } from '../inspector/appDefinition';
 import { describeAction } from '../inspector/actionLabels';
-import type { ActionInfo, DataInfo, TestSummary } from './testsApi';
+import type { ActionInfo, DataInfo, ScenarioTargets, TestSummary } from './testsApi';
 
 /** What an action does, from its kind and its first steps, when it has no name. */
 function describe(info: ActionInfo, t: TranslateFn): string {
@@ -28,15 +28,19 @@ function placeOf(info: ActionInfo, t: TranslateFn): string | null {
     return null;
 }
 
+function numberDuplicate(label: string, seen: Map<string, number>, t: TranslateFn) {
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return n === 1 ? label : t('studio_tests.action_numbered', '{label} ({n})', { label, n });
+}
+
 /** Per action id, the words it is shown with; two that read the same are numbered. */
 export function actionWordsOf(actions: readonly ActionInfo[] | null | undefined, t: TranslateFn): Record<string, string> {
     const out: Record<string, string> = {};
     const seen = new Map<string, number>();
     for (const info of actions ?? []) {
         const label = info.name?.trim() || placeOf(info, t) || describe(info, t);
-        const n = (seen.get(label) ?? 0) + 1;
-        seen.set(label, n);
-        out[info.id] = n === 1 ? label : t('studio_tests.action_numbered', '{label} ({n})', { label, n });
+        out[info.id] = numberDuplicate(label, seen, t);
     }
     return out;
 }
@@ -55,9 +59,28 @@ export function actionWordsOfDefinition(actions: Readonly<Record<string, unknown
 }
 
 /** The actions of the tests list, with the words each is shown with. */
-export function actionsOfList(list: { actions?: ActionInfo[]; data?: DataInfo } | null | undefined, t: TranslateFn): { actions: ActionInfo[]; words: Record<string, string> } {
+export function actionsOfList(list: { actions?: ActionInfo[]; data?: DataInfo; scenarios?: ScenarioTargets } | null | undefined, t: TranslateFn): { actions: ActionInfo[]; words: Record<string, string> } {
     const actions = list?.actions ?? [];
-    return { actions, words: { ...actionWordsOf(actions, t), ...dataWordsOf(list?.data, t) } };
+    const words = { ...actionWordsOf(actions, t), ...dataWordsOf(list?.data, t) };
+    if (list?.scenarios) addTriggerWords(list.scenarios, words, t);
+    return { actions, words };
+}
+
+function addTriggerWords({ tables, triggers }: ScenarioTargets, words: Record<string, string>, t: TranslateFn) {
+    const seen = new Map<string, number>();
+    const events = new Map([
+        ['create', t('studio_tests.event_create', 'Add a row')],
+        ['update', t('studio_tests.event_update', 'Change a row')],
+        ['delete', t('studio_tests.event_delete', 'Remove a row')],
+    ]);
+    for (const trigger of triggers) {
+        const table = tables.find(row => row.id === trigger.tableId);
+        const on = trigger.on.map(event => events.get(event)).filter(Boolean).join(', ');
+        const off = trigger.enabled ? '' : t('studio_tests.trigger_disabled', 'Disabled');
+        const action = Object.hasOwn(words, trigger.actionId) ? words[trigger.actionId] : undefined;
+        const label = [table?.name, on, action, off].filter(Boolean).join(' · ');
+        words[`triggerId:${trigger.id}`] = numberDuplicate(label, seen, t);
+    }
 }
 
 /** What a data test is about, by the name a person gave the source, the table or the measure (`source:<id>`, `table:<key>`, `measure:<key>`). */
@@ -73,7 +96,7 @@ function dataWordsOf(data: DataInfo | undefined, t: TranslateFn): Record<string,
 export function testAbout(test: Pick<TestSummary, 'target' | 'label' | 'labelKey' | 'labelValues'>, words: Record<string, string>, t: TranslateFn): string {
     const id = typeof test.target.actionId === 'string' ? test.target.actionId : '';
     if (id && Object.hasOwn(words, id)) return words[id];
-    for (const kind of ['source', 'table', 'measure', 'component'] as const) {
+    for (const kind of ['source', 'table', 'measure', 'component', 'triggerId'] as const) {
         const ref = typeof test.target[kind] === 'string' ? `${kind}:${test.target[kind]}` : '';
         if (ref && Object.hasOwn(words, ref)) return words[ref];
     }

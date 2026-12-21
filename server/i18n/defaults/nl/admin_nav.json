@@ -99,7 +99,7 @@
     "admin_nav.compliance_desc": "Controles, registraties en rapporten over privacy en beveiliging van de organisatie.",
     "admin_nav.support_desc": "Vragen en verzoeken van klanten, in één inbox.",
     "admin_nav.subscriptions_desc": "De abonnementen die organisaties kunnen afsluiten, en hun lopende abonnementen.",
-    "admin_nav.modules_desc": "Optionele modules voor deze server, en de marktplaats om er meer toe te voegen.",
+    "admin_nav.modules_desc": "Beheer servermodules, de marktplaats en bibliotheken voor App Studio.",
     "admin_nav.languages_desc": "De talen van de interface, en hun teksten.",
     "admin_nav.organisations_desc": "Alle organisaties op deze server.",
     "admin_nav.roles_desc": "De rollen van deze server, en de rechten die ze geven.",

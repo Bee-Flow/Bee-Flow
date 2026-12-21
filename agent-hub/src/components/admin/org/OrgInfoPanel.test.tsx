@@ -32,17 +32,15 @@ const respond = (status: number, body: unknown) => ({
 const ORG = { id: 'org1', name: 'Old BV', tagline: '', allowedDomains: [] };
 const USER = { id: 'u1', organizationId: 'org1', permissions: ['org_admin'], featureFlags: { deploymentMode: 'self-hosted' } };
 
-it('keeps global package admission available to a platform administrator without a selected organisation', async () => {
+it('keeps server-wide package permissions out of the organisation settings', async () => {
     fetchMock.mockImplementation(async (url: string) => {
         if (url === '/auth/organizations' || url === '/auth/groups') return respond(200, []);
-        if (url.endsWith('/studio-code-admin/vendors')) return respond(200, { vendors: [] });
         return respond(404, {});
     });
     const user = { ...USER, organizationId: null, isAdmin: true };
     render(withQueryClient(<OrgInfoPanel user={user} orgId={null} activeSection="integration_cache" />));
-    expect(await screen.findByText('Libraries for app code')).toBeVisible();
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/studio-code-admin/vendors'))).toBe(true));
-    expect(screen.getByText('Libraries for app code')).toBeVisible();
+    expect(await screen.findByText('No organisation found')).toBeVisible();
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/studio-code-admin/vendors'))).toBe(false);
 });
 
 type Put = { url: string; body: Record<string, unknown> };

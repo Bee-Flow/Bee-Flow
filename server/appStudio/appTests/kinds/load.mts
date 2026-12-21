@@ -18,6 +18,7 @@
  * The warehouse writes in the copy only; the load tables it makes there are dropped after the test.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
@@ -184,7 +185,7 @@ export const loadTestKind: TestKind = {
         return out;
     },
     // What the run is given: a changed sample can make a failing expectation pass.
-    changedParts: (_def, _target, saved, next) => (JSON.stringify(saved.input ?? null) === JSON.stringify(next.input ?? null) ? [] : ['input']),
+    changedParts: (_def, _target, saved, next) => (isDeepStrictEqual(saved.input ?? null, next.input ?? null) ? [] : ['input']),
     refusal: (orgId) => warehouseRefusal(orgId),
     run,
 };

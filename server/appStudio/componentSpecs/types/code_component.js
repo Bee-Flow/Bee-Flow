@@ -14,7 +14,7 @@ const CONTRACT = [
     'props.component names the component. props.values holds a value per declared prop (a binding for a binding prop, of the declared shape; never a raw table).',
     'props.events maps each declared event to an action id; only an event wired here runs anything. props.queries sets up each declared query (records or measures; placeholders { param } for what the code passes). props.vars maps a declared variable to an app variable, props.targets a target to a screen id.',
     'props.enabled false turns this instance off: it draws nothing.',
-    'Write the component and its schema with the app_code_* tools; place it with app_add_components { type: "code_component", props: { component: "<Name>" } }.',
+    'Write the component with the app_code_* tools. Place it in a signed-in screen with app_add_components { parentId: "<section id>", components: [{ type: "code_component", props: { component: "<Name>" } }] }.',
 ].join(' ');
 
 module.exports = {

@@ -127,7 +127,7 @@ export function NewDataTestDrawer({ api, appId, data, initial, disabled, onClose
  * The form of a saved data test, over the test's JSON text (`text`, the draft the drawer saves): a
  * change in a grid is written into the text at once, and the parts the form does not show stay.
  */
-export function SavedDataSpec({ kind, target, text, data, disabled, onChange }: { kind: DataKind; target: string; text: string; data: DataInfo | undefined; disabled?: boolean; onChange: (text: string) => void }) {
+export function SavedDataSpec({ kind, target, text, data, disabled, onChange, onInvalid }: { kind: DataKind; target: string; text: string; data: DataInfo | undefined; disabled?: boolean; onChange: (text: string) => void; onInvalid?: () => void }) {
     const { t } = useTranslation();
     const read = readSpec(text);
     const base = 'error' in read ? {} : read.spec;
@@ -137,7 +137,10 @@ export function SavedDataSpec({ kind, target, text, data, disabled, onChange }: 
     const covers = useCovers(kind);
     const change = (next: DataForm) => {
         setForm(next);
-        if (badCount(next)) return setError(t('studio_tests.count_invalid', 'A count is a whole number, or empty.'));
+        if (badCount(next)) {
+            onInvalid?.();
+            return setError(t('studio_tests.count_invalid', 'A count is a whole number, or empty.'));
+        }
         setError(null);
         onChange(specText(specOf(kind, base, next, data, keyLabel)));
     };

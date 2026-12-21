@@ -7,11 +7,15 @@ title: Design and reuse interactive parts
 In **Studio → Apps** you can put standard controls and custom React interactions
 on one screen. They share the app's navigation, data, roles and publishing history.
 The person using the app signs in to Bee Flow and opens it from **Apps**.
+Custom components are available by default in signed-in web apps. They can be
+used alongside standard controls on the same canvas. Creating an app or screen
+does not ask you to choose a native or custom mode, and enabling the feature
+does not convert existing apps.
 
 ## Start with one interaction
 
 1. Choose **New app**. Start blank, choose a template or describe the behaviour
-   you need in **Build with AI**. You can leave **Component preferences** closed.
+   you need in **Build with AI**.
 2. In **Edit**, choose **Reusable components**. Choose an existing component
    or enter a name under **New component name** and choose **Create and add**.
    A new component starts with a heading. Select the outer area and use

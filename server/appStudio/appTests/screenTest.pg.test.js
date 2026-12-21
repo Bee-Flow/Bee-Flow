@@ -115,6 +115,11 @@ before(async () => {
 }, { timeout: 180_000 });
 after(async () => { screenKind._setScreenProbe(); await close(); });
 
+test('the public test choices include only pages and actions exposed to visitors', async () => {
+    const { scenarios } = await runner.listTests({ appId }, OWNER);
+    assert.deepEqual(scenarios.public, { screenIds: ['s_public'], actionIds: ['act_send'] });
+});
+
 test('a test of a button fails when the action behind it changes, and says which step and which button', async () => {
     usingProbe();
     const id = await save('new order button', { as: 'persona:sales', journey: [{ click: 'btn_new' }], expect: [{ path: 'rows.orders.count', op: 'eq', value: 2 }] });
@@ -146,6 +151,29 @@ test('a persona by group sees the screen of the role the mapping gives it, and a
     const bad = await run(wrong);
     assert.equal(bad.status, 'failed', 'a screen the role may not open fails an expectation of its text, it is no error');
     assert.equal(bad.failures[0].reasonMsg.key, 'studio_tests.screen_not_shown');
+});
+
+test('a hidden screen cannot pass a baseline or journey that never ran', async () => {
+    const calls = usingProbe();
+    const target = { screenId: 's_sales' };
+    const as = 'persona:clerk';
+    const look = await save('hidden look', { as, baseline: true }, target);
+    const click = await save('hidden journey', { as, journey: [{ click: 'txt_sales' }], expect: [{ path: 'ok', op: 'is', value: true }] }, target);
+    for (const id of [look, click]) {
+        const report = await run(id);
+        assert.equal(report.status, 'failed');
+        assert.equal(report.failures[0].reasonMsg.key, 'studio_tests.screen_not_shown');
+    }
+    assert.equal(calls.length, 0);
+});
+
+test('bad fixture rows fail the screen test alone and leave the rest of the round usable', async () => {
+    usingProbe();
+    const expect = [{ path: 'screen.shown', op: 'is', value: true }];
+    const broken = await save('A missing table', { expect, given: { missing: [{ amount: 1 }] } });
+    const good = await save('B unaffected screen', { expect });
+    const out = await runner.runTests({ appId, only: [broken, good] }, OWNER);
+    assert.deepEqual(out.tests.map(t => [t.id, t.status, t.code]), [[broken, 'error', 'test_data'], [good, 'passed', undefined]]);
 });
 
 test('a role that loses a button fails the reach check', async () => {

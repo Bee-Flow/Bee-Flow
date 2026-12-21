@@ -36,7 +36,7 @@ const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
         'chat usage', 'chatgebruik', 'web search', 'webzoeken', 'limits', 'limieten', 'time-outs', 'bewaartermijnen',
         'env', '.env', 'environment variables', 'omgevingsvariabelen',
     ],
-    modules: ['modules', 'marketplace', 'uitbreidingen'],
+    modules: ['modules', 'marketplace', 'uitbreidingen', 'app libraries', 'app-bibliotheken', 'npm', 'App Studio'],
 };
 
 /** Every page and tab of the menu as a place of the search, pages first, in menu order. */

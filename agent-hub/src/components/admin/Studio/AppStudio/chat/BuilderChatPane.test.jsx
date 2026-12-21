@@ -57,7 +57,7 @@ beforeEach(resetPane);
 describe('BuilderChatPane', () => {
     it.each([true, false])('keeps the author’s text editable and sends the visible settings only if selected (%s)', async (include) => {
         const user = userEvent.setup();
-        const initialBrief = { request: 'Triage new requests', direction: 'free', method: 'code', intro: 'Start a draft.', sentIntro: 'Use table tbl_0123.', instructions: ['Use assigned roles.'] };
+        const initialBrief = { request: 'Triage new requests', direction: 'free', intro: 'Start a draft.', sentIntro: 'Use table tbl_0123.', instructions: ['Use assigned roles.'] };
         const openTests = vi.fn();
         mockAuthFetchStreams(sseResponse([
             sse('message', { content: 'I built a review screen.' }),
@@ -66,6 +66,7 @@ describe('BuilderChatPane', () => {
         ]));
         renderPane({ definition: BLANK_APP, initialBrief, chrome: { openTests } });
         expect(screen.getByText('Review your request')).toBeVisible();
+        expect(screen.getByText('Editable draft')).toBeVisible();
         expect(screen.queryByTestId('app-assistant-example-brief')).toBeNull();
         const box = screen.getByLabelText('Message the AI builder');
         expect(box).toHaveValue(initialBrief.request);

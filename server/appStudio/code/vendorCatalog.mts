@@ -32,6 +32,13 @@ export const VENDORS: readonly VendorEntry[] = Object.freeze([
         }`,
     },
     {
+        name: 'decimal.js', major: 10, typesPackage: 'decimal.js', typesFile: 'decimal.d.ts', inFrame: false, bundleEntry: 'decimal.mjs',
+        probe: `import Decimal from "decimal.js"; export default function Check() {
+            const amount = new Decimal("0.1").plus("0.2");
+            return <span>{amount.eq("0.3") ? "checked" : "incorrect"}</span>;
+        }`,
+    },
+    {
         name: '@tanstack/react-virtual', major: 3, typesPackage: '@tanstack/react-virtual', typesFile: 'dist/esm/index.d.ts',
         inFrame: true, typeDependencies: ['@tanstack/virtual-core'],
         shipped: { version: '3.14.31', revision: 'sha256:b6e29a164db8c52686842d1ef940539d8c684a6098afca508b5069319d2d1c35' },

@@ -44,7 +44,8 @@ switchMatrix(test, codeComponentsSwitch, async ({ on, orgId }) => {
         assert.match(note, /you CAN write custom code here/);
         assert.match(note, /when the user asks for a code component/);
         assert.match(note, /when no catalogue component fits/);
-        assert.match(note, /app_code_component .* app_add_components \{ type: "code_component"/s);
+        assert.match(note, /app_code_component .* app_add_components \{ parentId: "<section id>", components: \[\{ type: "code_component"/s);
+        assert.match(note, /signed-in screen for internal controls/);
         assert.match(note, /in the language they write in/);
         assert.match(note, /vars:.*each placement.*useVariable/);
         assert.match(note, /Never claim cross-screen persistence from a single-component test/);

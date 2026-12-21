@@ -65,6 +65,7 @@
     "connect-pg-simple": "^10.0.0",
     "cors": "^2.8.5",
     "date-fns": "4.4.0",
+    "decimal.js": "10.6.0",
     "dockerode": "^5.0.1",
     "docx": "^9.16.2",
     "docxtemplater": "^3.71.1",

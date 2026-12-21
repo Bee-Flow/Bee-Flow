@@ -1,17 +1,15 @@
 import { useState } from 'react';
-import { ArrowRight, Blocks, Check, PanelsTopLeft, Sparkles, WandSparkles } from 'lucide-react';
-import SegmentedControl from '@/components/shared/SegmentedControl';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 import { presetDescription } from '../inspector/designPresetText';
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
-import { briefText, directions, prepareBrief, starterIdeas, type BuildMethod, type Direction, type PreparedBrief, type ScreenSource } from './designBrief';
+import { briefText, directions, prepareBrief, starterIdeas, type Direction, type PreparedBrief, type ScreenSource } from './designBrief';
 import DesignPreview from './DesignPreview';
 import './appBrief.css';
 
 interface Props {
     source?: ScreenSource;
-    canCode?: boolean;
     busy?: boolean;
     onContinue: (prompt: string, look: Direction, brief: PreparedBrief) => void;
 }
@@ -53,48 +51,15 @@ function DesignChoices({ selected, onSelect, screen, busy }: { selected: Directi
     );
 }
 
-function MethodPicker({ canCode, value, onChange, busy }: { canCode: boolean; value: BuildMethod; onChange: (choice: BuildMethod) => void; busy: boolean }) {
-    const { t } = useTranslation();
-    const title = t('studio_visual.preferences', 'Component preferences');
-    const hints = {
-        auto: canCode ? t('studio_visual.auto_hint', 'The assistant can combine standard and custom components. Edit both on the same canvas.') : t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
-        visual: t('studio_visual.standard_hint', 'Use only controls from the Studio library.'),
-        code: t('studio_visual.custom_hint', 'Create reusable controls for this app. Select a part in the editor to change it.'),
-    };
-    const labels = {
-        auto: t('studio_visual.auto', 'Automatic'),
-        visual: t('studio_visual.standard', 'Standard only'),
-        code: t('studio_visual.custom_controls', 'Custom controls'),
-    };
-    return (
-        <details className="studio-brief-method">
-            <summary>
-                <span>{title}</span>
-                {value !== 'auto' && <strong>{labels[value]}</strong>}
-            </summary>
-            <div>
-                <SegmentedControl<BuildMethod> value={value} onChange={onChange} ariaLabel={title} disabled={busy} size="sm" options={[
-                    { value: 'auto', label: labels.auto, icon: <WandSparkles size={14} aria-hidden /> },
-                    { value: 'visual', label: labels.visual, icon: <PanelsTopLeft size={14} aria-hidden /> },
-                    ...(canCode ? [{ value: 'code' as const, label: labels.code, icon: <Blocks size={14} aria-hidden /> }] : []),
-                ]} />
-                <p role="status">{hints[value]}</p>
-            </div>
-        </details>
-    );
-}
-
 /** New app and existing table share this step. The message stays in the composer until the author sends it. */
-export default function AppBrief({ source, busy = false, canCode = !source, onContinue }: Props) {
+export default function AppBrief({ source, busy = false, onContinue }: Props) {
     const { t } = useTranslation();
     const [look, setLook] = useState<Direction>('free');
-    const [preferredMethod, choose] = useState<BuildMethod>('auto');
-    const method = preferredMethod === 'code' && !canCode ? 'auto' : preferredMethod;
     const ideas = starterIdeas(t, source);
     const [request, setRequest] = useState(source ? ideas[0][1] : '');
     const isCustom = !!request.trim() && !ideas.some(([, idea]) => request === idea);
     const example = (text: string) => isCustom ? request.trimEnd() + '\n' + text : text;
-    const brief = prepareBrief(t, request, look, source, { method, canCode });
+    const brief = prepareBrief(t, request, look, source);
     const ready = !!request.trim() && !busy;
     return (
         <div className="studio-app-brief">
@@ -109,7 +74,6 @@ export default function AppBrief({ source, busy = false, canCode = !source, onCo
                     disabled={busy || example(text).length > 4000 || (isCustom && request.includes(text))} onClick={() => setRequest(example(text))}>{title}</button>)}
             </div>
             <DesignChoices selected={look} onSelect={setLook} screen={!!source} busy={busy} />
-            <MethodPicker canCode={canCode} value={method} onChange={choose} busy={busy} />
             <div className="studio-brief-footer">
                 <p><Sparkles size={16} aria-hidden />
                     {source

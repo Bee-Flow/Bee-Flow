@@ -254,6 +254,16 @@ describe('A screen choice respects the app and pending edits', () => {
         expect(onCommit.mock.calls[0][0].screens![1]).toMatchObject({ name: 'Totals', kind: 'code' });
     });
 
+    it('explains an unavailable sandbox and keeps the original screen and requested name', async () => {
+        serveCode(() => ({ status: 503, body: { code: 'studio_compiler_isolation', error: 'Unavailable' } }));
+        const { user, onCommit } = editor();
+        await user.click(button('Add screen'));
+        await user.type(screen.getByLabelText('New component name'), 'Expenses{Enter}');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Your app is unchanged');
+        expect(screen.getByLabelText('New component name')).toHaveValue('Expenses');
+        expect(onCommit).not.toHaveBeenCalled();
+    });
+
     it('ignores a late result after the draft changed and locks new screens while AI is editing', async () => {
         let finish!: () => void;
         serveCode(req => new Promise(resolve => { finish = () => resolve(createComponent(req)); }));

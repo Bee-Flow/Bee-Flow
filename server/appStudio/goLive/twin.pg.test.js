@@ -440,6 +440,15 @@ test('the access test reads each persona\'s reach in the twin as its role\'s cla
     assert.deepEqual(failed.tests[0].failures.map((f) => [f.path, f.actual]), [['probes[0]', 2]], 'north reads the two northern orders, not three');
 });
 
+test('access probes respect null comparisons and never ignore an unknown filter', async () => {
+    const probe = where => ({ as: 'persona:north', table: 'orders', read: { count: 2, where } });
+    const good = await upsert('access', {}, 'no parent', { probes: [probe({ region: 'North', parent_ref: null })] });
+    const bad = await upsert('access', {}, 'bad filter', { probes: [probe({ unknown: 'North' })] });
+    const out = await run([good.test.id, bad.test.id]);
+    assert.equal(out.tests.find(t => t.id === good.test.id).status, 'passed');
+    assert.equal(out.tests.find(t => t.id === bad.test.id).status, 'failed');
+});
+
 test('an export and a template carry the test data and the personas, and they arrive in the new app', async () => {
     const parts = require('../appParts.mts');
     const { parts: captured } = await parts.captureAppParts(appId);
@@ -460,6 +469,13 @@ test('an export and a template carry the test data and the personas, and they ar
 
 test('the draft\'s two triggers on a new order are named in the test list', async () => {
     const listed = await runner.listTests({ appId }, OWNER);
+    assert.deepEqual(listed.scenarios.triggers.map(t => [t.id, t.tableId, t.on]), [
+        ['trg_a', 'tbl_orders', ['create']], ['trg_b', 'tbl_orders', ['create', 'update']],
+    ]);
+    const orders = listed.scenarios.tables.find(t => t.key === 'orders');
+    assert.ok(orders.fields.some(f => f.key === 'customer'));
+    assert.equal(orders.rows, undefined);
+    assert.ok(listed.personas.some(p => p.key === 'north'));
     assert.deepEqual(listed.triggerFindings.map((f) => [f.code, f.event]), [['trigger_twice', 'create']]);
 });
 

@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test';
 import { test, expect, AUTH_FILE } from './fixtures';
 
-// Run on the private Studio test stack with STUDIO_APP_CODE_COMPONENTS_ENABLED=1
-// on the server and in the test shell. No external model or provider is needed.
+// The standard Studio stack includes the managed compiler. No external model or provider is needed.
 test.use({ storageState: AUTH_FILE, viewport: { width: 1680, height: 980 } });
-test.skip(process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED !== '1', 'Requires the managed Studio compiler');
+const disabled = (value?: string) => /^(0|false|off|no)$/i.test(value?.trim() ?? '');
+test.skip(disabled(process.env.STUDIO_APP_CODE_ENABLED) || disabled(process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED),
+  'Code components explicitly disabled on this stack');
 
 function editor(page: Page) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });

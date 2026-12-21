@@ -123,6 +123,37 @@ test('a saved test with a mock fails when a schema change empties the expected f
     assert.deepEqual(red.parts.action, { verdict: 'failed', total: 1, passed: 0, failed: 1, error: 0, infra: 0, notRun: 0 });
 });
 
+test('a test that needs the copy never passes against the owner or an empty capture', async () => {
+    for (const [name, spec] of Object.entries({
+        rows: { expect: [{ path: 'rows.orders.count', op: 'isEmpty' }] },
+        fired: { expect: [{ path: 'fired.count', op: 'eq', value: 0 }] },
+        given: { given: { orders: [{ price: 42 }] } },
+        ref: { scope: { form: { order: { $ref: 'orders.one' } } } },
+    })) {
+        const saved = await upsert({ kind: 'action', target: { actionId: CUSTOMER_TEST.actionId }, name,
+            spec: { expect: CUSTOMER_TEST.expect, mock: CUSTOMER_TEST.mock, ...spec } });
+        assert.ok(saved.ok, JSON.stringify(saved));
+    }
+    const report = await runAll();
+    assert.deepEqual(report.tests.map(t => [t.status, t.code]), Array(4).fill(['error', 'needs_twin']));
+    assert.equal(executed.length, 0);
+});
+
+test('an assistant may extend a check, never change the persona, seed rows or access filter it examined', async () => {
+    const as = 'persona:clerk';
+    const probe = { as, table: 'orders', read: { count: 1, where: { status: 'new' } } };
+    const access = probes => upsert({ kind: 'access', name: 'Clerk reads new orders', target: {}, spec: { probes } });
+    const base = { mock: CUSTOMER_TEST.mock, expect: CUSTOMER_TEST.expect, as, given: { orders: [{ price: 42 }] } };
+    const action = spec => upsert({ kind: 'action', name: 'Clerk sees order', target: { actionId: CUSTOMER_TEST.actionId }, spec });
+    assert.ok((await action(base)).ok);
+    assert.match((await action({ ...base, as: 'persona:manager' })).error, /\bas\b/);
+    assert.match((await action({ ...base, given: {} })).error, /given/);
+    assert.ok((await access([probe])).ok);
+    assert.match((await access([{ ...probe, read: { count: 1 } }])).error, /probes/);
+    assert.match((await access([{ ...probe, table: 'payments' }])).error, /probes/);
+    assert.ok((await access([probe, { ...probe, table: 'payments' }])).ok);
+});
+
 test('a prompt placeholder removed makes an expectation on the filled-in prompt fail', async () => {
     const action = (prompt) => ({ kind: 'sequence', steps: [{ kind: 'ai_generate', prompt, resultVar: 'summary' }] });
     setActions({ act_sum: action('Summarise {{vars.ticket}}') });
@@ -419,6 +450,36 @@ test('beyond the per-call cap a test is not_run, naming the variable; filters na
     assert.match(none.note, /No tests match/);
 });
 
+test('a rerun isolates issues, reports precisely what it covered and checks the requested version', async () => {
+    const pass = await save(CUSTOMER_TEST);
+    const fail = await save({ ...CUSTOMER_TEST, name: 'regression', expect: [{ path: 'vars.who', op: 'is', value: 'Other' }] });
+    const { definitionVersion, releaseId } = await listTests({ appId: appRow.id }, OWNER, deps());
+    assert.equal(definitionVersion, appRow.definitionVersion);
+    assert.equal((await runAll({ expectVersion: definitionVersion + 1 })).code, 'release_changed');
+    assert.equal((await runAll({ expectReleaseId: 'older' })).code, 'release_changed');
+    assert.equal((await runAll({ only: [pass.test.id, 'removed'] })).code, 'selection_changed');
+    assert.equal((await runAll({ tier: 'full', expectVersion: definitionVersion, expectReleaseId: releaseId })).verdict, 'failed');
+    const retry = await runAll({ tier: 'full', status: 'issues', kind: 'action' });
+    assert.deepEqual(retry.tests.map(t => t.id), [fail.test.id]);
+    assert.deepEqual(retry.selection, { mode: 'filtered', total: 2, selected: 1, omitted: 1 });
+    const none = await runAll({ status: 'not_run' });
+    assert.equal(none.verdict, 'not_run');
+    assert.equal(none.ok, false);
+});
+
+test('a selected test edited during a run cannot receive or report a stale success', async () => {
+    await save(CUSTOMER_TEST);
+    const d = deps();
+    const racingStore = { ...store, recordTestStatuses: async (...args) => {
+        await save({ ...CUSTOMER_TEST, expect: [...CUSTOMER_TEST.expect, { path: 'ok', op: 'is', value: true }] });
+        return store.recordTestStatuses(...args);
+    } };
+    const out = await runTests({ appId: appRow.id }, OWNER, { ...d, store: () => racingStore });
+    assert.equal(out.code, 'tests_changed');
+    assert.equal(out.status, 409);
+    assert.equal((await listTests({ appId: appRow.id }, OWNER, deps())).tests[0].status, 'not_run');
+});
+
 test('the time budget of the fast round is named by the variable actually set', async () => {
     const before = { main: process.env.STUDIO_APP_GOLIVE_FAST_BUDGET_MS, alias: process.env.STUDIO_MCP_RUN_TESTS_BUDGET_MS };
     try {
@@ -630,4 +691,15 @@ test('one bounded suite of local code takes one admission, never one model charg
     assert.equal(executed.length, 24);
     assert.ok(JSON.stringify(denied).includes('local code'));
     assert.ok(!JSON.stringify(denied).includes('would call the model'));
+});
+
+test('reordering JSON object keys does not loosen an expectation, but deleting a duplicate does', () => {
+    const { loosenedBy } = require('./loosening.mts');
+    const before = { path: 'result', op: 'eq', value: { title: 'Desk', n: 1 } };
+    const after = { ...before, value: { n: 1, title: 'Desk' } };
+    const kind = { expectations: spec => spec.expect };
+    const next = { expect: [after] };
+    assert.equal(loosenedBy(kind, { expect: [before] }, next), null);
+    assert.deepEqual(loosenedBy(kind, { expect: [before, before] }, next), ['result']);
+    assert.equal(next.expect.length, 1, 'comparison keeps the candidate intact');
 });

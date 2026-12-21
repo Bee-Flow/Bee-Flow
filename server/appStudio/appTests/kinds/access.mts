@@ -7,7 +7,9 @@
  * One per app is enough (target {}); it needs the twin and its personas.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../../mcpRunActionPolicy.mts';
+import { readTestName, unknownKeyProblem } from '../testSpec.mts';
 import { probeCount, reachSmoke } from '../../goLive/reachSmoke.mts';
 import type { ReachLine } from '../../goLive/reachSmoke.mts';
 import { reportBase, staleReport } from './action.mts';
@@ -24,6 +26,7 @@ export type Probe = { as: string; table: string; read: { where?: Obj; count: num
 function readProbe(p: unknown): Probe | null {
     if (!isObject(p) || typeof p.as !== 'string' || !PERSONA_RE.test(p.as) || typeof p.table !== 'string' || !p.table || !isObject(p.read)) return null;
     const { count, where } = p.read;
+    if (unknownKeyProblem(p, ['as', 'table', 'read'], 'probe') || unknownKeyProblem(p.read, ['where', 'count'], 'read')) return null;
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || (where !== undefined && !isObject(where))) return null;
     return { as: p.as, table: p.table, read: { count, ...(isObject(where) ? { where } : {}) } };
 }
@@ -59,6 +62,7 @@ async function run(c: Parameters<TestKind['run']>[0], t: Parameters<TestKind['ru
         const actual = persona && viewer ? await probeCount(persona, viewer, session.state.model, { table: probe.table, ...(probe.read.where ? { where: probe.read.where } : {}) }, deps) : null;
         results.push({ path: `probes[${i}]`, op: 'eq', expected: probe.read.count, actual, pass: actual === probe.read.count });
     }
+    if (!results.length) return { ...reportBase(t, false), status: 'error', code: 'no_checks', ms: 0, failures: [], error: 'No table access was checked. Add a table and a persona with a matching role, or add a read probe.' };
     const failures = results.filter((r) => !r.pass);
     return { ...reportBase(t, false), status: failures.length ? 'failed' : 'passed', ms: Math.max(0, c.deps.run.now() - started), failures, free: true };
 }
@@ -71,11 +75,16 @@ export const accessTestKind: TestKind = {
     check(_def, _target, args) {
         const probes = readProbes(args.probes);
         if ('error' in probes) return probes;
-        const name = typeof args.name === 'string' && args.name.trim() ? args.name.trim().slice(0, 80) : 'What each role reaches';
-        return { name, spec: { probes }, mockPaths: [], hints: [] };
+        const named = readTestName(args.name ?? 'What each role reaches');
+        if ('error' in named) return named;
+        return { name: named.name, spec: { probes }, mockPaths: [], hints: [] };
     },
     isSmoke: () => false,
     expectations: (spec) => (Array.isArray(spec.probes) ? spec.probes.filter(isObject).map((p, i) => ({ path: `probes[${i}]`, op: 'eq', value: isObject(p.read) ? p.read.count : null })) : []),
-    changedParts: () => [],
+    // A probe's count alone does not identify what was checked. Only append new probes.
+    changedParts(_def, _target, saved, next) {
+        const probes = Array.isArray(saved.probes) ? saved.probes : [];
+        return Array.isArray(next.probes) && isDeepStrictEqual(probes, next.probes.slice(0, probes.length)) ? [] : ['probes'];
+    },
     run,
 };

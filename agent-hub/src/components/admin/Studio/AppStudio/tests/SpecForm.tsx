@@ -133,11 +133,10 @@ function ExpectRowFields({ row, paths, onPatch, onRemove, disabled }: {
     );
 }
 
-function ExpectSection({ spec, onSpec, action, disabled }: { spec: Spec; onSpec: (s: Spec) => void; action?: ActionInfo; disabled?: boolean }) {
+export function ExpectSection({ spec, onSpec, action, disabled, paths = expectPaths(action) }: { spec: Spec; onSpec: (s: Spec) => void; action?: ActionInfo; disabled?: boolean; paths?: string[] }) {
     const { t } = useTranslation();
     const rows = expectsOf(spec);
     const set = (next: ExpectRow[]) => onSpec(withExpects(spec, next));
-    const paths = expectPaths(action);
     return (
         <section className="flex flex-col gap-1.5" data-testid="spec-expect">
             <h3 className={LABEL}>{t('studio_tests.form_expect', 'What should be true afterwards')}</h3>

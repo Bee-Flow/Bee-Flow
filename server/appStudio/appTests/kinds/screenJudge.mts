@@ -47,7 +47,7 @@ function pageResults(r: ScreenRun, d: Drawing, expect: Expectation[]): Expectati
 /** The expectations on the rows, the mails and the variables the clicks left, as an action test reads them. */
 function runResults(d: Drawing, expect: Expectation[]): ExpectationResult[] {
     const mine = expect.filter((e) => !isDom(e));
-    return !mine.length && expect.some(isDom) ? [] : evaluateTest(d.view, mine, trimValue).results;
+    return evaluateTest(d.view, mine, trimValue).results;
 }
 
 /** Whether the test itself expects the run to stop (a check on ok or stopped): then a stopped action is no failure of its own. */
@@ -125,10 +125,26 @@ function blocked(r: ScreenRun, d: Drawing): TestReport | null {
     return j.problem ? r.base({ ...j.problem, notes: j.notes }) : null;
 }
 
+function needsVisiblePage(spec: Obj, expect: Expectation[]): boolean {
+    return !!spec.baseline || !!spec.reach || (Array.isArray(spec.journey) && spec.journey.length > 0) || expect.some(e => !isDom(e));
+}
+
 /** The results of everything but the look: the page, the rows, the stops, the steps and the reach. */
 function resultsOf(r: ScreenRun, d: Drawing): ExpectationResult[] {
     const expect = (Array.isArray(r.spec.expect) ? r.spec.expect : []) as Expectation[];
-    const results = [...pageResults(r, d, expect), ...runResults(d, expect), ...(expectsStop(expect) ? [] : r.journey.stops)];
+    const results = pageResults(r, d, expect);
+    if (!d.shown) {
+        // A visibility check can deliberately expect denial. A click, baseline, row or reach
+        // check never ran in this case, even when its expected count would have been zero.
+        if (needsVisiblePage(r.spec, expect) && results.every(x => x.pass)) {
+            results.push(lineOf({ path: 'screen.shown', op: 'is' }, 'This screen is not shown to this role.', 'studio_tests.screen_not_shown', { role: String(r.who.viewer.role ?? '') }));
+        }
+        return results;
+    }
+    const stopped = !expectsStop(expect) && r.journey.stops.length > 0;
+    // Keep the journey's more specific stop reason instead of reporting the implicit stop twice.
+    results.push(...runResults(d, expect).filter(x => !stopped || x.path !== 'ok'));
+    if (stopped) results.push(...r.journey.stops);
     const sf = d.drawn?.stepFailure;
     if (sf) results.push({ path: `journey[${sf.index}]`, op: 'runs', actual: 'stopped', pass: false, reason: sf.reason, reasonMsg: { key: sf.key, values: sf.values } });
     const role = wantsReach(r);
@@ -142,7 +158,8 @@ export async function judgeRun(r: ScreenRun, d: Drawing): Promise<TestReport> {
     if (stopped) return stopped;
     const results = resultsOf(r, d);
     const notes = [...r.journey.notes];
-    if (d.drawn && r.spec.baseline === true) {
+    // Never propose a partial drawing after a failed interaction.
+    if (d.drawn && r.spec.baseline === true && !d.drawn.stepFailure && !r.journey.stops.length) {
         const look = await lookVerdict(r, d.drawn, d.defHash);
         if (look.error) return r.base({ status: 'error', code: look.error.code, error: look.error.error, notes });
         if (look.failure) results.push(look.failure);

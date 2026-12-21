@@ -1,6 +1,8 @@
 // @typecheck strict
 'use strict';
 
+const tests = require('./builderTools/testSchemas.mts');
+
 /** The MCP-only tools, in the same OpenAI shape as TOOL_SCHEMAS. */
 const STUDIO_TOOLS = [
     {
@@ -62,7 +64,7 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_save_test',
-        description: 'The older name of app_upsert_test for an action test: save (or extend, by actionId + name) a TEST of one action: a scope, mocks and expectations, kept with the app (not in its definition, so it never ships to viewers). Editors may save tests; only the owner can run them (app_run_tests). expect: [{ path, op, value }], path roots: ok, stopped, vars.<name>…, result… (the last server step\'s result), sent / wouldWrite / effects (what the run recorded instead of sending, writing or starting: .count, .items[0].to, .items[0].tableId, …), or a step path with .status / .result… / .error / .prompt / .count / .mocked / .attempts / .handled (e.g. "steps[0].result.rows[0].customer", "steps[1].status" = ok|error|skipped|refused|not_run). op: is, isNot, eq, neq, contains, notContains, startsWith, endsWith, gt, gte, lt, lte, isEmpty, isNotEmpty. mock: a fixed answer for every step that reads from outside (ai_generate, ai_extract, kb_query, dataset_query, http_request { status?, body }, ai_browse { answer }, kb_log_query, sanctions_screen); a test never reaches outside Bee Flow, so such a step without a mock ends the test in error needs_mock. A saved test only grows: an expectation is never dropped or changed here, and a test is removed by a person in the editor. Returns hints (e.g. a step that is not mocked).',
+        description: 'The older name of app_upsert_test for an action test: save (or extend, by actionId + name) a TEST of one action: a scope, mocks and expectations, kept with the app (not in its definition, so it never ships to viewers). Run saved tests with app_run_tests. expect: [{ path, op, value }], path roots: ok, stopped, vars.<name>…, result… (the last server step\'s result), sent / wouldWrite / effects (what the run recorded instead of sending, writing or starting: .count, .items[0].to, .items[0].tableId, …), or a step path with .status / .result… / .error / .prompt / .count / .mocked / .attempts / .handled (e.g. "steps[0].result.rows[0].customer", "steps[1].status" = ok|error|skipped|refused|not_run). op: is, isNot, eq, neq, contains, notContains, startsWith, endsWith, gt, gte, lt, lte, isEmpty, isNotEmpty. mock: a fixed answer for every step that reads from outside (ai_generate, ai_extract, kb_query, dataset_query, http_request { status?, body }, ai_browse { answer }, kb_log_query, sanctions_screen); a test never reaches outside Bee Flow, so such a step without a mock ends the test in error needs_mock. A saved test only grows: an expectation is never dropped or changed here, and only app_delete_test removes a test over MCP. Returns hints (e.g. a step that is not mocked).',
         parameters: {
             type: 'object',
             properties: {
@@ -85,33 +87,32 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_list_tests',
-        description: 'The tests of the app (read-only, the app\'s editors): per test its id, kind, target, name, last status (passed | failed | error | infra | not_run), revision, intent and coverage (confirmed | unconfirmed | characterisation = "current behaviour, not confirmed" | smoke = only checks ok), and the actions without a confirmed test. Only a test whose intent a person confirmed counts as coverage.',
+        description: tests.listTestsDescription,
+        parameters: tests.listTestsSchema,
+    },
+    {
+        name: 'app_get_test',
+        description: 'Read one current test with its full spec before extending it. Use a test id from app_list_tests. This does not run the test.',
+        parameters: { type: 'object', properties: { testId: { type: 'string' } }, required: ['testId'] },
+    },
+    {
+        name: 'app_delete_test',
+        description: 'Permanently remove exactly one saved test, including its revisions, baselines and saved test results. Use the id from app_list_tests and the revision from app_get_test. Only delete when requested, never to fix a failure.',
         parameters: {
-            type: 'object',
+            type: 'object', additionalProperties: false,
             properties: {
-                kind: { type: 'string', enum: ['action'], description: 'Only tests of this kind.' },
-                status: { type: 'string', enum: ['passed', 'failed', 'error', 'infra', 'not_run'], description: 'Only tests with this last status.' },
+                testId: { type: 'string', minLength: 1, maxLength: 80, description: 'The exact saved test id. Names and lists are not accepted.' },
+                expectRevision: { type: 'integer', minimum: 1, description: 'Refuse deletion if this revision has changed.' },
             },
+            required: ['testId'],
         },
     },
     {
         name: 'app_upsert_test',
-        description: 'Write a test of the app, or extend one (same kind, target and name; each save is a revision). kind "action": target { actionId }, spec { scope?, mock?, expect } as described at app_save_test. intent: one sentence of what the test guards; a person confirms it in the editor\'s Tests tab, and only then does the test count as coverage. characterise: true pins the current behaviour before you change something ("current behaviour, not confirmed"). A saved test only grows: an expectation is never dropped or changed here (that is a person\'s call in the editor), and a test is removed by a person.',
+        description: tests.upsertTestDescription + ' Set verify to run only this saved revision. Check verification.status separately from save success. Only a person can change existing expectations.',
         parameters: {
-            type: 'object',
-            properties: {
-                kind: { type: 'string', enum: ['action'], description: 'The kind of test.' },
-                target: { type: 'object', description: '{ actionId } for an action test.', properties: { actionId: { type: 'string' } } },
-                name: { type: 'string', description: 'The test name, unique per target (1-80 characters).' },
-                spec: {
-                    type: 'object',
-                    description: 'action: { scope?, mock?, expect: [{ path, op, value }] }.',
-                    properties: { scope: { type: 'object' }, mock: { type: 'object' }, expect: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, op: { type: 'string' }, value: {} }, required: ['path', 'op'] } } },
-                },
-                intent: { type: 'string', description: 'One sentence: what the test guards (at most 300 characters).' },
-                characterise: { type: 'boolean', description: 'true: the test pins the current behaviour before a change.' },
-            },
-            required: ['kind', 'target', 'name', 'spec'],
+            ...tests.upsertTestSchema,
+            properties: { ...tests.upsertTestSchema.properties, verify: { type: 'boolean', description: 'Verify the saved revision immediately. Defaults to false.' } },
         },
     },
     {
@@ -137,14 +138,28 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_run_tests',
-        description: 'Run the tests of the app against the latest saved draft, in its test copy (the app\'s editors; on a server without a test copy, the owner only). Every test runs in a test world: nothing leaves Bee Flow; record writes run in the test copy (rows.<table> reads it afterwards, fired the record triggers that would start), mail and automations are recorded (sent / effects), never done, and a step that reads from outside needs a mock. Returns { verdict, tier, summary, parts, failures: [{ test, path, expected, actual, step, explain }], tests } with per test passed | failed | error | infra | not_run (infra: a limit or the time budget cut the run short; it ran once more and names the variable; never a pass), the steps of a test that did not pass, wasStatus and the runId of its logged run. tier "fast" (the default) runs every test within the fast-round budget; narrow with only (test ids or names), or with actionIds / names.',
+        description: tests.runTestsDescription + ' Read details later with app_get_test_run and the returned roundId when historyAvailable is true.',
+        parameters: tests.runTestsSchema,
+    },
+    {
+        name: 'app_list_test_runs',
+        description: 'List saved test rounds for this app or one test, newest first. Owner only. Shows the original summary and verdict, duration and roundId. Up to 50 non-empty rounds within the run retention period.',
         parameters: {
-            type: 'object',
+            type: 'object', additionalProperties: false,
             properties: {
-                tier: { type: 'string', enum: ['fast', 'full'], description: 'The round: fast (default; the tests a change since the last publication touches) or full (every test of the app, the check before publication).' },
-                only: { type: 'array', items: { type: 'string' }, description: 'Only these tests, by id or name (at most 50).' },
-                actionIds: { type: 'array', items: { type: 'string' }, description: 'Only the tests of these actions (at most 50).' },
-                names: { type: 'array', items: { type: 'string' }, description: 'Only the tests with these names (at most 50).' },
+                testId: { type: 'string', description: 'Filter by the exact saved test id and include its status in each round.' },
+                limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 },
+            },
+        },
+    },
+    {
+        name: 'app_get_test_run',
+        description: 'Read one test round and the outcomes of its tests. Owner only. Use roundId from app_run_tests or app_list_test_runs, testId alone for the latest run of a test, or its logged action runId. Includes failed checks, counters and available step timings. Free text, business numbers and complex values are masked. Read names with app_get_test. For more results pass roundId and set offset to nextOffset. Use app_get_run with a logged runId to drill into an action.',
+        parameters: {
+            type: 'object', additionalProperties: false,
+            properties: {
+                roundId: { type: 'string' }, testId: { type: 'string' }, runId: { type: 'string' },
+                limit: { type: 'integer', minimum: 1, maximum: 10 }, offset: { type: 'integer', minimum: 0 },
             },
         },
     },

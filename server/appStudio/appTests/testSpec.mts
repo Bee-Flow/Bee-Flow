@@ -147,7 +147,7 @@ export function normaliseTestSpec(args: Obj, action: unknown, actionId: string, 
 }
 
 /** What a write of a test takes: the arguments of app_upsert_test and of its older name app_save_test. */
-const WRITE_ARGS: readonly string[] = Object.freeze(['appId', 'kind', 'target', 'actionId', 'name', 'spec', 'scope', 'mock', 'expect', 'intent', 'characterise', 'confirm', 'remove']);
+const WRITE_ARGS: readonly string[] = Object.freeze(['appId', 'kind', 'target', 'actionId', 'name', 'spec', 'scope', 'mock', 'expect', 'intent', 'characterise', 'confirm', 'remove', 'expectRevision']);
 /** The parts of a test given flat, next to the other arguments, instead of inside `spec`. */
 const FLAT_PARTS: readonly string[] = Object.freeze(['scope', 'mock', 'expect']);
 
@@ -157,6 +157,9 @@ const FLAT_PARTS: readonly string[] = Object.freeze(['scope', 'mock', 'expect'])
  * flat parts (one of the two would be dropped) is refused, naming the part.
  */
 export function writeArgsProblem(a: Obj, specKeys: readonly string[]): Obj | null {
+    if (a.expectRevision !== undefined && (!Number.isSafeInteger(a.expectRevision) || Number(a.expectRevision) < 0)) {
+        return { error: 'expectRevision must be a non-negative integer. Use 0 to create a new test only.' };
+    }
     const unknown = Object.keys(a).filter((k) => !WRITE_ARGS.includes(k));
     if (unknown.length) {
         return {
@@ -164,6 +167,7 @@ export function writeArgsProblem(a: Obj, specKeys: readonly string[]): Obj | nul
             key: 'studio_tests.err_unknown_key', values: { key: unknown[0], known: WRITE_ARGS.join(', ') },
         };
     }
+    if (a.spec !== undefined && !isObject(a.spec)) return { error: 'spec must be an object.' };
     if (!isObject(a.spec)) return null;
     const flat = FLAT_PARTS.filter((k) => a[k] !== undefined);
     if (flat.length) {
