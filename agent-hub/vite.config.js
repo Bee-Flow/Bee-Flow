@@ -6,7 +6,7 @@ import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
 import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
-import { shareEnglishLessons } from './vite.englishCatalogue.mjs'
+import { shareEnglishNamespaces } from './vite.englishCatalogue.mjs'
 import { localDocuments } from './vite.localDocuments.mjs'
 import { lucideEntryTest } from './vite.lucideChunks.mjs'
 
@@ -177,7 +177,7 @@ export default defineConfig(({ mode }) => {
             react(),
             monacoSelfHost(),
             localDocuments(),
-            shareEnglishLessons(),
+            shareEnglishNamespaces(),
             devRuntimeConfigStub(),
             // `virtual:cms-react-runtime`: the self-hosted React of the CMS's
             // react-component block, inlined into its sandboxed frame.

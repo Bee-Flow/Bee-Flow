@@ -296,6 +296,25 @@ test('a round keeps its hold on the twin while it runs: another round is told th
     await third.session.close();
 });
 
+test('the Studio test copy enforces the active rule and has no access to the draft', async () => {
+    const { totalWithTests, model } = require('../../stores/lib/businessRules/rules.testkit');
+    const made = await appStore.createStudioApp({ userId: OWNER, organizationId: ORG, name: 'Rule test' });
+    const copied = { ...model, businessRules: { active: [totalWithTests], activeVersion: 2, draft: [], activatedBy: OWNER } };
+    const opened = await twinMod.openTwin(made, DEF, copied, twinMod.defaultTwinDeps());
+    assert.ok(opened.session, JSON.stringify(opened.unavailable));
+    try {
+        const { twinId } = await twinMod.fixtureStore().twinOf(made.id);
+        const owner = 'twin:' + made.id;
+        const { businessRules } = (await dataStore.getDataModel(twinId, owner)).model;
+        assert.equal(businessRules.draft, undefined);
+        assert.equal(businessRules.activatedBy, undefined);
+        assert.equal(businessRules.active[0].examples, undefined);
+        const insert = n => dbStore.exec(owner, twinId, 'INSERT INTO tasks(id, amount) VALUES(?, ?)', ['x', n]);
+        await assert.rejects(insert(11), { code: 'business_rule' });
+        assert.equal((await insert(10)).changes, 1);
+    } finally { await opened.session.close(); }
+});
+
 test('a first run holds the new twin before it builds its data model; an app has one twin row at most, and its delete takes it along', async () => {
     const made = await appStore.createStudioApp({ userId: OWNER, organizationId: ORG, name: 'Second app' });
     assert.ok((await appStore.saveDefinition(made.id, OWNER, DEF))?.ok);

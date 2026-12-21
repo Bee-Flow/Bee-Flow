@@ -1,8 +1,9 @@
 import { ArrowLeft } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { lazy } from '@/utils/lazyWithReload';
 import Spinner from '@/components/shared/Spinner';
+import DraftHistory from './DraftHistory';
 import CodeRebuildCue from '../code/CodeRebuildCue';
 import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
@@ -167,9 +168,11 @@ function useSegmentCounts(definition: AppDefinition | null, appId: string | unde
 }
 
 /** The version history dialog's open state. */
-function useVersionsDialog() {
+function useVersionsDialog(enabled: boolean) {
     const [versionsOpen, setVersionsOpen] = useState(false);
-    const openVersions = useCallback(() => setVersionsOpen(true), []);
+    const register = useEditorChrome()?.registerOpenVersions;
+    const openVersions = useCallback(() => { if (enabled) setVersionsOpen(true); }, [enabled]);
+    useLayoutEffect(() => enabled ? register?.(openVersions) : undefined, [enabled, register, openVersions]);
     return { versionsOpen, setVersionsOpen, openVersions };
 }
 
@@ -246,7 +249,7 @@ export default function EditorHeader({
 
     const { publishState, pillStatus } = publishStateOf(app, version);
     const { handleClose, publishOpen, setPublishOpen, preparingPublish, openPublish, openPublishRef } = useFlushGuards({ t, isManaged, onFlush, onClose });
-    const { versionsOpen, setVersionsOpen, openVersions } = useVersionsDialog();
+    const { versionsOpen, setVersionsOpen, openVersions } = useVersionsDialog(!streamLock && mayDo(app, 'versions'));
     const pending = useHeaderPending(app.id, t, onAppUpdated);
 
     const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced });
@@ -283,6 +286,9 @@ export default function EditorHeader({
 
             <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} waitingCount={waitingCount} />
 
+            {view === 'preview' && (canUndo || canRedo) && (
+                <DraftHistory canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} />
+            )}
             {view === 'preview' ? <DeviceSwitch /> : null}
 
             <SaveNoticesControl status={saveStatus} error={saveError} errorKind={saveErrorKind} onRetry={onFlush} notices={notices} onShow={showNotice} />
@@ -328,7 +334,7 @@ export default function EditorHeader({
                 </Suspense>
             ) : null}
 
-            {versionsOpen ? (
+            {versionsOpen && mayDo(app, 'versions') ? (
                 <Suspense fallback={<Spinner className="pointer-events-none fixed inset-0 z-50 justify-center" label={t('app_studio.header.versions_loading', 'Loading versions…')} />}>
                     <VersionHistoryModal
                         open={versionsOpen}

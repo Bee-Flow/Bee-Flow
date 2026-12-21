@@ -10,6 +10,7 @@ export function checkOutcome(v: unknown) {
     const { passed, total } = v.summary;
     return {
         scope: v.scope === 'component' ? 'component' : v.scope === 'full' ? 'full' : 'fast',
+        proposal: v.proposal === 'saved' || v.proposal === 'discarded' ? v.proposal : undefined,
         verdict, changed: v.changed === true, summary: { passed: count(passed), total: count(total) },
     };
 }

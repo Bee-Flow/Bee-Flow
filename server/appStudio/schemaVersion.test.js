@@ -117,6 +117,17 @@ test('requiredSchemaVersion answers the highest since a definition uses', () => 
     assert.equal(since.requiredSchemaVersion(base), SCHEMA_VERSION_BASE, 'the override ends with the callback');
 });
 
+test('new component contracts require version 9 before the first placement, older declarations retain their version', () => {
+    const version = props => since.requiredSchemaVersion({ codeComponents: { Panel: { entry: 'index.tsx', ...props } } });
+    assert.equal(version({}), 4);
+    assert.equal(version({ props: { count: { type: 'number' } }, queries: { rows: { params: {} } } }), 4);
+    for (const feature of [
+        { visual: true }, { routeParams: { tab: 'string' } }, { vars: { size: { type: 'number' } } },
+        { events: { save: { inputShape: { type: 'number' } } } }, { events: { calculate: { resultShape: { type: 'number' } } } },
+        { targets: { detail: { params: { tab: 'string' } } } },
+    ]) assert.equal(version(feature), 9, JSON.stringify(feature));
+});
+
 test('requiredSchemaVersion reads binding kinds and nested steps, not the payload of a static binding', () => {
     const def = sampleDef();
     def.screens[0].sections[0].children[0].props.text = { kind: 'static', value: { kind: 'lookup' } };
@@ -179,21 +190,21 @@ test('the validator still refuses version 1 and a version that is not one', () =
 // ── Migration chain ─────────────────────────────────────────────────────────
 
 test('the chain has one step per version, in order, up to the newest', () => {
-    assert.deepEqual(MIGRATIONS.map((m) => [m.from, m.to]), [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]]);
+    assert.deepEqual(MIGRATIONS.map((m) => [m.from, m.to]), [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9]]);
     assert.equal(MIGRATIONS[MIGRATIONS.length - 1].to, SCHEMA_VERSION_CURRENT);
 });
 
 test('migrateDefinition walks to the target, never mutates, never downgrades', () => {
     const v1 = Object.freeze({ schemaVersion: 1, meta: Object.freeze({ name: 'A' }), screens: Object.freeze([]) });
     const toNewest = migrateDefinition(v1);
-    assert.equal(toNewest.schemaVersion, 8);
+    assert.equal(toNewest.schemaVersion, 9);
     assert.deepEqual(toNewest.roles, []);
     assert.equal(toNewest.screens, v1.screens, 'nested references are kept');
     assert.deepEqual(migrateDefinition(v1, 2), migrateV1toV2(v1));
 
     const v2 = { schemaVersion: 2, roles: [{ id: 'r' }], screens: [] };
     const step = migrateDefinition(v2);
-    assert.deepEqual(step, { ...v2, schemaVersion: 8 }, 'v2 up to v8 is an identity apart from the tag');
+    assert.deepEqual(step, { ...v2, schemaVersion: 9 }, 'v2 up to v9 is an identity apart from the tag');
     assert.deepEqual(migrateDefinition(v2, 4), { ...v2, schemaVersion: 4 });
     assert.notEqual(step, v2);
     assert.deepEqual(migrateDefinition(v2, 3), { ...v2, schemaVersion: 3 });
@@ -203,7 +214,7 @@ test('migrateDefinition walks to the target, never mutates, never downgrades', (
     const newer = { schemaVersion: SCHEMA_VERSION_CURRENT + 1, screens: [], future: true };
     assert.equal(migrateDefinition(newer), newer);
 
-    assert.equal(migrateDefinition({ screens: [] }).schemaVersion, 8, 'no tag starts at 1');
+    assert.equal(migrateDefinition({ screens: [] }).schemaVersion, 9, 'no tag starts at 1');
     assert.deepEqual(migrateDefinition({ schemaVersion: 'x' }).roles, []);
     for (const bad of [null, undefined, 42, 'str', [1]]) assert.equal(migrateDefinition(bad), bad);
 });
@@ -303,6 +314,6 @@ test('an export envelope keeps its version until a contained definition needs 3'
     since._withCatalogue({ componentSpecs: { heading: { since: 4 } } }, () => {
         assert.equal(since.envelopeVersionFor(1, [def]), 3, 'each version above the base raises the envelope by one');
     });
-    assert.deepEqual(since.supportedEnvelopeVersions([1], 1), [1, 2, 3, 4, 5, 6, 7]);
-    assert.deepEqual(since.supportedEnvelopeVersions([1, 2], 2), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(since.supportedEnvelopeVersions([1], 1), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(since.supportedEnvelopeVersions([1, 2], 2), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });

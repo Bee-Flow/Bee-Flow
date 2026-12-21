@@ -69,6 +69,7 @@ export interface TypecheckOutcome {
     error?: string;
     errorCode?: TypecheckErrorCode;
     ms: number;
+    peakKb?: number;
     toolchain: string;
 }
 
@@ -126,8 +127,8 @@ export function toolchain(): Toolchain | { error: string } {
         };
         if (!exeOverride) resolved = tc;
         return tc;
-    } catch (err) {
-        return { error: `TypeScript 7 is not installed on this server (${(err as Error).message.split('\n')[0]}); the type check did not run.` };
+    } catch {
+        return { error: 'TypeScript 7 is not installed on this server. The type check did not run.' };
     }
 }
 
@@ -219,15 +220,16 @@ function remember(key: string, outcome: TypecheckOutcome): void {
     }
 }
 
-function tsconfig(files: string[], tc: Toolchain): string {
+function tsconfig(files: string[], tc: Toolchain, project: boolean): string {
     const paths: Record<string, string[]> = {};
     for (const [name, file] of Object.entries(tc.paths)) paths[name] = [file];
     return JSON.stringify({
         compilerOptions: {
-            strict: true, noEmit: true, skipLibCheck: true, isolatedModules: true,
+            strict: true, noEmit: true, skipLibCheck: !project, isolatedModules: true,
             jsx: 'react-jsx', target: 'es2022', module: 'esnext', moduleResolution: 'bundler',
             lib: ['es2022', 'dom', 'dom.iterable'], types: [], typeRoots: [], paths,
-            noUncheckedSideEffectImports: true, allowArbitraryExtensions: false,
+            noUncheckedSideEffectImports: true, allowArbitraryExtensions: project,
+            resolveJsonModule: project, allowImportingTsExtensions: project,
         },
         files,
     }, null, 2);
@@ -277,7 +279,13 @@ export function withoutServerFolders(message: string, dir: string): string {
     return out;
 }
 
-export interface ExtraTypes { paths?: Record<string, string>; readRoots?: string[] }
+export interface ExtraTypes { paths?: Record<string, string>; readRoots?: string[]; project?: boolean }
+
+/** One pass over --listFiles also keeps complete-project checks linear for hundreds of files. */
+function checkedEveryEntry(list: string[], entries: string[], dir: string): boolean {
+    const read = new Set(list.map((f) => path.relative(dir, path.resolve(f)).split(path.sep).join('/')));
+    return entries.every((name) => read.has(name));
+}
 
 /**
  * Type-check a set of files (relative path -> text) with the fixed config.
@@ -289,16 +297,18 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
     const base = toolchain();
     if ('error' in base) return failed('unavailable', base.error, elapsed());
     const tc: Toolchain = { ...base, paths: { ...base.paths, ...(opts.extra?.paths || {}) }, readRoots: [...base.readRoots, ...(opts.extra?.readRoots || [])] };
-    const pre = Object.entries(files).flatMap(([name, text]) => prescan(name, text));
+    const project = opts.extra?.project === true;
+    const sources = project ? Object.fromEntries(Object.entries(files).filter(([name]) => !name.endsWith('.json'))) : files;
+    const pre = Object.entries(sources).flatMap(([name, text]) => prescan(name, text));
     if (pre.length) return failed('refused', 'The code has a triple-slash directive; the type check did not run.', elapsed(), pre);
     const modules = [...new Set([...Object.keys(tc.paths), ...(opts.modules ?? [])])];
-    const imports = refusedImports(files, modules);
+    const imports = refusedImports(sources, modules);
     if (imports.length) return failed('refused', IMPORT_REFUSED, elapsed(), imports);
-    const key = createHash('sha256').update(JSON.stringify([tc.version, tc.exe, tc.paths, entries, files])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([tc.version, tc.exe, tc.paths, tc.readRoots, project, entries, files])).digest('hex');
     const hit = cache.get(key);
     if (hit) return hit;
 
-    const limits: RunLimits = { ms: buildMs(), memoryMb: buildMemoryMb(), ...(opts.limits || {}) };
+    const limits: RunLimits = { ms: buildMs(), memoryMb: buildMemoryMb(), ...opts.limits, readRoots: exeOverride ? undefined : tc.readRoots };
     return inPool(async () => {
         const dir = await mkdtemp(path.join(os.tmpdir(), 'bf-typecheck-'));
         try {
@@ -307,7 +317,7 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
                 await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
                 await writeNew(path.join(dir, name), text);
             }
-            await writeNew(path.join(dir, 'tsconfig.json'), tsconfig(entries, tc));
+            await writeNew(path.join(dir, 'tsconfig.json'), tsconfig(entries, tc, project));
             const run = await runCompiler(tc.exe, dir, ['-p', 'tsconfig.json', '--pretty', 'false', '--listFiles'], limits);
             if (run.stopped) return failed(run.stopped, stoppedSentence(run.stopped, limits), elapsed());
             // tsc prints its diagnostics first and the files it read last: an output cut short has
@@ -323,7 +333,7 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
             }
             // A finished check lists every file it was given; without them the list (and with it the
             // outside-read check) is not there, so the output is not used.
-            if (!entries.every((name) => parsed.files.some((f) => inside(path.resolve(f), dir) && path.relative(dir, path.resolve(f)).split(path.sep).join('/') === name))) {
+            if (!checkedEveryEntry(parsed.files, entries, dir)) {
                 return failed('failed', `The type check did not finish (exit ${run.exitCode}); its output was dropped.`, elapsed());
             }
             // An exit other than "no errors" (0) or "errors" (1, 2) is a crash; so is an error exit
@@ -334,12 +344,14 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
             // The caller's files in the order it gave them: the block's own errors before those of the check file.
             const rank = (file: string) => { const i = entries.indexOf(file); return i < 0 ? entries.length : i; };
             // A message that names a file names it inside the code ("components/X/index.tsx"), never the check's temporary folder.
-            const diagnostics = [...parsed.diagnostics].map((d) => ({ ...d, message: withoutServerFolders(d.message, dir) }))
+            const diagnostics = [...parsed.diagnostics].map((d) => ({ ...d, file: withoutServerFolders(d.file, dir), message: withoutServerFolders(d.message, dir) }))
                 .sort((a, b) => rank(a.file) - rank(b.file) || a.line - b.line || a.col - b.col);
-            const outcome: TypecheckOutcome = { ok: parsed.total === 0, diagnostics, ms: elapsed(), toolchain: toolchainName() };
+            const outcome: TypecheckOutcome = { ok: parsed.total === 0, diagnostics, ms: elapsed(), peakKb: run.peakKb, toolchain: toolchainName() };
             if (parsed.total > parsed.diagnostics.length) outcome.error = `${parsed.total} type errors; the first ${parsed.diagnostics.length} are listed.`;
             remember(key, outcome);
             return outcome;
+        } catch {
+            return failed('failed', 'The type checker could not prepare or read this project. Check for conflicting file and folder names.', elapsed());
         } finally {
             await rm(dir, { recursive: true, force: true });
         }

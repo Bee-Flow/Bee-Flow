@@ -576,8 +576,16 @@ How much an AI reads from a table per lookup: an agent's `datatable_query` (on a
 
 ## Code in App Studio apps
 
-Code an app carries: a React block, which the browser draws in a sealed frame, and the code step of
-an action, which runs on the server in an isolate. See [Code in apps](../studio/apps-code.md).
+Studio builds React projects with TypeScript 7 and Vite 8. The browser draws each project or React
+block in a sealed frame. An action's code step runs in a separate server isolate.
+See [Code in apps](../studio/apps-code.md).
+
+The Linux server image installs a restricted compiler launcher for x86-64 and ARM64. The host
+kernel and container policy must allow Landlock and seccomp. If the launcher cannot apply its
+restrictions, compilation stops. Published bundles remain available. On a Linux source checkout,
+`npm ci` builds the launcher with a C compiler and Linux headers. Project files cannot configure
+Vite, install npm packages or run scripts on the server. Studio includes local styles, images,
+fonts and lazy chunks in the same versioned artifact.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -585,9 +593,10 @@ an action, which runs on the server in an isolate. See [Code in apps](../studio/
 | `STUDIO_APP_CODE_COMPONENTS_ENABLED` | `0` | `1` turns code components on: the AI builder writes typed TSX components with several files, which the owner places from the palette and sets up in the inspector. Off, the `app_code_*` builder tools refuse with a sentence and no code component is drawn, while React blocks keep following `STUDIO_APP_CODE_ENABLED`. It also covers code screens (a whole screen written as one code component, never on a public page) and component tests. Works only while `STUDIO_APP_CODE_ENABLED` is on. The per-organisation setting `app_code_components` can turn it off for one organisation. |
 | `STUDIO_APP_CODE_BUILD_MS` | `30000` | How long one type check of a React block, or one build of an app's code, may run, in milliseconds; past it the compiler is stopped and the builder is told which setting stopped it. `0` = no time limit. |
 | `STUDIO_APP_CODE_BUILD_MEMORY_MB` | `1024` | How much memory one type check or build may use, in MB, watched while it runs; past it the compiler is stopped. `0` = no limit. |
+| `STUDIO_APP_CODE_BUILD_OUTPUT_BYTES` | `33554432` | Combined size limit in bytes for the executable Studio project, its manifest and its source map. Includes lazy chunks, CSS and embedded assets. |
 | `STUDIO_APP_CODE_BUILD_CONCURRENCY` | `2` | How many type checks and builds run at once on one server process; the next waits for a free place. At least 1. |
 | `STUDIO_APP_CODE_BUILDS_PER_MINUTE` | `30` | How many builds of app code one person may start per minute: a build by the AI builder, a definition save that needs a new build, and the type check before a data-model save each count one. Past it the builder is told to build again later, a save keeps its earlier build, and the check answers 429. `0` = no limit. |
-| `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | A comma list of the vendor libraries code components may import (`zod`, `date-fns`, `@tanstack/react-virtual`, `recharts`) that this server does not offer, on top of what the administrator of the installation turned off in the screen (one switch per library; a library listed here cannot be turned back on there); a build that imports one fails with a sentence naming this value. A library is offered only when the frame that draws code components bundles it and its declarations are installed on the server; `app_code_types` lists what is offered. |
+| `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Comma-separated package names blocked across the installation, even after approval. A platform administrator can review, test and allow a preinstalled release in **Organisation → Automations → Libraries for app code**. `date-fns` starts disabled. A version change needs a fresh test and approval. Revocation blocks new builds and restores that import the package. Existing published bundles remain available. Run `app_code_types` to see which packages are available. |
 | `STUDIO_APP_CODE_LIBRARY_BYTES` | `2097152` | The most bytes the files of one code library of an organisation may hold together (2 MiB); a save past it is refused with a sentence naming this value. `0` = no limit. Libraries are part of the code components switch (`STUDIO_APP_CODE_COMPONENTS_ENABLED`): off, nobody can create, change or release one. |
 | `STUDIO_APP_CODE_LIBRARIES_PER_ORG` | `200` | How many code libraries one organisation keeps; a new one past it is refused with a sentence naming this value. `0` = no limit. |
 | `STUDIO_APP_CODE_LIBRARIES_PER_APP` | `20` | How many libraries one app pins (the releases it imports as `@org/<name>`); the rest of a longer pin is dropped when the app is saved. `0` = no limit. |

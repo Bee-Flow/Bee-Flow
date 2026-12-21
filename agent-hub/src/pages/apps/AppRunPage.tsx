@@ -2,7 +2,7 @@ import { persistKeyFor } from '@/components/admin/Studio/AppStudio/runtime/varia
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SurfaceUi from '@/components/admin/Studio/AppStudio/runtime/SurfaceUi';
 import AppDataScope from '../../components/admin/Studio/AppStudio/runtime/AppDataScope';
-import AppRenderer from '../../components/admin/Studio/AppStudio/runtime/AppRenderer';
+import AppRenderer, { ScreenHiddenNotice } from '../../components/admin/Studio/AppStudio/runtime/AppRenderer';
 import AppShell from '../../components/admin/Studio/AppStudio/runtime/AppShell';
 import BackgroundRunTray from '@/components/admin/Studio/AppStudio/runtime/BackgroundRunTray';
 import { buildScope } from '../../components/admin/Studio/AppStudio/runtime/RuntimeContext';
@@ -16,7 +16,7 @@ import useActionRunner from '../../components/admin/Studio/AppStudio/runtime/use
 import ClientTriggers from '@/components/admin/Studio/AppStudio/runtime/triggers/ClientTriggers';
 import useConfirmDialog from '../../components/admin/Studio/AppStudio/runtime/useConfirmDialog';
 import useRunNavigation from '@/components/admin/Studio/AppStudio/runtime/useRunNavigation';
-import { openingRoute, previewRoleFor, type ScreenParams } from '@/components/admin/Studio/AppStudio/runtime/screenRoute';
+import { clearScreenRoute, openingRoute, previewRoleFor, reachable, type ScreenParams } from '@/components/admin/Studio/AppStudio/runtime/screenRoute';
 import { BrowserRunProvider, useBrowserRunStore } from '../../components/admin/Studio/AppStudio/runtime/BrowserRunContext';
 import { studioAppsApi } from '../../components/admin/Studio/AppStudio/studioAppsApi';
 import RequiredConnectionsBanner from '../../components/shared/RequiredConnectionsBanner';
@@ -124,15 +124,25 @@ function RunBody({
     );
 }
 
+function runScope(appId: string | null, draft: boolean, viewer: RunSurfaceProps['viewer'], identity?: string | null) {
+    return JSON.stringify([appId, draft, persistKeyFor(appId, viewer, draft), previewRoleFor(viewer), identity]);
+}
+
 export function RunSurface(props: RunSurfaceProps) {
-    const { appId, draft, viewer } = props;
-    const key = JSON.stringify([appId, !!draft, persistKeyFor(appId, viewer, !!draft), previewRoleFor(viewer)]);
+    const { appId, draft, viewer, definition, screenId, urlRoute } = props;
+    const available = reachable(definition, screenId, previewRoleFor(viewer));
+    useEffect(() => {
+        if (urlRoute && !available) clearScreenRoute();
+    }, [available, urlRoute]);
+    // Keep an unavailable screen out of the data loaders, triggers and action runner too.
+    if (!available) return <>{props.versionBanner}{props.publicHeader}<ScreenHiddenNotice /></>;
+    const key = runScope(appId, draft, viewer);
     return <SurfaceUi key={key}><SessionView {...props} /></SurfaceUi>;
 }
 
 function SessionView({
     appId, draft, definition, screenId, viewer, onNavigate, versionBanner = null, hideExit = false, chrome = 'app', publicHeader = null,
-    urlRoute = false, homeScreenId = null, initialScreenParams = null,
+    urlRoute = false, historyScope, homeScreenId = null, initialScreenParams = null,
 }: RunSurfaceProps) {
     const { confirm, dialog } = useConfirmDialog();
     const [forms, setForms] = useState<Record<string, Record<string, unknown>>>({});
@@ -161,7 +171,7 @@ function SessionView({
 
     // The ONE navigation callback (shell nav, navigate actions and effects),
     // plus the URL per screen for the hosts that ask for it (urlRoute).
-    const { screenParams, handleNavigate } = useRunNavigation({ urlRoute, definition, homeScreenId, previewRole, onNavigate, initialScreenParams });
+    const { screenParams, handleNavigate } = useRunNavigation({ urlRoute, definition, homeScreenId, previewRole, historyScope, onNavigate, initialScreenParams });
 
     // Mirrored up from RunBody (see its docblock).
     const [runnerDataState, setRunnerDataState] = useState<DataState>({});
@@ -248,7 +258,14 @@ function SessionView({
     );
 }
 
-export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
+export default function AppRunPage(props: AppRunPageProps) {
+    // Reset the loader before the first render in a new app, draft or account.
+    // A previous request can then only update its own unmounted instance.
+    const key = JSON.stringify([props.appId, !!props.draft, props.identity]);
+    return <AppSession key={key} {...props} />;
+}
+
+function AppSession({ appId, draft = false, identity }: AppRunPageProps) {
     // Only read at render time (the error screen) — never a dependency of
     // load(): see the GENERIC_LOAD_ERROR note in AppsHomePage.jsx for why a
     // per-render `t` in an effect's dependency list refetches forever.
@@ -272,14 +289,15 @@ export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
             const payload = await studioAppsApi.getRuntime(appId, { draft });
             // A link to a screen (#/s/<id>) opens that screen when this viewer
             // may see it; anything else opens the home screen, as before.
-            const entry = openingRoute(payload?.definition, homeScreenOf(payload?.definition), previewRoleFor(payload?.viewer));
+            const historyScope = runScope(appId, draft, payload?.viewer || null, identity);
+            const entry = openingRoute(payload?.definition, homeScreenOf(payload?.definition), previewRoleFor(payload?.viewer), historyScope);
             setScreenId(entry.screenId);
             setEntryParams(entry.params);
             setState({ status: 'ready', payload, error: null });
         } catch (err) {
             setState({ status: 'error', payload: null, error: err as RuntimeLoadError });
         }
-    }, [appId, draft]);
+    }, [appId, draft, identity]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -361,6 +379,7 @@ export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
                 versionBanner={staleVersion ? <AppVersionBanner onReload={load} /> : null}
                 hideExit={ncAppMenuEmbed}
                 urlRoute
+                historyScope={runScope(appId, draft, state.payload?.viewer || null, identity)}
                 homeScreenId={homeScreenOf(definition)}
                 initialScreenParams={entryParams}
             />

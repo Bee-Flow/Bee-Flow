@@ -4,10 +4,10 @@
 module.exports = {
     name: 'app_code_list',
     since: 4,
-    description: "List the code of this app: its files (path, size, version), the declared code components with their entry file, and the pinned build with its first diagnostics. Call it before reading or changing code.",
+    description: "Locate project files and reusable components by folder or case-insensitive path search. Read up to 60 files with versions per page. Use nextOffset to continue. Pass nodeId to inspect individual parts of an editable placement, including shared and local settings. Supply partId to inspect just that part, or offset to page through 60 parts.",
     schema: {
         "type": "object",
-        "properties": {}
+        "properties": { "folder": { "type": "string" }, "search": { "type": "string" }, "nodeId": { "type": "string" }, "partId": { "type": "string" }, "offset": { "type": "integer" } }
     },
     /**
      * @param {import('../../code/codeTools.mts').CodeToolWrap} draftWrap

@@ -576,7 +576,8 @@ async function loadAttachment(app, descriptor, {
 } = {}) {
     const studioAppDataStore = require('../stores/studioAppDataStore');
     const fileId = descriptor && (descriptor.fileId ?? descriptor.id);
-    const att = await studioAppDataStore.getAttachment(fileId, app.id, app.userId);
+    const { uploadedByVisitor, uploadedByUser } = require('./actionFileAccess.mts').uploadAuthor({ viewer });
+    const att = await studioAppDataStore.getAttachment(fileId, app.id, app.userId, uploadedByVisitor, uploadedByUser);
     if (!att) { const e = new Error('references a file that was not uploaded to this app'); e.status = 400; throw e; }
     if (!att.scanned || att.quarantined) { const e = new Error('references a file that has not passed the malware scan'); e.status = 400; throw e; }
 

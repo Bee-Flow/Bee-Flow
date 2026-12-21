@@ -8,7 +8,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkModelSave, liveReadsBroken, askForModelSecondPerson, modelSubject } = require('./modelGate.mts');
+const { checkModelSave, liveReadsBroken, askForModelSecondPerson } = require('./modelGate.mts');
 const { inBuilderCall, asConfirmed } = require('./saveScope.mts');
 const { sampleDef, sampleModel, variant } = require('./goLive.testkit');
 
@@ -153,16 +153,22 @@ test('the builder keeps the refusal for its card, and the confirmed call saves w
     assert.equal(d.audits.at(-1).event, 'studio_app_golive_model_save');
 });
 
-test('under block a second person is asked about the lines of this save, named by the hash of its model', async () => {
+test('under block a second person approves this model change for the same live app and audience', async () => {
     const changed = variant((_d, m) => { m.tables[0].access.roles.sales.read = 'all'; }).model;
     const refusal = await checkModelSave(save(changed, { acks: [] }), deps('block'));
-    assert.equal(refusal.details.subject, modelSubject(changed));
+    const { subject } = refusal.details;
     const asked = [];
     const app = { id: 'app_1', userId: 'owner', organizationId: 'org_1', isPublished: true, publishedDefinition: sampleDef() };
     const ask = async (_app, actorId, req) => { asked.push({ actorId, ...req }); return { ok: true, approvalId: 'apr_1', approvers: 1 }; };
     const out = await askForModelSecondPerson({ app, actorId: 'owner', currentModel: sampleModel(), nextModel: changed, keys: refusal.details.missingAcks }, deps('block'), ask);
     assert.equal(out.ok, true);
-    assert.deepEqual(asked.map((a) => [a.subject, a.keys]), [[modelSubject(changed), ['table_wider:sales:orders.read']]]);
+    assert.deepEqual(asked.map((a) => [a.subject, a.keys]), [[subject, ['table_wider:sales:orders.read']]]);
+    const d = deps('block');
+    d.secondAcks = async (_, current) => current === subject ? asked[0].keys : [];
+    assert.equal((await checkModelSave(save(changed, {}), d)).ok, true);
+    assert.equal((await checkModelSave({ ...save(changed, {}), currentModel: { ...sampleModel(), modelVersion: 2 } }, d)).code, 'golive.needs_second_person');
+    d.getApp = async () => ({ ...app, sharedGroups: ['g1'] });
+    assert.equal((await checkModelSave(save(changed, {}), d)).code, 'golive.needs_second_person');
     const none = await askForModelSecondPerson({ app, actorId: 'owner', currentModel: sampleModel(), nextModel: sampleModel(), keys: ['table_wider:sales:orders.read'] }, deps('block'), ask);
     assert.equal(none.code, 'golive.nothing_to_ask');
 });

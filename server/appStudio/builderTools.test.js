@@ -1771,28 +1771,7 @@ test('app_remove_table refuses while the definition references it, removes clean
     assert.strictEqual(dataState.metaByApp.get(wrap.appId).model.tables.length, 0, 'persisted');
 });
 
-test('app_set_roles writes the data model AND mirrors definition.roles in lockstep', async () => {
-    resetDataState();
-    const wrap = dataWrap();
-    const r = await applyToolCall('app_set_roles', {
-        roles: [{ key: 'manager', label: 'Manager' }, { key: 'agent' }],
-        roleMapping: { default: 'agent', byGroup: { Sales: 'manager' } },
-    }, wrap);
-    assert.ok(!r.error, JSON.stringify(r));
-    assert.deepStrictEqual(r.roles, ['manager', 'agent']);
-    assert.deepStrictEqual(wrap.dataModel.roles, [{ key: 'manager', label: 'Manager' }, { key: 'agent', label: 'agent' }]);
-    assert.deepStrictEqual(wrap.dataModel.roleMapping, { default: 'agent', byGroup: { Sales: 'manager' } });
-    assert.deepStrictEqual(wrap.def.roles, [{ id: 'manager', name: 'Manager' }, { id: 'agent', name: 'agent' }], 'definition mirror');
-    const persisted = dataState.metaByApp.get(wrap.appId).model;
-    assert.strictEqual(persisted.roles.length, 2, 'model persisted through the store');
-
-    const badDefault = await applyToolCall('app_set_roles', {
-        roles: [{ key: 'viewer' }], roleMapping: { default: 'ghost' },
-    }, wrap);
-    assert.ok(badDefault.error && /roleMapping.default/.test(badDefault.error));
-    const badKey = await applyToolCall('app_set_roles', { roles: [{ key: 'Not Valid' }] }, wrap);
-    assert.ok(badKey.error && /snake_case/i.test(badKey.error));
-});
+require('./builderTools.roles.testkit')({ applyToolCall, dataWrap, resetDataState, dataState });
 
 test('app_seed_records inserts through the REAL writeRecord (RLS + quotas), returns rec_ ids, bumps counts', async () => {
     resetDataState();

@@ -3,6 +3,7 @@ import type { BuilderMessage, BuilderTodo, BuilderTurn, BuilderValidation } from
 import { finalizeStreaming, openTurn } from '../builderStream';
 import type { AppBuilderSendOptions, BuilderToolDraft, ReviewQuestion, ReviewQuestionChange } from './types';
 import { restoreTeamRun, waitingPlanId } from './team';
+import { restoredMessageFilter } from './images';
 
 /** The saved-session snapshot GET /builder/session/:appId hands back. */
 interface RestoredSnapshot {
@@ -20,21 +21,24 @@ interface RestoredSnapshot {
 const isChange = (c: unknown): c is ReviewQuestionChange => !!c && typeof c === 'object'
     && (['test', 'path', 'before', 'after'] as const).every((k) => typeof (c as Record<string, unknown>)[k] === 'string');
 
-/** A question with only its well-formed changes (a card of a test change lists them, before and after). */
-function withCleanChanges(q: ReviewQuestion): ReviewQuestion {
-    const { changes, ...rest } = q;
-    if (!Array.isArray(changes)) return rest;
-    const clean = changes.filter(isChange).map(({ test, path, before, after }) => ({ test, path, before, after }));
-    return clean.length ? { ...rest, changes: clean } : rest;
+function reviewQuestion(value: unknown): ReviewQuestion | null {
+    if (!value || typeof value !== 'object') return null;
+    const { id, prompt, header, options, changes } = value as ReviewQuestion;
+    if (typeof id !== 'string' || typeof prompt !== 'string' || !Array.isArray(options)
+        || options.some(option => typeof option !== 'string') || (header != null && typeof header !== 'string')) return null;
+    const row: ReviewQuestion = { id, prompt, options, ...(header != null ? { header } : {}) };
+    if (changes === undefined) return row;
+    if (!Array.isArray(changes) || !changes.length || !changes.every(isChange)) return null;
+    row.changes = changes.map(({ test, path, before, after }) => ({ test, path, before, after }));
+    return row;
 }
 
-/** The questions as the shared card wants them; anything malformed drops out, an empty list is null. */
+/** Keep the decision whole. Losing even one question or expectation would make approval misleading. */
 export function cleanReviewQuestions(raw: unknown): ReviewQuestion[] | null {
-    if (!Array.isArray(raw)) return null;
-    const list = raw.filter((q): q is ReviewQuestion => !!q && typeof q === 'object'
-        && typeof (q as ReviewQuestion).id === 'string' && typeof (q as ReviewQuestion).prompt === 'string'
-        && Array.isArray((q as ReviewQuestion).options)).map(withCleanChanges);
-    return list.length ? list : null;
+    if (!Array.isArray(raw) || !raw.length) return null;
+    const list = raw.map(reviewQuestion);
+    if (list.every((q): q is ReviewQuestion => q !== null)) return list;
+    return [{ id: '', prompt: '', options: [], incomplete: true }];
 }
 
 export interface RestoreSetters {
@@ -50,15 +54,18 @@ export interface RestoreSetters {
 }
 
 /** Rehydrate the transcript, plan, checkpoints and checklist from a saved snapshot. */
-export function applyBuilderSnapshot(snap: RestoredSnapshot, s: RestoreSetters): void {
+export function applyBuilderSnapshot(snap: RestoredSnapshot, s: RestoreSetters, { historyOnly = false } = {}): void {
     if (Array.isArray(snap.messages)) {
         // A reply of a team run carries the run as it was kept: only a well-formed one is shown again.
-        const restored: BuilderMessage[] = snap.messages.filter((m: unknown) => m && typeof m === 'object')
+        const restored: BuilderMessage[] = snap.messages.filter(restoredMessageFilter())
             .map((m) => (m.teamRun === undefined ? m : { ...m, teamRun: restoreTeamRun(m.teamRun) ?? undefined }));
         // A turn may have started while this request was in flight —
         // restore the history IN FRONT of it, never over it.
         s.setMessages((live) => (live.length ? [...restored, ...live] : restored));
     }
+    // The live action owns its session, decisions, diagnostics and checklist,
+    // even if it already finished by the time the earlier snapshot arrives.
+    if (historyOnly) return;
     if (snap.sessionId) {
         s.sessionIdRef.current = snap.sessionId;
         s.setSessionId(snap.sessionId);

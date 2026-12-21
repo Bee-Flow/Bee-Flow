@@ -11,7 +11,8 @@ import type { ActionEntry, ActionState, EffectObject, RunnableAction, RunStep, T
 import type { ScreenTrail } from './screenTrail';
 import type { ExpressionScope } from '../RuntimeContext';
 
-export type NavigateFn = (screenId: string, params?: unknown) => void;
+/** Only an explicit false from the host refuses the move. Other return values are ignored. */
+export type NavigateFn = (screenId: string, params?: unknown) => unknown;
 export type RefreshFn = (target?: { tableId: string | null; datasetId: string | null }) => unknown;
 export type ConfirmFn = (step: RunStep) => boolean | Promise<boolean>;
 export type BrowseEventSink = (actionId: string, evt: BrowseEvent) => void;

@@ -3,6 +3,8 @@ import { useMemo, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { IDENTITY, fieldText, labelOf, normalizePlan, renameRow, rowKey, slugKey, tagRow } from './PlanCard.model';
 import PlanCardDesign from './PlanCardDesign';
+import ApprovalNotice from './ApprovalNotice';
+import { containsSource } from './conversationCopy';
 import type { PlanObjectRow, PlanRow, PlanList, PlanDraft, PlanCardProps, SectionProps, RowProps, AddRowProps } from './PlanCard.types';
 
 /**
@@ -29,7 +31,25 @@ import type { PlanObjectRow, PlanRow, PlanList, PlanDraft, PlanCardProps, Sectio
  * preserves an object's other keys on rename.
  */
 
-export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = false }: PlanCardProps) {
+/** Check only visible labels, never hidden references such as an action id.
+ * Check the incoming proposal once. A user's own edits stay editable. */
+function hasSourceLabel(value: unknown): boolean {
+    if (Array.isArray(value)) return value.some(hasSourceLabel);
+    if (!value || typeof value !== 'object') return containsSource(value);
+    const row = value as Record<string, unknown>;
+    return ['title', 'summary', 'question', 'text', 'name', 'label', 'purpose', 'fields', 'type', 'moves', 'from', 'to',
+        'direction', 'preset', 'font', 'navStyle', 'surface', 'signatureMoves', 'screens', 'tables', 'datasets', 'roles', 'design', 'openQuestions',
+    ].some(key => hasSourceLabel(row[key])) || (!row.name && !row.label && containsSource(row.key));
+}
+
+export default function PlanCard(props: PlanCardProps) {
+    const incoming = props.pendingPlan?.plan;
+    const unclear = useMemo(() => hasSourceLabel(incoming), [incoming]);
+    if (unclear) return <ApprovalNotice disabled={!!props.disabled} discuss={props.onDiscuss} />;
+    return <EditablePlan {...props} />;
+}
+
+function EditablePlan({ pendingPlan, onBuild, onDiscuss, disabled = false }: PlanCardProps) {
     const { t } = useTranslation();
     const planId = pendingPlan?.planId ?? null;
     const [draft, setDraft] = useState<PlanDraft>(() => normalizePlan(pendingPlan?.plan));
@@ -95,9 +115,10 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
 
     return (
         <div
-            className="flex w-full flex-col gap-3 rounded-xl border p-3 text-xs border-[var(--accent-primary)] bg-[var(--bg-secondary)]"
+            className="flex w-full min-w-0 flex-col gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 text-xs"
             data-plan-card=""
         >
+            <p className="text-[13px] leading-5 text-[var(--text-secondary)]">{t('studio_conversation.approval', 'Review or edit the plan. I’ll wait for your approval before building.')}</p>
             {/* Title + summary */}
             <div className="flex flex-col gap-1.5">
                 <input
@@ -229,7 +250,7 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
             </Section>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <button
                     type="button"
                     disabled={disabled}
@@ -242,7 +263,7 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
                     type="button"
                     disabled={disabled}
                     onClick={build}
-                    className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-opacity disabled:opacity-40 bg-[var(--accent-primary)]"
+                    className="min-h-8 rounded-lg bg-[var(--text-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--text-on-ink)] transition-opacity disabled:opacity-40"
                 >
                     {t('studio_apps_edit.plan_card.build_it', 'Build it')}
                 </button>
@@ -289,11 +310,10 @@ function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled,
                 aria-label={ariaLabel}
                 onChange={(e) => onChange?.(e.target.value)}
                 onBlur={onCommit}
-                className={`min-w-0 flex-1 rounded border bg-transparent px-1.5 outline-none disabled:opacity-60 ${small ? 'py-0.5 text-[11px]' : 'py-1'}`}
-                style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
+                className={`min-w-0 flex-1 rounded border border-[var(--border-default)] bg-transparent px-1.5 text-[var(--text-primary)] outline-none disabled:opacity-60 ${small ? 'py-0.5 text-xs' : 'py-1'}`}
             />
             {subtitle ? (
-                <span className="shrink-0 truncate text-[10px] text-[var(--text-secondary)]" title={subtitle}>{subtitle}</span>
+                <span className="max-w-[42%] text-xs leading-4 text-[var(--text-secondary)]" title={subtitle}>{subtitle}</span>
             ) : null}
             <button
                 type="button"
@@ -325,9 +345,8 @@ function AddRow({ label, small = false, disabled, onAdd }: AddRowProps) {
                 placeholder={label}
                 aria-label={label}
                 onChange={(e) => setValue(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                className={`min-w-0 flex-1 rounded border border-dashed bg-transparent px-1.5 outline-none disabled:opacity-60 ${small ? 'py-0.5 text-[11px]' : 'py-1'}`}
-                style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+                className={`min-w-0 flex-1 rounded border border-dashed border-[var(--border-default)] bg-transparent px-1.5 text-[var(--text-primary)] outline-none disabled:opacity-60 ${small ? 'py-0.5 text-xs' : 'py-1'}`}
             />
             <button
                 type="button"

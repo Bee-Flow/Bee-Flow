@@ -1,13 +1,19 @@
 import { RefreshCw } from 'lucide-react';
 import { useId, useState } from 'react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { useEditorChrome } from '../editor/EditorChromeContext';
+import { hasVisualComponents } from '../editor/visualIdentity';
+import AskAiButton from '../inspector/AskAiButton';
 import { useMayDo } from '../collab/buildRights';
 import { useAppEditor, useInAppEditor } from '../state/AppEditorContext';
 import type { CodeOverview } from './appCodeApi';
 import { declaresCode, useAdoptCurrentBuild, useCodeBuildState, useRunCodeBuild } from './useCodeBuildState';
 
 /** Stale with nothing to take over: the product has no build for the model and schemas of now. */
-const needsBuild = (overview: CodeOverview | undefined): boolean => !!overview && !overview.off && overview.stale === true && !overview.current;
+function needsBuild(overview: CodeOverview | undefined, visual: boolean): boolean {
+    if (!overview || overview.off || overview.current) return false;
+    return overview.stale === true || (visual && overview.build?.status === 'failed');
+}
 
 interface CueProps {
     appId: string | null;
@@ -28,27 +34,43 @@ interface CueProps {
  * the server (appStudio/code/publishGate.mts); this says so before anyone tries.
  */
 /** Build the code again, with whether it runs and what went wrong. */
-function useRebuild(appId: string | null, overview: CodeOverview | undefined, failedText: string) {
-    const runBuild = useRunCodeBuild(appId, overview);
+function useRebuild(appId: string | null, overview: CodeOverview | undefined, visual: boolean, t: TranslateFn) {
+    const runBuild = useRunCodeBuild(appId, overview, visual);
+    const chrome = useEditorChrome();
+    const failedText = visual ? t('studio_component_ui.update_failed', 'Could not update the components.') : t('studio_code.rebuild_failed', 'The code was built again but has problems. Open the code to see them.');
     const [building, setBuilding] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const run = async () => {
         setProblem(null);
         setBuilding(true);
         try {
+            if (visual && (await chrome?.flush?.())?.ok === false) {
+                setProblem(t('studio_component_ui.save_first', 'Save the latest changes before updating.'));
+                return;
+            }
             const out = await runBuild();
             if (out.status !== 'ok') setProblem(failedText);
         } catch (err) {
-            setProblem(err instanceof Error ? err.message : String(err));
+            setProblem(visual ? failedText : err instanceof Error ? err.message : String(err));
         } finally {
             setBuilding(false);
         }
     };
-    return { building, problem, run };
+    const failed = visual && overview?.build?.status === 'failed';
+    return { building, problem: failed && !building ? problem ?? failedText : problem, run };
 }
 
-function RebuildButton({ building, disabled, why, whyId, onClick }: { building: boolean; disabled: boolean; why: string | null; whyId: string | undefined; onClick: () => void }) {
+interface CueState { visual: boolean; stale: boolean; building: boolean; problem: string | null; disabled: boolean; why: string; run: () => void }
+
+function buttonLabel({ visual, building, problem }: CueState, t: TranslateFn) {
+    if (!visual) return building ? t('studio_code.building', 'Building…') : t('studio_code.rebuild', 'Build code again');
+    if (building) return t('studio_component_ui.updating', 'Updating…');
+    return problem ? t('studio_component_ui.retry', 'Retry update') : t('studio_component_ui.update', 'Update components');
+}
+
+function RebuildButton({ state, whyId }: { state: CueState; whyId: string }) {
     const { t } = useTranslation();
+    const { why, disabled, run, building } = state;
     return (
         <button
             type="button"
@@ -56,35 +78,30 @@ function RebuildButton({ building, disabled, why, whyId, onClick }: { building: 
             title={why ?? undefined}
             aria-describedby={whyId}
             disabled={disabled}
-            onClick={onClick}
+            onClick={run}
         >
             <RefreshCw className={`h-3.5 w-3.5${building ? ' animate-spin' : ''}`} aria-hidden="true" />
-            {building ? t('studio_code.building', 'Building…') : t('studio_code.rebuild', 'Build code again')}
+            {buttonLabel(state, t)}
         </button>
     );
 }
 
-interface CueState { stale: boolean; building: boolean; problem: string | null; disabled: boolean; why: string; run: () => void }
-
-/** Next to the publish button: the button, its sentence for screen readers and in its tooltip. */
-function HeaderCue({ stale, building, problem, disabled, why, run }: CueState) {
+/** Both places explain the same issue. The panel has room for a full sentence. */
+function Cue({ state, panel }: { state: CueState; panel: boolean }) {
+    const { t } = useTranslation();
+    const chrome = useEditorChrome();
     const whyId = useId();
+    const { stale, building, visual, problem, disabled, why } = state;
     return (
-        <div className="flex items-center gap-1.5" data-code-rebuild-cue="header">
-            {stale || building ? <RebuildButton building={building} disabled={disabled} why={why} whyId={whyId} onClick={run} /> : null}
-            <span id={whyId} className="sr-only">{why}</span>
-            {problem ? <span className="text-xs text-[var(--error-ink)]" role="alert">{problem}</span> : null}
-        </div>
-    );
-}
-
-/** In a panel: the sentence written out above the button. */
-function PanelCue({ stale, building, problem, disabled, why, run }: CueState) {
-    return (
-        <div className="flex flex-col items-start gap-1.5" data-code-rebuild-cue="panel">
-            {stale ? <p className="text-sm text-[var(--text-primary)]">{why}</p> : null}
-            {stale || building ? <RebuildButton building={building} disabled={disabled} why={null} whyId={undefined} onClick={run} /> : null}
-            {problem ? <span className="text-xs text-[var(--error-ink)]" role="alert">{problem}</span> : null}
+        <div className={panel ? 'flex flex-col items-start gap-1.5' : 'flex flex-wrap items-center gap-1.5'} data-code-rebuild-cue={panel ? 'panel' : 'header'}>
+            <span id={whyId} className={panel ? 'text-sm text-[var(--text-primary)]' : 'sr-only'}>{why}</span>
+            {problem && <span className="text-xs text-[var(--error-ink)]" role="alert">{problem}</span>}
+            {stale || building ? <RebuildButton state={state} whyId={whyId} /> : null}
+            {visual && problem && chrome?.hasAssistant && chrome.askAi && (
+                <AskAiButton disabled={disabled} onClick={() => chrome.askAi?.(t('studio_component_ui.fix_request', 'Find and fix the component update problem. Preserve the layout, data connections, actions and permissions. Check the result.'))}>
+                    {t('studio_component_ui.fix', 'Fix with AI')}
+                </AskAiButton>
+            )}
         </div>
     );
 }
@@ -96,14 +113,16 @@ export default function CodeRebuildCue({ appId, variant = 'header' }: CueProps) 
     // Only an app with code components asks for the build state.
     const { data: overview } = useCodeBuildState(declaresCode(definition) ? appId : null);
     useAdoptCurrentBuild(panel ? null : appId, overview);
-    const { building, problem, run } = useRebuild(appId, overview, t('studio_code.rebuild_failed', 'The code was built again but has problems. Open the code to see them.'));
-    const stale = needsBuild(overview);
-    if (!appId || !declaresCode(definition) || !(stale || building || problem)) return null;
+    const visual = hasVisualComponents(definition);
+    const { building, problem, run } = useRebuild(appId, overview, visual, t);
+    const stale = needsBuild(overview, visual);
+    if (!appId || !declaresCode(definition) || !(stale || building || (!visual && problem))) return null;
     const state: CueState = {
-        stale, building, problem, disabled: building || streamLock, run: () => { void run(); },
-        why: t('studio_code.rebuild_needed', 'The data model or the components changed since the code was built. Build the code again before you publish.'),
+        visual, stale, building, problem, disabled: building || streamLock, run: () => { void run(); },
+        why: visual ? t('studio_component_ui.update_hint', 'Update the components to use the latest changes before publishing.')
+            : t('studio_code.rebuild_needed', 'The data model or the components changed since the code was built. Build the code again before you publish.'),
     };
-    return panel ? <PanelCue {...state} /> : <HeaderCue {...state} />;
+    return <Cue state={state} panel={panel} />;
 }
 
 /**

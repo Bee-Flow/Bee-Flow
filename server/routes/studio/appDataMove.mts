@@ -140,7 +140,7 @@ function answerRefused(res: Response, problems: MoveProblem[]): void {
 /** The value of saveByMoving when it answered the request itself. */
 export const ANSWERED = 'answered' as const;
 
-type SaveBody = { dryRun?: unknown; expectedVersion?: unknown };
+type SaveBody = { dryRun?: unknown; expectedVersion?: unknown; activateBusinessRules?: unknown };
 /** What saveDataModel answers that putSchema reads (ok, notFound, conflict), plus `moved`. */
 /** What putSchema reads off a save-and-move; the save's own refusals were answered already, so they never appear here. */
 export type MovedSave = {
@@ -188,6 +188,11 @@ export async function saveByMoving(res: Response, app: App, model: DataModel, bo
     if (d.serverEngine() !== 'pg' || d.migrating()) return null;
     const state = await d.engineState(app.id);
     if (!state || state.engine === 'pg') return null;
+    if (body.activateBusinessRules || (body.dryRun && model.businessRules)) {
+        const error = 'Finish moving the app data to Postgres before reviewing or activating business rules.';
+        res.status(422).json({ error, errors: [error], code: 'business_rule_invalid' });
+        return ANSWERED;
+    }
     const dryRun = body.dryRun === true;
     const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion as number : null;
     let out: SaveAndMoveResult;

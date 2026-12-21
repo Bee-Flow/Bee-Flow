@@ -13,9 +13,13 @@
  */
 
 const RESULT_SHAPE = {
+    inputShape: {
+        type: 'resultShape', since: 9,
+        description: 'Sequence input types. Optionally use { fields: { key: "string" } } or { type: "number" }. Invalid values are rejected before the first step.',
+    },
     resultShape: {
         type: 'resultShape', since: 4,
-        description: 'The shape of the result this action hands back to app code. '
+        description: 'Action result type. '
             + 'It is the last server result, or what a return step gives: { "fields": { "<name>": "string" | "number" | "boolean" | "date" | "json" | "string[]" } } for an object, or { "type": "<one of those>" } for one value. '
             + 'Needed when an event of a code component declared with returns: true runs this action: the code reads only a result of a declared shape.',
     },

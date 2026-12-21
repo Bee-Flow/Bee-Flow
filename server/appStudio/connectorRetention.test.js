@@ -89,16 +89,18 @@ function depsOver(db, extra = {}, pending = new Map()) {
             return STATEMENT_OPS.batch(db, statements);
         },
         flushRetention: async () => {},
-        stageRetentionAttachments: async (appId, ownerId, ids) => {
+        stageRetentionAttachments: async (appId, ownerId, ids, readReferences) => {
+            const referenced = await readReferences();
             assert.deepEqual([appId, ownerId], [app.id, app.userId]);
             const ledger = new Map((await deps.listAttachments(appId, ownerId)).map(row => [row.id, row]));
             for (const id of ids) {
                 const row = ledger.get(id);
-                if (!row || retired.has(id)) continue;
+                if (!row || retired.has(id) || referenced.has(id)) continue;
                 await deps.deleteAttachment(id, appId, ownerId);
                 retired.add(id);
                 pending.set(row.sha256, { sha: row.sha256, revision: id });
             }
+            return [];
         },
         listRetentionBlobShas: async (appId, ownerId, limit, after = '') => {
             assert.deepEqual([appId, ownerId], [app.id, app.userId]);
@@ -187,6 +189,25 @@ test('the files of deleted rows reach purgeAttachments, double-encoded descripto
     });
 
     assert.deepEqual(purged.sort(), ['f_old1', 'f_old2', 'f_old3']);
+});
+
+test('a plain fileId is queued and a contested file stays queued for a later sync', async () => {
+    const db = openDb();
+    seed(db);
+    ins(db, 'attachments', { id: 'plain', message: 'm_old2', file: JSON.stringify({ fileId: 'legacy' }) });
+    const staged = [];
+    await purge(db, {
+        stageRetentionAttachments: async (_app, _owner, ids, readReferences) => {
+            await readReferences();
+            staged.push(...ids);
+            return ['legacy'];
+        },
+    });
+    assert.ok(staged.includes('legacy'));
+    assert.deepEqual(db.prepare(`SELECT id FROM ${OUTBOX}`).all(), [{ id: 'legacy' }]);
+    await purge(db);
+    assert.deepEqual(db.prepare(`SELECT id FROM ${OUTBOX}`).all(), []);
+    db.close();
 });
 
 test('a purge over the file page size accounts for every deleted attachment and protects live references', async () => {

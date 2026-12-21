@@ -139,7 +139,7 @@ test('the overview answers the build the editor asks for, says when it is stale 
     assert.equal(asked.statusCode, 200, JSON.stringify(asked.body));
     assert.deepEqual([asked.body.build.buildId, asked.body.build.status, asked.body.stale, asked.body.current], [older, 'failed', true, null], 'made for another model: stale, and nothing current yet');
 
-    const now = expectedBuildId({ codeComponents: timelineApp().codeComponents, code: { tree } }, ORDERS_MODEL);
+    const now = expectedBuildId({ ...apps.app_a.definition, code: { tree } }, ORDERS_MODEL);
     await kit.store.saveBuild('app_a', row(now, 'ok', { bundle }));
     const offered = await dispatch({ method: 'GET', url: `/app_a/code?build=${older}` });
     assert.equal(offered.body.current.buildId, now);
@@ -158,12 +158,13 @@ test('a draft pin whose build is gone answers the stored pin as the one to take 
     const { ORDERS_MODEL } = require('../../appStudio/code/code.testkit.mts');
     swaps.swap(dataStore, 'getDataModel', async () => ({ model: ORDERS_MODEL }));
     const tree = `sha256:${'5'.repeat(64)}`;
-    const stored = expectedBuildId({ codeComponents: timelineApp().codeComponents, code: { tree } }, ORDERS_MODEL);
+    const def = timelineApp();
+    const stored = expectedBuildId({ ...def, code: { tree } }, ORDERS_MODEL);
     await kit.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_c', 'u_owner')");
     const bundle = await kit.store.putBlob(TEST_ORG_ID, 'app_c', 'module.exports = {};');
     await kit.store.saveBuild('app_c', { buildId: stored, treeHash: tree, status: 'ok', diagnostics: [], artifacts: { bundle }, sourcemaps: {}, imports: {}, toolchain: 't', createdBy: 'u_owner' });
     const pin = { tree, build: stored, schema: `sha256:${'6'.repeat(64)}`, bundle };
-    apps.app_c = { id: 'app_c', userId: 'u_owner', organizationId: TEST_ORG_ID, definition: { ...timelineApp(), code: { off: 'kept out', ...pin } } };
+    apps.app_c = { id: 'app_c', userId: 'u_owner', organizationId: TEST_ORG_ID, definition: { ...def, code: { off: 'kept out', ...pin } } };
 
     const pruned = `sha256:${'4'.repeat(64)}`;
     const out = await dispatch({ method: 'GET', url: `/app_c/code?build=${pruned}` });
@@ -171,4 +172,47 @@ test('a draft pin whose build is gone answers the stored pin as the one to take 
     assert.deepEqual([out.body.build, out.body.stale, out.body.current.buildId, out.body.current.pin], [null, true, stored, pin]);
     const same = await dispatch({ method: 'GET', url: `/app_c/code?build=${stored}` });
     assert.deepEqual([same.body.build.buildId, same.body.stale, same.body.current], [stored, false, null], 'the stored pin itself is current');
+}));
+
+test('only the pinned bundle reaches a viewer and only intact green bundles reach the owner', () => withSwitchCase(codeComponentsSwitch, ON, async () => {
+    const viewer = h.dispatcher(codeRouter, { session: () => ({ isAuthenticated: true, user: { ...OWNER, id: 'viewer' } }) });
+    const blob = (content) => kit.store.putBlob(TEST_ORG_ID, 'app_b', content);
+    const get = async (send, digest) => (await send({ method: 'GET', url: '/app_b/code/artifacts/' + digest.slice(7) })).statusCode;
+    const save = async (hash, text, status) => {
+        const bundle = await blob(text);
+        const manifest = await blob(JSON.stringify({ bundle }));
+        const build = 'sha256:' + hash.repeat(64);
+        await kit.store.saveBuild('app_b', {
+            buildId: build, treeHash: BUILD, status, artifacts: { bundle, manifest },
+            diagnostics: [], sourcemaps: {}, imports: {}, toolchain: 't', createdBy: 'u_owner',
+        });
+        return { build, bundle, manifest };
+    };
+    const published = await save('1', 'module.exports = { v: 1 };', 'ok');
+    const preview = await save('2', 'module.exports = { v: 2 };', 'ok');
+    const failed = await save('3', 'module.exports = { v: 3 };', 'failed');
+    const app = apps.app_b;
+    app.isPublished = true;
+    app.publishedDefinition = { code: { build: published.build, bundle: published.bundle } };
+    let allowed = true;
+    swaps.swap(studioAppStore, 'canReadStudioAppAsync', async () => allowed);
+    assert.equal(await get(dispatch, preview.bundle), 200, 'immediate owner preview before saving');
+    assert.equal(await get(dispatch, failed.bundle), 404, 'never serve an unsuccessful build');
+    assert.equal(await get(dispatch, published.manifest), 404, 'never serve metadata through the frame URL');
+    assert.equal(await get(viewer, published.bundle), 200);
+    assert.equal(await get(viewer, preview.bundle), 404);
+    assert.equal(await get(viewer, published.manifest), 404);
+    allowed = false;
+    assert.equal(await get(viewer, published.bundle), 404, 'outside the audience');
+    allowed = true;
+    app.isPublished = false;
+    assert.equal(await get(viewer, published.bundle), 404);
+    app.isPublished = true;
+    app.publishedDefinition.code.bundle = preview.bundle;
+    assert.equal(await get(viewer, published.bundle), 404, 'the pin must agree with the stored build');
+    assert.equal(await get(viewer, preview.bundle), 404);
+    app.publishedDefinition.code.bundle = published.bundle;
+    await kit.query('UPDATE studio_app_code_blobs SET content = $1 WHERE app_id = $2 AND sha256 = $3', [Buffer.from('damaged'), 'app_b', published.bundle]);
+    assert.equal(await get(dispatch, published.bundle), 404);
+    assert.equal(await get(viewer, published.bundle), 404);
 }));

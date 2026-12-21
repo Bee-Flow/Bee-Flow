@@ -462,6 +462,22 @@ test('app_trigger: a type violation names the param', async () => {
     assert.strictEqual(runnerCalls.length, 0);
 });
 
+test('app_trigger file: do not mint links for inaccessible attachments, even inside the same app', async () => {
+    automations.set('auto-files', appTriggerAutomation('auto-files', [{ name: 'doc', type: 'file', required: true }]));
+    const step = { kind: 'run_automation', automationId: 'auto-files' };
+    const run = () => actionExecutor.executeDataStep(app, modelWith(tableWith()), step, {
+        viewerId: 'viewer', role: 'member', viewer: { id: 'viewer' },
+        formValues: { doc: { kind: 'studio_attachment', fileId: 'private' } },
+    });
+    seedAttachment('private', { recordId: 'restricted' });
+    assert.equal((await run()).ok, false);
+    assert.equal(runnerCalls.length, 0);
+    assert.equal(tmpUrlCalls.length, 0);
+    seedAttachment('private', { isOwnUpload: true });
+    assert.equal((await run()).ok, true);
+    assert.equal(tmpUrlCalls.length, 1);
+});
+
 test('app_trigger file: descriptor verified in the ledger and expanded with a signed url', async () => {
     automations.set('auto-f1', appTriggerAutomation('auto-f1', [{ name: 'doc', type: 'file', required: true }]));
     seedAttachment('att-1');

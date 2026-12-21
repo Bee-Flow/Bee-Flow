@@ -1,5 +1,6 @@
-import { act, render, renderHook, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { AppEditorProvider } from '@/components/admin/Studio/AppStudio/state/AppEditorContext';
 import { screenApp } from '@/test/appScreenRender';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import AppRenderer from '../../AppRenderer';
@@ -41,6 +42,78 @@ describe('valuesWithDefaults', () => {
 });
 
 describe('CodeComponentHost', () => {
+    it('holds a new editor placement’s inputs during the artifact fetch and until the frame applies its update', async () => {
+        const client = testQueryClient();
+        client.setQueryData(['app-code-editor-runtime'], 'void 0;');
+        client.setQueryData(['app-code-artifact', 'app_1', BUNDLE], 'module.exports = {};');
+        const view = (bundle: string, title: string) => {
+            const instance = node({ values: { title: { kind: 'static', value: title } } });
+            const definition = { ...screenApp([instance]), code: { ...PIN, bundle }, codeComponents: { OrderTable: { visual: true } } };
+            return withQueryClient(
+                <AppEditorProvider><DataProvider appId="app_1">
+                    <AppRenderer definition={definition} screenId="scr_case" mode="edit" />
+                </DataProvider></AppEditorProvider>, client);
+        };
+        let complete!: (answer: Response) => void;
+        const artifact = new Promise<Response>(resolve => { complete = resolve; });
+        const request = vi.spyOn(globalThis, 'fetch').mockReturnValue(artifact);
+        try {
+            const { rerender, container } = render(view(BUNDLE, 'Orders'));
+            const frame = container.querySelector('iframe')!;
+            const sent = vi.spyOn(frame.contentWindow!, 'postMessage');
+            const seen = () => sent.mock.calls.map(([message]) => message);
+            rerender(view('sha256:' + 'b'.repeat(64), 'Next orders'));
+            await waitFor(() => expect(request).toHaveBeenCalled());
+            expect(seen()).toEqual([]);
+            await act(async () => complete(new Response('module.exports = { OrderTable: () => null };')));
+            await waitFor(() => expect(seen()).toContainEqual(expect.objectContaining({ type: 'bf-project-update' })));
+            expect(container.querySelector('iframe')).toBe(frame);
+            expect(seen()).toHaveLength(1);
+            const { attempt } = seen()[0] as { attempt: number };
+            const data = { type: 'bf-react-event', event: 'studio.refresh', value: { state: 'applied', attempt } };
+            act(() => { window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data })); });
+            expect(seen()).toContainEqual({ type: 'bf-react-props', props: { title: 'Next orders' } });
+        } finally {
+            request.mockRestore();
+        }
+    });
+
+    it('never replaces the checked component or re-enables a disabled placement from a stored formula', () => {
+        const computed = { component: { kind: 'formula', expr: '"OtherCard"' }, enabled: 'true' };
+        const enabled = draw({ ...node(), computed }, PIN, 'run');
+        expect(enabled.container.querySelector('iframe')).toHaveAttribute('title', 'OrderTable');
+        enabled.unmount();
+        const disabled = draw({ ...node({ enabled: false }), computed }, PIN, 'edit');
+        expect(disabled.container.querySelector('iframe')).toBeNull();
+    });
+
+    it('keeps the same project document across full screens and resets it at a viewer or access change', () => {
+        const client = testQueryClient();
+        client.setQueryData(['app-code-runtime'], 'void 0;');
+        client.setQueryData(['app-code-artifact', 'app_1', BUNDLE], 'module.exports = {};');
+        const base = screenApp([]);
+        const screens = ['Overview', 'Details'].map(name => ({
+            ...base.screens![0], id: 'scr_' + name, kind: 'code', name,
+            sections: [{ id: 'sec_' + name, children: [{ ...node({ component: name }), id: 'cmp_' + name }] }],
+        }));
+        const definition = { ...base, code: PIN, codeComponents: { Overview: { visual: true }, Details: { visual: true } }, screens };
+        const view = (name: string, id = 'a', orgId = 'north', role = 'reader') => withQueryClient(
+            <DataProvider appId="app_1"><AppRenderer definition={definition} screenId={'scr_' + name} mode="run"
+                currentUser={{ id, orgId }} previewRole={role} /></DataProvider>, client);
+        const { rerender, container } = render(view('Overview'));
+        const frame = () => container.querySelector('iframe');
+        const start = frame();
+        expect(start).toHaveAttribute('title', 'App screen');
+        rerender(view('Details'));
+        expect(container.querySelector('[data-app-screen="scr_Details"]')).not.toBeNull();
+        expect(frame()).toBe(start);
+        for (const [id, org, role] of [['b', 'north', 'reader'], ['b', 'south', 'reader'], ['b', 'south', 'writer']]) {
+            const previous = frame();
+            rerender(view('Details', id, org, role));
+            expect(frame()).toBeTruthy();
+            expect(frame()).not.toBe(previous);
+        }
+    });
     it('draws a pinned instance in a sealed frame', () => {
         const { container } = draw(node(), PIN, 'run');
         expect(container.querySelector('[data-app-code-component="drawn"]')).not.toBeNull();

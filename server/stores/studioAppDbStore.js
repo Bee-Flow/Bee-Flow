@@ -88,6 +88,7 @@ if (isPg()) {
     const separate = appData.isSeparate();
 
     const engine = createPgAppEngine({
+        businessRules: true,
         runQuery: db.run,
         getClient: separate ? appData.getAppDataClient : db.getClient,
         // The ownership check reads studio_apps in the core database, with the engine's own cache;
@@ -153,7 +154,10 @@ if (isPg()) {
     const { applyPlanTolerantly } = require('../appStudio/dataModel');
     const { assertPageStatement } = require('./lib/sqliteStatementGuard');
 
+    const { migrationStamp } = require('./lib/appEngineLimits.mts');
+    const { beforeSqlitePlan, installSqlite } = require('./lib/appRuleTransactions.mts');
     const engine = createSqliteBlobEngine({
+        businessRules: true,
         workDir: process.env.STUDIO_APP_DB_WORK_DIR || path.join(os.tmpdir(), 'beeflow-studio-app-dbs'),
         buildKey: (/** @type {string} */ ownerId, /** @type {string} */ appId) => storageStore.buildStudioAppKey(ownerId, appId),
         metaTable: 'studio_apps',
@@ -212,16 +216,11 @@ if (isPg()) {
      * @param {string[]} orderedDDL
      * @param {string} ownerId
      * @param {string} id
+     * @param {{ targetVersion?: number | null, probes?: any[], rulePolicy?: import('./lib/businessRules/policy.mts').Policy }} [opts]
      */
-    async function applyMigration(ownerId, id, orderedDDL, { targetVersion = null, probes = [] } = {}) {
-        if (!Array.isArray(orderedDDL)) {
-            throw new Error('applyMigration requires an array of DDL strings');
-        }
-        if (orderedDDL.length > 500) {
-            throw new Error('applyMigration supports at most 500 statements per call');
-        }
-        const stampVersion = (Number.isInteger(targetVersion) && targetVersion >= 0) ? targetVersion : null;
-        if (orderedDDL.length === 0 && stampVersion === null) return { applied: 0, skipped: [] };
+    async function applyMigration(ownerId, id, orderedDDL, { targetVersion = null, probes = [], rulePolicy } = {}) {
+        const stampVersion = migrationStamp(orderedDDL, targetVersion);
+        if (orderedDDL.length === 0 && stampVersion === null && !rulePolicy) return { applied: 0, skipped: [] };
 
         const entry = await engine.getWriteHandle(ownerId, id);
         // This override reaches past the engine's write guards (it holds entry.db
@@ -234,11 +233,13 @@ if (isPg()) {
         const probeList = Array.isArray(probes) ? probes : [];
         for (const pr of probeList) assertPageStatement(pr.sql);
         const tx = entry.db.transaction(() => {
+            const before = rulePolicy && beforeSqlitePlan(entry.db, rulePolicy);
             const res = applyPlanTolerantly(entry.db, orderedDDL, { probes: probeList });
+            if (rulePolicy) installSqlite(entry.db, rulePolicy, before);
             if (stampVersion !== null) entry.db.pragma(`user_version = ${stampVersion}`);
             return res;
         });
-        const { applied, skipped, probed } = tx();
+        const { applied, skipped, probed } = rulePolicy ? tx.immediate() : tx();
         // Persist through the engine's own flush pipeline (RustFS blob +
         // studio_apps db_sha256/db_size metadata). `dirty` is the handle contract
         // the engine's own write paths set before scheduling a flush.

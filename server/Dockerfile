@@ -21,6 +21,7 @@ RUN apt-get update \
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 COPY package*.json ./
+COPY scripts/build-studio-compiler.mjs scripts/studio-compiler.c ./scripts/
 
 # `npm ci` never rewrites the lockfile, so this layer is only rebuilt when
 # package*.json changes; a lockfile out of sync with package.json fails loudly.
@@ -139,6 +140,16 @@ RUN git init -q . \
 # Replace before the final COPY so the original binary is absent from every
 # published layer. Fail the build if npm and the pinned source drift apart.
 FROM deps AS runtime-deps
+# Build the audited SQLite source, retaining better-sqlite3's compile options.
+# Remove all prebuilds so a missing native build cannot silently fall back.
+COPY scripts/patch-sqlite-fts5.mjs ./scripts/
+RUN node scripts/patch-sqlite-fts5.mjs \
+    && cd node_modules/better-sqlite3 \
+    && rm -rf prebuilds \
+    && npm run build-release \
+    && test -s build/Release/better_sqlite3.node \
+    && rm -rf build/Release/obj.target build/Release/.deps build/Release/sqlite3.a
+
 RUN --mount=type=bind,from=tsc-build,source=/out,target=/out \
     set -eu; \
     compiler="node_modules/@typescript/typescript-linux-$(node -p process.arch)/lib/tsc"; \
@@ -239,7 +250,7 @@ RUN mkdir -p /app/sbom /app/data /components && chown node:node /app/data /compo
 
 # These utilities/modules have no application call sites. Removing their
 # entry points and privilege bits bounds the remaining OS advisory reviews.
-RUN rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp \
+RUN rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp /usr/bin/lslogins \
     && find /usr -type f -path '*/Archive/Tar*' -delete \
     && find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec chmod a-s {} +
 

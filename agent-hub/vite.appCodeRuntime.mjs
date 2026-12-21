@@ -14,32 +14,37 @@ import { bundleCmsReactRuntime } from './vite.cmsReactRuntime.mjs'
  */
 export const VIRTUAL_ID = 'virtual:app-code-runtime'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
+const EDITOR_ID = 'virtual:app-code-editor-runtime'
 
 /** @param {{ root?: string }} [options] */
 export function appCodeRuntime({ root = import.meta.dirname } = {}) {
     const dirs = ['src/appCode', 'src/marketing/reactBlock/runtime'].map((d) => path.resolve(root, d))
-    const entry = path.resolve(root, 'src/appCode/runtime/entry.ts')
-    /** @type {Promise<string> | null} */
-    let pending = null
-    const bundle = () => {
-        if (!pending) pending = bundleCmsReactRuntime(root, entry).catch((err) => { pending = null; throw err })
-        return pending
-    }
+    const entries = new Map([
+        [RESOLVED_ID, path.resolve(root, 'src/appCode/runtime/entry.ts')],
+        ['\0' + EDITOR_ID, path.resolve(root, 'src/appCode/runtime/editorEntry.ts')],
+    ])
+    /** @type {Map<string, Promise<string>>} */
+    const pending = new Map()
     return {
         name: 'beeflow-app-code-runtime',
         resolveId(id) {
-            return id === VIRTUAL_ID ? RESOLVED_ID : null
+            return entries.has('\0' + id) ? '\0' + id : null
         },
         async load(id) {
-            if (id !== RESOLVED_ID) return null
-            return `export default ${JSON.stringify(await bundle())};`
+            const entry = entries.get(id)
+            if (!entry) return null
+            if (!pending.has(id)) pending.set(id, bundleCmsReactRuntime(root, entry, id !== RESOLVED_ID)
+                .catch((err) => { pending.delete(id); throw err }))
+            return `export default ${JSON.stringify(await pending.get(id))};`
         },
         configureServer(server) {
             server.watcher.on('change', (file) => {
                 if (!dirs.some((dir) => file.startsWith(dir + path.sep))) return
-                pending = null
-                const mod = server.moduleGraph.getModuleById(RESOLVED_ID)
-                if (mod) server.moduleGraph.invalidateModule(mod)
+                pending.clear()
+                for (const id of entries.keys()) {
+                    const mod = server.moduleGraph.getModuleById(id)
+                    if (mod) server.moduleGraph.invalidateModule(mod)
+                }
             })
         },
     }

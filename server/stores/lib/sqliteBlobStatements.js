@@ -15,6 +15,8 @@
  */
 
 const { attachmentIds, enqueueAttachments } = require('./retentionAttachmentOutbox.mts');
+const { captureAfter, enforceSqlite } = require('./appRuleTransactions.mts');
+const { actorFor } = require('./businessRules/actor.mts');
 const { assertPageStatement } = require('./sqliteStatementGuard');
 
 const MAX_SQL_BYTES = 500_000;
@@ -132,7 +134,7 @@ const STATEMENT_OPS = {
     /** Tables, their columns, and column types. */
     schema(db) {
         const tables = /** @type {{ name: string, sql: string }[]} */ (db
-            .prepare("SELECT name, sql FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")
+            .prepare("SELECT name, sql FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_bf_business_rules','_bf_submissions') ORDER BY name")
             .all());
         const out = [];
         for (const t of tables) {
@@ -157,7 +159,8 @@ const STATEMENT_OPS = {
      * SQL (several CREATE TABLEs at once) via `db.exec`. With `params`, runs
      * one prepared statement and returns `{ changes, lastInsertRowid }`.
      */
-    exec(db, sql, params = []) {
+    exec(db, sql, params = [], actor = null) {
+        if (actor) return enforceSqlite(db, actor, () => STATEMENT_OPS.exec(db, sql, params));
         validateSql(sql);
         const safeParams = normalizeParams(params);
         if (safeParams.length === 0 && /;\s*\S/.test(sql.trim())) {
@@ -170,9 +173,10 @@ const STATEMENT_OPS = {
     },
 
     /** A series of `{ sql, params? }` in one transaction; per-statement results, each read capped at `rowCap`. */
-    batch(db, statements, rowCap = DEFAULT_STATEMENT_ROW_CAP) {
+    batch(db, statements, rowCap = DEFAULT_STATEMENT_ROW_CAP, actor = null, captures = undefined) {
+        if (actor) return enforceSqlite(db, actor, after => STATEMENT_OPS.batch(db, statements, rowCap, null, after));
         validateBatch(statements, 'batch');
-        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], returnDeleted?: boolean, retentionFileFields?: string[], expectChanges?: boolean }[]} */ stmts) => {
+        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], returnDeleted?: boolean, retentionFileFields?: string[], expectChanges?: boolean, captureAfter?: string }[]} */ stmts) => {
             const results = [];
             for (let i = 0; i < stmts.length; i++) {
                 const s = stmts[i];
@@ -183,8 +187,10 @@ const STATEMENT_OPS = {
                     if (!stmt.reader || !/^DELETE\s/i.test(s.sql)) throw new Error('Expected DELETE RETURNING');
                     results.push(deletionReceipt(db, stmt.all(...params), rowCap, s.retentionFileFields));
                 } else if (stmt.readonly) {
-                    const rows = params.length ? stmt.all(...params) : stmt.all();
-                    results.push({ rows: rows.length > rowCap ? rows.slice(0, rowCap) : rows });
+                    const read = () => stmt.all(...params).slice(0, rowCap);
+                    const snapshot = { rows: read() };
+                    captureAfter(captures, s.captureAfter, () => { snapshot.rows = read(); });
+                    results.push(snapshot);
                 } else {
                     const res = runResult(params.length ? stmt.run(...params) : stmt.run());
                     // A statement that MUST change a row: none changed rolls the batch back.
@@ -269,10 +275,10 @@ function createReadApi({ getHandle, runner, rowCap }) {
 }
 
 /**
- * @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], scheduleFlush: ReturnType<typeof import('./sqliteBlobFlush').createFlusher>['scheduleFlush'], entityLabel: string, runner: StatementRunner, rowCap: () => number }} deps
+ * @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], businessRules?: boolean, scheduleFlush: ReturnType<typeof import('./sqliteBlobFlush').createFlusher>['scheduleFlush'], entityLabel: string, runner: StatementRunner, rowCap: () => number }} deps
  *   getHandle (loader), scheduleFlush (flusher), entityLabel, runner, rowCap (as in createReadApi).
  */
-function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap }) {
+function createWriteApi({ businessRules = false, getHandle, scheduleFlush, entityLabel, runner, rowCap }) {
     /**
      * Return the writable handle. In single-replica mode this is just
      * getHandle; the accessor exists so future lease-based multi-replica
@@ -304,7 +310,7 @@ function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap 
         const safeParams = normalizeParams(params);
         const entry = await getWriteHandle(ownerId, id);
         assertWritable(entry);
-        const result = await runner.run(entry, 'exec', [sql, safeParams]);
+        const result = await runner.run(entry, 'exec', [sql, safeParams, businessRules ? actorFor(id) : null]);
         scheduleFlush(id);
         return result;
     }
@@ -320,7 +326,7 @@ function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap 
         for (const s of statements) validateSql(s?.sql);
         const entry = await getWriteHandle(ownerId, id);
         assertWritable(entry);
-        const results = await runner.run(entry, 'batch', [statements, rowCap()]);
+        const results = await runner.run(entry, 'batch', [statements, rowCap(), businessRules ? actorFor(id) : null]);
         scheduleFlush(id);
         return results;
     }

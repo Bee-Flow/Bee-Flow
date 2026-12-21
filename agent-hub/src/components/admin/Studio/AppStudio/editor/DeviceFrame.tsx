@@ -114,6 +114,7 @@ export default function DeviceFrame({ device, children }: { device: FramedDevice
                 <div ref={boxRef} className="h-full max-w-full shrink-0 overflow-hidden rounded-xl border border-[var(--border-default)] shadow-lg">
                     <iframe
                         ref={frameRef}
+                        data-studio-device=""
                         title={t('studio_apps_device.frame_title', 'App preview at {device} width', { device: label })}
                         srcDoc={SRC_DOC}
                         onLoad={onLoad}

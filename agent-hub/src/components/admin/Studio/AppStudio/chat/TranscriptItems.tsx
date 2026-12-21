@@ -1,4 +1,7 @@
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
+import { useMemo } from 'react';
+import { transcriptImage } from '@/hooks/appBuilderStream/images';
+import { plainLine } from './conversationCopy';
 import { friendlyBuilderError } from './builderPaneModel';
 import useTranslation from '@/hooks/useTranslation';
 
@@ -24,19 +27,22 @@ export interface StagedImage {
  */
 export function ScreenshotItem({ item }: { item: TranscriptImage }) {
     const { t } = useTranslation();
-    const fromUser = !!item.fromUser;
+    const valid = useMemo(() => transcriptImage(item.dataUrl), [item.dataUrl]);
+    if (!valid) return null;
+    const fromUser = item.fromUser === true;
+    const caption = fromUser && typeof item.caption === 'string' ? item.caption : plainLine(item.caption);
     return (
         <figure
             className={`overflow-hidden rounded-lg border ${fromUser ? 'max-w-[70%] self-end' : 'w-full'} [border-color:var(--border-default)] [background:var(--bg-secondary)]`}
         >
             <img
                 src={item.dataUrl}
-                alt={item.caption || (fromUser ? t('studio_apps_edit.chat.image_attached', 'Image you attached') : t('studio_apps_edit.chat.screenshot_alt', 'Screenshot of the app'))}
-                className="block w-full"
+                alt={caption || (fromUser ? t('studio_apps_edit.chat.image_attached', 'Image you attached') : t('studio_apps_edit.chat.screenshot_alt', 'Screenshot of the app'))}
+                className="block max-h-[45dvh] w-full object-contain"
             />
-            {item.caption ? (
+            {caption ? (
                 <figcaption className="px-2.5 py-1.5 text-[11px] text-[var(--text-tertiary)]">
-                    {item.caption}
+                    {caption}
                 </figcaption>
             ) : null}
         </figure>
@@ -65,9 +71,9 @@ export function StagedImages({ images, onRemove, disabled = false }: { images: S
                         onClick={() => onRemove(img.id)}
                         disabled={disabled}
                         aria-label={t('studio_apps_edit.chat.remove_image', 'Remove {name}', { name: img.name })}
-                        className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border shadow-sm transition-opacity disabled:opacity-40 [border-color:var(--border-default)] [background:var(--bg-primary)] [color:var(--text-secondary)]"
+                        className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition-opacity disabled:opacity-40 [border-color:var(--border-default)] [background:var(--bg-primary)] [color:var(--text-secondary)]"
                     >
-                        <X size={10} aria-hidden="true" />
+                        <X size={13} aria-hidden="true" />
                     </button>
                 </li>
             ))}

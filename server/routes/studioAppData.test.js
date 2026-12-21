@@ -19,6 +19,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const Database = require('better-sqlite3');
+const { STATEMENT_OPS } = require('../stores/lib/sqliteBlobStatements');
+const { actorFor } = require('../stores/lib/businessRules/actor.mts');
 const { directoryModel, insertTaskRow, norm, appFixtureStore, baseModel } = require('../testUtils/studioAppDataHarness');
 const stub = (path, exports) => { const filename = require.resolve(path); require.cache[filename] = { id: filename, filename, loaded: true, exports }; };
 const apps = new Map();
@@ -88,16 +90,12 @@ stub('../stores/studioAppDbStore', {
     },
     exec: async (ownerId, appId, sql, params = []) => {
         dbCalls.push({ op: 'exec', ownerId, appId, sql, params });
-        const r = memdb.prepare(sql).run(...norm(params));
-        return { changes: r.changes, lastInsertRowid: Number(r.lastInsertRowid) };
+        return STATEMENT_OPS.exec(memdb, sql, params, actorFor(appId));
     },
     sizeBytes: async () => dbSize,
     batch: async (ownerId, appId, statements) => {
         dbCalls.push({ op: 'batch', ownerId, appId, statements });
-        return memdb.transaction(() => statements.map((st) => {
-            const stmt = memdb.prepare(st.sql);
-            return stmt.readonly ? { rows: stmt.all(...norm(st.params)) } : { changes: stmt.run(...norm(st.params)).changes };
-        }))();
+        return STATEMENT_OPS.batch(memdb, statements, undefined, actorFor(appId));
     },
 });
 
@@ -570,6 +568,14 @@ test('owner PUT schema { dryRun } answers the preview and saves nothing; a save 
     assert.strictEqual((await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel(), onUnconvertible: 'drop' } })).statusCode, 400);
 });
 
+const { checkRulePreview, checkRuleWrites } = require('../testUtils/rulePreview.testkit');
+test('rule preview uses the owned app, tests both examples and exposes no row data', async () => {
+    await checkRulePreview({ makeApp, seedRow, dispatch, dbCalls, saveModelCalls, OWNER, onSave(saved) { nextSaveResult = saved; } });
+});
+test('record routes check the active rules with real roles and hidden rows', async () => {
+    await checkRuleWrites({ memdb, makeApp, seedRow, dispatch, membership, ORG });
+});
+
 test('owner PUT schema: refused conversion and failed migration are 422 with their code and details', async () => {
     const app = makeApp();
     nextSaveResult = { ok: false, conversionRefused: true, conversions: [{ table: 't', field: 'f', unconvertible: 2 }] };
@@ -597,32 +603,8 @@ test('owner PUT schema: a type change outside the safe pairs is 422 conversion_u
     assert.deepStrictEqual([dry.statusCode, dry.body.code], [422, 'conversion_unsupported']);
 });
 
-test('owner can add + remove members', async () => {
-    const app = makeApp();
-    const add = await dispatch({ method: 'POST', url: `/${app.id}/members`, user: OWNER, body: { userId: 'newbie', roleKey: 'manager' } });
-    assert.strictEqual(add.statusCode, 200);
-    assert.deepStrictEqual(memberMutations.at(-1), { op: 'add', appId: app.id, ownerId: OWNER, memberUserId: 'newbie', roleKey: 'manager' });
-    const rem = await dispatch({ method: 'DELETE', url: `/${app.id}/members/newbie`, user: OWNER });
-    assert.strictEqual(rem.statusCode, 200);
-    assert.strictEqual(memberMutations.at(-1).op, 'remove');
-});
-
-test('adding a member with a roleKey NOT in the model → 422 { error:invalid_role, roleKey, validRoles }', async () => {
-    const app = makeApp(); // model roles: manager, member
-    const r = await dispatch({ method: 'POST', url: `/${app.id}/members`, user: OWNER, body: { userId: 'x', roleKey: 'ghost' } });
-    assert.strictEqual(r.statusCode, 422);
-    assert.strictEqual(r.body.error, 'invalid_role');
-    assert.strictEqual(r.body.roleKey, 'ghost');
-    assert.deepStrictEqual([...r.body.validRoles].sort(), ['manager', 'member']);
-    assert.strictEqual(memberMutations.length, 0, 'no member row written');
-});
-
-test('omitted roleKey defaults to the built-in "member" and is accepted, even with no data model', async () => {
-    const app = makeApp();
-    models.delete(app.id); // no data model at all → valid roles = ['member']
-    const r = await dispatch({ method: 'POST', url: `/${app.id}/members`, user: OWNER, body: { userId: 'plain' } });
-    assert.strictEqual(r.statusCode, 200);
-    assert.strictEqual(memberMutations.at(-1).roleKey, 'member');
+require('./studioAppData.roles.testkit')({
+    dispatch, makeApp, ORG, OWNER, membership, models, memberMutations, saveModelCalls, dbCalls,
 });
 
 // ── IDOR: every engine call carries the app OWNER as the ownerId scope ──

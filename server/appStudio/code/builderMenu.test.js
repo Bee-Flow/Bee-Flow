@@ -46,6 +46,9 @@ switchMatrix(test, codeComponentsSwitch, async ({ on, orgId }) => {
         assert.match(note, /when no catalogue component fits/);
         assert.match(note, /app_code_component .* app_add_components \{ type: "code_component"/s);
         assert.match(note, /in the language they write in/);
+        assert.match(note, /vars:.*each placement.*useVariable/);
+        assert.match(note, /Never claim cross-screen persistence from a single-component test/);
+        assert.match(note, /Props stay fixed.*emit:save.*mocks\.vars/);
         assert.match(note, /every new code component, keep a component test: .*app_upsert_test \{ kind: "component"/s, 'the rule: a component test per new code component');
         assert.match(note, /app_code_screen \{ name, component \}/);
     } else {
@@ -70,7 +73,7 @@ test('a small owner model can finish, render and test a code screen and inspect 
         const menu = codeToolMenu(base, TOOL_SCHEMAS, state, 'core');
         const owner = new Set(namesOf(menu));
         const note = renderCodeComponentsNote(state);
-        for (const name of ['app_set_shell', 'app_set_nav_groups', 'app_get_action', 'app_update_step', 'app_find_nodes', 'app_get_node', 'app_set_variables', 'app_upsert_dataset', 'app_update_screen', 'app_dry_run', 'app_get_data_model']) {
+        for (const name of ['app_set_shell', 'app_set_nav_groups', 'app_reorder_screens', 'app_get_action', 'app_update_step', 'app_find_nodes', 'app_get_node', 'app_set_variables', 'app_upsert_dataset', 'app_update_screen', 'app_dry_run', 'app_get_data_model']) {
             assert.ok(owner.has(name), name);
         }
         for (const name of ['app_code_render', 'app_code_screen', 'app_code_list', 'app_upsert_test', 'app_run_tests']) assert.equal(owner.has(name), state.on, name);

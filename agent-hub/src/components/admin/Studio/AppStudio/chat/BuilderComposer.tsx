@@ -5,25 +5,28 @@
  * model tier on the left, attach and Send/Stop on the right. Alt+M cycles
  * the work mode.
  */
-import { ArrowUp, ImagePlus, Square } from 'lucide-react';
+import { ArrowUp, ImagePlus, Square, MousePointer2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClipboardEvent, ChangeEvent, KeyboardEvent, RefObject } from 'react';
+import type { ClipboardEvent, ChangeEvent, KeyboardEvent, RefObject, SetStateAction } from 'react';
 import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, dataUrlBytes, imageFilesFrom, prepareComposerImages } from './composerImages';
 import { StagedImages } from './TranscriptItems';
 import type { StagedImage } from './TranscriptItems';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
 import useTranslation from '@/hooks/useTranslation';
-import ModelTierSelector from '@/components/licensing/ModelTierSelector';
-import WorkModePicker from '@/components/automation/Builder/chat/WorkModePicker';
+import ComposerOptions from './ComposerOptions';
+import { useOptionalAppEditor } from '../state/AppEditorContext';
+import { findNode } from '../state/definitionOps';
+import { useEditorChrome } from '../editor/EditorChromeContext';
+import { displayNodeName } from './WhatChanged';
 import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builder/chat/workModeShortcut';
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
-import { APP_MODE_KEY_PREFIX, APP_WORK_MODES } from './appWorkModes';
+import { APP_WORK_MODES } from './appWorkModes';
 import type { ExtraTierOption } from '@/components/licensing/ModelTierSelector';
-import useComposerDraft from './useComposerDraft';
+import useComposerDraft, { draftContextFor } from './useComposerDraft';
 import type { ComposerDraft } from './useComposerDraft';
 
-interface BuilderComposerProps {
+export interface BuilderComposerProps {
     initialPrompt: string;
     prepared?: boolean;
     busy: boolean;
@@ -54,22 +57,35 @@ interface BuilderComposerProps {
 /** Screenshots staged until send, and the three ways they arrive. */
 function useStagedImages(busy: boolean) {
     const { t } = useTranslation();
-    const [images, setImages] = useState<StagedImage[]>([]);
-    // Read by the async staging path (which starts before the next render) so
-    // back-to-back pastes count against the same budget.
+    const [images, showImages] = useState<StagedImage[]>([]);
+    const [preparing, setPreparing] = useState(false);
     const imagesRef = useRef(images);
-    useEffect(() => { imagesRef.current = images; }, [images]);
+    const queue = useRef(Promise.resolve());
+    const setImages = useCallback((update: SetStateAction<StagedImage[]>) => {
+        const next = typeof update === 'function' ? update(imagesRef.current) : update;
+        imagesRef.current = next;
+        showImages(next);
+    }, []);
 
-    // Stage image files from a paste, a drop or the file picker. Errors are
-    // per-file, so one unusable screenshot never swallows the rest.
-    const stageImageFiles = useCallback(async (files: FileList | File[] | null) => {
-        if (!files || !files.length) return;
-        const staged = imagesRef.current;
-        const stagedBytes = staged.reduce((sum, img) => sum + dataUrlBytes(img.dataUrl), 0);
-        const { images: added, errors } = await prepareComposerImages(files, staged.length, t, stagedBytes);
-        if (added.length) setImages((prev) => [...prev, ...added].slice(0, MAX_IMAGES_PER_TURN));
-        for (const err of errors) toast.error(err);
-    }, [t]);
+    // A paste may still be resizing when a second one arrives. Share its count
+    // and byte budget, preserve order, and keep Send off until both are ready.
+    const stageImageFiles = useCallback((files: FileList | File[] | null) => {
+        if (!files?.length) return;
+        const batch = Array.from(files);
+        setPreparing(true);
+        const job = queue.current.then(async () => {
+            const staged = imagesRef.current;
+            const bytes = staged.reduce((sum, img) => sum + dataUrlBytes(img.dataUrl), 0);
+            const { images: added, errors } = await prepareComposerImages(batch, staged.length, t, bytes);
+            if (added.length) setImages(current => [...current, ...added]);
+            for (const err of errors) toast.error(err);
+        }).catch(() => {
+            toast.error(t('studio_apps_edit.composer_images.unreadable', '{name} could not be read.', { name: batch[0].name }));
+        }).finally(() => {
+            if (job === queue.current) setPreparing(false);
+        });
+        queue.current = job;
+    }, [t, setImages]);
 
     // Ctrl+V of a screenshot — the primary way a user shows the builder what
     // they want. Only swallow the paste when it actually carries an image, so
@@ -91,9 +107,9 @@ function useStagedImages(busy: boolean) {
 
     const removeImage = useCallback((id: string) => {
         setImages((prev) => prev.filter((img) => img.id !== id));
-    }, []);
+    }, [setImages]);
 
-    return { images, setImages, onPaste, onPickFiles, removeImage };
+    return { images, setImages, preparing, onPaste, onPickFiles, removeImage };
 }
 
 function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: ChangeEvent<HTMLInputElement>) => void }) {
@@ -120,7 +136,7 @@ function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: C
                 title={full
                     ? t('app_studio.builder.chat.attach_limit', 'You can attach up to {n} images', { n: MAX_IMAGES_PER_TURN })
                     : t('app_studio.builder.chat.attach_title', 'Attach an image (or paste a screenshot)')}
-                className="rounded-md p-1.5 transition-opacity disabled:opacity-40 text-[var(--text-tertiary)]"
+                className="inline-flex size-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-40"
             >
                 <ImagePlus size={16} aria-hidden="true" />
             </button>
@@ -128,46 +144,73 @@ function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: C
     );
 }
 
-type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier' | 'onTierChange' | 'forcedTier' | 'workMode' | 'onWorkModeChange' | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange' | 'teamOption'>;
-
-/** The toolbar's left half: the work mode (absent on a pinned-tier mount) and the model tier. */
-function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, teamOption = null }: ModeAndTierProps) {
+function Selection({ draft, input }: { draft: BuilderComposerProps['draft']; input: string }) {
     const { t } = useTranslation();
-    // The picker of the depths also holds Team: it shows where either is on offer.
-    const hasTiers = Object.keys(modelTiers || {}).length > 0 || !!teamOption;
-    // Wraps, so a narrow pane puts the tier on a line of its own: side by side, the fixed-width tier pill squeezed the
-    // work mode's name to "Change it right…" ("Meteen aanp…" in Dutch).
+    const editor = useOptionalAppEditor();
+    const dataTab = useEditorChrome()?.dataTab;
+    const context = draftContextFor(draft, input);
+    if (!editor?.definition || dataTab) return null;
+    const id = context?.nodeId ?? editor.selectedNodeId;
+    if (!id || (context && !context.nodeId)) return null;
+    const node = findNode(editor.definition, id)?.node;
+    if (!node) return null;
+    const count = editor.selectedNodeIds.size;
+    const label = count > 1 && !context
+        ? t('studio_conversation.selection_many', '{count} items selected', { count })
+        : t('studio_conversation.selection', 'Selected · {name}', { name: displayNodeName(node, editor.definition, t) });
     return (
-        <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="builder-mode-and-tier">
-            {onWorkModeChange && <WorkModePicker
-                anchor="composer"
-                modes={APP_WORK_MODES}
-                keyPrefix={APP_MODE_KEY_PREFIX}
-                value={workMode}
-                onChange={onWorkModeChange}
-                alwaysPlanLarge={alwaysPlanLarge}
-                onAlwaysPlanLargeChange={onAlwaysPlanLargeChange}
-                disabled={busy}
-            />}
-            {hasTiers && (
-                // portal: the composer sits at the pane's left edge, so an
-                // absolute right-aligned panel would run off-screen.
-                <span
-                    className={forcedTier ? 'pointer-events-none opacity-60' : undefined}
-                    aria-disabled={forcedTier ? 'true' : undefined}
-                    title={forcedTier ? t('app_studio.builder.chat.tier_pinned', 'The tier is set by the playbook') : undefined}
-                >
-                    <ModelTierSelector
-                        tiers={modelTiers || undefined}
-                        value={tier}
-                        onChange={forcedTier ? () => {} : onTierChange}
-                        variant="input"
-                        portal
-                        extraOption={forcedTier ? null : teamOption}
-                    />
-                </span>
+        <div className="mx-3 mt-2 flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <MousePointer2 size={13} aria-hidden className="shrink-0 text-[var(--type-ai)]" />
+            <span className="truncate" title={label}>{label}</span>
+            {!context && (
+                <button type="button" aria-label={t('studio_conversation.clear_selection', 'Clear canvas selection')}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-[var(--bg-tertiary)]"
+                    onClick={() => editor.dispatch({ type: 'clear_selection' })}>
+                    <X size={14} aria-hidden />
+                </button>
             )}
         </div>
+    );
+}
+
+function ComposerActions({ options, onPickFiles, full, empty }: {
+    options: BuilderComposerProps;
+    onPickFiles: (e: ChangeEvent<HTMLInputElement>) => void;
+    full: boolean;
+    empty: boolean;
+}) {
+    const { t } = useTranslation();
+    const { busy, onStop, prepared } = options;
+    return (
+        <>
+            <div className="flex items-center justify-between gap-1 px-2 pb-2">
+                <ComposerOptions {...options} />
+                <div className="flex shrink-0 items-center gap-1">
+                    {!busy && <AttachButton full={full} onPickFiles={onPickFiles} />}
+                    {busy ? (
+                        <button type="button" onClick={onStop} aria-label={t('app_studio.builder.chat.stop', 'Stop')}
+                            title={t('app_studio.builder.chat.stop_title', 'Stop building')}
+                            className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--text-on-ink)] hover:opacity-90">
+                            <Square size={13} fill="currentColor" aria-hidden />
+                        </button>
+                    ) : prepared ? null : (
+                        <button type="submit" data-submit-turn="" disabled={empty} aria-label={t('app_studio.builder.chat.send', 'Send')}
+                            title={t('app_studio.builder.chat.send_title', 'Send (Enter)')}
+                            className={`inline-flex size-8 items-center justify-center rounded-full text-[var(--text-on-ink)] ${empty ? 'composer-send-quiet cursor-not-allowed' : 'bg-[var(--text-primary)] hover:opacity-90'}`}>
+                            <ArrowUp size={17} aria-hidden />
+                        </button>
+                    )}
+                </div>
+            </div>
+            {prepared && !busy && (
+                <div className="px-2 pb-2">
+                    <button type="submit" data-submit-turn="" disabled={empty}
+                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--text-primary)] px-3 py-2 text-[13px] font-medium text-[var(--text-on-ink)] disabled:opacity-50">
+                        {t('studio_workspace.send_request', 'Send request')} <ArrowUp size={15} aria-hidden />
+                    </button>
+                </div>
+            )}
+        </>
     );
 }
 
@@ -175,26 +218,34 @@ function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMod
 function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaElement | null>) {
     const wasBusy = useRef(busy);
     useEffect(() => {
-        if (wasBusy.current && !busy) composerRef.current?.focus?.();
+        if (wasBusy.current && !busy && document.activeElement === document.body) composerRef.current?.focus({ preventScroll: true });
         wasBusy.current = busy;
     }, [busy, composerRef]);
 }
 
-export default function BuilderComposer({
-    initialPrompt, prepared = false, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
-    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null, teamOption = null,
-}: BuilderComposerProps) {
+function usePlaceholder(busy: boolean, mode: string) {
     const { t } = useTranslation();
+    if (busy) return t('studio_conversation.busy', 'Working on your request…');
+    if (mode === 'discuss') return t('studio_conversation.ask', 'Ask about your app…');
+    if (mode === 'describe') return t('studio_conversation.idea', 'Tell me about your idea…');
+    if (mode === 'plan') return t('studio_conversation.plan_ask', 'What should we plan?');
+    return t('studio_conversation.edit', 'Describe a change or paste an image…');
+}
+
+export default function BuilderComposer(options: BuilderComposerProps) {
+    const { initialPrompt, busy, composerRef, onSend, workMode, onWorkModeChange, draft } = options;
+    const { t } = useTranslation();
+    const placeholder = usePlaceholder(busy, options.forcedTier ? 'build' : workMode);
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
     // the user can tweak and send, rather than firing a turn unprompted.
     const [input, setInput] = useState(initialPrompt || '');
-    const { images, setImages, onPaste, onPickFiles, removeImage } = useStagedImages(busy);
+    const { images, setImages, preparing, onPaste, onPickFiles, removeImage } = useStagedImages(busy);
     useComposerDraft(draft, input, setInput, composerRef);
 
     const handleSend = useCallback(async () => {
         const text = input.trim();
         const attached = images.map((img) => img.dataUrl);
-        if ((!text && !attached.length) || busy) return;
+        if ((!text && !attached.length) || busy || preparing) return;
         const staged = images;
         setInput('');
         setImages([]);
@@ -204,7 +255,7 @@ export default function BuilderComposer({
             setInput((current) => current || input);
             setImages((current) => (current.length ? current : staged));
         }
-    }, [input, images, busy, onSend, setImages]);
+    }, [input, images, busy, preparing, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -235,6 +286,10 @@ export default function BuilderComposer({
             onKeyDownCapture={onShortcut}
         >
             <ComposerShell compact label={t('app_studio.builder.chat.composer_form', 'Assistant message box')} testId="app-builder-composer">
+                {!busy && <Selection draft={draft} input={input} />}
+                {preparing && <p role="status" className="px-3 pt-2 text-xs text-[var(--text-secondary)]">
+                    {t('studio_conversation.image_pending', 'Preparing images…')}
+                </p>}
                 {/* Staged screenshots, each with its own remove button. */}
                 {images.length ? (
                     <div className="px-3 pt-2">
@@ -252,58 +307,13 @@ export default function BuilderComposer({
                         onPaste={onPaste}
                         disabled={busy}
                         data-app-ai-composer=""
-                        placeholder={busy ? t('app_studio.builder.chat.placeholder_busy', 'The AI is building…') : t('app_studio.builder.chat.placeholder', 'Describe a change, or paste a screenshot…')}
+                        placeholder={placeholder}
                         aria-label={t('app_studio.builder.chat.composer_aria', 'Message the AI builder')}
-                        className="min-h-10 max-h-[min(32dvh,260px)] w-full resize-y [field-sizing:content] border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
+                        className="block min-h-11 max-h-[min(28dvh,240px)] w-full resize-none [field-sizing:content] border-none bg-transparent py-1 text-sm leading-5 outline-none placeholder:text-[var(--text-secondary)] disabled:opacity-60 [color:var(--text-primary)]!"
                     />
                 </div>
 
-                {/* Mode and model tier on the left, attach and Send/Stop opposite. */}
-                <div className="flex items-center justify-between gap-2 px-2 pb-2">
-                    <ModeAndTier
-                        busy={busy} modelTiers={modelTiers} tier={tier} onTierChange={onTierChange} forcedTier={forcedTier}
-                        workMode={workMode} onWorkModeChange={onWorkModeChange}
-                        alwaysPlanLarge={alwaysPlanLarge} onAlwaysPlanLargeChange={onAlwaysPlanLargeChange} teamOption={teamOption}
-                    />
-                    <div className="flex shrink-0 items-center gap-1">
-                        {/* Attach: the discoverable twin of Ctrl+V. Hidden while a
-                            build runs, like every other composer control. */}
-                        {!busy ? <AttachButton full={images.length >= MAX_IMAGES_PER_TURN} onPickFiles={onPickFiles} /> : null}
-                        {/* While a build runs every other control is disabled, so
-                            Stop takes the Send slot — otherwise there is no way
-                            out of a turn that is going the wrong way. */}
-                        {busy ? (
-                            <button
-                                type="button"
-                                onClick={onStop}
-                                aria-label={t('app_studio.builder.chat.stop', 'Stop')}
-                                title={t('app_studio.builder.chat.stop_title', 'Stop building')}
-                                className="rounded-full bg-red-500 p-1.5 text-white shadow-sm transition-colors hover:bg-red-600 active:scale-95"
-                            >
-                                <Square size={16} fill="currentColor" aria-hidden="true" />
-                            </button>
-                        ) : prepared ? null : (
-                            <button
-                                type="submit"
-                                data-submit-turn=""
-                                disabled={nothingToSend}
-                                aria-label={t('app_studio.builder.chat.send', 'Send')}
-                                title={t('app_studio.builder.chat.send_title', 'Send (Enter)')}
-                                className={`rounded-full p-1.5 text-[var(--text-on-ink)] shadow-sm transition-all active:scale-95 ${nothingToSend ? 'composer-send-quiet cursor-not-allowed' : 'bg-[var(--text-primary)] hover:opacity-90'}`}
-                            >
-                                <ArrowUp size={16} aria-hidden="true" />
-                            </button>
-                        )}
-                    </div>
-                </div>
-                {prepared && !busy && (
-                    <div className="px-2 pb-2">
-                        <button type="submit" data-submit-turn="" disabled={nothingToSend}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-3 py-2 text-[13px] font-medium text-[var(--bg-card)] active:scale-[.99] disabled:opacity-50">
-                            {t('studio_workspace.send_request', 'Send request')} <ArrowUp size={15} aria-hidden />
-                        </button>
-                    </div>
-                )}
+                <ComposerActions options={options} onPickFiles={onPickFiles} full={images.length >= MAX_IMAGES_PER_TURN} empty={nothingToSend || preparing} />
             </ComposerShell>
         </form>
     );

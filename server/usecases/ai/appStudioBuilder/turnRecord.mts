@@ -16,15 +16,18 @@
  * size from the head, whole turns at a time.
  */
 
+import { sameJsonValue } from '../../../shared/format/sameJsonValue.mjs';
+import { designAreas, type DesignArea } from '../../../shared/appDefinition/designChanges.mts';
+import { menuChange } from '../../../shared/appDefinition/menuAppearance.mts';
 import { cleanReceipt, type TurnReceipt } from './turnReceipt.mts';
 import { testOutcome, type TurnTestRun } from './testReport.mts';
 
 type Obj = Record<string, unknown>;
 
 /** `errorSaid`: `error` is a sentence written for the person (buildTools.js), so a reloaded chat shows it as it was. */
-export type SavedStep = { name: string; ok: boolean; summary: string; added?: Obj[]; error?: string; errorSaid?: true; arguments?: string };
-export type TurnChanges = { added: string[]; changed: string[] };
-type StepTurn = { steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
+export type SavedStep = { name: string; ok: boolean; summary: string; corrected?: true; discarded?: true; added?: Obj[]; error?: string; errorSaid?: true; arguments?: string };
+export type TurnChanges = { added: string[]; changed: string[]; areas?: DesignArea[]; menu?: ReturnType<typeof menuChange> };
+type StepTurn = { canCorrect?: true; steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
 
 export const MAX_STEPS = 60;
 export const MAX_IDS = 40;
@@ -60,11 +63,11 @@ export function joinReply(parts: readonly string[]): string {
 }
 
 /** id -> its own shape (without what it holds), for every screen, section, component and action. */
-function shapes(def: unknown): Map<string, string> {
-    const out = new Map<string, string>();
-    const own = (node: Obj, nested: string): string => {
+function shapes(def: unknown): Map<string, unknown> {
+    const out = new Map<string, unknown>();
+    const own = (node: Obj, nested: string) => {
         const { [nested]: _skip, ...rest } = node;
-        return JSON.stringify(rest);
+        return rest;
     };
     const walk = (nodes: unknown): void => {
         for (const n of Array.isArray(nodes) ? nodes.filter(isObject) : []) {
@@ -80,7 +83,7 @@ function shapes(def: unknown): Map<string, string> {
             walk(section.children);
         }
     }
-    for (const [id, action] of Object.entries(isObject(d.actions) ? d.actions : {})) out.set(id, JSON.stringify(action));
+    for (const [id, action] of Object.entries(isObject(d.actions) ? d.actions : {})) out.set(id, action);
     return out;
 }
 
@@ -97,9 +100,11 @@ export function turnChanges(startJson: string, def: unknown): TurnChanges {
     const changed: string[] = [];
     for (const [id, shape] of shapes(def)) {
         if (!was.has(id)) added.push(id);
-        else if (was.get(id) !== shape) changed.push(id);
+        else if (!sameJsonValue(was.get(id), shape)) changed.push(id);
     }
-    return { added: added.slice(0, MAX_IDS), changed: changed.slice(0, MAX_IDS) };
+    const menu = menuChange(before, def);
+    const areas = designAreas(before, def);
+    return { added: added.slice(0, MAX_IDS), changed: changed.slice(0, MAX_IDS), ...(menu ? { menu } : {}), ...(areas.length ? { areas } : {}) };
 }
 
 /**
@@ -117,8 +122,13 @@ function withinBytes(steps: SavedStep[]): SavedStep[] {
     return bare.slice(from);
 }
 
+function visibleChanges(startJson: string, def: unknown) {
+    const changes = turnChanges(startJson, def);
+    if (changes.added.length || changes.changed.length || changes.menu || changes.areas?.length) return changes;
+}
+
 /** An assistant line of the saved conversation: its text, the step rows and what the turn changed. */
-export type AssistantEntry = { role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
+export type AssistantEntry = { canCorrect?: true; role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
 
 /**
  * The assistant line of the snapshot, or null when the turn wrote no text and ran no step. A turn
@@ -131,10 +141,9 @@ export function assistantEntry(parts: readonly string[], turn: StepTurn, start: 
     const steps = turn.steps ?? [];
     const entry: AssistantEntry = { role: 'assistant', content };
     if (steps.length) entry.toolCalls = withinBytes(steps);
-    if (start) {
-        const changes = turnChanges(start.startJson, def);
-        if (changes.added.length || changes.changed.length) entry.changes = changes;
-    }
+    if (turn.canCorrect) entry.canCorrect = true;
+    const changes = start && visibleChanges(start.startJson, def);
+    if (changes) entry.changes = changes;
     const receipt = cleanReceipt(turn.receipt);
     if (receipt) entry.receipt = receipt;
     if (turn.testRun) entry.testOutcome = testOutcome(turn.testRun, turn.mutatingToolCalls ?? 0);

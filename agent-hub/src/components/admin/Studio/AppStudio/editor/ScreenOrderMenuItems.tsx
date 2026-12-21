@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Copy } from 'lucide-react';
 import ScreenMenuItem from './ScreenMenuItem';
+import { focusScreen } from './screenPlacement';
 import useTranslation from '@/hooks/useTranslation';
 import { MAX_SCREENS, duplicateScreen, moveScreen } from '../state/structureOps';
 import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
@@ -36,7 +37,7 @@ export default function ScreenOrderMenuItems({ screen, definition, onCommit, dis
         });
         if (!screenId) return;
         onCommit?.(def);
-        dispatch({ type: 'set_screen', screenId });
+        focusScreen({ def, screenId }, dispatch);
     };
     return (
         <>

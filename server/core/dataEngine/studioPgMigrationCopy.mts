@@ -15,6 +15,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { OUTBOX, CREATE_OUTBOX } from '../../stores/lib/retentionAttachmentOutbox.mts';
 
 import { coerceForPg, SYSTEM_FIELDS } from './studioPgMigrationValues.mts';
 import type { Problem, ValueField } from './studioPgMigrationValues.mts';
@@ -269,4 +270,20 @@ export async function copyJunctions(ctx: CopyCtx): Promise<Record<string, Juncti
     const out: Record<string, JunctionCount> = {};
     for (const jn of junctionsOf(ctx.model)) out[jn.label] = await copyJunction(ctx, jn);
     return out;
+}
+
+/** Copy pending attachment IDs from the SQLite snapshot into the new engine. */
+export async function copyRetentionOutbox(client: Queryable, db: SqliteDb | null) {
+    if (!db || !sqliteHasTable(db, '_retention_attachment_outbox')) return;
+    await client.query(CREATE_OUTBOX);
+    const insert = `INSERT INTO ${OUTBOX} (id) SELECT unnest($1::text[]) ON CONFLICT (id) DO NOTHING`;
+    let ids: unknown[] = [];
+    for (const row of db.prepare(`SELECT id FROM ${OUTBOX}`).iterate()) {
+        ids.push(row.id);
+        if (ids.length === 1000) {
+            await client.query(insert, [ids]);
+            ids = [];
+        }
+    }
+    if (ids.length) await client.query(insert, [ids]);
 }

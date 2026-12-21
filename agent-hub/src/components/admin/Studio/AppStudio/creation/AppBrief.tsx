@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Code2, PanelsTopLeft, Sparkles, WandSparkles } from 'lucide-react';
+import { ArrowRight, Blocks, Check, PanelsTopLeft, Sparkles, WandSparkles } from 'lucide-react';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
@@ -55,24 +55,32 @@ function DesignChoices({ selected, onSelect, screen, busy }: { selected: Directi
 
 function MethodPicker({ canCode, value, onChange, busy }: { canCode: boolean; value: BuildMethod; onChange: (choice: BuildMethod) => void; busy: boolean }) {
     const { t } = useTranslation();
-    const title = t('studio_workspace.method', 'How to build');
+    const title = t('studio_visual.preferences', 'Component preferences');
     const hints = {
-        auto: canCode ? t('studio_workspace.method_ai_auto_help', 'AI can mix visual components with screens it designs and writes itself.') : t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
-        visual: t('studio_workspace.method_visual_help', 'Use components you can adjust in the visual editor.'),
-        code: t('studio_workspace.method_ai_custom_help', 'AI writes the screens and logic for you. You can inspect the code if your organisation enables custom code.'),
+        auto: canCode ? t('studio_visual.auto_hint', 'The assistant can combine standard and custom components. Edit both on the same canvas.') : t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
+        visual: t('studio_visual.standard_hint', 'Use only controls from the Studio library.'),
+        code: t('studio_visual.custom_hint', 'Create reusable controls for this app. Select a part in the editor to change it.'),
+    };
+    const labels = {
+        auto: t('studio_visual.auto', 'Automatic'),
+        visual: t('studio_visual.standard', 'Standard only'),
+        code: t('studio_visual.custom_controls', 'Custom controls'),
     };
     return (
-        <fieldset className="studio-brief-method">
-            <legend>{title}</legend>
+        <details className="studio-brief-method">
+            <summary>
+                <span>{title}</span>
+                {value !== 'auto' && <strong>{labels[value]}</strong>}
+            </summary>
             <div>
                 <SegmentedControl<BuildMethod> value={value} onChange={onChange} ariaLabel={title} disabled={busy} size="sm" options={[
-                    { value: 'auto', label: t('studio_workspace.method_ai_auto', 'AI chooses'), icon: <WandSparkles size={14} aria-hidden /> },
-                    { value: 'visual', label: t('studio_workspace.method_visual', 'Visual editor'), icon: <PanelsTopLeft size={14} aria-hidden /> },
-                    ...(canCode ? [{ value: 'code' as const, label: t('studio_workspace.method_ai_custom', 'Custom with AI'), icon: <Code2 size={14} aria-hidden /> }] : []),
+                    { value: 'auto', label: labels.auto, icon: <WandSparkles size={14} aria-hidden /> },
+                    { value: 'visual', label: labels.visual, icon: <PanelsTopLeft size={14} aria-hidden /> },
+                    ...(canCode ? [{ value: 'code' as const, label: labels.code, icon: <Blocks size={14} aria-hidden /> }] : []),
                 ]} />
                 <p role="status">{hints[value]}</p>
             </div>
-        </fieldset>
+        </details>
     );
 }
 

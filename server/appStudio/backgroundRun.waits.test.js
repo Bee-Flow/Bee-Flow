@@ -103,6 +103,18 @@ test('await_approval asks once, waits for that approval, shows who decides and g
     assert.deepEqual(done.vars.approval, { decision: 'approved', reason: null, answers: { po: '7' }, decidedBy: 'u2', decidedByName: 'Ann', decidedAt: '2026-11-11T10:00:00.000Z', approvalId: 'apr_1' });
 });
 
+test('a refused approval write stops the run before the next step', async () => {
+    asking();
+    const row = await startAndSettle(onServer(ASK, create('follow_up')));
+    const hook = { set: { approved: { status: 'done' } } };
+    const resumeWaiting = (k, r, p) => BG.resumeWaiting(k, r, p, deps());
+    assert.equal(await continueWaitingRuns(decided({ onDecided: hook }), { resumeWaiting }, false), 0);
+    const done = await settle(row.id);
+    assert.equal(done.status, 'refused');
+    assert.equal(done.errorCode, 'approval_write_refused');
+    assert.deepEqual(ran(), ['await_approval']);
+});
+
 test('a cancelled or refused wait withdraws its request; the wake job asks the approval side first', async () => {
     asking();
     const released = [];

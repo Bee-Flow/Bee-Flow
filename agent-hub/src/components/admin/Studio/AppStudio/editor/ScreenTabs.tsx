@@ -11,7 +11,9 @@ import AppIcon from '@/components/icons/AppIcon';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { useAppEditor } from '../state/AppEditorContext';
-import { addScreen, removeScreen, updateScreen } from '../state/definitionOps';
+import { removeScreen, updateScreen } from '../state/definitionOps';
+import { useScreenCreator } from './useScreenCreator';
+import { focusScreen } from './screenPlacement';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import type React from 'react';
 import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
@@ -89,7 +91,7 @@ interface ScreenTabsProps {
 
 export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps) {
     const { t } = useTranslation();
-    const { definition, screenId, streamLock, recentlyAddedIds, dispatch } = useAppEditor();
+    const { definition, screenId, selectedNodeId, streamLock, recentlyAddedIds, dispatch } = useAppEditor();
     const screens = definition?.screens || [];
 
     const [menuFor, setMenuFor] = useState<string | null | undefined>(null);
@@ -119,13 +121,7 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
         }
     }, [screenId]);
 
-    const handleAdd = () => {
-        const { def, screenId: newScreenId } = addScreen(definition, {
-            name: t('app_studio.screens.default_name', 'Screen {n}', { n: screens.length + 1 }),
-        });
-        onCommit?.(def);
-        dispatch({ type: 'set_screen', screenId: newScreenId });
-    };
+    const creator = useScreenCreator(onCommit);
 
     const startRename = (screen: AppScreen) => {
         setMenuFor(null);
@@ -195,7 +191,11 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
                                 onCommitRename={commitRename} onCancelRename={() => setRenamingId(null)} renameInputRef={renameInputRef}
                                 tabRef={(el) => { tabRefs.current[screen.id as string] = el; }}
                                 streamLock={streamLock} menuOpen={menuFor === screen.id}
-                                onSelect={() => dispatch({ type: 'set_screen', screenId: screen.id as string })}
+                                onSelect={() => {
+                                    if (definition && (screenId !== screen.id || (!selectedNodeId && screen.kind === 'code'))) {
+                                        focusScreen({ def: definition, screenId: screen.id }, dispatch);
+                                    }
+                                }}
                                 onStartRename={() => startRename(screen)}
                                 onToggleMenu={(e) => {
                                     menuAnchorRef.current = e.currentTarget;
@@ -207,7 +207,8 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
                 })}
             </div>
 
-            <AddScreenPill label={t('app_studio.screens.add', 'Add screen')} onAdd={handleAdd} disabled={streamLock} />
+            <AddScreenPill creator={creator} />
+            {creator.dialog}
 
             <AnchoredMenu
                 open={!!menuScreen}
@@ -221,6 +222,7 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
                 {menuScreen ? (
                     <>
                         <MenuItem icon={Pencil} label={t('app_studio.screens.rename', 'Rename')} onClick={() => startRename(menuScreen)} />
+                        {creator.fillItem(menuScreen, () => setMenuFor(null))}
                         <ScreenOrderMenuItems screen={menuScreen} definition={definition as AppDefinition} onCommit={onCommit} dispatch={dispatch} onDone={() => setMenuFor(null)} />
                         <MenuItem
                             icon={Home}
@@ -284,14 +286,17 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
 }
 
 /** The + pill after the tabs: appends a screen. */
-function AddScreenPill({ label, onAdd, disabled }: { label: string; onAdd: () => void; disabled: boolean }) {
+function AddScreenPill({ creator }: { creator: ReturnType<typeof useScreenCreator> }) {
+    const { t } = useTranslation();
+    const label = t('app_studio.screens.add', 'Add screen');
     return (
         <button
             type="button"
-            onClick={onAdd}
-            disabled={disabled}
+            onClick={creator.add}
+            disabled={creator.disabled}
             aria-label={label}
-            title={label}
+            aria-haspopup={creator.available ? 'dialog' : undefined}
+            title={creator.limit ?? label}
             className="inline-flex shrink-0 items-center rounded-md px-2 py-1 hover:bg-[var(--bg-card-hover)] disabled:opacity-50 text-[var(--text-tertiary)]"
         >
             <Plus className="h-3 w-3" />

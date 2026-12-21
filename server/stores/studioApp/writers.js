@@ -35,8 +35,8 @@ function makeStudioAppWriters(db, { ready = async () => {}, managedParts = null 
     return {
         updateStudioApp: (id, updates, ownerId, opts) => updateStudioApp(io, id, updates, ownerId, opts),
         saveDefinition: (id, ownerId, definition, opts) => saveDefinition(io, id, ownerId, definition, opts),
-        setStudioAppPublished: (id, isPublished, ownerId, sharedGroups, organizationId, publishedDefinition, publishedVersion) =>
-            setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups, organizationId, publishedDefinition, publishedVersion),
+        setStudioAppPublished: (id, isPublished, ownerId, sharedGroups, organizationId, publishedDefinition, publishedVersion, guard) =>
+            setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups, organizationId, publishedDefinition, publishedVersion, guard),
         setStudioAppAudience: (id, ownerId, audience) => setStudioAppAudience(io, id, ownerId, audience),
         publishDefinitionWith: (client, id, definition, version, opts) => publishDefinitionWith(io, client, id, definition, version, opts),
         deleteStudioApp: (id, ownerId, opts) => deleteStudioApp(io, id, ownerId, opts),
@@ -149,7 +149,7 @@ async function rewriteDefinitionWithIndexed(client, id, ownerId, rewrite) {
 
 async function restoreVersionIndexed(appId, versionId, ownerId, opts) {
     const out = await writers.restoreVersion(appId, versionId, ownerId, opts);
-    if (out) {
+    if (out && !out.refused) {
         reindexAutomationUsage(appId);
         forgetDataZone(appId);
     }
@@ -158,7 +158,7 @@ async function restoreVersionIndexed(appId, versionId, ownerId, opts) {
 
 /**
  * An older publication made live again changes the published half of the union, like a publish.
- * @param {string} appId @param {string} versionId @param {string} ownerId @param {{ managedWrite?: unknown }} [opts]
+ * @param {string} appId @param {string} versionId @param {string} ownerId @param {import('./republish.mts').RepublishOptions} [opts]
  */
 async function republishVersionIndexed(appId, versionId, ownerId, opts) {
     const out = await writers.republishVersion(appId, versionId, ownerId, opts);

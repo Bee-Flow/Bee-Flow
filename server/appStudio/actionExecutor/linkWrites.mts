@@ -18,6 +18,8 @@
  */
 
 import { createRequire } from 'node:module';
+import { withRecordUploads } from '../recordUploads.mts';
+import { asWriter, reviewOf } from '../../stores/lib/businessRules/actor.mts';
 import { execWrite } from './recordWriteExec.mts';
 import type { AppDb } from './recordWriteExec.mts';
 
@@ -52,7 +54,7 @@ export { hasDeleteRules, eraseWithRules, refusingLinks } from './cascadeDelete.m
  * `update` for an update; `source` the write's origin (only a write that names one can start a
  * record trigger, recordWriteExec.mts).
  */
-export type WriteTarget = { model: unknown; table: Table; viewer: Obj; recordId?: string; update?: boolean; source?: unknown };
+export type WriteTarget = { model: unknown; table: Table; viewer: Obj; recordId?: string; update?: boolean; source?: unknown; expectedUpdatedAt?: unknown; ruleVersion?: number };
 type CompiledRow = Statement & { id?: string };
 
 /** `values` without its many relations, and the id list of each one it carries. The same object when it carries none. */
@@ -82,7 +84,10 @@ export async function writeRow(app: App, target: WriteTarget, values: Obj, compi
     const recordId = (c.id ?? target.recordId) as string;
     const links = await linkStatements(app, target.model, target.table, target.viewer, recordId, split.links);
     const write = { event: target.update ? 'update' as const : 'create' as const, recordId, sql: c.sql, params: c.params, links };
-    const changes = await execWrite(dbStore() as AppDb, app, target.table, write, { source: target.source, viewer: target.viewer });
+    const reviews = reviewOf(target.table, recordId, target.expectedUpdatedAt);
+    const changes = await withRecordUploads(app, target, [{ table: target.table, values }], () =>
+        asWriter(app.id, target.viewer, reviews, () =>
+            execWrite(dbStore() as AppDb, app, target.table, write, { source: target.source, viewer: target.viewer }), { ruleVersion: target.ruleVersion }));
     return { id: c.id, changes };
 }
 

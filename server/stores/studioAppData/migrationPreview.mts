@@ -15,6 +15,7 @@
  * the database's own message is never passed on.
  */
 
+import { migrationPolicy } from '../lib/businessRules/lifecycle.mts';
 import { createRequire } from 'node:module';
 import { FAILURE_REASONS, migrationFailureFor, migrationFailureReason, type MigrationFailure } from './migrationFailure.mts';
 import { withChecks, type ConstraintEntry } from './migrationChecks.mts';
@@ -307,6 +308,10 @@ export type SaveRefusal =
     | { ok: false; conversionUnsupported: true; conversions: UnsupportedEntry[] }
     | { ok: false; migrationFailed: true; failure: MigrationFailure };
 
+function unsupportedChecks(planned: PlanResult, check: boolean) {
+    return check ? buildMigrationReport(planned).unsupported : [];
+}
+
 export type PlannedOutcome = { ok: true; probed: ProbeCount[] } | { ok: false; probed: ProbeCount[]; result: SaveRefusal };
 
 /**
@@ -339,10 +344,12 @@ export async function applyPlanned(
     { ownerId, appId, client, planned, nextVersion, refuseUnsupported = false, current, next }:
         { ownerId: string; appId: string; client: unknown; planned: PlanResult; nextVersion: number; refuseUnsupported?: boolean; current?: unknown; next?: unknown },
 ): Promise<PlannedOutcome> {
-    const unsupported = refuseUnsupported ? buildMigrationReport(planned).unsupported : [];
+    const unsupported = unsupportedChecks(planned, refuseUnsupported);
     if (unsupported.length) return { ok: false, probed: [], result: { ok: false, conversionUnsupported: true, conversions: unsupported } };
     try {
+        const rulePolicy = migrationPolicy(current, next);
         const res = await io.applyMigration(ownerId, appId, planned.statements, {
+            ...(rulePolicy ? { rulePolicy } : {}),
             targetVersion: nextVersion,
             ...(planned.probes.length ? { probes: planned.probes } : {}),
             ...(io.isPg() ? pgOptions(client, current, next) : {}),

@@ -424,6 +424,10 @@ test('runtime status answers members and the owner, and nobody else', async () =
     const stranger = await dispatch({ url: `/${app.id}/runtime/connectors/status`, user: 'stranger', orgIds: [ORG] });
     assert.strictEqual(stranger.statusCode, 404, 'audience membership alone is not enough');
 
+    memberRoles.set(`${app.id}:former`, 'owner');
+    const former = await dispatch({ url: `/${app.id}/runtime/connectors/status`, user: 'former', orgIds: [ORG] });
+    assert.strictEqual(former.statusCode, 404, 'a stale owner assignment is not a valid membership');
+
     memberRoles.set(`${app.id}:sales-1`, 'verkoper');
     const member = await dispatch({ url: `/${app.id}/runtime/connectors/status`, user: 'sales-1', orgIds: [ORG] });
     assert.strictEqual(member.statusCode, 200);

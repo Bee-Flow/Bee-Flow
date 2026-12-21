@@ -152,6 +152,19 @@ test('replaceWhere: deletes the scoped rows, then writes, in one batch', async (
     assert.deepEqual(rows().map((r) => `${r.po}/${r.line}`), ['PO-1/1', 'PO-1/2', 'PO-2/1'], 'the other order is untouched');
 });
 
+test('a keyed write with active rules refuses a split commit before the first deletion or insert', async () => {
+    const active = [{ kind: 'total', tableId: LINES.id, id: 'rule_total', name: 'Limit', message: 'Too many', field: 'qty', limit: 6 }];
+    const protectedModel = { ...MODEL, modelVersion: 3, businessRules: { active, activeVersion: 4 } };
+    db.prepare('INSERT INTO "lines" (id, po, line, qty) VALUES (?,?,?,?)').run('old', 'PO-1', 42, 1);
+    for (const replaceWhere of [undefined, [{ field: 'po', op: 'eq', value: 'PO-1' }]]) {
+        const step = extract({ upsertKey: ['po', 'line'], replaceWhere });
+        const result = await executeDataStep(app, protectedModel, step, ctx());
+        assert.equal(result.ok, false);
+        assert.equal(result.code, 'business_rule');
+        assert.deepEqual(rows().map(r => r.line), [42]);
+    }
+});
+
 test('replaceWhere: a failing insert leaves the old rows (atomic)', async () => {
     const ins = db.prepare('INSERT INTO "lines" (id, created_at, updated_at, created_by, org_id, po, line, qty) VALUES (?,?,?,?,?,?,?,?)');
     ins.run('old_1', 't', 't', OWNER, 'org-1', 'PO-1', 9, 1);

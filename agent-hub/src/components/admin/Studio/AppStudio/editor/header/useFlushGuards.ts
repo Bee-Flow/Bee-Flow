@@ -5,7 +5,7 @@ import toast from '@/components/shared/Toast';
 import { flushFailureText, type SaveFailureKind } from '../saveFailure';
 
 /** What the autosave flush resolves to; it never rejects. */
-export type FlushResult = { ok?: boolean; error?: string; kind?: SaveFailureKind } | null | undefined | void;
+export type FlushResult = { ok?: boolean; version?: number | string | null; error?: string; kind?: SaveFailureKind } | null | undefined | void;
 
 interface FlushGuardInputs {
     t: TranslateFn;

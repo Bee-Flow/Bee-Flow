@@ -55,18 +55,30 @@ function parseHex(hex: unknown) {
     return { r: (n >> 16) & 0xff, g: (n >> 8) & 0xff, b: n & 0xff };
 }
 
-/**
- * Pick black or white text for a given background hex via WCAG relative
- * luminance. Unparseable input assumes a dark background (white text).
- */
-export function bestContrast(hex: string) {
+function relativeLuminance(hex: string) {
     const rgb = parseHex(hex);
-    if (!rgb) return '#ffffff';
+    if (!rgb) return null;
     const channel = (v: number) => {
         const c = v / 255;
         return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     };
-    const luminance = 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+    return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+
+/** Keep an authored colour where it reads against a known background. */
+export function readableOn(background: string, foreground?: string) {
+    const bg = relativeLuminance(background);
+    const fg = foreground && relativeLuminance(foreground);
+    if (foreground && bg !== null && typeof fg === 'number') {
+        if ((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05) >= 4.5) return foreground;
+    }
+    return bestContrast(background);
+}
+
+/** Choose black or white by contrast ratio. Unparseable input assumes a dark background. */
+export function bestContrast(hex: string) {
+    const luminance = relativeLuminance(hex);
+    if (luminance === null) return '#ffffff';
     // Compare the two ratios rather than guessing a crossover. The old 0.4
     // threshold sat far above the real one (~0.179), so every mid-luminance
     // primary — most brand colours — got white text where black reads better.

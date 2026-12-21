@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VERBS, describeAppToolCall, appDetailPayload, landedTypeLabel, verbFor, turnLabel } from './appToolCallDisplay';
+import { friendlyBuilderError } from './builderPaneModel';
 import { dictionaryTranslation } from '@/test/i18n';
 import TOOL_SCHEMAS_NAMES from './appToolNames.generated.json';
 
@@ -10,6 +11,23 @@ import TOOL_SCHEMAS_NAMES from './appToolNames.generated.json';
 const NO_VERB_YET = new Set<string>([]);
 
 describe('describeAppToolCall', () => {
+    it('distinguishes confirmed corrections from discarded draft changes and real refusals', () => {
+        const step = { name: 'app_code_edit', ok: false };
+        expect(describeAppToolCall({ ...step, corrected: true })).toMatchObject({ status: 'corrected', title: 'Corrected before saving', error: null });
+        expect(describeAppToolCall({ ...step, discarded: true, errorSaid: true, error: 'Review the draft.' })).toMatchObject({ status: 'discarded', error: 'Review the draft.' });
+        expect(describeAppToolCall(step).status).toBe('failed');
+    });
+
+    it('shows the reason a proposal was not committed without exposing component details', () => {
+        const step = { name: 'app_code_render', ok: false, error: 'function Header()' };
+        const failed = describeAppToolCall(step);
+        expect(failed.title).toBe('Preview check failed');
+        expect(failed.error).not.toContain('Header');
+        expect(describeAppToolCall({ ...step, corrected: true }).status).toBe('corrected');
+        const reason = 'The proposal did not pass the interaction checks.';
+        expect(friendlyBuilderError('validation_failed', reason, null)).toEqual({ message: reason, canRetry: false });
+    });
+
     it('names a batch by count and lists what landed, typed, in order', () => {
         const row = describeAppToolCall({ name: 'app_add_components', ok: true, added: [{ id: 'c1', type: 'page_header', label: 'Facturen' }, { id: 'c2', type: 'stat', label: 'Totaal' }, { id: 'c3', type: 'data_grid', label: null }] });
         expect(row.status).toBe('ok');

@@ -124,6 +124,7 @@ const findNodeById = (/** @type {Parameters<typeof locateNode>[0]} */ def, /** @
 // actionSequence.js: the public route (routes/studioAppPublic.js) resolves
 // steps by the same pre-order index, and two copies of that walk is two ways
 // for one index to mean two different steps. See that module's header.
+const { stepInput, INVALID_ACTION_INPUT } = require('../shared/appDefinition/valueShape.mts');
 const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope, stepNotes, stepFailureExtras } = require('../appStudio/actionSequence');
 const { validate } = require('../core/http/validate');
 const { sessionUser } = require('../core/http/sessionUser');
@@ -190,6 +191,8 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepAdmission, jsonBody,
     const role = await rlsGateway.resolveViewerRole(app, userId, dataModel, { userGroups });
 
     if (!assertActionRoleAccess(res, def, actionId, role, { isOwner })) return;
+    const input = stepInput(def, actionId, ownerActionId, req.body);
+    if (!input.ok) return res.status(422).json(INVALID_ACTION_INPUT);
 
     // A heavy step touches no table, so RLS never sees it — but it spends the
     // OWNER's model quota, knowledge-base budget or mail allowance. A viewer
@@ -220,7 +223,7 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepAdmission, jsonBody,
     // The trigger's VALUE (a kanban drop's target column, an onChange's new
     // value). Client-supplied like `item`, bounded by the same body guard;
     // `value` is a declared scope root that otherwise reads undefined.
-    const value = req.body?.value;
+    const value = input.value;
 
     const t0 = Date.now();
     // The run log (appStudio/runLog/clickRuns.mts): the steps of one click share the browser's runKey.
@@ -328,8 +331,8 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     // enforcement — without this any viewer of the app could POST the
     // actionId of a button their role must never reach.
     let formValues = req.body?.formValues;
+    const { role, model } = isOwner ? { role: 'owner', model: null } : await resolveViewerRole(req, app, userId);
     if (!isOwner) {
-        const { role } = await resolveViewerRole(req, app, userId);
         if (!assertActionRoleAccess(res, def, actionId, role, { isOwner })) return;
         if (refuseBuilderRun(res, { def, actionId, role })) return;
         formValues = visibleFormValues(def, actionId, role, formValues); // without the fields this role does not see
@@ -356,7 +359,12 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     const audit = { _viewerUserId: userId, _studioAppId: app.id, _actionId: actionId, ...(wantDraft ? { _studioDraft: true } : {}) };
     // A refusal of the declared inputs carries status 400 and a message for the caller.
     const triggerPayload = actionExecutor.isAppTriggerAutomation(automation)
-        ? { ...(await actionExecutor.resolveAppTriggerInputs(automation, action.inputMapping, formValues, { app })), ...audit }
+        ? { ...(await actionExecutor.resolveAppTriggerInputs(automation, action.inputMapping, formValues, {
+            app, model,
+            ctx: { viewerId: userId, role, viewer: await require('../appStudio/viewerAttributes.mts').withViewerAttributes({
+                id: userId, role, organizationId: sessionUser(req).organizationId || null,
+            }, model) },
+        })), ...audit }
         : { inputs: resolveInputs(action.inputMapping, formValues), ...audit };
 
     const runner = require('../core/automationRunner');

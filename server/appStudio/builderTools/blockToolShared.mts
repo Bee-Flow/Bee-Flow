@@ -12,7 +12,7 @@ const nodeRequire = createRequire(import.meta.url);
 export type DraftWrap = { def: Record<string, unknown> };
 
 export const ops = nodeRequire('../definitionOps.js') as {
-    findNode: (def: unknown, id: string) => { node: Record<string, unknown> } | null;
+    findNode: (def: unknown, id: string) => { node: Record<string, unknown>; screen: Record<string, unknown> } | null;
     updateNodeProps: (def: unknown, id: string, patch: Record<string, unknown>) => unknown;
 };
 export const { adoptCanonical } = nodeRequire('./shared.js') as { adoptCanonical: (wrap: DraftWrap, next: unknown, result: Record<string, unknown>) => Record<string, unknown> };

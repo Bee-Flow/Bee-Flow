@@ -1507,6 +1507,56 @@
         "https://ubuntu.com/security/notices/USN-9867-1",
         "https://ubuntu.com/security/CVE-2026-150246"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-21",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-154739",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie lists no fixed build and no DSA for FTS5 position lists on large pages. Recheck as soon as the package is fixed.",
+      "reachability": "util-linux requires liblastlog2 and hence Debian SQLite. The server image removes lslogins and has no sqlite3 CLI. The runtime check executes FTS5 with the separately patched better-sqlite3 binding and rejects a mapped system SQLite library.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-154739"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-21",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-154740",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie lists no fixed build and no DSA for FTS5 prefix index merging. Recheck as soon as the package is fixed.",
+      "reachability": "util-linux requires liblastlog2 and hence Debian SQLite. The server image removes lslogins and has no sqlite3 CLI. The runtime check executes FTS5 with the separately patched better-sqlite3 binding and rejects a mapped system SQLite library.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-154740"
+      ]
     }
   ]
 }

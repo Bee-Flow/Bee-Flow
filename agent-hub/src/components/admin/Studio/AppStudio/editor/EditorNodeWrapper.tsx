@@ -13,6 +13,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import { getKnobsForType } from '../inspector/styleKnobMeta';
 import { componentTypeLabel } from './componentTypeText';
+import { visualNodeName } from './visualIdentity';
 import { GRID_CONTAINER_TYPES } from '../runtime/styleResolver';
 import { useRuntime } from '../runtime/RuntimeContext';
 import { useAppEditorState } from '../state/appEditorState';
@@ -158,10 +159,13 @@ export default function EditorNodeWrapper({ node, className, style, children, on
     // until then.
     const revealDelay = recent && revealDelays instanceof Map ? (revealDelays.get(node.id) || 0) : 0;
     const isContainer = Array.isArray(node.children);
+    // CodeComponentHost shields legacy frames itself. In a visual component
+    // the sealed frame consumes clicks locally and reports only a part id.
+    const inertBody = editMode && !isContainer && node.type !== 'code_component';
     const hasChildren = isContainer && (node.children?.length || 0) > 0;
     const childCount = node.children?.length || 0;
     // The type's name in the person's language: the toolbar, the logic marks and the delete question.
-    const label: string = componentTypeLabel(node.type, t);
+    const label = visualNodeName(definition, node, t) ?? componentTypeLabel(node.type, t);
 
     const knobs: string[] = getKnobsForType(node.type);
     // The width grip used to render for EVERY selected node, including types
@@ -301,8 +305,8 @@ export default function EditorNodeWrapper({ node, className, style, children, on
               * `height: 100%` or a vertical divider's stretch behave the same.
               */}
             <div
-                className={`ase-node-body${editMode && !isContainer ? ' [pointer-events:none]' : ''}`}
-                inert={editMode && !isContainer ? true : undefined}
+                className={`ase-node-body${inertBody ? ' [pointer-events:none]' : ''}`}
+                inert={inertBody ? true : undefined}
             >
                 {children}
             </div>

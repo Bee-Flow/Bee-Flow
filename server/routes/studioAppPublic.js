@@ -90,6 +90,7 @@ const { uploadGuard, scanBuffer } = require('../middleware/uploadGuard');
 const { DATA_LIMITS } = require('../appStudio/dataModel');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
 const { requireVisitor, visitorTokenForPage } = require('./studio/publicAppVisitor');
+const { stepInput, INVALID_ACTION_INPUT } = require('../shared/appDefinition/valueShape.mts');
 const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope, stepNotes, stepFailureExtras } = require('../appStudio/actionSequence');
 const { bestEffort } = require('../utils/bestEffort');
 const { optionalListQuery } = require('./studio/appDataContext');
@@ -327,6 +328,8 @@ router.post('/:token/actions/:actionId/step', ipLimiter, tokenLimiter, jsonBody,
     }
     const refusal = publicStepRefusal(step.kind);
     if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    const input = stepInput(found.definition, actionId, ownerActionId, req.body);
+    if (!input.ok) return res.status(422).json(INVALID_ACTION_INPUT);
 
     // Budget by kind, before any work. A model call gets its own bucket —
     // an action legitimately repeats one per uploaded photo. A code step also spends its sandbox bucket.
@@ -354,7 +357,7 @@ router.post('/:token/actions/:actionId/step', ipLimiter, tokenLimiter, jsonBody,
         variables: Array.isArray(found.definition.variables) ? found.definition.variables : null, aiWebSearch: require('../appStudio/aiWebSearch.mts').webSearchOn(found.definition),
         item: req.body?.item,
         index: Number.isInteger(Number(req.body?.index)) && Number(req.body?.index) >= 0 ? Number(req.body.index) : undefined,
-        value: req.body?.value,
+        value: input.value,
         params: sanitizeBag(req.body?.params),
         // Inside an onError handler: the failure it handles, read as error.message / error.step.
         error: sanitizeErrorScope(req.body?.error),
@@ -565,8 +568,7 @@ router.get('/:token/data/attachments/:fileId', ipLimiter, tokenLimiter, requireV
     const attachment = await studioAppDataStore.getAttachment(req.params.fileId, found.app.id, found.app.userId, ctx.viewerId);
     if (!attachment || attachment.quarantined) return res.status(404).json({ error: 'Attachment not found' });
 
-    const allowed = (attachment.isVisitorUpload && attachment.scanned)
-        || await attachmentAccess.viewerMayReadAttachment(found.app, attachment, {
+    const allowed = attachment.scanned && await attachmentAccess.viewerMayReadAttachment(found.app, attachment, {
             ...anonymousViewerAttributes(), id: ctx.viewerId, role: ctx.role, model: ctx.model, organizationId: null,
         });
     if (!allowed) return res.status(404).json({ error: 'Attachment not found' });
@@ -602,13 +604,14 @@ router.delete('/:token/data/attachments/:fileId', ipLimiter, uploadLimiter, requ
     if (!ctx) return undefined;
     if (!roleMayUpload(ctx.model, ctx.role)) return res.status(403).json({ error: 'Forbidden' });
 
-    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, found.app.id, found.app.userId);
-    if (!attachment || !uploadDelete.presentedFor(req, found.app.id, attachment.id)) return res.status(404).json({ error: 'Attachment not found' });
-    if (attachment.recordId) {
-        return res.status(409).json({ error: 'This file is attached to a record.', code: 'attachment_linked' });
+    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, found.app.id, found.app.userId, ctx.viewerId);
+    if (!attachment?.isVisitorUpload || !uploadDelete.presentedFor(req, found.app.id, attachment.id)) {
+        return res.status(404).json({ error: 'Attachment not found' });
+    }
+    if (!await attachmentAccess.discardUpload(found.app, attachment, { visitorId: ctx.viewerId }, ctx.model)) {
+        return res.status(409).json({ error: 'This file is in use.', code: 'attachment_linked' });
     }
 
-    await studioAppDataStore.deleteAttachment(attachment.id, found.app.id, found.app.userId);
     const stillUsed = await studioAppDataStore.countAttachmentsBySha(found.app.id, found.app.userId, attachment.sha256);
     if (stillUsed === 0 && attachment.sha256 && storageStore.isAvailable()) {
         try { await storageStore.deleteFile(attachmentKey(found.app.userId, found.app.id, attachment.sha256)); } catch (err) { bestEffort('routes/studioAppPublic:anon#6', err); /* swept later */ }

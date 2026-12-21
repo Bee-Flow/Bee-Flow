@@ -13,8 +13,10 @@
 /** Marks the copies, so a sync never touches what the frame has of its own. */
 const CLONE_ATTR = 'data-device-frame-style';
 
-/** <body> attributes left alone: a dialog's scroll lock writes the host body's style. */
-const BODY_SKIP = new Set(['style']);
+const APPEARANCE = [
+    'class', 'lang', 'dir', 'data-theme', 'data-contrast', 'data-wallpaper', 'data-wallpaper-on',
+    'data-glass-tint', 'data-lens', 'data-anim', 'data-glass-grain', 'data-glass-border', 'data-input',
+];
 
 function hostStyleNodes(src: Document): Element[] {
     return Array.from(src.head.querySelectorAll('style, link[rel~="stylesheet"]'));
@@ -84,13 +86,26 @@ function syncStyles(src: Document, dst: Document, clones: Map<Element, Element>)
     }
 }
 
-/** Makes `to` carry exactly the attributes of `from`, except the skipped names. */
-function mirrorAttributes(from: Element, to: Element, skip: ReadonlySet<string> = new Set()): void {
-    for (const { name } of Array.from(to.attributes)) {
-        if (!skip.has(name) && !from.hasAttribute(name)) to.removeAttribute(name);
+function mirrorAppearance(from: Element, to: Element): void {
+    for (const name of APPEARANCE) {
+        const value = from.getAttribute(name);
+        if (to.getAttribute(name) === value) continue;
+        if (value === null) to.removeAttribute(name);
+        else to.setAttribute(name, value);
     }
-    for (const { name, value } of Array.from(from.attributes)) {
-        if (!skip.has(name) && to.getAttribute(name) !== value) to.setAttribute(name, value);
+}
+
+/** Copy theme tokens, leaving viewport dimensions, scroll locks and other
+ * document state local to the preview. Its --app-height defaults to 100dvh. */
+function mirrorTheme(from: HTMLElement, to: HTMLElement): void {
+    const variables = Array.from(from.style).filter(k => k.startsWith('--') && k !== '--app-height');
+    const names = new Set(variables);
+    for (const name of Array.from(to.style)) {
+        if (name.startsWith('--') && !names.has(name)) to.style.removeProperty(name);
+    }
+    for (const name of names) {
+        const value = from.style.getPropertyValue(name);
+        if (to.style.getPropertyValue(name) !== value) to.style.setProperty(name, value, from.style.getPropertyPriority(name));
     }
 }
 
@@ -103,8 +118,9 @@ export function startFrameSync(src: Document, dst: Document): () => void {
     const clones = new Map<Element, Element>();
     const sync = () => {
         syncStyles(src, dst, clones);
-        mirrorAttributes(src.documentElement, dst.documentElement);
-        mirrorAttributes(src.body, dst.body, BODY_SKIP);
+        mirrorAppearance(src.documentElement, dst.documentElement);
+        mirrorTheme(src.documentElement, dst.documentElement);
+        mirrorAppearance(src.body, dst.body);
     };
     sync();
     const view = src.defaultView;

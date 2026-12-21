@@ -19,6 +19,8 @@
  */
 
 import { createRequire } from 'node:module';
+import { migrationPolicy } from '../../stores/lib/businessRules/lifecycle.mts';
+import { beginPolicyChange, checkPgRestore } from '../../stores/lib/appRuleTransactions.mts';
 import { countBefore, lossesAfter, rowLossMessage } from './rowGuard.mts';
 import type { GuardTable, Queryable } from './rowGuard.mts';
 import { appSchemaOf, createRestorePoints, fillRestored } from './restorePoints.mts';
@@ -65,6 +67,8 @@ export async function guardMigration(input: GuardInput): Promise<Guard | null> {
     const { client, appId } = input;
     const core = input.core || client;
     const schema = appSchemaOf(appId);
+    const policy = migrationPolicy(input.currentModel, input.model);
+    if (policy) await beginPolicyChange(client, appId);
     const { rows } = await client.query('SELECT to_regnamespace($1) IS NOT NULL AS present', [`"${schema.replace(/"/g, '""')}"`]);
     if (rows[0]?.present !== true) return null;
     const tables = guardTables(input.currentModel, input.model, input.statements);
@@ -80,7 +84,9 @@ export async function guardMigration(input: GuardInput): Promise<Guard | null> {
                 const { HttpError } = httpError();
                 throw new HttpError(409, 'migration_row_loss', rowLossMessage(losses), { tables: losses });
             }
-            const restored = input.restore?.length ? await fillRestored(client, appId, input.model, input.restore, core) : 0;
+            const restore = () => fillRestored(client, appId, input.model, input.restore ?? [], core);
+            let restored = 0;
+            if (input.restore?.length) restored = policy ? await checkPgRestore(client, policy, schema, restore) : await restore();
             return { restorePoints, restored };
         },
     };

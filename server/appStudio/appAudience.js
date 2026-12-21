@@ -24,6 +24,8 @@
 
 'use strict';
 
+const { isMemberOfOrg, membershipFor, parseGroupIds } = require('../auth/orgMembership');
+
 /**
  * The owner's organisation: their own, else the first organisation one of
  * their groups belongs to. Null when they have neither.
@@ -33,18 +35,12 @@
  * @returns {Promise<string|null>}
  */
 async function resolveOwnerOrgId(userId, userStore) {
-    const owner = await userStore.getUser(userId);
-    let organizationId = owner?.organizationId || null;
-    if (!organizationId) {
-        const groups = Array.isArray(owner?.groups) ? owner.groups
-            : (() => { try { return JSON.parse(owner?.groups || '[]'); } catch { return []; } })();
-        if (groups.length > 0) {
-            const allGroups = await userStore.getAllGroups();
-            const g = allGroups.find((/** @type {{ id: string, organizationId?: string | null }} */ x) => groups.includes(x.id) && x.organizationId);
-            organizationId = g?.organizationId || null;
-        }
-    }
-    return organizationId;
+    const owner = await userStore.getUser(userId, { accessOnly: true });
+    if (owner?.organizationId) return owner.organizationId;
+    const ids = parseGroupIds(owner);
+    if (!ids.length) return null;
+    const groups = await userStore.getAllGroups({ accessIds: ids });
+    return membershipFor(owner, groups)[0]?.orgId || null;
 }
 
 /**
@@ -58,29 +54,29 @@ const refuse = (status, body) => ({ ok: false, status, body });
  * from THOSE groups (the owner can be in several organisations); a publish to
  * the whole organisation falls back to the owner's.
  *
- * @returns {Promise<{ organizationId: string }|{ refusal: ReturnType<typeof refuse> }>}
+ * @returns {Promise<{ organizationId: string | null }|{ refusal: ReturnType<typeof refuse> }>}
  * @param {{ userId: string }} app
  * @param {string[] | null | undefined} sharedGroups
  * @param {{ getUser: Function, getAllGroups: Function }} userStore
  */
 async function firstPublishOrg(app, sharedGroups, userStore) {
-    const incomingGroups = Array.isArray(sharedGroups) ? sharedGroups.map(g => String(g)).filter(Boolean) : [];
-    if (incomingGroups.length === 0) {
-        const organizationId = await resolveOwnerOrgId(app.userId, userStore);
-        if (!organizationId) return { refusal: refuse(400, { error: 'Cannot publish: owner has no organisation' }) };
-        return { organizationId };
-    }
-    const allGroups = await userStore.getAllGroups();
+    if (!sharedGroups?.length) return { organizationId: await resolveOwnerOrgId(app.userId, userStore) };
+    const owner = await userStore.getUser(app.userId, { accessOnly: true });
+    const allGroups = await userStore.getAllGroups({ accessIds: [...sharedGroups, ...parseGroupIds(owner)] });
     const byId = new Map(allGroups.map((/** @type {{ id: string, organizationId?: string | null }} */ g) => [g.id, g]));
     const orgs = new Set();
-    for (const gid of incomingGroups) {
+    for (const gid of sharedGroups) {
         const g = byId.get(gid);
         if (!g) return { refusal: refuse(400, { error: `Unknown group: ${gid}` }) };
         if (g.organizationId) orgs.add(g.organizationId);
     }
     if (orgs.size === 0) return { refusal: refuse(400, { error: 'Cannot publish: shared groups have no organisation' }) };
     if (orgs.size > 1) return { refusal: refuse(400, { error: 'Cannot publish to groups across multiple organisations' }) };
-    return { organizationId: [...orgs][0] };
+    const organizationId = [...orgs][0];
+    if (!owner || !isMemberOfOrg(owner, allGroups, organizationId)) {
+        return { refusal: refuse(403, { error: 'The app owner must belong to the selected organisation.' }) };
+    }
+    return { organizationId };
 }
 
 /**
@@ -90,9 +86,56 @@ async function firstPublishOrg(app, sharedGroups, userStore) {
  *   validateSharedGroupsForOrg: (orgId: string|null, groups: any) => Promise<string[]|undefined>,
  *   audit: { auditPublishChange: Function },
  *   notifyMenuChange?: (orgId: string, meta: object) => void,
- *   codeGate?: (input: { appId: string, ownerId: string, def: unknown }) => Promise<{ status: number, body: Record<string, unknown> } | null>,
+ *   codeGate?: (input: { appId: string, ownerId: string, orgId: string | null, def: unknown }) => Promise<{ status: number, body: Record<string, unknown> } | null>,
  * }} AudienceDeps
  */
+
+/**
+ * Validate the same proposed audience for the preview, checks, approval and write. An
+ * unstamped draft without an organisation can still show the check and explain what is missing.
+ * Stage operators supply an already authorised organisation. Unpublishing needs no new one.
+ * @param {{ userId: string, organizationId?: string|null, sharedGroups?: string[]|null }} app
+ * @param {{ sharedGroups?: string[]|null, publishing?: boolean, organizationId?: string|null }} choice
+ * @param {Pick<AudienceDeps,'userStore'|'validateSharedGroupsForOrg'>} [deps]
+ */
+async function publicationAudience(app, { sharedGroups, organizationId, publishing: publish }, deps = audienceReaders()) {
+    const publishing = publish !== false;
+    let stampOrg = organizationId;
+    const selected = sharedGroups ?? app.sharedGroups ?? [];
+    if (publishing && selected.some(id => typeof id !== 'string' || !id.trim())) {
+        return { refusal: refuse(400, { error: 'Choose a valid group.' }) };
+    }
+    if (stampOrg === undefined && publishing && !app.organizationId) {
+        const first = await firstPublishOrg(app, selected, deps.userStore);
+        if ('refusal' in first) return first;
+        stampOrg = first.organizationId;
+    }
+    const effectiveOrg = app.organizationId || stampOrg || null;
+    const result = await validatedGroups(effectiveOrg, publishing ? selected : sharedGroups, deps);
+    if ('refusal' in result) return result;
+    return { stampOrg, effectiveOrg, groups: sharedGroups == null ? undefined : result.groups };
+}
+
+function audienceReaders() {
+    return { userStore: require('../stores/userStore'), validateSharedGroupsForOrg: require('../auth/permissions').validateSharedGroupsForOrg };
+}
+
+/**
+ * @param {string|null} orgId
+ * @param {string[] | null | undefined} selected
+ * @param {Pick<AudienceDeps,'validateSharedGroupsForOrg'>} deps
+ * @returns {Promise<{ groups: string[] | undefined } | { refusal: ReturnType<typeof refuse> }>}
+ */
+async function validatedGroups(orgId, selected, deps) {
+    try {
+        return { groups: await deps.validateSharedGroupsForOrg(orgId, selected) };
+    } catch (e) {
+        if (Number(e?.status) >= 400 && Number(e?.status) < 500) {
+            return { refusal: refuse(e.status, { error: /** @type {Error} */ (e).message }) };
+        }
+        throw e;
+    }
+}
 
 /**
  * Only a green, current build of the app's code components goes live (code/publishGate.mts),
@@ -100,14 +143,14 @@ async function firstPublishOrg(app, sharedGroups, userStore) {
  * Null when nothing is published or the definition has no code.
  *
  * @param {{ id: string, userId: string, definition?: unknown, publishedDefinition?: unknown }} app
- * @param {{ publishing: boolean, managed: boolean, validatedDef: unknown }} attempt
+ * @param {{ publishing: boolean, managed: boolean, validatedDef: unknown, orgId: string | null }} attempt
  * @param {AudienceDeps} deps
  */
-async function codeGateRefusal(app, { publishing, managed, validatedDef }, deps) {
+async function codeGateRefusal(app, { publishing, managed, validatedDef, orgId }, deps) {
     if (!publishing) return null;
     const def = managed ? app.publishedDefinition : (validatedDef ?? app.definition);
     const gate = deps.codeGate || require('./code/publishGate.mts').codeBuildRefusal;
-    const out = await gate({ appId: app.id, ownerId: app.userId, def });
+    const out = await gate({ appId: app.id, ownerId: app.userId, orgId, def });
     return out ? refuse(out.status, out.body) : null;
 }
 
@@ -116,18 +159,19 @@ async function codeGateRefusal(app, { publishing, managed, validatedDef }, deps)
  * organisation a first publication stamps, so that organisation's minimum holds too. Null where
  * the caller brings no check.
  *
- * @param {((def: unknown, ctx: { organizationId: string | null }) => Promise<GoLiveVerdict>) | undefined} goLiveGate
+ * @param {((def: unknown, ctx: { organizationId: string | null, sharedGroups?: string[] }) => Promise<GoLiveVerdict>) | undefined} goLiveGate
  * @param {unknown} validatedDef
  * @param {string | null} organizationId
+ * @param {string[] | undefined} sharedGroups
  * @returns {Promise<GoLiveVerdict | null>}
  */
-async function goLiveVerdict(goLiveGate, validatedDef, organizationId) {
+async function goLiveVerdict(goLiveGate, validatedDef, organizationId, sharedGroups) {
     if (typeof goLiveGate !== 'function') return null;
-    return goLiveGate(validatedDef, { organizationId });
+    return goLiveGate(validatedDef, { organizationId, sharedGroups });
 }
 
 /**
- * The check's report, baseline, reasons and audit, once the publication is written (best-effort).
+ * The check's reasons and audit, once the publication and evidence have committed.
  * @param {GoLiveVerdict} goLive
  * @param {string} appId
  */
@@ -137,7 +181,7 @@ async function afterGoLive(goLive, appId) {
 }
 
 /**
- * @typedef {{ ok: boolean, status?: number, body?: Record<string, unknown>, after?: () => Promise<void> }} GoLiveVerdict
+ * @typedef {{ ok: boolean, status?: number, body?: Record<string, unknown>, guard?: import('../stores/studioApp/releaseRead.mts').ReleaseGuard, after?: () => Promise<void> }} GoLiveVerdict
  */
 
 /**
@@ -155,18 +199,20 @@ async function afterGoLive(goLive, appId) {
  *   sharedGroups?: string[]|null,
  *   organizationId?: string|null,
  *   actorId: string,
+ *   expectedFingerprint?: string,
  *   validateDraft?: () => Promise<{ ok: boolean, def?: any, errors?: any[], warnings?: any[] }>,
- *   goLiveGate?: (def: unknown, ctx: { organizationId: string | null }) => Promise<{ ok: boolean, status?: number, body?: Record<string, unknown>, after?: () => Promise<void> }>,
+ *   goLiveGate?: (def: unknown, ctx: { organizationId: string | null, sharedGroups?: string[] }) => Promise<GoLiveVerdict>,
  *   deps: AudienceDeps,
  * }} args
  * @returns {Promise<{ ok: boolean, status?: number, body?: object, isPublished?: boolean, sharedGroups?: string[],
  *   publishedVersion?: number|null, managed?: boolean }>}  a refusal (`status`, `body`) or the new audience
  */
-async function setAppAudience({ app, publishing, sharedGroups, organizationId, actorId, validateDraft, goLiveGate, deps }) {
-    const { store, userStore, validateSharedGroupsForOrg, audit } = deps;
+async function setAppAudience({ app, publishing, sharedGroups, organizationId, actorId, validateDraft, goLiveGate, deps, expectedFingerprint }) {
+    const { store, audit } = deps;
     // A store without the lookup (a handler test's double) has no stages;
     // the real store's publish writer refuses a managed app on its own anyway.
     const managed = typeof store.managedInfoOfApp === 'function' ? await store.managedInfoOfApp(app) : null;
+    if (publishing && managed && expectedFingerprint) return releaseChanged();
 
     let validatedDef;
     if (publishing && !managed && typeof validateDraft === 'function') {
@@ -182,29 +228,14 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
             code: 'app.not_deployed',
         });
     }
-    const blocked = await codeGateRefusal(app, { publishing, managed: !!managed, validatedDef }, deps);
+    const audience = await publicationAudience(app, { sharedGroups, publishing, organizationId }, deps);
+    if ('refusal' in audience) return audience.refusal;
+    const { stampOrg, effectiveOrg, groups: cleanedGroups } = audience;
+    if (publishing && !effectiveOrg) return refuse(400, { error: 'Cannot publish: owner has no organisation' });
+    const blocked = await codeGateRefusal(app, { publishing, managed: !!managed, validatedDef, orgId: effectiveOrg }, deps);
     if (blocked) return blocked;
-
-    let stampOrg = organizationId;
-    if (stampOrg === undefined && publishing && !app.organizationId) {
-        const first = await firstPublishOrg(app, sharedGroups, userStore);
-        if ('refusal' in first) return first.refusal;
-        stampOrg = first.organizationId;
-    }
-    const goLive = publishing && !managed ? await goLiveVerdict(goLiveGate, validatedDef, app.organizationId || stampOrg || null) : null;
+    const goLive = publishing && !managed ? await goLiveVerdict(goLiveGate, validatedDef, effectiveOrg, cleanedGroups) : null;
     if (goLive && !goLive.ok) return refuse(/** @type {number} */ (goLive.status), /** @type {Record<string, unknown>} */ (goLive.body));
-
-    // The groups are checked against the app's organisation (an existing one
-    // sticks; a new one applies on a first publish). undefined keeps the stored list.
-    const effectiveOrg = app.organizationId || stampOrg || null;
-    /** @type {string[] | undefined} */
-    let cleanedGroups;
-    try {
-        cleanedGroups = await validateSharedGroupsForOrg(effectiveOrg, sharedGroups);
-    } catch (e) {
-        if (Number(e?.status) >= 400 && Number(e?.status) < 500) return refuse(e.status, { error: /** @type {Error} */ (e).message });
-        throw e;
-    }
 
     let ok;
     let publishedVersion;
@@ -219,10 +250,11 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
         // actually went live.
         ok = await store.setStudioAppPublished(
             app.id, publishing, app.userId, cleanedGroups, stampOrg, validatedDef,
-            publishing ? app.definitionVersion : undefined,
+            publishing ? app.definitionVersion : undefined, ...(goLive?.guard ? [goLive.guard] : []),
         );
         publishedVersion = publishing ? app.definitionVersion : (app.publishedVersion ?? null);
     }
+    if (!ok && goLive?.guard) return releaseChanged();
     if (!ok) return refuse(500, { error: 'Failed to update published status' });
     if (goLive) await afterGoLive(goLive, app.id);
 
@@ -240,4 +272,11 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
     return { ok: true, isPublished: publishing, sharedGroups: cleanedGroups, publishedVersion, managed: !!managed };
 }
 
-module.exports = { setAppAudience, resolveOwnerOrgId };
+function releaseChanged() {
+    return refuse(409, {
+        code: 'golive.release_changed', error: 'The app or its checks changed before publication. Review the current version and publish again.',
+        msgs: [{ key: 'studio_release.changed' }],
+    });
+}
+
+module.exports = { setAppAudience, resolveOwnerOrgId, publicationAudience };

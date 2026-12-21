@@ -1,27 +1,33 @@
 /**
- * The fallback catalogue and the public demo both include the lessons.
- * Reuse the generated lesson module in production so these strings ship
- * once. Vitest can still load the plain catalogue natively, without Vite.
+ * Studio and the public demos already load English namespaces on demand.
+ * Reuse the largest generated modules in the fallback catalogue too. Keep
+ * smaller namespaces together to avoid many extra requests on sign-in.
+ * Vitest still loads the plain generated dictionary natively.
  */
-export function shareEnglishLessons() {
+const shared = new Set(['learn', 'automations', 'compliance', 'cms_site']);
+
+export function shareEnglishNamespaces() {
     return {
-        name: 'share-english-lessons',
+        name: 'share-english-namespaces',
         apply: 'build',
         enforce: 'pre',
         transform(source, id) {
             if (!id.endsWith('/src/i18n/en-defaults.js')) return null;
-            // The generator emits one JSON key/value per line. Preserve the
-            // position of the first lesson and the order of the other keys.
-            const lines = source.split('\n');
-            const lesson = line => line.startsWith('    "learn.');
-            const first = lines.findIndex(lesson);
-            if (first < 0) return null;
-            const body = lines.filter(line => !lesson(line));
-            body.splice(first, 0, '    ...lessons,');
-            return {
-                code: "import lessons from './en/learn.generated.mjs';\n" + body.join('\n'),
-                map: null,
-            };
+            // Each namespace is one group of JSON key/value lines. Keep its
+            // position and let Vite share its module with the scoped loaders.
+            const imports = new Map();
+            const body = [];
+            for (const line of source.split('\n')) {
+                const name = line.startsWith('    "') ? line.slice(5, line.indexOf('.')) : '';
+                if (!shared.has(name)) {
+                    body.push(line);
+                } else if (!imports.has(name)) {
+                    imports.set(name, `import ${name} from './en/${name}.generated.mjs';`);
+                    body.push(`    ...${name},`);
+                }
+            }
+            if (!imports.size) return null;
+            return { code: [...imports.values(), ...body].join('\n'), map: null };
         },
     };
 }

@@ -5,7 +5,7 @@
 // @typecheck strict
 'use strict';
 
-const studioAppDataStore = require('../../stores/studioAppDataStore');
+const { actionFile } = require('../actionFileAccess.mts');
 const { resolveBinding } = require('./shared');
 
 /**
@@ -15,14 +15,15 @@ const { resolveBinding } = require('./shared');
  * @param {EmailStepDef} step
  * @param {import('./shared').ExecCtx} ctx
  * @param {import('./shared').ServerScope} scope
+ * @param {unknown} model
  */
-async function collectMailAttachments(app, step, ctx, scope) {
+async function collectMailAttachments(app, step, ctx, scope, model) {
     if (step.attachments === undefined || step.attachments === null) return undefined;
     const raw = resolveBinding(step.attachments, ctx, scope);
     const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
     const attachments = [];
     for (const desc of list.slice(0, 10)) {
-        const entry = await mailAttachmentFor(app, desc);
+        const entry = await mailAttachmentFor(app, desc, ctx, model);
         if (entry) attachments.push(entry);
     }
     return attachments.length ? attachments : undefined;
@@ -34,11 +35,13 @@ async function collectMailAttachments(app, step, ctx, scope) {
  * past the malware scan.
  * @param {AppRef} app
  * @param {string | { fileId?: string, name?: unknown } | null | undefined} desc
+ * @param {import('./shared').ExecCtx} ctx
+ * @param {unknown} model
  */
-async function mailAttachmentFor(app, desc) {
+async function mailAttachmentFor(app, desc, ctx, model) {
     const fileId = typeof desc === 'string' ? desc : desc?.fileId;
     if (!fileId) return null;
-    const att = await studioAppDataStore.getAttachment(fileId, app.id, app.userId);
+    const att = await actionFile(app, fileId, ctx, model);
     // Same bar as an automation file input: in this app's ledger, and
     // past the malware scan.
     if (!att || !att.scanned || att.quarantined) return null;

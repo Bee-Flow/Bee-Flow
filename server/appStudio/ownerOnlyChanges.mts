@@ -29,6 +29,7 @@
  */
 
 import { APP_PART, ACTION_PREFIX, SCREEN_PREFIX } from './definitionParts.mts';
+import { roleList, visibleRoles, gains } from './roleChanges.mts';
 import { droppedFields } from './dataModelParts.mts';
 import { say } from './goLive/say.mts';
 import type { Said } from './goLive/say.mts';
@@ -41,14 +42,6 @@ const PUBLIC_ROLE = 'public';
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const stable = (v: unknown): string => JSON.stringify(v ?? null, (_k, x: unknown) => (isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 const named = (v: unknown): string => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-const list = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : null);
-
-/** True when `after` reaches a role `before` did not (null = every role). */
-function gains(before: string[] | null, after: string[] | null): boolean {
-    if (before === null) return false;
-    if (after === null) return true;
-    return after.some((r) => !before.includes(r));
-}
 
 /** Every string under a key with this name, anywhere in `v`. */
 function valuesOf(v: unknown, key: string, out: Set<string> = new Set()): Set<string> {
@@ -234,7 +227,10 @@ function screenGains(before: unknown, after: unknown): { wider: string[]; newRol
     const note = (was: string[] | null, now: string[] | null): void => { for (const r of now ?? []) if (was && !was.includes(r)) newRoles.add(r); };
     for (const [id, node] of nodes) {
         const was = old.get(id);
-        if (was && gains(list(was.visibleToRoles), list(node.visibleToRoles)) && !wider.includes(id)) { wider.push(id); note(list(was.visibleToRoles), list(node.visibleToRoles)); }
+        if (was && gains(visibleRoles(was), visibleRoles(node))) {
+            wider.push(id);
+            note(visibleRoles(was), visibleRoles(node));
+        }
     }
     const code = nodes.some(([id, node]) => node.type === 'react_block' && blockSource(node) !== blockSource(old.get(id)));
     const exports = nodes.filter(([id, node]) => exportable(node) && !exportable(old.get(id))).length;
@@ -293,7 +289,7 @@ export function definitionPartReasons(part: string, before: unknown, after: unkn
 function fieldWidens(before: unknown, after: unknown): boolean {
     const b = isObj(before) ? before : {};
     const a = isObj(after) ? after : {};
-    return gains(list(b.read), list(a.read)) || gains(list(b.write) ?? list(b.read), list(a.write) ?? list(a.read));
+    return gains(roleList(b.read), roleList(a.read)) || gains(roleList(b.write) ?? roleList(b.read), roleList(a.write) ?? roleList(a.read));
 }
 
 /** True when the table, or one of its fields, gives public visitors a right. */
@@ -301,7 +297,7 @@ export function namesPublic(table: Obj): boolean {
     const access = isObj(table.access) ? table.access : {};
     if (isObj(access.roles) && Object.hasOwn(access.roles, PUBLIC_ROLE)) return true;
     const fields = Array.isArray(table.fields) ? table.fields.filter(isObj) : [];
-    return fields.some((f) => isObj(f.access) && ['read', 'write'].some((k) => (list((f.access as Obj)[k]) || []).includes(PUBLIC_ROLE)));
+    return fields.some((f) => isObj(f.access) && ['read', 'write'].some((k) => (roleList((f.access as Obj)[k]) || []).includes(PUBLIC_ROLE)));
 }
 
 /** The fields of `a` whose rights are wider than the same field in `b`. */

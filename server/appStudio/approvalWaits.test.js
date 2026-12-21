@@ -66,6 +66,28 @@ test('a due wait: a decision that is there continues the run, an open request is
     }
 });
 
+test('recovery cannot advance past a missing or refused write receipt', async () => {
+    const { APPROVAL_WRITE_REFUSED } = require('./approvalCommit.mts');
+    const row = awaited({ status: 'approved', onDecided: { set: { approved: { status: 'done' } } }, decidedAt: new Date() });
+    const { deps } = fakes({ apr_1: row });
+    const resumed = [];
+    deps.resumeWaiting = async (_kind, _ref, payload) => resumed.push(payload);
+    deps.getAudit = async () => [{ decision: 'approved', source: 'app' }];
+    assert.equal(await settleDueWait(ROW, deps), true);
+    assert.deepEqual(resumed, [], 'another process may still be applying the update');
+    row.decidedAt = new Date(0);
+    assert.equal(await settleDueWait(ROW, deps), true);
+    assert.equal(resumed.pop(), APPROVAL_WRITE_REFUSED);
+    for (const decision of ['hook_failed', 'hook_ran']) {
+        deps.getAudit = async () => [{ decision, source: 'hook' }];
+        assert.equal(await settleDueWait(ROW, deps), true);
+        assert.deepEqual(resumed.pop(), decision === 'hook_ran' ? decisionOf(row) : APPROVAL_WRITE_REFUSED);
+    }
+    deps.getAudit = async () => { throw Error('unavailable'); };
+    assert.equal(await settleDueWait(ROW, deps), true);
+    assert.deepEqual(resumed, []);
+});
+
 test('a run that will not wait withdraws its own open request, nothing else', async () => {
     const f = fakes({ apr_1: awaited(), apr_2: awaited({ id: 'apr_2', status: 'approved' }), apr_3: awaited({ id: 'apr_3', stepId: null }) });
     assert.equal(await releaseWait('app_1', 'approval', 'apr_1', 'cancelled', f.deps), true);

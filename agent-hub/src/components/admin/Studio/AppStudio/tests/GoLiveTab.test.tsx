@@ -3,13 +3,14 @@
 // (all of it on the right), how far a running round is, and the policy under Settings. A refused
 // publication's own view wins over the preview.
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { WaitingApi } from './goLiveApi';
 import { queryWrapper, testQueryClient } from '@/test/queryWrapper';
 import GoLiveTab from './GoLiveTab';
 import { asBuilder } from '../collab/buildRights.testkit';
+import { codeApp, inCodeEditor } from '../code/codeEditor.testkit';
 import { answersOf } from './goLiveApi';
 import type { GoLiveApi, GoLiveView } from './goLiveApi';
 
@@ -88,6 +89,37 @@ it('What changes in the flow counts every change: the ones it does not show are 
     render(<GoLiveTab appId="a1" acks={new Set()} reasons={{}} onAck={vi.fn()} onReason={vi.fn()} api={api(view({ impact: { changes, typeChanges: [] } }))} />, { wrapper: queryWrapper() });
     expect(await screen.findByTestId('golive-changes-sentence')).toHaveTextContent('What changes since the last publication: 4.');
     expect(screen.getByTestId('golive-changes-more')).toHaveTextContent('And 1 more: see All changes.');
+});
+
+it('explains changed components by name and keeps exact file changes available for review', async () => {
+    const user = userEvent.setup();
+    const definition = codeApp({ codeComponents: { PartA: { visual: true, label: 'Activity overview' } } });
+    const data = view({
+        lines: [{ key: 'preview', code: 'build_stale', need: 'fix', text: 'Build code again' }],
+        impact: { typeChanges: [], changes: [], sections: {
+            codeFiles: [
+                { area: 'codeFile', id: 'components/PartA/index.tsx', change: 'changed', text: 'File components/PartA/index.tsx changed' },
+                { area: 'codeFile', id: 'app/Root.tsx', change: 'changed', text: 'File app/Root.tsx changed' },
+                { area: 'codeFile', id: 'lib/dictionary.json', change: 'changed', text: 'File lib/dictionary.json changed' },
+            ],
+            codeSchemas: [{ area: 'codeSchema', id: 'PartA', change: 'added', text: 'Schema of PartA added' }],
+        } },
+    });
+    render(inCodeEditor(<GoLiveTab appId="a1" acks={new Set()} reasons={{}} onAck={vi.fn()} onReason={vi.fn()} api={api(data)} />, definition));
+    const summary = await screen.findByTestId('golive-changes-inline');
+    expect(summary).toHaveTextContent('Updated “Activity overview”');
+    expect(summary).toHaveTextContent('Updated “Shared layout”');
+    expect(summary).toHaveTextContent('Updated “Shared content”');
+    expect(summary).not.toHaveTextContent(/code|PartA|schema|\.tsx|\.json/i);
+    expect(screen.getByTestId('golive-group')).toHaveTextContent('Update the components');
+    await user.click(screen.getByRole('button', { name: 'All changes' }));
+    const files = await screen.findByTestId('golive-section-codeFiles');
+    expect(files).toHaveTextContent('Component behaviour');
+    const details = files.querySelector('details')!;
+    expect(details.open).toBe(false);
+    await user.click(details.querySelector('summary')!);
+    expect(details.open).toBe(true);
+    expect(details).toHaveTextContent('components/PartA/index.tsx');
 });
 
 it('a first publication says that everything goes live', async () => {
@@ -190,7 +222,7 @@ it('while the round runs it says how far it is, and reads the check again when i
     expect(await screen.findByText('The check runs: 2 of 5 tests done. Publishing goes on by itself when it is green.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run every test' })).toBeDisabled();
     running = false;
-    await vi.waitFor(() => expect(a.preview).toHaveBeenCalledTimes(2), { timeout: 6000 });
+    await waitFor(() => expect(a.preview).toHaveBeenCalledTimes(2), { timeout: 6000 });
 }, 10_000);
 
 it('a round of "Run every test" shows how far it is, promises no publication, and an earlier round\'s answer does not end it', async () => {
@@ -207,6 +239,6 @@ it('a round of "Run every test" shows how far it is, promises no publication, an
     expect(screen.getByTestId('golive-round-running')).not.toHaveTextContent('Publishing goes on');
     expect(screen.getByRole('button', { name: 'Run every test' })).toBeDisabled();
     running = false;
-    await vi.waitFor(() => expect(screen.queryByTestId('golive-round-running')).toBeNull(), { timeout: 6000 });
+    await waitFor(() => expect(screen.queryByTestId('golive-round-running')).toBeNull(), { timeout: 6000 });
     expect(vi.mocked(a.preview).mock.calls.length).toBeGreaterThanOrEqual(3);
 }, 10_000);

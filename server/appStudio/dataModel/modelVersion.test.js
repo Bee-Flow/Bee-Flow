@@ -31,14 +31,17 @@ test('canonicalize fills a missing or an older version with the lowest one the m
     assert.equal(old.model.modelVersion, 1);
     assert.ok(old.repairs.includes('set modelVersion=1'));
     const raw = canonicalizeDataModel({ modelVersion: 1, tables: [{ ...TABLE, layer: 'raw' }] });
-    assert.equal(raw.model.modelVersion, DATA_MODEL_VERSION);
-    assert.ok(raw.repairs.includes(`set modelVersion=${DATA_MODEL_VERSION}`));
+    assert.equal(raw.model.modelVersion, 2);
+    assert.ok(raw.repairs.includes('set modelVersion=2'));
     // Measures are words of data model version 2.
     const withMeasures = canonicalizeDataModel({ modelVersion: 1, tables: [TABLE], measures: [{ key: 'orders', table: TABLE.id, agg: { fn: 'count' } }] });
     assert.equal(withMeasures.model.modelVersion, 2);
-    assert.equal(DATA_MODEL_VERSION, 2);
+    const withRules = canonicalizeDataModel({ modelVersion: 1, tables: [TABLE], businessRules: { active: [], draft: [] } });
+    assert.equal(DATA_MODEL_VERSION, 3);
+    assert.equal(withRules.model.modelVersion, 3);
+    assert.deepEqual(validateDataModel(withRules.model).errors, []);
     assert.deepEqual(validateDataModel(withMeasures.model).errors, []);
-    assert.ok(validateDataModel({ ...withMeasures.model, modelVersion: 1 }).errors.some((e) => /unsupported modelVersion 1 \(expected 2\)/.test(e)));
+    assert.ok(validateDataModel({ ...withMeasures.model, modelVersion: 1 }).errors.some((e) => /unsupported modelVersion 1 \(expected 2 to 3\)/.test(e)));
 });
 
 test('the validator refuses a newer model with the sentence that names the versions', () => {

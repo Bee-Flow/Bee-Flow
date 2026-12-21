@@ -184,7 +184,7 @@ async function viewerRoleFor(req, app) {
 async function viewerMayUpload(req, app) {
     if (app.userId === sessionUser(req).id) return true;
     const { model, role } = await viewerRoleFor(req, app);
-    if (!model) return false;
+    if (!model || !role) return false;
     return attachmentAccess.roleMayWriteSomewhere(model, role);
 }
 
@@ -245,6 +245,7 @@ router.post('/:id/data/attachments', requireAuth, uploadLimiter, validate({ para
     const attachment = await studioAppDataStore.addAttachment(app.id, app.userId, {
         recordId,
         fieldKey,
+        uploadedByUser: sessionUser(req).id,
         mimeType: file.mimetype,
         sha256: sha,
         size: file.size,
@@ -277,6 +278,7 @@ async function viewerMayReadAttachment(req, app, attachment) {
     const viewerId = sessionUser(req).id;
     if (app.userId === viewerId) return true;
     const { model, role } = await viewerRoleFor(req, app);
+    if (!model || !role) return false;
     return attachmentAccess.viewerMayReadAttachment(app, attachment, {
         ...await withViewerAttributes({ id: viewerId, role, organizationId: sessionUser(req).organizationId || null }, model),
         model,
@@ -289,7 +291,7 @@ router.get('/:id/data/attachments/:fileId', requireAuth, readLimiter, validate({
     if (!app) return;
 
     // Owner-scoped fetch: a fileId from another app (or owner) → null → 404.
-    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId);
+    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId, undefined, sessionUser(req).id);
     if (!attachment || attachment.quarantined) {
         return res.status(404).json({ error: 'Attachment not found' });
     }
@@ -345,7 +347,7 @@ router.get('/:id/data/attachments/:fileId/preview', requireAuth, readLimiter, va
     // Same three gates as the raw stream, in the same order: a rendered
     // picture of a file is still the file, so it may not be reachable by
     // anyone who could not have downloaded it.
-    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId);
+    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId, undefined, sessionUser(req).id);
     if (!attachment || attachment.quarantined) return res.status(404).json({ error: 'Attachment not found' });
     if (!(await viewerMayReadAttachment(req, app, attachment))) return res.status(404).json({ error: 'Attachment not found' });
 
@@ -444,14 +446,8 @@ router.get('/:id/data/attachments/:fileId/preview', requireAuth, readLimiter, va
 // dead 8 MB blobs charging against the app's storage quota and the only visible
 // symptom was later uploads failing with "file storage is full".
 //
-// Deliberately narrow, because the ledger records the app OWNER and not the
-// uploader — there is no "my upload" to scope to:
-//   • Only an attachment with NO recordId may go. Once it hangs off a record it
-//     is that record's data; removing it here would silently gut a row.
-//   • The caller must be someone who may upload at all (the owner, or a viewer
-//     whose role can create/update) — the same gate the POST uses.
-//   • The blob only goes when it was the last ledger row for those bytes:
-//     storage is content-addressed, so identical files share one object.
+// Only this uploader or the owner can discard a pending upload. A completed
+// link, even when stored only on the form row, or a concurrent writer wins.
 router.delete('/:id/data/attachments/:fileId', requireAuth, uploadLimiter, validate({ params: FileParams, query: NoQuery }), async (/** @type {import('express').Request<{ id: string, fileId: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const app = await loadVisibleApp(req, res);
     if (!app) return;
@@ -459,17 +455,18 @@ router.delete('/:id/data/attachments/:fileId', requireAuth, uploadLimiter, valid
         return res.status(403).json({ error: 'Forbidden' });
     }
 
-    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId);
-    // An app asset is not an upload of a form: it is deleted through the asset router, by an editor.
-    if (!attachment || require('../appStudio/appAssets.mts').isAppAssetRow(attachment)) return res.status(404).json({ error: 'Attachment not found' });
-    if (attachment.recordId) {
+    const userId = sessionUser(req).id;
+    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, app.id, app.userId, undefined, userId);
+    if (!attachment || require('../appStudio/appAssets.mts').isAppAssetRow(attachment)
+        || (userId !== app.userId && !attachment.isOwnUpload)) {
+        return res.status(404).json({ error: 'Attachment not found' });
+    }
+    if (!await attachmentAccess.discardUpload(app, attachment, { userId })) {
         return res.status(409).json({
-            error: 'This file is attached to a record — remove it from the record instead.',
+            error: 'This file is in use. Remove it from the record instead.',
             code: 'attachment_linked',
         });
     }
-
-    await studioAppDataStore.deleteAttachment(attachment.id, app.id, app.userId);
 
     const stillUsed = await studioAppDataStore.countAttachmentsBySha(app.id, app.userId, attachment.sha256);
     if (stillUsed === 0 && attachment.sha256 && storageStore.isAvailable()) {
@@ -501,7 +498,7 @@ router.post('/:id/data/attachments/materialize', requireAuth, uploadLimiter,
         const { attachmentId, tableId, recordId, inline } = req.body;
 
         const { model, role } = await viewerRoleFor(req, app);
-        if (!model) return res.status(404).json({ error: 'Not found' });
+        if (!model || !role) return res.status(404).json({ error: 'Not found' });
 
         const descriptor = await mailboxAttachments.materializeAttachment(app, model, {
             attachmentId,
@@ -509,9 +506,7 @@ router.post('/:id/data/attachments/materialize', requireAuth, uploadLimiter,
             recordId: recordId ?? undefined, inline: inline === true,
             viewer: await withViewerAttributes({
                 id: sessionUser(req).id,
-                // The owner writes as the owner; anyone else keeps their role so
-                // the RLS read is real.
-                role: app.userId === sessionUser(req).id ? 'owner' : role,
+                role,
                 organizationId: sessionUser(req).organizationId || null,
             }, model),
         });

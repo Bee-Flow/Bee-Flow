@@ -8,7 +8,7 @@
  * handle, never by loosening the frame's policy.
  */
 
-import { componentWidth } from './appStudioRenderJourney.mts';
+import { componentWidth, visibleControlNames } from './appStudioRenderJourney.mts';
 import type { Page } from 'playwright';
 
 type Obj = Record<string, unknown>;
@@ -52,5 +52,6 @@ export async function readCodeOutcome(page: PageLike & Pick<Page, 'frameLocator'
     if (!Array.isArray(calls)) return null;
     const drawn = await page.evaluate(() => (globalThis as { __bfCodeDraw?: Drawn }).__bfCodeDraw ?? null).catch(() => null);
     const layout = drawn?.ok ? await componentWidth(page) : null;
-    return { text: await frameText(page), calls: (calls as Obj[]).slice(0, CODE_CALLS_MAX), drawn: drawn ?? null, ...(layout ? { layout } : {}) };
+    const controls = drawn?.ok ? await visibleControlNames(page) : [];
+    return { text: await frameText(page), calls: (calls as Obj[]).slice(0, CODE_CALLS_MAX), drawn: drawn ?? null, ...(layout ? { layout } : {}), ...(controls.length ? { controls } : {}) };
 }

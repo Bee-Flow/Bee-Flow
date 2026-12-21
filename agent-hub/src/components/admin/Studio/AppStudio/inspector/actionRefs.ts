@@ -228,7 +228,7 @@ export function otherComponentsRunning(
     const byId = new Map<string, string>();
     for (const ref of eventRefsToAction(definition, actionId)) {
         if (ref.nodeId === nodeId || byId.has(ref.nodeId)) continue;
-        byId.set(ref.nodeId, nodeLabelWithType(ref.node));
+        byId.set(ref.nodeId, nodeLabelWithType(ref.node, definition));
     }
     return [...byId.values()];
 }
@@ -251,7 +251,7 @@ export function componentsShowingResult(
     };
     const walk = (nodes: AppNode[] | undefined) => {
         for (const n of nodes || []) {
-            if (hasRef(n?.props)) names.push(nodeLabelWithType(n));
+            if (hasRef(n?.props)) names.push(nodeLabelWithType(n, definition));
             if (Array.isArray(n?.children)) walk(n.children);
         }
     };

@@ -25,7 +25,7 @@ function panel(props: Record<string, unknown> = {}, extra: Record<string, unknow
 
 describe('CodeComponentPanel', () => {
     it('is the panel of code_component and claims every prop of the instance', () => {
-        expect(getPanelCoverage('code_component')).toEqual({ props: ['component', 'values', 'events', 'queries', 'vars', 'targets', 'enabled'] });
+        expect(getPanelCoverage('code_component')).toEqual({ props: ['component', 'values', 'events', 'queries', 'vars', 'targets', 'enabled', 'design'] });
     });
 
     it('a place without a component says so and offers the declared components by their own label', async () => {

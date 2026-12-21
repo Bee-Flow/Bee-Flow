@@ -75,6 +75,17 @@ test('saveDataModel: a meta row owned by another user is refused (no clobber)', 
     assert.deepStrictEqual(await meta('app-alice'), before);
 });
 
+test('saveDataModel: a reserved role mapping cannot change the stored model or version', async () => {
+    const before = await meta('app-alice');
+    const model = { ...incoming(), roles: [{ key: 'owner', label: 'Owner' }] };
+    for (const roleMapping of [{ default: 'owner' }, { byGroup: { staff: 'owner' } }]) {
+        const result = await saveDataModel('app-alice', 'alice', { ...model, roleMapping });
+        assert.ok(!result.ok && result.invalid);
+    }
+    assert.deepStrictEqual(await meta('app-alice'), before);
+    assert.deepStrictEqual((await one("SELECT model FROM studio_app_data_meta WHERE app_id = 'app-alice'")).model, VALID_MODEL);
+});
+
 test('saveDataModel: the owner saves; the meta row and the studio_apps mirror move', async () => {
     const res = await saveDataModel('app-alice', 'alice', incoming());
     assert.strictEqual(res.ok, true);
@@ -135,6 +146,26 @@ test('member mutations by someone who does not own the app change nothing', asyn
     assert.deepStrictEqual(members, [{ user_id: 'm1', role_key: 'editor' }]);
 });
 
+test('membership writes cannot grant ownership to a new or existing member', async () => {
+    for (const id of ['newuser', 'm1']) {
+        assert.strictEqual(await store.addMember('app-alice', 'alice', id, 'owner'), null);
+    }
+    assert.strictEqual(await store.getMemberRole('app-alice', 'newuser'), null);
+    assert.strictEqual(await store.getMemberRole('app-alice', 'm1'), 'editor');
+});
+
+test('the owner can correct a legacy membership without ever granting it ownership', async () => {
+    const app = { id: 'app-alice', userId: 'alice' };
+    const { resolveViewerRole } = require('../appStudio/rlsGateway');
+    await pg.query("INSERT INTO studio_app_members (app_id, user_id, role_key) VALUES ('app-alice', 'legacy', 'owner')");
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), null);
+    assert.strictEqual(await resolveViewerRole(app, 'alice', VALID_MODEL), 'owner');
+    await store.addMember(app.id, app.userId, 'legacy', 'editor');
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), 'editor');
+    await store.removeMember(app.id, app.userId, 'legacy');
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), 'app');
+});
+
 test('the owner adds and removes members', async () => {
     await store.addMember('app-alice', 'alice', 'newuser', 'viewer');
     assert.deepStrictEqual(await one("SELECT role_key FROM studio_app_members WHERE app_id = 'app-alice' AND user_id = 'newuser'"), { role_key: 'viewer' });
@@ -161,6 +192,26 @@ test('the owner adds, marks and deletes their own attachment', async () => {
     assert.strictEqual(await one('SELECT 1 FROM studio_app_attachments WHERE id = $1', [att.id]), undefined);
 });
 
+test('retention retries reservations active during the scan or completed before deletion', async () => {
+    const app = 'app-alice';
+    const owner = 'alice';
+    const { id } = await store.addAttachment(app, owner, { scanned: true, sha256: 'reserved' });
+    const stage = read => store.stageRetentionAttachments(app, owner, [id], read);
+    assert.equal(await store.reserveUploads([id], app, owner), true);
+    assert.deepEqual(await stage(async () => new Set()), [id]);
+    await store.releaseUploads([id], app, owner);
+    assert.deepEqual(await stage(async () => {
+        assert.equal(await store.reserveUploads([id], app, owner), true);
+        await store.releaseUploads([id], app, owner);
+        return new Set();
+    }), [id]);
+    assert.ok(await store.getAttachment(id, app, owner));
+    assert.deepEqual(await stage(async () => new Set([id])), []);
+    assert.ok(await store.getAttachment(id, app, owner));
+    assert.deepEqual(await stage(async () => new Set()), []);
+    assert.equal(await store.getAttachment(id, app, owner), null);
+});
+
 test('retention stages only scoped ledger IDs, protects assets and rechecks SHA references', async () => {
     const sha = 'a'.repeat(64);
     const otherSha = 'b'.repeat(64);
@@ -172,8 +223,8 @@ test('retention stages only scoped ledger IDs, protects assets and rechecks SHA 
          ('invalid-sha', 'app-alice', 'alice', NULL, '../invalid')`,
         [sha, otherSha],
     );
-    await store.stageRetentionAttachments('app-alice', 'bob', ['retire-alice']);
-    await store.stageRetentionAttachments('app-alice', 'alice', ['retire-alice', 'asset-alice', 'retire-bob', 'invalid-sha']);
+    await store.stageRetentionAttachments('app-alice', 'bob', ['retire-alice'], async () => new Set());
+    await store.stageRetentionAttachments('app-alice', 'alice', ['retire-alice', 'asset-alice', 'retire-bob', 'invalid-sha'], async () => new Set());
     assert.equal(await store.getAttachment('retire-alice', 'app-alice', 'alice'), null);
     assert.ok(await store.getAttachment('asset-alice', 'app-alice', 'alice'));
     assert.ok(await store.getAttachment('retire-bob', 'app-bob', 'bob'));
@@ -189,9 +240,9 @@ test('retention stages only scoped ledger IDs, protects assets and rechecks SHA 
     assert.deepEqual(deleted, []);
     assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), []);
 
-    await store.stageRetentionAttachments('app-alice', 'alice', []);
+    await store.stageRetentionAttachments('app-alice', 'alice', [], async () => new Set());
     const duplicate = await store.addAttachment('app-alice', 'alice', { sha256: sha });
-    await store.stageRetentionAttachments('app-alice', 'alice', [duplicate.id]);
+    await store.stageRetentionAttachments('app-alice', 'alice', [duplicate.id], async () => new Set());
     const [retried] = await store.listRetentionBlobShas('app-alice', 'alice', 10);
     await store.deleteAttachment('asset-alice', 'app-alice', 'alice');
     await store.finalizeRetentionBlob('app-alice', 'alice', sha, retried.revision, deleteBlob);
@@ -202,7 +253,7 @@ test('retention stages only scoped ledger IDs, protects assets and rechecks SHA 
 test('publishing a replacement SHA protects a pending candidate and rolls back a failed publish', async () => {
     const sha = 'c'.repeat(64);
     const old = await store.addAttachment('app-alice', 'alice', { sha256: sha });
-    await store.stageRetentionAttachments('app-alice', 'alice', [old.id]);
+    await store.stageRetentionAttachments('app-alice', 'alice', [old.id], async () => new Set());
     const [marker] = await store.listRetentionBlobShas('app-alice', 'alice', 10);
     await assert.rejects(store.addAttachment('app-alice', 'alice', { sha256: sha }, async () => {
         throw new Error('upload interrupted');

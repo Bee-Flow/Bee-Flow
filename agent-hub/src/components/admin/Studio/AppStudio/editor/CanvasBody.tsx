@@ -14,16 +14,14 @@ import DeviceFrame from './DeviceFrame';
 import Marquee from './Marquee';
 import StreamLockShield from './StreamLockShield';
 import EditCanvasFrame from './EditCanvasFrame';
-import BlankAppStart from './BlankAppStart';
+import BlankAppStart, { PreparingDraft, StarterChips } from './BlankAppStart';
 import { useEditorChrome } from './EditorChromeContext';
 import SectionChips from './SectionChips';
 import AddSectionButton from './AddSectionButton';
-import { componentTypeLabel } from './componentTypeText';
 import toast from '@/components/shared/Toast';
 import AppRenderer from '../runtime/AppRenderer';
 import AppShell from '../runtime/AppShell';
 import AppFontLoader from '../runtime/AppFontLoader';
-import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { useAppEditor } from '../state/AppEditorContext';
 import { findScreen, insertNode } from '../state/definitionOps';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -31,10 +29,6 @@ import useTranslation from '@/hooks/useTranslation';
 import type { AppNode, AppSection } from '../inspector/appDefinition';
 import type { NodeWrapperProps } from '../runtime/AppRenderer.types';
 import type { SectionDropZoneProps, CanvasBodyProps } from './Canvas.types';
-
-// The quickest way out of a blank page, straight on the placeholder. They add
-// through exactly the same path as click-to-add in the ribbon.
-const STARTER_CHIPS = ['heading', 'text', 'button'];
 
 function SectionDropZone({ sectionId, container, onAddStarter, disabled, firstPage }: SectionDropZoneProps) {
     const chrome = useEditorChrome();
@@ -44,6 +38,13 @@ function SectionDropZone({ sectionId, container, onAddStarter, disabled, firstPa
         id: sectionDroppableId(sectionId),
         data: { type: 'section', sectionId },
     });
+    if (firstPage && disabled && chrome?.hasAssistant) {
+        return createPortal(
+            <div className="col-span-full flex justify-center px-4 py-8" data-section-dropzone={sectionId}>
+                <PreparingDraft />
+            </div>, container,
+        );
+    }
     return createPortal(
         <div
             ref={setNodeRef}
@@ -61,19 +62,7 @@ function SectionDropZone({ sectionId, container, onAddStarter, disabled, firstPa
                 <MousePointerClick className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {t('studio_apps_edit.canvas.drop_hint', 'Drag a component from the strip above — or just click one to drop it here')}
             </span>}
-            <span className="flex flex-wrap items-center justify-center gap-1.5">
-                {STARTER_CHIPS.filter((type) => APP_COMPONENT_TYPES[type]).map((type) => (
-                    <button
-                        key={type}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => onAddStarter(sectionId, type)}
-                        className="rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-secondary)]"
-                    >
-                        {t('studio_apps_edit.canvas.add_type', 'Add {type}', { type: componentTypeLabel(type, t).toLowerCase() })}
-                    </button>
-                ))}
-            </span>
+            <StarterChips sectionId={sectionId} onAddStarter={onAddStarter} disabled={disabled} />
         </div>,
         container,
     );

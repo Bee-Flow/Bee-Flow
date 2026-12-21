@@ -14,6 +14,7 @@
  * Refused before any request: a missing action, more than MAX_CALL_DEPTH calls,
  * or a call back into an action already on the chain.
  */
+import { calledInput } from '@shared/appDefinition/valueShape.mts';
 import { readActionBinding } from './actionBinding';
 import type { BindingInput } from '../resolveBinding.types';
 import { buildStepIndexMap, mergeAppEffects, normalizeSequence } from './core';
@@ -66,12 +67,18 @@ export async function runCallStep<E extends CallEnv>(env: E, step: RunStep, st: 
 
     const steps = normalizeSequence(callee);
     const ordinal = env.indexMap.get(step);
+    const params = await resolveParams(env, step.params, st);
+    const input = calledInput(callee, params);
+    if (!input.ok) {
+        const { tr: t } = env.ctx;
+        throw new Error(t('studio_visual.input_invalid', 'Check the input fields for the action you are calling.'));
+    }
     const child: SeqState = {
         ...st,
-        params: await resolveParams(env, step.params, st),
+        params,
         item: undefined,
         index: undefined,
-        value: undefined,
+        value: input.value,
         lastResult: undefined,
         appEffects: null,
         effectsUnknown: false,

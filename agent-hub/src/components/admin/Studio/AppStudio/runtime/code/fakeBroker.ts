@@ -39,7 +39,7 @@ function fakeWiring(decl: unknown): Obj {
 
 const nameOf = (ref: string): string => (ref.startsWith(MOCK) ? ref.slice(MOCK.length) : ref);
 
-function fakePorts(mocks: FakeMocks): BrokerPorts {
+function fakePorts(mocks: FakeMocks, setVar: BrokerPorts['setVar']): BrokerPorts {
     return {
         runAction: async (actionId) => ({ ok: true, result: own(mocks.events, nameOf(actionId)) ?? null }),
         readRecords: async (read) => {
@@ -49,14 +49,14 @@ function fakePorts(mocks: FakeMocks): BrokerPorts {
             return { rows: list.slice(0, read.limit), cursor: null, total: list.length };
         },
         readMeasures: async () => ({ rows: [], asOf: null }),
-        setVar: () => {},
+        setVar,
         navigate: () => {},
     };
 }
 
 export interface FakeBroker extends Broker {
     calls: FakeCall[];
-    /** The frame state: the declared variables with the mocks' starting values. */
+    /** Only this draw sees updates to the initial mock values. */
     state: { vars: Obj; strings: Obj };
 }
 
@@ -65,12 +65,24 @@ export function fakeVars(decl: unknown, mocks?: FakeMocks | null): Obj {
     return Object.fromEntries(names(decl, 'vars').map((n) => [n, own(mocks?.vars, n) ?? null]));
 }
 
-export function createFakeBroker({ decl, mocks, calls = [] }: { decl: unknown; mocks?: FakeMocks | null; calls?: FakeCall[] }): FakeBroker {
-    const m = mocks ?? {};
-    const broker = createBroker({ decl, props: fakeWiring(decl), ports: fakePorts(m) });
+interface DrawOptions {
+    decl: unknown;
+    mocks?: FakeMocks | null;
+    calls?: FakeCall[];
+    onVars?: (vars: Obj) => void;
+}
+
+export function createFakeBroker({ decl, mocks, calls = [], onVars }: DrawOptions): FakeBroker {
+    const state = { vars: fakeVars(decl, mocks), strings: {} };
+    // Only the real broker can authorize a write. Never call the live app from a check.
+    const ports = fakePorts(mocks ?? {}, (name, value) => {
+        state.vars = { ...state.vars, [name]: value };
+        onVars?.(state.vars);
+    });
+    const broker = createBroker({ decl, props: fakeWiring(decl), ports });
     return {
         calls,
-        state: { vars: fakeVars(decl, m), strings: {} },
+        state,
         async handle(data) {
             const call = parseCall(data);
             if (call) calls.push({ op: call.op, name: call.name, ...(call.args !== null ? { args: call.args } : {}) });

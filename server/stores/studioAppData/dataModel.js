@@ -18,10 +18,11 @@ const { applyPlanned, previewAgainst } = require('./migrationPreview.mts');
 const { additiveModel } = require('./additiveModel.mts');
 const { restructuredTables, busyTables, tableBusyMessage } = require('./tableBusy.mts');
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
+const { prepareRuleSave } = require('../lib/businessRules/lifecycle.mts');
 const { runTransaction, rollback } = require('../../utils/txRollback');
 // The check before publication of a published app's model (modelSaveGate.js).
 const { checkGoLive } = require('./modelSaveGate');
-const { guardMigration } = require('./migrationGuard.mts');
+const { guardMigration, lockModelOwner } = require('./migrationGuard.mts');
 const { afterCommit } = require('./dataModelAfterCommit.mts');
 const { makeReconcile } = require('./reconcileModel.mts');
 
@@ -126,10 +127,10 @@ const reconcileDataModel = makeReconcile((appId, ownerId) => getDataModel(appId,
  * @param {string} appId
  * @param {string} ownerId
  * @param {DataModel} model
- * @param {{ expectedVersion?: number|null, managedWrite?: unknown, additiveOnly?: boolean, convertTypes?: boolean, onUnconvertible?: string, goLive?: unknown, history?: unknown, restore?: Array<{ pointId: string, tableId: string, fieldId?: string }>|null, modelAccess?: string|null }} [opts]
+ * @param {{ expectedVersion?: number|null, activateBusinessRules?: boolean, managedWrite?: unknown, additiveOnly?: boolean, convertTypes?: boolean, onUnconvertible?: string, goLive?: unknown, history?: unknown, restore?: Array<{ pointId: string, tableId: string, fieldId?: string }>|null, modelAccess?: string|null }} [opts]
  * @returns {Promise<SaveDataModelResult>}
  */
-async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse', goLive, history = null, restore, modelAccess } = {}) {
+async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, activateBusinessRules, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse', goLive, history = null, restore, modelAccess } = {}) {
     await io.ready();
     // A model a newer installation wrote is refused before anything is read or written, whichever
     // path it came in by (save, import, template, Solution): core/dataEngine/dataModel/modelVersion.mts.
@@ -146,7 +147,7 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
         // App data in a database of its own: the migration runs in a transaction there that commits just ahead
         // of this one (appDataDb.mts withAppDataTransaction), which lifts the idle limit of both clients.
         saved = await runTransaction(await io.getClient(), (client) => io.withAppData((appClient) => saveDataModelTx(client, {
-            io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient, modelAccess,
+            io, appId, ownerId, model, expectedVersion, activateBusinessRules, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient, modelAccess,
         }), client));
     } catch (e) {
         const refusal = /** @type {{ saveResult?: import('./migrationPreview.mts').SaveRefusal }} */ (e).saveResult;
@@ -167,12 +168,8 @@ async function warehouseOwnParts(ownerId, currentModel, model) {
     return (await deps.dataModel.warehousePinHosts?.(ownerId, locked)) ?? locked;
 }
 
-/**
- * saveDataModelIn's transaction on `client`: a refusal that wrote nothing is
- * answered through `rollback(...)`, a refusal after the migration ran is
- * thrown (with `saveResult`), and a save answers what the post-commit steps need.
- */
-async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient = null, modelAccess }) {
+/** The model and version this save competes against, locked until commit. */
+async function lockedModel(client, appId, ownerId) {
     const cur = await client.query(
         `SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE`,
         [appId]
@@ -184,7 +181,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     /** @type {boolean} */
     let metaExists;
     if (cur.rows.length > 0) {
-        if (cur.rows[0].owner_user_id !== ownerId) return rollback({ ok: false, notFound: true });
+        if (cur.rows[0].owner_user_id !== ownerId) return null;
         currentModel = parseJSON(cur.rows[0].model, emptyDataModel());
         currentVersion = parseInt(cur.rows[0].model_version) || 0;
         metaExists = true;
@@ -193,14 +190,27 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         const owns = await client.query(
             `SELECT 1 FROM studio_apps WHERE id = $1 AND user_id = $2`, [appId, ownerId]
         );
-        if (owns.rows.length === 0) return rollback({ ok: false, notFound: true });
+        if (owns.rows.length === 0) return null;
         currentModel = emptyDataModel();
         currentVersion = 0;
         metaExists = false;
     }
 
+    return { currentModel, currentVersion, metaExists };
+}
+
+/**
+ * saveDataModelIn's transaction on `client`: a refusal that wrote nothing is
+ * answered through `rollback(...)`, a refusal after the migration ran is
+ * thrown (with `saveResult`), and a save answers what the post-commit steps need.
+ */
+async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, activateBusinessRules, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient = null, modelAccess }) {
+    const app = await lockModelOwner(client, appId, ownerId, io.isPg());
+    const locked = await lockedModel(client, appId, ownerId);
+    if (!locked) return rollback({ ok: false, notFound: true });
+    const { currentModel, currentVersion, metaExists } = locked;
+
     // The app's stage, if any: only a deploy changes a stage's model.
-    const app = await client.query(`SELECT project_id FROM studio_apps WHERE id = $1`, [appId]);
     const lock = await (io.managedParts || require('../managedPartsDefault')).assertManagedWrite({
         kind: 'app', projectId: app.rows[0] ? app.rows[0].project_id ?? null : null,
         changedKeys: ['dataModel'], managedWrite, client,
@@ -210,6 +220,10 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         return rollback({ ok: false, conflict: true, currentVersion, model: currentModel });
     }
 
+    const prepared = prepareRuleSave(currentModel, model, {
+        ownerId, twin: io.twin, actorId: goLive?.actorId, activate: activateBusinessRules, currentVersion, expectedVersion,
+    });
+    if ('error' in prepared) return rollback({ ok: false, invalid: true, code: 'business_rule_invalid', errors: [prepared.error] });
     model = await warehouseOwnParts(ownerId, currentModel, model);
     // A stage's model never loses a table or a column, whoever asks.
     const stage = additiveOnly || (lock.managed && lock.via === 'capability');
@@ -223,13 +237,18 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         }
         model = additive.model;
     }
+    // Sign the target and revision before adding the activation time and actor.
+    if (prepared.settings) {
+        const { active, activeVersion } = prepared.settings;
+        model = { ...model, businessRules: { active, activeVersion } };
+    }
     // What the check keeps of an acknowledged save (reasons, audit) runs after the commit.
     // `restore`: the points a "Restore" save fills from; the check looks them up itself (modelGate.mts).
     const goLiveAfter = await checkGoLive({ appId, ownerId, currentModel, model, additiveOnly: stage, managed: !!lock.managed, goLive, restore: restore ?? null });
 
-    // Apply the physical schema diff BEFORE persisting the new model.
-    //
-    // Under SQLITE the two stores are separate systems, so the DDL lands
+    if (prepared.settings) model = { ...model, businessRules: prepared.settings };
+
+    // Apply the physical schema first. Under SQLITE the two stores are separate systems, so the DDL lands
     // first and targetVersion stamps PRAGMA user_version in the same SQLite
     // txn — the reconcile anchor for a PG COMMIT failing after this
     // succeeded (the documented split-brain window).
@@ -288,7 +307,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     if (io.recordHistory) await io.recordHistory(client, { appId, version: nextVersion, model, previousModel: currentModel, previousVersion: currentVersion, history }); // dataModelVersions.mts
     // A model change the definition refers to rewrites it in this same commit (definitionRewrite.mts).
     const rewritten = io.rewriteDefinition ? await io.rewriteDefinition(client, { appId, ownerId, previousModel: currentModel, model }) : null;
-    return { planned, applied, nextVersion, model, rewritten, goLiveAfter, guarded };
+    return { planned, applied, nextVersion, model, rewritten, goLiveAfter, guarded, activateBusinessRules };
 }
 
 /**
@@ -309,7 +328,7 @@ async function previewDataModelChange(appId, ownerId, model, opts = {}) {
  * engine) for the app, a test's own for a pglite test of the lock.
  *
  * @param {{ getClient: () => Promise<any>, ready?: () => Promise<unknown>,
- *           applyMigration: Function, isPg: () => boolean, recountRows: import('./dataModelAfterCommit.mts').AfterCommitIo['recountRows'],
+ *           twin?: boolean, applyMigration: Function, isPg: () => boolean, recountRows: import('./dataModelAfterCommit.mts').AfterCommitIo['recountRows'],
  *           bumpDataVersion?: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>,
  *           managedParts?: { assertManagedWrite: Function }|null, forgetTimeZone?: (appId: string) => void,
  *           rewriteDefinition?: DataModelIo['rewriteDefinition'], recordHistory?: DataModelIo['recordHistory'],
@@ -366,7 +385,7 @@ module.exports = {
  * The collaborators saveDataModelIn works over.
  * @typedef {{
  *   getClient: () => Promise<import('pg').PoolClient>,
- *   ready?: () => Promise<unknown>,
+ *   twin?: boolean, ready?: () => Promise<unknown>,
  *   applyMigration: (ownerId: string, appId: string, plan: string[], opts: { targetVersion: number, client?: import('pg').PoolClient }) => Promise<unknown>,
  *   isPg: () => boolean,
  *   recountRows: typeof recountRows,

@@ -184,7 +184,9 @@ describe('AppList', () => {
         expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales', designPreset: 'midnight' });
         expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
         expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
-        expect(onOpen.mock.calls[0][1].prompt).toContain('entire screens');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('Start on the blank home screen');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('standard or custom parts');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('Keep each part editable');
         expect(onOpen.mock.calls[0][1].brief).toMatchObject({ direction: 'midnight', method: 'auto', request: expect.stringContaining('CRM') });
     });
 
@@ -194,13 +196,19 @@ describe('AppList', () => {
         render(<AppList onOpen={onOpen} />);
         const modal = await openNewApp(user, 'Build with AI');
         await user.click(modal.getByRole('button', { name: 'Service desk' }));
-        await user.click(modal.getByRole('radio', { name: 'Custom with AI' }));
+        const preferences = modal.getByText('Component preferences');
+        expect(preferences.closest('details')).not.toHaveAttribute('open');
+        await user.click(preferences);
+        expect(modal.getByRole('radio', { name: 'Automatic' })).toBeChecked();
+        await user.click(modal.getByRole('radio', { name: 'Custom controls' }));
         expect(onOpen).not.toHaveBeenCalled();
         await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
         await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
         const prompt = onOpen.mock.calls[0][1].prompt;
         expect(onOpen.mock.calls[0][1].brief.method).toBe('code');
-        for (const piece of ['service desk', 'complete app', 'React screens', 'reusable components', 'role checks', 'fix errors']) {
+        expect(prompt).not.toMatch(/React|TypeScript|JSX|Vite/);
+        for (const piece of ['service desk', 'Build the app', 'reusable custom controls', 'edit each part separately',
+            'temporary choices', 'Respect access permissions', 'Check the controls, phone layout and empty states']) {
             expect(prompt).toContain(piece);
         }
     });
@@ -532,7 +540,7 @@ describe('AppList', () => {
         expect(screen.getByText(/AI can build it for you/i)).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Start with a request' }));
         expect(await screen.findByRole('dialog')).toBeVisible();
-        expect(screen.getByText('How to build')).toBeInTheDocument();
+        expect(screen.getByText('Component preferences')).toBeVisible();
     });
 
     // Importing a file (a template or an app archive) and exporting a gallery

@@ -262,6 +262,34 @@ test('resolveViewerRole: owner → owner; membership; group mapping; default; el
     assert.strictEqual(await gateway.resolveViewerRole(app, 'frank', makeModel(), {}), null);
 });
 
+test('only the app owner resolves to owner, even with old member and mapping settings', async () => {
+    membership.clear();
+    const app = { id: 'app1', userId: 'owner1' };
+    const model = makeModel();
+    model.roles.push({ key: 'owner' });
+    model.roleMapping = { default: 'manager', byGroup: { staff: 'manager', retired: 'owner' } };
+    const resolve = (id, userGroups) => gateway.resolveViewerRole(app, id, model, { userGroups });
+    membership.set('alice', 'owner');
+    assert.strictEqual(await resolve('alice', ['staff']), null, 'an invalid member row cannot inherit a wider role');
+    assert.strictEqual(await resolve('bob', ['retired', 'staff']), null, 'an invalid group cannot fall through to a later group');
+    assert.strictEqual(await resolve('carol', ['staff']), 'manager');
+    model.roleMapping.default = 'owner';
+    assert.strictEqual(await resolve('dave', []), null);
+    assert.strictEqual(await resolve(app.userId, []), 'owner');
+});
+
+test('a failed membership lookup cannot grant the group or default role', async (t) => {
+    const app = { id: 'app1', userId: 'owner1' };
+    const model = { ...makeModel(), roleMapping: { default: 'manager', byGroup: { staff: 'manager' } } };
+    const unavailable = new Error('Membership unavailable');
+    const lookup = t.mock.method(require('../stores/studioAppDataStore'), 'getMemberRole', async () => { throw unavailable; });
+    assert.strictEqual(await gateway.resolveViewerRole(app, app.userId, model), 'owner');
+    assert.strictEqual(lookup.mock.callCount(), 0);
+    for (const userGroups of [[], ['staff']]) {
+        await assert.rejects(gateway.resolveViewerRole(app, 'alice', model, { userGroups }), unavailable);
+    }
+});
+
 // ── Deleted-role members (Wave 1b regression) ───────────────────────
 
 test('a member row holding a role DELETED from the model is denied — the stale key falls to the table default, never to privilege', async () => {

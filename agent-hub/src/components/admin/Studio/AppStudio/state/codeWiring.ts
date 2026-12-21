@@ -1,3 +1,4 @@
+import { sameShape } from '@shared/appDefinition/valueShape.mts';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { isObject, ownAction } from './actionSteps';
 import { findNode, updateNodeProps } from './definitionOps';
@@ -7,7 +8,9 @@ export { codeEvents, declared } from './codeDeclarations';
 
 export function acceptsAction(actions: unknown, event: Record<string, unknown>, id: string) {
     const action = ownAction(actions, id);
-    return !!action && (event.returns !== true || isObject(action.resultShape));
+    if (!action || (event.inputShape && !sameShape(event.inputShape, action.inputShape))) return false;
+    if (event.returns !== true) return true;
+    return event.resultShape ? sameShape(event.resultShape, action.resultShape) : isObject(action.resultShape);
 }
 
 export function linkCodeEvent(definition: AppDefinition, nodeId: string, name: string, actionId: string) {

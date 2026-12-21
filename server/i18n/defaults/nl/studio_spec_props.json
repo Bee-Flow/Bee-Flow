@@ -1,5 +1,6 @@
 {
   "translations": {
+    "studio_spec_props.design": "Vormgeving van onderdeel",
     "studio_spec_props.workspace": "Naam bestandswachtrij",
     "studio_spec_props.maxFiles": "Maximumaantal bestanden",
     "studio_spec_props.maxFileMB": "Maximaal aantal MB per bestand",

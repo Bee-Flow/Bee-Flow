@@ -23,9 +23,10 @@ const RESOLVED_ID = `\0${VIRTUAL_ID}`
  * Bundle the runtime entry into the text of one minified IIFE.
  * @param {string} root the agent-hub directory
  * @param {string} entry absolute path of runtime/entry.ts
+ * @param {boolean} [refresh] Build the separate editor runtime with React refresh support.
  * @returns {Promise<string>}
  */
-export async function bundleCmsReactRuntime(root, entry) {
+export async function bundleCmsReactRuntime(root, entry, refresh = false) {
     const result = await build({
         configFile: false,
         root,
@@ -41,7 +42,7 @@ export async function bundleCmsReactRuntime(root, entry) {
         },
         // Lib mode keeps process.env.NODE_ENV for the consumer; this bundle IS
         // the consumer, and React picks its production build on this define.
-        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        define: { 'process.env.NODE_ENV': JSON.stringify(refresh ? 'development' : 'production') },
         // JSX in the runtime's own files (the code components' @beeflow/ui) compiles to the
         // production jsx(), also when the bundle is made under vitest (NODE_ENV=test), where
         // vite would otherwise emit jsxDEV, which the production React does not have.

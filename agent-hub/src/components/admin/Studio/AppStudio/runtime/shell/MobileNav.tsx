@@ -6,6 +6,9 @@ import Modal from '@/components/shared/Modal';
 import { usePortalDocument } from '@/components/shared/portalRoot';
 import AppPortalScope from '../AppPortalScope';
 import NavLinks from './NavLinks';
+import BottomNav from './BottomNav';
+import UserMenu, { type UserMenuViewer } from './UserMenu';
+import useTranslation from '@/hooks/useTranslation';
 import type { NavModel, NavScreen } from './navModel';
 import type { ShellItem } from './shellOptions';
 import type { NavigateFn } from '../actionRunner/runnerContext';
@@ -33,8 +36,13 @@ interface MobileNavProps {
     model: NavModel;
     activeScreen: NavScreen | null;
     onNavigate?: NavigateFn | null;
-    variant?: 'inline' | 'bar';
+    variant?: 'inline' | 'bar' | 'bottom';
+    hideTrigger?: boolean;
+    showSingle?: boolean;
+    viewer?: UserMenuViewer | null;
+    onExit?: (() => void) | null;
     brand?: ReactNode;
+    search?: ReactNode;
     /** The app's own links (nav.items, schema 3), listed under the screens. */
     items?: ShellItem[];
     /** Inline only: show the trigger at every width (the corner of a hidden bar), not just on phones. */
@@ -46,9 +54,19 @@ const NO_ITEMS: ShellItem[] = [];
 const INLINE_CLASS: Record<string, string | undefined> = { false: 'sm:hidden', true: undefined };
 
 /** Whether the menu has anything to open: another screen, or a link of the app. */
-const hasMenu = (model: NavModel, items: ShellItem[]): boolean => model.flat.length > 1 || items.length > 0;
+function hasMenu(model: NavModel, items: ShellItem[], hide?: boolean, single?: boolean) {
+    return !hide && (model.flat.length > (single ? 0 : 1) || items.length > 0);
+}
 
-export default function MobileNav({ model, activeScreen, onNavigate, variant = 'inline', brand = null, items = NO_ITEMS, always = false }: MobileNavProps) {
+function firstRows({ model, activeScreen }: MobileNavProps) {
+    // The old select appended an active nav-hidden screen as a selectable
+    // value; the drawer keeps that parity by appending it to the top list.
+    const inModel = activeScreen && model.flat.some((s) => s.id === activeScreen.id);
+    return activeScreen && !inModel ? [...model.ungrouped, activeScreen] : model.ungrouped;
+}
+
+export default function MobileNav({ model, activeScreen, onNavigate, variant = 'inline', brand = null, search, items = NO_ITEMS, always = false, viewer = null, onExit, hideTrigger, showSingle }: MobileNavProps) {
+    const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const doc = usePortalDocument();
 
@@ -66,10 +84,7 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
         if (onNavigate) onNavigate(id);
     };
 
-    // The old select appended an active nav-hidden screen as a selectable
-    // value; the drawer keeps that parity by appending it to the top list.
-    const inModel = activeScreen && model.flat.some((s) => s.id === activeScreen.id);
-    const ungrouped = activeScreen && !inModel ? [...model.ungrouped, activeScreen] : model.ungrouped;
+    const ungrouped = firstRows({ model, activeScreen });
 
     // The drawer is the mobile face of whatever the desktop shows, so it
     // carries screen.description too — on a phone that one line is the only
@@ -91,7 +106,7 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
                 <span className="min-w-0">
                     <span className="block truncate">{screen.name}</span>
                     {screen.description ? (
-                        <span className="block text-xs font-normal mt-0.5 text-[var(--text-tertiary)]">
+                        <span className="app-menu-description block text-xs font-normal mt-0.5 text-[var(--text-tertiary)]">
                             {screen.description}
                         </span>
                     ) : null}
@@ -122,7 +137,7 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
             placement="bottom"
             size="auto"
             variant="bare"
-            label="App screens"
+            label={t('studio_apps_runtime.nav.app_screens', 'App screens')}
             className="app-nav-drawer border-t shadow-xl overflow-y-auto pb-3"
         >
             <div>
@@ -135,7 +150,7 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
                     {model.groups.map((group) => (
                         <div key={group.id} className="flex flex-col gap-0.5">
                             <div
-                                className="flex items-center gap-1.5 px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                                className="app-nav-group-label flex items-center gap-1.5 px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                             >
                                 {group.icon ? <AppIcon name={group.icon} className="w-3 h-3 shrink-0" /> : null}
                                 <span className="truncate">{group.label}</span>
@@ -150,23 +165,35 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
         </AppPortalScope>
     );
 
+    if (variant === 'bottom') {
+        return (
+            <>
+                <BottomNav screens={model.flat} screenId={activeScreen?.id} onPick={pick}
+                    open={open} hasLinks={items.length > 0} onMore={() => setOpen(true)} />
+                {drawer}
+            </>
+        );
+    }
+
     if (variant === 'bar') {
         // With a single nav screen the trigger has nothing to offer — the bar
         // still renders for the brand (the sidebar is hidden on mobile).
-        const hasNav = hasMenu(model, items);
+        const hasNav = hasMenu(model, items, hideTrigger, showSingle);
         return (
             <div
-                className="sm:hidden flex items-center gap-3 border-b px-4 shrink-0 [border-color:var(--border-default)]! [background:var(--bg-card)]"
+                className="app-menu-header app-menu-bar sm:hidden flex items-center gap-3 border-b px-4 shrink-0 [border-color:var(--border-default)]! [background:var(--bg-card)]"
             >
                 {brand}
-                {hasNav ? <div className="ml-auto py-1.5">{trigger}</div> : null}
+                {search}
+                {hasNav ? <div className="ml-auto py-1.5 min-w-0">{trigger}</div> : null}
+                <UserMenu viewer={viewer} onExit={onExit} direction="down" />
                 {hasNav ? drawer : null}
             </div>
         );
     }
 
     return (
-        <div className={INLINE_CLASS[String(always)]}>
+        <div className={INLINE_CLASS[String(always)]} data-app-menu-trigger="">
             {trigger}
             {drawer}
         </div>

@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, LayoutGrid } from 'lucide-react';
 import AppIcon from '@/components/icons/AppIcon';
 import useTranslation from '@/hooks/useTranslation';
 import type { ShellItem } from './shellOptions';
@@ -18,6 +18,7 @@ interface LinksProps {
     /** bar: a row in the top bar (desktop); list: sidebar rows; drawer: rows of the phone menu. */
     variant: 'bar' | 'list' | 'drawer';
     onPicked?: () => void;
+    collapsed?: boolean;
 }
 
 const VARIANT_CLASS: Record<LinksProps['variant'], string> = {
@@ -32,17 +33,17 @@ const ITEM_CLASS: Record<LinksProps['variant'], string> = {
     drawer: 'app-nav-item flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-left',
 };
 
-export default function NavLinks({ items, screenId, onNavigate, variant, onPicked }: LinksProps) {
+export default function NavLinks({ items, screenId, onNavigate, variant, onPicked, collapsed }: LinksProps) {
     const { t } = useTranslation();
     if (!items.length) return null;
     const cls = ITEM_CLASS[variant];
-    const icon = (item: ShellItem) => (item.icon ? <AppIcon name={item.icon} className="w-4 h-4 shrink-0" /> : null);
+    const icon = (item: ShellItem) => (item.icon ? <AppIcon name={item.icon} className="w-4 h-4 shrink-0" /> : collapsed && !item.url ? <LayoutGrid size={16} aria-hidden /> : null);
     return (
         <div className={VARIANT_CLASS[variant]} data-app-nav-links={variant}>
             {items.map((item) => {
                 if (item.url) {
                     return (
-                        <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className={cls} data-app-nav-link={item.id}>
+                        <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className={cls} aria-label={collapsed ? item.label : undefined} title={collapsed ? item.label : undefined} data-app-nav-link={item.id}>
                             {icon(item)}
                             <span className="app-nav-item-label truncate">{item.label}</span>
                             <ExternalLink className="w-3 h-3 shrink-0 opacity-60" aria-label={t('studio_apps_lk18.opens_new_tab', 'Opens in a new tab')} />
@@ -57,7 +58,7 @@ export default function NavLinks({ items, screenId, onNavigate, variant, onPicke
                         className={cls}
                         aria-current={isActive ? 'page' : undefined}
                         data-active={isActive || undefined}
-                        data-app-nav-link={item.id}
+                        aria-label={collapsed ? item.label : undefined} title={collapsed ? item.label : undefined} data-app-nav-link={item.id}
                         onClick={() => { onPicked?.(); if (onNavigate && item.screenId) onNavigate(item.screenId); }}
                     >
                         {icon(item)}

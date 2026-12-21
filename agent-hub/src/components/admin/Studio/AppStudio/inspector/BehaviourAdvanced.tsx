@@ -6,6 +6,7 @@ import type { AppDefinition, AppNode } from './appDefinition';
 import LogicSection from './logic/LogicSection';
 import StudioScopeProvider from './logic/StudioScopeProvider';
 import { TYPE_EVENT_LISTS } from './styleKnobMeta';
+import { hasReusableActions } from './ReusableActions';
 
 export interface BehaviourAdvancedProps {
     node: AppNode;
@@ -44,7 +45,7 @@ export default function BehaviourAdvanced({ node, definition, onCommit, onTestAc
                         />
                     </StudioScopeProvider>
                 </AccordionSection>
-            ) : (
+            ) : hasReusableActions(definition, node) ? null : (
                 /* A type with no events is not "missing" its actions —
                    it has none to have. Saying so beats an empty tab
                    that reads as a loading failure. */

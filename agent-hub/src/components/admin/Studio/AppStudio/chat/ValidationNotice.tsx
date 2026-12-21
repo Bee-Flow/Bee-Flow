@@ -1,4 +1,5 @@
-import { Wrench } from 'lucide-react';
+import { CircleAlert, Wrench } from 'lucide-react';
+import { plainLine } from './conversationCopy';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -13,20 +14,21 @@ export interface IssueGroup {
     rec: IssueRecord;
 }
 
-/**
- * What a validation record says to a person, and what it says to a developer.
- * The record's `hint` is the plain-English line ("Pick one the app owner has.")
- * while `message` is validator wording ('A filter value must be a literal…') —
- * so `hint` leads and `message` becomes the technical detail behind a
- * disclosure. A bare `code` is never a headline; it means nothing to the reader.
- */
+function issueSummary(code: string, t: TranslateFn | null | undefined) {
+    if (!t) return '';
+    if (code === 'variable.unused') return t('studio_conversation.unused_value', 'One of the values set up for this app is not in use yet.');
+    if (code === 'action.unreachable') return t('studio_conversation.unused_action', 'An action still needs a button or another way to start it.');
+    return '';
+}
+
+/** Keep the diagnostic for the targeted repair, never for a disclosure or tooltip. */
 function issueLines(rec: IssueRecord, t: TranslateFn | null | undefined): { text: string; detail: string } {
-    if (typeof rec === 'string') return { text: rec, detail: '' };
-    const hint = typeof rec?.hint === 'string' ? rec.hint : '';
-    const message = typeof rec?.message === 'string' ? rec.message : '';
-    if (hint) return { text: hint, detail: message };
-    if (message) return { text: message, detail: '' };
-    return { text: t ? t('studio_apps_edit.chat.issue_fallback', 'Something here needs attention') : 'Something here needs attention', detail: typeof rec?.code === 'string' ? rec.code : '' };
+    const record = typeof rec === 'string' ? { message: rec } : rec;
+    const hint = plainLine(record?.hint);
+    const message = typeof record?.message === 'string' ? record.message : '';
+    const code = typeof record?.code === 'string' ? record.code : '';
+    const fallback = t ? t('studio_apps_edit.chat.issue_fallback', 'Something here needs attention') : 'Something here needs attention';
+    return { text: issueSummary(code, t) || hint || plainLine(message) || fallback, detail: message || code };
 }
 
 function issueNodeId(rec: IssueRecord): string | null {
@@ -63,30 +65,16 @@ interface ValidationNoticeProps {
 function IssueRow({ g, running, onFix, disabled }: { g: IssueGroup; running: boolean; onFix: ValidationNoticeProps['onFix']; disabled: boolean }) {
     const { t } = useTranslation();
     return (
-        <li className="flex flex-col gap-0.5 text-[11px] text-amber-700/90 dark:text-amber-400/90">
-            <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate" title={g.text}>{g.text}</span>
-                {g.count > 1 && (
-                    <span className="shrink-0 tabular-nums opacity-80" data-testid="app-issue-count" title={t('app_studio.builder.validation.times', '{n} places', { n: g.count })}>×{g.count}</span>
-                )}
-                {!running && onFix ? (
-                    <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => onFix(g.detail || g.text, issueNodeId(g.rec))}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/40 px-1.5 py-0.5 font-medium text-amber-700 hover:bg-amber-500/15 disabled:opacity-40 dark:text-amber-300"
-                    >
-                        <Wrench className="h-3 w-3" aria-hidden="true" />
-                        {t('app_studio.builder.validation.fix', 'Fix')}
-                    </button>
-                ) : null}
-            </div>
-            {g.detail ? (
-                <details>
-                    <summary className="cursor-pointer text-[11px] opacity-70">{t('app_studio.builder.validation.technical_detail', 'Technical detail')}</summary>
-                    <span className="text-[11px] opacity-80">{g.detail}</span>
-                </details>
-            ) : null}
+        <li className="flex items-start gap-2 text-xs leading-5 text-[var(--text-primary)]">
+            <span className="min-w-0 flex-1 py-1">{g.text}</span>
+            {g.count > 1 && <span className="py-1 tabular-nums" data-testid="app-issue-count"
+                title={t('app_studio.builder.validation.times', '{n} places', { n: g.count })}>×{g.count}</span>}
+            {!running && onFix && (
+                <button type="button" disabled={disabled} onClick={() => onFix(g.detail || g.text, issueNodeId(g.rec))}
+                    className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-[var(--ui-warning)] hover:bg-[var(--bg-tertiary)] disabled:opacity-40">
+                    <Wrench size={13} aria-hidden />{t('app_studio.builder.validation.fix', 'Fix')}
+                </button>
+            )}
         </li>
     );
 }
@@ -97,14 +85,15 @@ function NoticeHeader({ n, running, onFixAll, disabled }: { n: number; running: 
     if (running) text = n === 1 ? t('app_studio.builder.validation.fixing_one', 'The AI is fixing 1 issue…') : t('app_studio.builder.validation.fixing', 'The AI is fixing {n} issues…', { n });
     else text = n === 1 ? t('app_studio.builder.validation.to_review_one', '1 issue to review') : t('app_studio.builder.validation.to_review', '{n} issues to review', { n });
     return (
-        <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+        <div className="flex items-center gap-2 text-xs font-medium text-[var(--ui-warning)]">
+            <CircleAlert size={15} aria-hidden className="shrink-0" />
             <span className="min-w-0 flex-1">{text}</span>
             {!running && onFixAll ? (
                 <button
                     type="button"
                     disabled={disabled}
                     onClick={onFixAll}
-                    className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/40 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/15 disabled:opacity-40 dark:text-amber-300"
+                    className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--ui-warning)] hover:bg-[var(--bg-tertiary)] disabled:opacity-40"
                 >
                     <Wrench className="h-3 w-3" aria-hidden="true" />
                     {t('app_studio.builder.validation.fix_all', 'Fix all')}
@@ -123,25 +112,21 @@ function NoticeHeader({ n, running, onFixAll, disabled }: { n: number; running: 
 export default function ValidationNotice({ validation, running, onFix, onFixAll = null, disabled = false }: ValidationNoticeProps) {
     const { t } = useTranslation();
     const errors: unknown[] = Array.isArray(validation?.errors) ? validation.errors : [];
-    const warnings: unknown[] = Array.isArray(validation?.warnings) ? validation.warnings : [];
+    // A half-built screen often has declared fields that the next step
+    // connects. Only show those suggestions on the resulting design.
+    const warnings: unknown[] = !running && Array.isArray(validation?.warnings) ? validation.warnings : [];
     if (!errors.length && !warnings.length) return null;
 
     const groups = groupIssues([...errors, ...warnings], t);
-    const shown = groups.slice(0, 4);
     const n = errors.length;
 
     return (
-        <div className="shrink-0 border-t border-amber-500/30 bg-amber-500/10 px-3 py-2">
+        <div className="max-h-[22dvh] shrink-0 overflow-y-auto overscroll-contain border-t border-[var(--border-default)] bg-[color-mix(in_srgb,var(--ui-warning)_6%,transparent)] px-3 py-2">
             {n > 0 && <NoticeHeader n={n} running={running} onFixAll={onFixAll} disabled={disabled} />}
             <ul className="mt-1 flex flex-col gap-0.5">
-                {shown.map((g, i) => (
+                {groups.map((g, i) => (
                     <IssueRow key={i} g={g} running={running} onFix={onFix} disabled={disabled} />
                 ))}
-                {groups.length > shown.length && (
-                    <li className="text-[11px] text-amber-700/70 dark:text-amber-400/70">
-                        {t('app_studio.builder.validation.more', '+{n} more', { n: groups.length - shown.length })}
-                    </li>
-                )}
             </ul>
         </div>
     );

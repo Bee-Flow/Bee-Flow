@@ -3,6 +3,7 @@
  * action keeps its exact legacy behaviour so existing call sites and
  * semantics are unchanged.
  */
+import { actionAccepts } from '@shared/appDefinition/valueShape.mts';
 import { closeAppModal, openAppModal } from '../components/AppModal';
 import { buildScope } from '../RuntimeContext';
 import { runAutomationAction } from './automationBridge';
@@ -102,8 +103,10 @@ function observed(ctx: RunnerContext, actionId: string): { ctx: RunnerContext; r
  * actions stops there (runActionSlot).
  */
 async function runActionById(ctx: RunnerContext, actionId: string, opts: RunOpts = {}): Promise<boolean> {
-    const action = ctx.live.current.definition?.actions?.[actionId];
+    const definition = ctx.live.current.definition;
+    const action = definition?.actions?.[actionId];
     if (!action) return false;
+    if (!actionAccepts(definition, actionId, opts.value)) return false;
 
     // A background sequence runs as a server job the browser follows. Loaded on first use:
     // most apps never run one, and the public entry budget counts every static import.
@@ -122,6 +125,10 @@ async function runActionById(ctx: RunnerContext, actionId: string, opts: RunOpts
         if (watch.ran()) opts.onResult?.(watch.result()); // the result this awaited run wrote, for its caller
         return watch.ran();
     }
+    return runForegroundAction(ctx, actionId, action, opts);
+}
+
+async function runForegroundAction(ctx: RunnerContext, actionId: string, action: RunnableAction, opts: RunOpts) {
     // v2 sequences use the coordinator; bare v1 actions keep their exact
     // legacy behaviour so existing call sites and semantics are unchanged.
     if (action.kind === 'sequence' || SERVER_STEP_KINDS.has(action.kind as string)) {

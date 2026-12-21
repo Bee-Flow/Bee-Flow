@@ -187,11 +187,15 @@ async function auditLibrary({ orgId, actorId, name, change, version = null, file
 }
 
 /**
- * A vendor library of the fixed package was turned off or on for the whole installation.
- * @param {{ actorId?: string | null, name: string, off: boolean }} opts
+ * A release of a managed package was checked, approved or revoked.
+ * @param {{ actorId?: string | null, name: string, off: boolean, action?: string, version?: string, revision?: string, checkId?: string, passed?: boolean }} opts
  */
-async function auditVendor({ actorId, name, off }) {
-    await record(PUBLICATION_ACTIONS.CODE_VENDOR_CHANGED, { app: { id: `vendor:${String(name).slice(0, 60)}` }, actorId, details: { vendor: String(name).slice(0, 60), off } });
+async function auditVendor({ actorId, name, off, action, version, revision, checkId, passed }) {
+    const vendor = String(name).slice(0, 60);
+    await record(PUBLICATION_ACTIONS.CODE_VENDOR_CHANGED, {
+        app: { id: `vendor:${vendor}` }, actorId,
+        details: { vendor, off, ...(action && { action, version, revision, checkId, passed }) },
+    });
 }
 
 module.exports = {

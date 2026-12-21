@@ -84,6 +84,7 @@
     "studio_code.problem_at": "{file}, regel {line}: {message}",
     "studio_code.publish_build_failed": "De code van deze app bouwt niet. Los de fouten op die de build toont en publiceer daarna.",
     "studio_code.publish_build_stale": "De code is gebouwd voor een oudere versie van de componenten of het datamodel. Bouw de code opnieuw en publiceer daarna.",
+    "studio_code.publish_design_changed": "Sommige bewerkte onderdelen ontbreken of zijn gewijzigd. Controleer het onderdeel en bouw de app opnieuw.",
     "studio_code.publish_not_built": "De code van deze app is nog niet gebouwd. Bouw de code en publiceer daarna.",
     "studio_code.publish_rebuild": "Code bouwen en opnieuw publiceren",
     "studio_code.queries": "Data die het leest",

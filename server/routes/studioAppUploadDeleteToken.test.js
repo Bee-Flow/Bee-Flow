@@ -29,7 +29,8 @@ const answer = (sql) => {
     if (/FROM studio_app_public_pages/.test(sql)) return { rows: [{ id: PAGE, app_id: APP }] };
     if (/FROM studio_apps WHERE id/.test(sql)) return { rows: [{ id: APP, user_id: 'owner1', is_published: true, definition: '{}', published_definition: JSON.stringify(definition) }] };
     if (/FROM studio_app_data_meta/.test(sql)) return { rows: [{ app_id: APP, owner_user_id: 'owner1', model: JSON.stringify(model) }] };
-    if (/SELECT (\*|id) FROM studio_app_attachments WHERE id/.test(sql)) return { rows: [{ id: FILE, app_id: APP, owner_user_id: 'owner1', record_id: null, sha256: '' }] };
+    if (sql.includes('DELETE FROM studio_app_attachments')) return { rows: [{ id: FILE }] };
+    if (/SELECT (\*|id) FROM studio_app_attachments WHERE id/.test(sql)) return { rows: [{ id: FILE, app_id: APP, owner_user_id: 'owner1', uploaded_by_visitor: 'anon-1', bind_revision: 0, record_id: null, sha256: '' }] };
     return undefined;
 };
 
@@ -56,6 +57,13 @@ test('a delete without the token is refused and deletes nothing', async () => {
 test('a delete with a wrong token is refused and deletes nothing', async () => {
     const res = await del({ [DELETE_TOKEN_HEADER]: uploadDeleteToken(APP, 'another-upload') });
     assert.strictEqual(res.status, 404, res.text);
+    assert.ok(!deleted());
+});
+
+test('the upload token belongs to the same visitor as the pending upload', async () => {
+    const other = issueVisitorToken({ pageToken: PAGE, appId: APP, viewerId: 'anon-2' });
+    const res = await del({ authorization: `Bearer ${other}`, [DELETE_TOKEN_HEADER]: uploadDeleteToken(APP, FILE) });
+    assert.equal(res.status, 404);
     assert.ok(!deleted());
 });
 

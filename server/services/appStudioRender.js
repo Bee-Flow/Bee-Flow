@@ -541,9 +541,8 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
         const fulfil = makeFileFulfil(app && app.id ? app : null, (deps && deps.files) || {});
         const shot = await require('./screenSlots.mts').withScreenSlot(() => withHardTimeout(d.capture({ doc, assets, viewport: vp, fulfil, target, journey: code && !app ? journey : [] }), d.hardTimeoutMs));
         if (!shot || !shot.png) {
-            return unavailable(shot && shot.mountError
-                ? `the screen failed to mount: ${shot.mountError}`
-                : 'the browser did not produce a screenshot');
+            if (shot && shot.mountError) return unavailable(`the screen failed to mount: ${shot.mountError}`, 'mount_failed');
+            return unavailable('the browser did not produce a screenshot');
         }
 
         const { pngBuffer, width, height } = await boundPng(shot.png, vp);

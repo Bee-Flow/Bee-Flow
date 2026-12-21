@@ -9,6 +9,7 @@ const { buildUpdate } = require('../lib/sqlBuilder');
 const { guardOf, serializeDefinition } = require('./shared');
 const { createVersionSnapshot } = require('./versions');
 const { rollback } = require('../../utils/txRollback');
+const { checkPublication, publicationReports } = require('./releaseRead.mts');
 
 /**
  * Toggle published state + sharing scope. When sharedGroups is undefined,
@@ -59,7 +60,7 @@ function readThemePrimary(definition) {
     }
 }
 
-async function setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups = undefined, organizationId = undefined, publishedDefinition = undefined, publishedVersion = undefined) {
+async function setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups = undefined, organizationId = undefined, publishedDefinition = undefined, publishedVersion = undefined, guard = undefined) {
     await io.ready();
     return io.db.withTransaction(async (client) => {
         const cur = await client.query(
@@ -90,6 +91,9 @@ async function setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups 
             : (parseInt(cur.rows[0].definition_version) || 1);
         const write = { isPublished: !!isPublished, sharedGroups, organizationId };
         if (isPublished) {
+            if (guard && !await checkPublication(client, {
+                appId: id, ownerId, sharedGroups, organizationId, definition: JSON.parse(frozenPayload), version: frozenVersion,
+            }, guard)) return rollback(false);
             write.publishedDefinition = frozenPayload;
             write.publishedVersion = frozenVersion;
             // Two accent truths used to drift apart: the app gallery tiles read
@@ -111,16 +115,18 @@ async function setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups 
         await client.query(built.sql, built.params);
 
         if (isPublished) {
-            // Same transaction as the freeze (atomic) — pass the client so the
-            // snapshot never commits independently of published_definition.
-            const snapshotId = await createVersionSnapshot(id, ownerId, frozenPayload, 'Published', { client });
-            // The live snapshot (republish.mts can point it at an older publication later), and the
-            // version it carries, so making it live again restores a known version number.
-            await client.query(`UPDATE studio_apps SET published_snapshot_id = $1 WHERE id = $2`, [snapshotId, id]);
-            await client.query(`UPDATE studio_app_versions SET published_version = $1 WHERE id = $2`, [frozenVersion, snapshotId]);
+            await publishSnapshot(client, { id, ownerId, frozenPayload, frozenVersion, guard });
         }
         return true;
     });
+}
+
+/** A publication, its snapshot and the evidence for that exact snapshot commit together. */
+async function publishSnapshot(client, { id, ownerId, frozenPayload, frozenVersion, guard }) {
+    const snapshotId = await createVersionSnapshot(id, ownerId, frozenPayload, 'Published', { client });
+    await client.query(`UPDATE studio_apps SET published_snapshot_id = $1 WHERE id = $2`, [snapshotId, id]);
+    await client.query(`UPDATE studio_app_versions SET published_version = $1 WHERE id = $2`, [frozenVersion, snapshotId]);
+    if (guard) await guard.stamp(publicationReports(client), snapshotId);
 }
 
 /** The audience columns setStudioAppAudience writes; nothing else. */

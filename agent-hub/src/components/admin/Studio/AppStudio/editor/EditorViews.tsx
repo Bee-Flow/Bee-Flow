@@ -1,6 +1,6 @@
 import { useDashboardEditor } from '../creation/DashboardModal';
 import { useCallback, useEffect, useState } from 'react';
-import { Braces, Cable, ChartNoAxesCombined, ChartSpline, Table2, Workflow } from 'lucide-react';
+import { Braces, Cable, ChartNoAxesCombined, ChartSpline, ListChecks, Table2, Workflow } from 'lucide-react';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { DesignerTarget } from '../tables/TablesManager';
 import '../warehouse/workspace.css';
@@ -17,6 +17,8 @@ import { listVariables } from '../state/definitionOps';
 import TablesManager from '../tables/TablesManager';
 import VariablesManager from '../variables/VariablesManager';
 import AnalysisView from '../analytics/AnalysisView';
+import BusinessRulesView from '../businessRules/BusinessRulesView';
+import { invalidateTestResults } from '../tests/testsApi';
 import MeasuresView from '../measures/MeasuresView';
 import TablesTab from '../warehouse/overview/TablesTab';
 import type { TablesArea } from '../warehouse/overview/TablesTab';
@@ -69,7 +71,7 @@ interface DataViewProps {
     dispatch: Dispatch<AppEditorAction>;
     disabled?: boolean;
     onLeave?: () => void;
-    /** 'tables', 'measures', 'analysis' or 'variables'; the former 'sources', 'models' and 'map' still land where they went. */
+    /** A Data workspace from appPlace, including the previous 'models' and 'map' addresses. */
     initialTab?: string;
     /** The warehouse api (tests hand in a fake). */
     warehouse?: WarehouseApi;
@@ -90,7 +92,7 @@ function useDataNavigation(initial: string, warehouseOn: boolean, pending: boole
     const available = warehouseOn || pending;
     const active = !available && sectionOf(tab) ? 'tables' : tab;
     // Analysis builds screens and actions. Its assistant needs the full builder, not the table-only tools.
-    const focus = active === 'analysis' ? null : active === 'measures' ? 'models' : active === 'variables' ? active : area === 'transform' ? 'tables' : area;
+    const focus = dataFocus(active, area);
     useEffect(() => { reportDataTab(active); }, [active, reportDataTab]);
     useEffect(() => {
         reportDataArea?.(focus, active);
@@ -104,12 +106,26 @@ function useDataNavigation(initial: string, warehouseOn: boolean, pending: boole
     return { active, go, show, key: start.key, initial: available ? start.screen : null };
 }
 
+function showTables(tab: string, loading: boolean) {
+    return !loading && !['measures', 'variables', 'analysis', 'business-rules'].includes(tab);
+}
+
+function dataFocus(tab: string, area: TablesArea) {
+    if (tab === 'analysis') return null;
+    if (tab === 'business-rules') return 'tables';
+    if (tab === 'measures') return 'models';
+    if (tab === 'variables') return tab;
+    return area === 'transform' ? 'tables' : area;
+}
+
 function DataNavigation({ active, go, warehouseOn, count }: { active: string; go: (to: string) => void; warehouseOn: boolean; count: number }) {
     const { t } = useTranslation();
+    const rules = useMayDo('data_manage');
     return (
         <Tabs value={active === 'map' ? 'tables' : active} onChange={go} ariaLabel={t('app_studio.views.data_tabs_aria', 'Data')}
             className="studio-data-nav" items={[
                 { id: 'tables', label: t('app_studio.views.tables', 'Tables'), icon: <Table2 size={16} aria-hidden /> },
+                ...(rules ? [{ id: 'business-rules', label: t('studio_business_rules.title', 'Business rules'), icon: <ListChecks size={16} aria-hidden /> }] : []),
                 ...(warehouseOn ? [
                     { id: 'sources', label: t('studio_workspace.sources', 'Sources'), icon: <Cable size={16} aria-hidden /> },
                     { id: 'transform', label: t('studio_workspace.transform', 'Transform'), icon: <Workflow size={16} aria-hidden /> },
@@ -144,11 +160,14 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
         for (const key of ['studio-warehouse-models', 'studio-warehouse', 'studio-app-tables', 'studio-app-schema', 'studio-app-data']) {
             void client.invalidateQueries({ queryKey: [key, app.id] });
         }
+        void invalidateTestResults(client, app.id);
     };
     return (
         <div className="studio-data flex min-h-0 min-w-0 flex-1 flex-col" data-editor-view="data">
             <DataNavigation active={nav.active} go={nav.go} warehouseOn={warehouseOn} count={listVariables(definition).length} />
             <div className="studio-data-page min-h-0 flex-1 overflow-y-auto">
+                {nav.active === 'business-rules' && <BusinessRulesView key={app.id} appId={app.id} definition={definition}
+                    disabled={disabled} onTables={() => nav.go('tables')} />}
                 {nav.active === 'measures' ? <MeasuresView onDashboard={dashboard.open} onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
                 {nav.active === 'analysis' && <AnalysisView key={app.id} appId={app.id} definition={definition} screenId={screenId}
                     disabled={disabled} onTables={() => nav.go('tables')} onInsert={(next, nodeId, targetScreenId) => {
@@ -168,7 +187,7 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                             onLeave?.();
                         }} />
                 </div>
-                {!['measures', 'variables', 'analysis'].includes(nav.active) && !q.isLoading ? (
+                {showTables(nav.active, q.isLoading) ? (
                     <TablesTab key={nav.key} appId={app.id} disabled={disabled} warehouseOn={warehouseOn} initial={nav.initial} runsApi={warehouse}
                         onEdit={onLeave} onDashboard={dashboard.open} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
                 ) : null}

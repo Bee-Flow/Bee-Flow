@@ -21,6 +21,8 @@
  * The shape and raw-table rules of a binding prop hold for a query too (checkBinding).
  */
 
+import { sameShape } from '../../shared/appDefinition/valueShape.mts';
+import { codeComponentNodes, componentDecl } from '../code/codeComponents.mts';
 import { outboundStepsOf } from '../codeReachPolicy.mts';
 import { isObject, shapeKind } from '../code/codeComponents.mts';
 import { MEASURES_QUERY_FOREIGN_KEYS, PARAM_SAMPLE, RECORDS_QUERY_KEYS } from '../code/queryPlaceholders.mts';
@@ -134,15 +136,55 @@ export function checkPublicInstance(def: Obj, props: Obj, path: string, ctx: Cap
     }
 }
 
+function screenContracts(def: Obj, id: unknown) {
+    const screen = Array.isArray(def.screens) && def.screens.find(s => isObject(s) && s.id === id);
+    if (!screen) return [];
+    return codeComponentNodes({ screens: [screen] }).map(({ props }) => componentDecl(def, props.component)?.routeParams).filter(isObject);
+}
+
+export function checkPorts(def: Obj, decl: Obj, props: Obj, path: string, ctx: CapabilityCtx): void {
+    const targets = isObject(decl.targets) ? decl.targets : {};
+    for (const [name, id] of Object.entries(isObject(props.targets) ? props.targets : {})) {
+        const d = targets[name];
+        if (!isObject(d) || !isObject(d.params) || !id) continue;
+        const contracts = screenContracts(def, id);
+        if (contracts.some(fields => !sameShape({ fields: d.params }, { fields }))) {
+            ctx.pushE(finding('code_component.route_mismatch', `${path}.targets.${name}`, `The route parameters of "${name}" have changed.`, 'Match the declared destination parameters to the receiving screen.'));
+        }
+    }
+    checkVariables(def, decl, props, path, ctx);
+}
+
+function checkVariables(def: Obj, decl: Obj, props: Obj, path: string, ctx: CapabilityCtx): void {
+    const vars = isObject(decl.vars) ? decl.vars : {};
+    for (const [name, ref] of Object.entries(isObject(props.vars) ? props.vars : {})) {
+        const d = vars[name];
+        if (!isObject(d) || !d.type || !ref) continue;
+        const variable = Array.isArray(def.variables) && def.variables.find(v => isObject(v) && v.name === ref);
+        const actual = variable && ({ text: 'string', yesno: 'boolean', date: 'date', number: 'number' } as Obj)[String(variable.type)];
+        if (!variable || (actual !== d.type && d.type !== 'json')) {
+            ctx.pushE(finding('code_component.var_mismatch', `${path}.vars.${name}`, `The variable of "${name}" is missing or has a different type.`, 'Connect a variable of the declared type.'));
+        }
+    }
+}
+
 /** An event whose result the code reads runs an action that declares the shape of that result. */
 export function checkResultShapes(def: Obj, decl: Obj, props: Obj, path: string, ctx: CapabilityCtx): void {
     const events = isObject(decl.events) ? decl.events : {};
     const actions = isObject(def.actions) ? def.actions : {};
     for (const [event, actionId] of Object.entries(isObject(props.events) ? props.events : {})) {
         const d = events[event];
-        if (!isObject(d) || d.returns !== true || typeof actionId !== 'string' || !Object.hasOwn(actions, actionId)) continue;
+        if (!isObject(d) || typeof actionId !== 'string' || !Object.hasOwn(actions, actionId)) continue;
         const action = actions[actionId];
-        if (isObject(action) && isObject(action.resultShape)) continue;
+        if (!isObject(action)) continue;
+        if (d.inputShape && !sameShape(d.inputShape, action.inputShape)) {
+            ctx.pushE(finding('code_component.input_mismatch', `${path}.events.${event}`, `The inputs of "${event}" and "${actionId}" do not match.`, 'Declare the same inputShape on the event and the action.'));
+        }
+        if (d.returns !== true) continue;
+        if (d.resultShape && !sameShape(d.resultShape, action.resultShape)) {
+            ctx.pushE(finding('code_component.result_mismatch', `${path}.events.${event}`, `The return value of "${actionId}" changed.`, 'Update the result shape on the action or the component.'));
+        }
+        if (isObject(action.resultShape)) continue;
         ctx.pushE(finding('code_component.result_shape_missing', `${path}.events.${event}`, `The event "${event}" hands its action's result to the code, and the action "${actionId}" declares no resultShape.`, 'Give the action a resultShape ({ "fields": { "<name>": "string" } }) with app_set_action, or declare the event without returns.'));
     }
 }

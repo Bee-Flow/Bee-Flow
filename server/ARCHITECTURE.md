@@ -12,6 +12,10 @@ the intent and the tree is the backlog.
 
 ## The layers
 
+The optional `vendor/app-runtime/` folder holds generated browser assets for the
+Studio renderer, in the same data layer as static assets. Agent Hub builds those
+files. The server serves the bundle and never loads it as a Node module.
+
 Everything in `server/` belongs to exactly one of these. The layer decides who
 may depend on you, and it is the only rule that must never be bent.
 

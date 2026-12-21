@@ -122,9 +122,10 @@ function nameLines(removed: AppName[], reasons: NameReason[], book: NameBook): G
 }
 
 /** The code build of the draft: current and green, red, older than its inputs, or not there; null without code. */
-export type BuildState = 'green' | 'red' | 'stale' | 'missing' | null;
+export type BuildState = 'green' | 'red' | 'stale' | 'missing' | 'disabled' | null;
 
 function buildLines(build: JudgeInput['build']): GateLine[] {
+    if (build === 'disabled') return [said({ key: 'build_disabled', code: 'build_disabled', need: 'fix' }, 'studio_release.code_disabled')];
     if (build !== 'red' && build !== 'stale' && build !== 'missing') return [];
     return [said({ key: `build_${build}`, code: `build_${build}`, need: 'fix' }, `studio_golive.build_${build}`)];
 }

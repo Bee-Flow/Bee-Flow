@@ -37,9 +37,10 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
+import { migrationPolicy } from '../../stores/lib/businessRules/lifecycle.mts';
+import { beforeSqlitePlan, carrySubmissions, installPg } from '../../stores/lib/appRuleTransactions.mts';
 import { envInt } from '../../utils/envNumber.mts';
-import { copyTable, copyJunctions } from './studioPgMigrationCopy.mts';
-import { OUTBOX, CREATE_OUTBOX } from '../../stores/lib/retentionAttachmentOutbox.mts';
+import { copyTable, copyJunctions, copyRetentionOutbox } from './studioPgMigrationCopy.mts';
 import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount, ValueProblem } from './studioPgMigrationCopy.mts';
 import { createSchemaObjects, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
@@ -240,22 +241,12 @@ async function moveData(w: Work, loaded: Loaded, db: SqliteDb | null): Promise<v
     result.junctions = await copyJunctions(ctx);
     result.coercionCount = report.coercionCount;
     for (const sql of foreignKeyStatements(loaded.model)) await client.query(sql);
-}
-
-/** Copy pending attachment IDs from the SQLite snapshot into the new engine. */
-async function copyRetentionOutbox(client: Queryable, db: SqliteDb | null) {
-    if (!db?.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_retention_attachment_outbox'").get()) return;
-    await client.query(CREATE_OUTBOX);
-    const insert = `INSERT INTO ${OUTBOX} (id) SELECT unnest($1::text[]) ON CONFLICT (id) DO NOTHING`;
-    let ids: unknown[] = [];
-    for (const row of db.prepare(`SELECT id FROM ${OUTBOX}`).iterate()) {
-        ids.push(row.id);
-        if (ids.length === 1000) {
-            await client.query(insert, [ids]);
-            ids = [];
-        }
-    }
-    if (ids.length) await client.query(insert, [ids]);
+    const policy = migrationPolicy(undefined, loaded.model);
+    // The app row and its stored model are locked. Never carry a decision
+    // through a conversion that discarded an input or a relation.
+    const before = policy && db ? beforeSqlitePlan(db, policy) : undefined;
+    if (policy) await installPg(client, policy, !!before && !report.coercionCount && !result.danglingRelations.length, before);
+    if (db) await carrySubmissions(client, db);
 }
 
 /** The schema stamp every engine keeps: which model version the tables are at. */

@@ -1,5 +1,6 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { AppNode } from './appDefinition';
+import type { AppDefinition, AppNode } from './appDefinition';
+import { visualKind, visualNodeName } from '../editor/visualIdentity';
 import { componentTypeLabel } from '../editor/componentTypeText';
 
 /**
@@ -46,7 +47,8 @@ function nodeOwnText(node: AppNode | null | undefined, max = 40): string {
  * Falls back to the raw type — an unknown type is better named by its id than
  * by nothing.
  */
-export function nodeTypeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null): string {
+export function nodeTypeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null, definition?: AppDefinition | null): string {
+    if (visualNodeName(definition, node, t)) return visualKind(t);
     // With a translator the name is in the person's language (editor/componentTypeText).
     return componentTypeLabel(node?.type, t);
 }
@@ -59,8 +61,8 @@ export function nodeTypeLabel(node: AppNode | null | undefined, t: TranslateFn |
  * truest thing that can be said about it — inventing "Untitled button" would
  * claim a name the app does not have.
  */
-export function nodeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null): string {
-    return nodeOwnText(node) || nodeTypeLabel(node, t);
+export function nodeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null, definition?: AppDefinition | null): string {
+    return nodeOwnText(node) || visualNodeName(definition, node, t) || nodeTypeLabel(node, t);
 }
 
 /**
@@ -69,9 +71,9 @@ export function nodeLabel(node: AppNode | null | undefined, t: TranslateFn | nul
  * unchanged, so the shared-action and delete dialogs keep reading exactly as
  * they did.
  */
-export function nodeLabelWithType(node: AppNode | null | undefined): string {
-    const base = nodeTypeLabel(node);
-    const text = nodeOwnText(node, 24);
+export function nodeLabelWithType(node: AppNode | null | undefined, definition?: AppDefinition | null): string {
+    const base = nodeTypeLabel(node, null, definition);
+    const text = nodeOwnText(node, 24) || visualNodeName(definition, node);
     return text ? `${base} “${text}”` : base;
 }
 

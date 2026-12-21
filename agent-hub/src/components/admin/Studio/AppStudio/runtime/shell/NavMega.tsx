@@ -41,7 +41,7 @@ const CLOSE_DELAY_MS = 180;
 const COLUMN_ROWS = 6;
 const MAX_COLUMNS = 3;
 
-const LINK_CLS = 'inline-flex items-center gap-1.5 px-3 text-sm font-medium self-stretch';
+const LINK_CLS = 'app-menu-tab inline-flex items-center gap-1.5 px-3 text-sm font-medium self-stretch';
 
 function linkStyle(isActive: boolean) {
     return isActive
@@ -107,7 +107,7 @@ function MegaPanel({ group, screenId, onPick, panelRef }: MegaPanelProps) {
                                             {screen.name}
                                         </span>
                                         {screen.description ? (
-                                            <span className="block text-xs mt-0.5 text-[var(--text-tertiary)]">
+                                            <span className="app-menu-description block text-xs mt-0.5 text-[var(--text-tertiary)]">
                                                 {screen.description}
                                             </span>
                                         ) : null}
@@ -239,6 +239,7 @@ export default function NavMega({ model, screenId, onNavigate }: NavMegaProps) {
                             aria-haspopup="menu"
                             aria-expanded={isOpen}
                             className={LINK_CLS}
+                            data-active={holdsActive || undefined}
                             style={linkStyle(holdsActive)}
                         >
                             {group.icon ? <AppIcon name={group.icon} className="w-3.5 h-3.5" /> : null}

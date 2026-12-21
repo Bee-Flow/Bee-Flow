@@ -51,7 +51,7 @@ const linkedFields = require('./linkedFields');
  * `layer`, `subjectFields` (tables) and `load` (connectors), which warehouseWords.mts marks, or
  * with `measures` (a mark's `modelVersion`).
  */
-const DATA_MODEL_VERSION = 2;
+const DATA_MODEL_VERSION = 3;
 
 /**
  * @typedef {{ since: number, description: string, shape?: string, modelVersion?: number }} VocabularyMark
@@ -238,6 +238,11 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
     // Keys of the data model itself beside tables, roles, roleMapping, connectors and directory.
     // `modelVersion` is the data model version a model that holds the key needs.
     modelOptions: Object.freeze({
+        businessRules: Object.freeze({
+            since: 9, modelVersion: 3,
+            shape: '{ active: Rule[], draft?: Rule[], activeVersion?, activatedBy?, activatedAt? }',
+            description: 'Server rules. Inspect and test with app_list_business_rules. Propose a change with app_business_rules. The owner activates the saved draft in Data.',
+        }),
         measures: Object.freeze({
             since: 4,
             modelVersion: 2,

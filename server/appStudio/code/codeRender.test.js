@@ -17,13 +17,15 @@ const { renderAppScreenshot } = require('../../services/appStudioRender');
 const { schemaHash } = require('./codeComponents.mts');
 const { codeScreenNode } = require('./codeScreen.mts');
 const { timelineApp } = require('./code.testkit.mts');
+const { sha256Of } = require('../../stores/studioAppCode/codeStore.mts');
 
 const sha = (c) => `sha256:${c.repeat(64)}`;
 const APP = { id: 'app_a', userId: 'u_owner', organizationId: null };
-const built = (def) => ({ ...def, code: { tree: sha('a'), build: sha('b'), bundle: sha('c'), schema: schemaHash(def.codeComponents) } });
+const bundle = sha256Of('/* the bundle */');
+const built = (def) => ({ ...def, code: { tree: sha('a'), build: sha('b'), bundle, schema: schemaHash(def.codeComponents) } });
 const store = (status = 'ok') => ({
-    getBuild: async (_app, id) => (id === sha('b') ? { buildId: id, status, artifacts: { bundle: sha('c') } } : null),
-    getBlob: async (_app, ref) => (ref === sha('c') ? Buffer.from('/* the bundle */') : null),
+    getBuild: async (_app, id) => (id === sha('b') ? { buildId: id, status, artifacts: { bundle } } : null),
+    getBlob: async (_app, ref) => (ref === bundle ? Buffer.from('/* the bundle */') : null),
 });
 
 /** The payload of the page the capture was handed. */
@@ -35,7 +37,7 @@ test('the page draws the component on a code screen with the values and mocks gi
     let page = null;
     const deps = {
         readBundle: async () => ({ js: 'export const mount = 1;', css: 'body{}' }),
-        capture: async ({ doc }) => { page = doc; return { png: Buffer.from('png'), code: { text: 'Open orders (1)', calls: [{ op: 'emit', name: 'approve' }], drawn: { ok: true } } }; },
+        capture: async ({ doc }) => { page = doc; return { png: Buffer.from('png'), code: { text: 'Open orders (1)', controls: ['Pick', {}, false, 'x'.repeat(97)], calls: [{ op: 'emit', name: 'approve' }], drawn: { ok: true } } }; },
         dbQuery: async () => { throw new Error('no data is read'); },
         runDataset: async () => { throw new Error('no data is read'); },
         getDataset: async () => { throw new Error('no data is read'); },
@@ -46,9 +48,10 @@ test('the page draws the component on a code screen with the values and mocks gi
     const out = await renderCodeComponent({ app: APP, def: built(timelineApp()), component: 'OrderTimeline', values, mocks }, store());
     assert.equal(out.ok, true, out.reason);
     assert.equal(out.text, 'Open orders (1)');
+    assert.deepEqual(out.controls, ['Pick']);
     assert.deepEqual(out.calls, [{ op: 'emit', name: 'approve' }]);
     const payload = payloadOf(page);
-    assert.deepEqual(payload.code, { appId: 'app_a', artifacts: { [sha('c')]: '/* the bundle */' }, component: 'OrderTimeline', mocks });
+    assert.deepEqual(payload.code, { appId: 'app_a', artifacts: { [bundle]: '/* the bundle */' }, component: 'OrderTimeline', mocks });
     const screen = payload.definition.screens.find((s) => s.id === payload.screenId);
     assert.equal(screen.kind, 'code');
     assert.deepEqual(codeScreenNode(screen).props.values, { title: { kind: 'static', value: 'Open orders' }, orders: { kind: 'static', value: values.orders } });
@@ -64,6 +67,8 @@ test('no green build, a stale build or an unknown component is said, and nothing
     assert.match((await renderCodeComponent({ app: APP, def: timelineApp(), component: 'OrderTimeline' }, store())).reason, /no green build/);
     assert.match((await renderCodeComponent({ app: APP, def: { ...def, code: { ...def.code, schema: sha('d') } }, component: 'OrderTimeline' }, store())).reason, /schemas changed/);
     assert.match((await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, store('failed'))).reason, /not green/);
+    const corrupt = { ...store(), getBlob: async () => Buffer.from('wrong revision') };
+    assert.match((await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, corrupt)).reason, /does not match/);
     assert.equal(drawn, 0);
 });
 
@@ -113,4 +118,29 @@ test('app_code_render spends the renders of the turn that app_screenshot spends'
         const mobile = await tools.renderComponent({ ...wrap, _screenshotsThisTurn: 0 }, { component: 'OrderTimeline', values: { title: 'x' }, viewport: 'mobile' });
         assert.match(mobile.content, /503px of content in 366px/);
     } finally { _setOrgStore(); _setCodeStore(null); delete process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED; }
+});
+
+test('headless fixtures carry the shared design and the selected local design without copying data, actions or frame input', async () => {
+    const { appliedDesign } = require('../../shared/appDefinition/visualDesign.mts');
+    const def = built(timelineApp([{ id: 'cmp_a0000001' }, { id: 'cmp_a0000002' }]));
+    const shared = { title: { text: 'Everywhere', color: '#334455' } };
+    Object.assign(def.codeComponents.OrderTimeline, { visual: true, design: shared });
+    def.code.schema = schemaHash(def.codeComponents);
+    const [one, two] = def.screens[0].sections[0].children;
+    one.props.design = { title: { text: 'First' } };
+    two.props.design = { title: { text: 'Second' } };
+    two.props.events = { approve: 'act_approve1' };
+    const fixture = (nodeId) => {
+        const { def: view } = renderDefinition(def, 'OrderTimeline', { __bfStudio: { editing: true }, title: 'Preview' }, nodeId);
+        const { props, id } = codeScreenNode(view.screens[0]);
+        assert.equal(props.events, undefined);
+        assert.equal(props.values.__bfStudio, undefined);
+        return { design: appliedDesign(view.codeComponents.OrderTimeline.design, props.design), id };
+    };
+    assert.deepEqual(fixture(two.id), { id: two.id, design: { title: { text: 'Second', color: '#334455' } } });
+    assert.deepEqual(fixture().design, shared, 'no ambiguous placement is guessed');
+    one.props.enabled = false;
+    assert.deepEqual(fixture(), fixture(two.id), 'the only enabled placement supplies its design');
+    const refused = await renderCodeComponent({ app: APP, def, component: 'OrderTimeline', nodeId: one.id }, store());
+    assert.match(refused.reason, /enabled placement/);
 });

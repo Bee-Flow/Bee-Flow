@@ -5,7 +5,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { GROUPS } from './publishAccessSummary';
+import { GROUPS, ORG } from './publishAccessSummary';
 import { publishReadiness } from './publishReadiness';
 import type { PublishModalProps } from './PublishModal.types';
 import { goLiveApi, goLivePreviewKey } from '../tests/goLiveApi';
@@ -23,6 +23,7 @@ export function codeRefusalOf(refused: CodeRefusalKey | null, pending: PublishMo
 export interface AttemptState {
     audience: string;
     selectedGroups: Set<string>;
+    organizationRefused?: boolean;
     setBusy: (busy: boolean) => void;
     setBlockers: (none: null) => void;
     setNotSaved: (none: null) => void;
@@ -44,11 +45,18 @@ export interface ReadinessSources {
 export function readinessIn({ d, goLive, preview, checked, managed, currentAudience }: ReadinessSources, t: TranslateFn) {
     const groupsIncomplete = d.audience === GROUPS && d.selectedGroups.size === 0;
     const view = checked ? (goLive.refused ?? preview.data ?? null) : null;
+    const organizationMissing = (of: GoLiveView | null) =>
+        d.organizationRefused === true || (of?.hasPublishingOrganization ?? preview.data?.hasPublishingOrganization) === false;
     const readinessOf = (of: GoLiveView | null, loading: boolean) => publishReadiness({
-        audience: d.audience, currentAudience, groupsIncomplete, managed, view: of, loading, acks: goLive.acks, reasons: goLive.reasons,
+        audience: d.audience, currentAudience, groupsIncomplete, managed, view: of, loading,
+        acks: of?.fingerprint === view?.fingerprint ? goLive.acks : new Set(),
+        reasons: of?.fingerprint === view?.fingerprint ? goLive.reasons : {},
+        organizationMissing: organizationMissing(of),
         refusedErrors: d.blockers?.errors.length ?? 0,
     }, t);
-    return { groupsIncomplete, view, readinessOf, readiness: readinessOf(view, checked && preview.isLoading) };
+    const unavailable = organizationMissing(view);
+    const audienceBlocked = groupsIncomplete || (unavailable && d.audience === ORG);
+    return { groupsIncomplete, organizationMissing: unavailable, audienceBlocked, view, readinessOf, readiness: readinessOf(view, checked && preview.isLoading) };
 }
 
 /** One attempt with the dialog busy and the previous refusals cleared. */
@@ -65,9 +73,9 @@ export async function attemptIn(d: AttemptState, work: () => Promise<void>): Pro
 }
 
 /** The check read afresh after a build; null when it cannot be read (the server judges again on publish). */
-export async function freshCheck(client: QueryClient, appId: string): Promise<GoLiveView | null> {
+export async function freshCheck(client: QueryClient, appId: string, sharedGroups?: string[]): Promise<GoLiveView | null> {
     try {
-        return await client.fetchQuery({ queryKey: goLivePreviewKey(appId), queryFn: () => goLiveApi.preview(appId), staleTime: 0 });
+        return await client.fetchQuery({ queryKey: goLivePreviewKey(appId, sharedGroups), queryFn: () => goLiveApi.preview(appId, sharedGroups), staleTime: 0 });
     } catch {
         return null;
     }

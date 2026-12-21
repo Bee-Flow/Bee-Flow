@@ -33,6 +33,7 @@ export async function saveAfterCall<D extends DraftWrapLike>(
 ): Promise<SaveAfterCallOutcome> {
     const { send, sendError, draftWrap } = ctx;
     const persisted = await persistDraft(draftWrap);
+    if (persisted.staged) return { saved: true };
     if (persisted.error) {
         sendError('save_conflict', persisted.error);
         turn.persistBroken = true;

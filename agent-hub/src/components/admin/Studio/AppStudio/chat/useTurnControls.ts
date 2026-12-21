@@ -32,6 +32,11 @@ interface TurnControlInputs {
     chromeRef: RefObject<EditorChrome | null>;
     selectedNodeId: string | null;
     selectedNodeIds: Set<string>;
+    activePart?: { nodeId: string; id: string } | null;
+}
+
+function selectedPart(part: TurnControlInputs['activePart'], anchor: string | null, ids: string[]) {
+    return part && part.nodeId === anchor && ids.length === 1 ? { selectedPartId: part.id } : {};
 }
 
 type FlushResult = Awaited<ReturnType<NonNullable<EditorChrome['flush']>>>;
@@ -96,7 +101,7 @@ function useLockedStart({ dispatch, setStarting, beginTurn, chromeRef }: Pick<Tu
  */
 export function useTurnControls({
     busy, send, tierForSend, modeOptions, autoSend, messageCount, pendingPlan, dispatch, setStarting, beginTurn,
-    definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
+    definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds, activePart,
 }: TurnControlInputs) {
     const { lockAndRun, cancelStart } = useLockedStart({ dispatch, setStarting, beginTurn, chromeRef });
     // For retry-after-error: a typed turn re-sends its text, an approval
@@ -109,20 +114,21 @@ export function useTurnControls({
     >(null);
 
     // Refs so startTurn reads the LIVE selection without re-binding every chip.
-    const selectionRef = useRef({ selectedNodeId, selectedNodeIds });
-    useEffect(() => { selectionRef.current = { selectedNodeId, selectedNodeIds }; });
+    const selectionRef = useRef({ selectedNodeId, selectedNodeIds, activePart });
+    useEffect(() => { selectionRef.current = { selectedNodeId, selectedNodeIds, activePart }; });
 
     // The editor's current focus (selection / screen / bound table), merged
     // with any `extraContext` override (e.g. a per-issue Fix targeting a node).
     const buildContext = useCallback((extraContext?: unknown) => {
         const def = definitionRef.current;
-        const { selectedNodeId: anchor, selectedNodeIds: ids } = selectionRef.current;
+        const { selectedNodeId: anchor, selectedNodeIds: ids, activePart: part } = selectionRef.current;
         const idList = ids instanceof Set ? [...ids] : [];
         // In the Data area the open tab goes along: the server then gives the turn the data tools of that tab.
         const dataView = chromeRef.current?.dataArea?.() ?? null;
         return {
             screenId: screenIdRef.current,
             selectedNodeIds: idList,
+            ...(!dataView && selectedPart(part, anchor, idList)),
             boundTableId: boundTableIdFor(def, anchor || idList[idList.length - 1] || null),
             ...(dataView ? { dataView } : {}),
             ...(extraContext && typeof extraContext === 'object' ? extraContext : dataView && chromeRef.current?.dataFocus?.()),

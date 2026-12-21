@@ -185,8 +185,8 @@ test('stepFlow: the child slots of each kind, in the order flattenSteps visits t
 function callHost(actions, over = {}) {
     return host({
         execute: async (step, _f, w) => ({ ok: true, result: { double: (w.params.n ?? 0) * 2, kind: step.kind } }),
-        buildScope: (ctx) => ({ vars: ctx.vars, item: ctx.item, params: ctx.params }),
-        ctxFor: (w) => ({ vars: w.vars, item: w.item, index: w.index, params: w.params }),
+        buildScope: (ctx) => ({ vars: ctx.vars, item: ctx.item, value: ctx.value, params: ctx.params }),
+        ctxFor: (w) => ({ vars: w.vars, item: w.item, index: w.index, value: w.value, params: w.params }),
         resolveCallee: (id) => (Object.hasOwn(actions, id) ? actions[id] : null),
         ...over,
     });
@@ -228,6 +228,21 @@ test('call_action: the callee does not inherit item; vars writes carry back', as
     assert.equal(w.vars.seen ?? null, null);
     assert.equal(w.vars.mark, 'set');
     assert.deepEqual(w.item, { id: 'r1' }, 'the caller keeps its item');
+});
+
+test('a called action sees its declared input, rejects a bad value and restores the caller scope', async () => {
+    const main = { kind: 'sequence', steps: [{ kind: 'call_action', actionId: 'act_sub', params: { value: { kind: 'static', value: 42 } } }] };
+    for (const type of ['string', 'number']) {
+        const act_sub = { kind: 'sequence', inputShape: { type }, steps: [
+            { kind: 'set_variable', name: 'seen', value: { kind: 'formula', expr: 'value' } },
+        ] };
+        const w = newWalkState({ value: 'outer' });
+        await walkAction(w, main, callHost({ act_sub }), { actionId: 'act_main' });
+        assert.equal(w.value, 'outer');
+        assert.equal(w.vars.seen, type === 'number' ? 42 : undefined);
+        if (type === 'string') assert.equal(w.failed?.code, 'action_input_invalid');
+        else assert.equal(w.failed, null);
+    }
 });
 
 test('call_action: a cycle in a hand-written definition stops the run', async () => {
@@ -389,6 +404,20 @@ test('onError stop:true ends the run quietly after the handler', async () => {
     assert.match(w.stopped, /onError handler ends the run/);
     assert.equal(outcomeView(w).ok, true);
     assert.equal(calls[1].error.message, 'no', 'the handler\'s server step gets error in its ctx');
+});
+
+test('a duplicate submission cannot reach a post-commit effect, including after a handled error', async () => {
+    const { h, calls } = failingHost(step => step.kind === 'transaction'
+        ? { ok: false, code: 'transaction_duplicate', error: 'Already saved', retryable: false } : { ok: true });
+    const w = newWalkState();
+    await walkAction(w, { kind: 'sequence', steps: [
+        { kind: 'transaction', tag: 'write', idempotencyKey: { kind: 'formula', expr: 'form.id' }, steps: [{ kind: 'create_record' }],
+            retry: { times: 2 }, onError: { steps: [{ kind: 'set_variable', name: 'notice', value: { kind: 'formula', expr: 'error.message' } }] } },
+        { kind: 'send_email', tag: 'after' },
+    ] }, h, { actionId: 'save' });
+    assert.deepEqual(calls.map(c => c.tag), ['write']);
+    assert.equal(w.vars.notice, 'Already saved');
+    assert.ok(w.stopped);
 });
 
 test('a failure inside a handler without its own handler stops the run as usual', async () => {

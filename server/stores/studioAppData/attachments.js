@@ -24,19 +24,21 @@ async function lockAttachmentBlob(client, appId, ownerId, sha) {
 /**
  * @param appId
  * @param ownerId
- * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string }} [opts]
+ * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string, uploadedByUser?: string | null }} [opts]
  * @param {() => Promise<unknown>} [publishBlob] Publishes clean bytes while holding the same SHA lock as retention.
  */
-async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor } = {}, publishBlob) {
+async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor, uploadedByUser } = {}, publishBlob) {
     await initDB();
     if (!appId || !ownerId) throw new Error('appId and ownerId required');
-    if (publishBlob && !sha256) throw new Error('sha256 required when publishing attachment bytes');
     const id = crypto.randomUUID();
-    const sql = `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`;
+    const sql = `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor, uploaded_by_user)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`;
     const params = [id, appId, ownerId, recordId || null, fieldKey || null,
-        mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0, scanned, uploadedByVisitor || null];
-    if (!sha256) return mapAttachmentRow(await getOne(sql, params));
+        mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0, scanned, uploadedByVisitor || null, uploadedByVisitor ? null : uploadedByUser || null];
+    if (!sha256) {
+        if (publishBlob) throw new Error('sha256 required when publishing attachment bytes');
+        return mapAttachmentRow(await getOne(sql, params));
+    }
     return withTransaction(async (client) => {
         await lockAttachmentBlob(client, appId, ownerId, sha256);
         const { rows } = await client.query(sql, params);
@@ -71,8 +73,9 @@ async function listAttachments(appId, ownerId, { recordId } = {}) {
  * @param {string} appId
  * @param {string} ownerId
  * @param {string} [visitorId] A verified public viewer. The ledger identity stays private.
+ * @param {string} [userId] The authenticated uploader, separate from a public visitor.
  */
-async function getAttachment(id, appId, ownerId, visitorId) {
+async function getAttachment(id, appId, ownerId, visitorId, userId) {
     await initDB();
     const r = await getOne(
         `SELECT * FROM studio_app_attachments WHERE id = $1 AND app_id = $2 AND owner_user_id = $3`,
@@ -80,7 +83,72 @@ async function getAttachment(id, appId, ownerId, visitorId) {
     );
     if (!r) return null;
     const attachment = mapAttachmentRow(r);
-    return { ...attachment, ...(visitorId ? { isVisitorUpload: r.uploaded_by_visitor === visitorId } : {}) };
+    const pending = !attachment.recordId;
+    return {
+        ...attachment,
+        ...(userId || visitorId ? { uploadRevision: r.bind_revision } : {}),
+        ...(visitorId ? { isVisitorUpload: pending && r.uploaded_by_visitor === visitorId } : {}),
+        ...(userId ? { isOwnUpload: pending && r.uploaded_by_user === userId } : {}),
+    };
+}
+
+/**
+ * Record data and the upload ledger can be in separate databases. Take a short
+ * reservation before saving references. The counter covers overlapping writers.
+ * The revision also detects a writer that starts AND finishes during a discard
+ * check. Neither the app database nor a blob write runs under a core DB lock.
+ * @param {string[]} ids
+ * @param {string} appId
+ * @param {string} ownerId
+ */
+async function reserveUploads(ids, appId, ownerId) {
+    await initDB();
+    if (!ids.length) return false;
+    const rows = await getAll(
+        `WITH matches AS (
+            SELECT id FROM studio_app_attachments
+            WHERE app_id = $1 AND owner_user_id = $2 AND id = ANY($3::text[])
+              AND scanned AND NOT quarantined
+            ORDER BY id FOR UPDATE
+         )
+         UPDATE studio_app_attachments SET active_binds = active_binds + 1, bind_revision = bind_revision + 1
+         WHERE id IN (SELECT id FROM matches) AND app_id = $1 AND owner_user_id = $2
+           AND (SELECT COUNT(*) FROM matches) = $4
+         RETURNING id`,
+        [appId, ownerId, ids, ids.length],
+    );
+    return rows.length === ids.length;
+}
+
+/**
+ * @param {string[]} ids
+ * @param {string} appId
+ * @param {string} ownerId
+ */
+async function releaseUploads(ids, appId, ownerId) {
+    await run(`UPDATE studio_app_attachments SET active_binds = active_binds - 1, bind_revision = bind_revision + 1
+               WHERE app_id = $1 AND owner_user_id = $2 AND id = ANY($3::text[]) AND active_binds > 0`,
+        [appId, ownerId, ids]);
+}
+
+/** Compare with the revision from BEFORE checking the app tables. A competing
+ * writer either has to reserve a file which is gone, or makes this discard fail.
+ * @param {string} id
+ * @param {string} appId
+ * @param {string} ownerId
+ * @param {number} revision
+ * @param {{userId?: string, visitorId?: string}} actor
+ */
+async function discardPendingUpload(id, appId, ownerId, revision, { userId, visitorId }) {
+    if (!Number.isInteger(revision) || (!userId && !visitorId)) return false;
+    await initDB();
+    const removed = await getOne(
+        `DELETE FROM studio_app_attachments
+         WHERE id = $1 AND app_id = $2 AND owner_user_id = $3 AND bind_revision = $4
+           AND record_id IS NULL AND active_binds = 0
+           AND (uploaded_by_user = $5 OR uploaded_by_visitor = $6 OR owner_user_id = $5)
+         RETURNING id`, [id, appId, ownerId, revision, userId || null, visitorId || null]);
+    return !!removed;
 }
 
 const ATTACHMENT_SCAN_COLUMNS = {
@@ -155,6 +223,9 @@ module.exports = {
     getAttachment,
     setAttachmentScan,
     deleteAttachment,
+    discardPendingUpload,
+    reserveUploads,
+    releaseUploads,
     countAttachments,
     countAttachmentsBySha,
 };

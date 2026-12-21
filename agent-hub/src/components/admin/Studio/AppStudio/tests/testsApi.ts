@@ -3,7 +3,8 @@
 // react-query and are idle without a QueryClientProvider (the editor chrome renders without one
 // in some tests), so the save-status dot can sit in the header.
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
+import { useOptionalAppEditor } from '../state/AppEditorContext';
 import { apiJson } from '@/api/typedRequest';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import { goLivePreviewKey } from './goLiveApi';
@@ -25,6 +26,8 @@ export interface TestSummary {
     coverageKey?: string;
     name: string;
     status: TestStatus;
+    stale?: boolean;
+    previousStatus?: TestStatus;
     revision: number;
     origin: 'person' | 'ai' | 'characterise';
     intent: string | null;
@@ -94,6 +97,7 @@ export interface DataInfo { sources: DataSource[]; recipes: DataRecipe[]; measur
 export interface TableCheck { table: string; name: string; checks: number; status: 'ok' | 'warned' | 'held' | 'never_run'; text: string | null; at: string | null }
 
 export interface TestsList {
+    releaseId?: string;
     tests: TestSummary[];
     checks?: TableCheck[];
     data?: DataInfo;
@@ -117,6 +121,8 @@ interface TestFailure {
 /** One test of a round, as the run gives it back. */
 export interface TestOutcome {
     id: string;
+    releaseId?: string;
+    revision?: number;
     name: string;
     status: TestStatus;
     error?: string;
@@ -128,6 +134,7 @@ export interface TestOutcome {
 }
 
 interface TestsRun {
+    releaseId?: string;
     ok: boolean;
     verdict: TestStatus;
     summary: { total: number; passed: number; failed: number; error: number; infra: number; notRun: number };
@@ -204,11 +211,21 @@ const testKeys = {
     baselines: (appId: string) => ['studio-app-test-baseline', appId] as const,
 };
 
-/** The tests of the app; idle without an app id or a QueryClientProvider. */
+/** A policy, model, fixture, baseline or test edit invalidates every view of the same results. */
+export async function invalidateTestResults(client: QueryClient, appId: string): Promise<void> {
+    await Promise.all([
+        client.invalidateQueries({ queryKey: testKeys.list(appId) }),
+        client.invalidateQueries({ queryKey: ['studio-app-test', appId] }),
+        client.invalidateQueries({ queryKey: goLivePreviewKey(appId) }),
+    ]);
+}
+
+/** The tests of the saved version of the app, idle without an app id or a QueryClientProvider. */
 export function useAppTests(api: TestsApi, appId: string) {
     const { client, attached } = useOptionalQueryClient();
+    const version = useOptionalAppEditor()?.version;
     return useQuery({
-        queryKey: testKeys.list(appId),
+        queryKey: [...testKeys.list(appId), version],
         queryFn: () => api.list(appId),
         enabled: attached && !!appId,
         staleTime: 10_000,
@@ -218,8 +235,9 @@ export function useAppTests(api: TestsApi, appId: string) {
 
 export function useTestDetail(api: TestsApi, appId: string, testId: string | null) {
     const { client, attached } = useOptionalQueryClient();
+    const version = useOptionalAppEditor()?.version;
     return useQuery({
-        queryKey: testKeys.detail(appId, testId ?? ''),
+        queryKey: [...testKeys.detail(appId, testId ?? ''), version],
         queryFn: () => api.get(appId, testId as string),
         enabled: attached && !!appId && !!testId,
         staleTime: 10_000,
@@ -232,12 +250,7 @@ function useTestsMutation<V, R>(appId: string, fn: (v: V) => Promise<R>) {
     const { client } = useOptionalQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: async () => {
-            await Promise.all([
-                client.invalidateQueries({ queryKey: testKeys.list(appId) }),
-                client.invalidateQueries({ queryKey: ['studio-app-test', appId] }),
-            ]);
-        },
+        onSettled: () => invalidateTestResults(client, appId),
     }, client);
 }
 
@@ -246,9 +259,7 @@ export function useRunTests(api: TestsApi, appId: string) {
     const { client } = useOptionalQueryClient();
     return useTestsMutation(appId, async (only?: string[]) => {
         const out = await api.run(appId, only);
-        if (out.coverage) client.setQueryData<TestsList>(testKeys.list(appId), (old) => (old ? { ...old, coverage: out.coverage as ActionCoverage } : old));
-        // A run of every test is the round the publish dialog shows: it reads the check afresh.
-        void client.invalidateQueries({ queryKey: goLivePreviewKey(appId) });
+        if (out.coverage) client.setQueriesData<TestsList>({ queryKey: testKeys.list(appId) }, (old) => (old ? { ...old, coverage: out.coverage as ActionCoverage } : old));
         // A screen test that drew a new look proposed it: the open test shows it at once.
         void client.invalidateQueries({ queryKey: testKeys.baselines(appId) });
         return out;
@@ -271,7 +282,7 @@ export function useRemoveTest(api: TestsApi, appId: string) {
     const { client } = useOptionalQueryClient();
     return useTestsMutation(appId, async (testId: string) => {
         const out = await api.remove(appId, testId);
-        client.removeQueries({ queryKey: testKeys.detail(appId, testId), exact: true });
+        client.removeQueries({ queryKey: testKeys.detail(appId, testId) });
         return out;
     });
 }
@@ -291,7 +302,9 @@ export function useBaseline(api: TestsApi, appId: string, testId: string | null,
 /** A person approves the new look (as the revision they looked at) or turns it down; the look is read again. */
 export function useBaselineAnswer(api: TestsApi, appId: string, testId: string) {
     const { client } = useOptionalQueryClient();
-    const done = async () => { await client.invalidateQueries({ queryKey: testKeys.baseline(appId, testId) }); };
+    const done = async () => {
+        await Promise.all([client.invalidateQueries({ queryKey: testKeys.baseline(appId, testId) }), invalidateTestResults(client, appId)]);
+    };
     const approve = useMutation({ mutationFn: (revision: number) => api.approveBaseline(appId, testId, revision), onSuccess: done }, client);
     const drop = useMutation({ mutationFn: () => api.dropBaselineProposal(appId, testId), onSuccess: done }, client);
     return { approve, drop };

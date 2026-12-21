@@ -22,6 +22,8 @@ interface BarProps {
     viewer: UserMenuViewer | null;
     onExit: (() => void) | null;
     editor?: boolean;
+    bottom?: boolean;
+    search?: React.ReactNode;
 }
 
 interface Destination {
@@ -30,12 +32,13 @@ interface Destination {
     icon?: string | null;
     hint?: string | null;
     group?: string;
+    title?: string;
 }
 
 function destinations(model: NavModel, items: ShellItem[], shortcut: string) {
     const groups = new Map(model.groups.flatMap(group => group.screens.map(s => [s.id, group.label] as const)));
     const result: Destination[] = model.flat.map(screen => ({
-        id: screen.id, label: screen.name || '', hint: screen.description, icon: screen.icon, group: groups.get(screen.id),
+        id: screen.id, label: screen.name || '', title: screen.title, hint: screen.description, icon: screen.icon, group: groups.get(screen.id),
     }));
     for (const item of items) {
         if (item.screenId && !result.some(r => r.id === item.screenId && r.label === item.label)) {
@@ -80,7 +83,7 @@ function matchingScreens(options: Destination[], query: string) {
         if (label === term) return 0;
         if (label.startsWith(term)) return 1;
         if (words.every(word => label.includes(word))) return 2;
-        const target = folded([row.label, row.group, row.hint].join(' '));
+        const target = folded([row.label, row.title, row.group, row.hint].join(' '));
         return words.every(word => target.includes(word)) ? 3 : -1;
     };
     return options.map(row => ({ row, rank: score(row) })).filter(hit => hit.rank >= 0)
@@ -136,27 +139,36 @@ function Finder({ options, label, close, onNavigate }: {
 }
 
 /** Only destinations from the viewer's filtered menu ever enter the finder. */
-export default function WorkspaceBar({ model, items, screen, onNavigate, viewer, onExit, editor }: BarProps) {
-    const { t } = useTranslation();
-    const { open, setOpen, trigger } = useFinder(!!editor);
-    const label = t('studio_operations.find_screen', 'Find a screen');
+export default function WorkspaceBar({ model, items, screen, onNavigate, viewer, onExit, search, bottom }: BarProps) {
     const group = model.groups.find(g => g.screens.some(s => s.id === screen?.id));
     const links = items.filter(item => item.screenId).slice(0, 3);
     return (
         <header className="bfw-bar">
-            <div className="bfw-mobile"><MobileNav model={model} activeScreen={screen} onNavigate={onNavigate} items={items} always /></div>
+            {!bottom && <div className="bfw-mobile"><MobileNav model={model} activeScreen={screen} onNavigate={onNavigate} items={items} always /></div>}
             <div className="bfw-path">
                 {group && <><span>{group.label}</span><ChevronRight size={14} aria-hidden /></>}
                 <strong>{screen?.name}</strong>
             </div>
+            {search}
+            <NavLinks variant="bar" items={links} screenId={screen?.id} onNavigate={onNavigate} />
+            <UserMenu viewer={viewer} onExit={onExit} direction="down" />
+        </header>
+    );
+}
+
+/** Render one finder in the visible bar. Hidden layouts must not own Ctrl+K. */
+export function MenuSearch({ model, items, onNavigate, editor }: Pick<BarProps, 'model' | 'items' | 'onNavigate' | 'editor'>) {
+    const { t } = useTranslation();
+    const { open, setOpen, trigger } = useFinder(!!editor);
+    const label = t('studio_operations.find_screen', 'Find a screen');
+    return (
+        <>
             <button type="button" ref={trigger} className="bfw-search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                 aria-label={label} onClick={() => setOpen(true)}>
                 <Search size={16} aria-hidden /><span>{label}</span><kbd>{t('studio_operations.shortcut', 'Ctrl K')}</kbd>
             </button>
-            <NavLinks variant="bar" items={links} screenId={screen?.id} onNavigate={onNavigate} />
-            <UserMenu viewer={viewer} onExit={onExit} direction="down" />
             {open && <Finder label={label} options={destinations(model, items, t('studio_operations.quick', 'Shortcut'))}
                 close={() => setOpen(false)} onNavigate={onNavigate} />}
-        </header>
+        </>
     );
 }

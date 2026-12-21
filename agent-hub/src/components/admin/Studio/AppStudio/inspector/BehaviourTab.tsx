@@ -6,6 +6,7 @@ import { useAdvancedMode } from '../editor/advancedMode';
 import type { ActionsSectionProps } from './ActionsSection.types';
 import type { AppDefinition, AppNode } from './appDefinition';
 import BehaviourSummary from './BehaviourSummary';
+import ReusableActions, { hasReusableActions } from './ReusableActions';
 import ReportClickFields from './ReportClickFields';
 import useEffectLookups from './useEffectLookups';
 
@@ -32,7 +33,8 @@ export default function BehaviourTab({ node, definition, onCommit, onTestActionR
     return (
         <>
             <ReportClickFields node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
-            <BehaviourSummary node={node} definition={definition} lookups={lookups} standalone={!advanced} disabled={disabled} />
+            <ReusableActions node={node} definition={definition} onCommit={onCommit} lookups={lookups} disabled={disabled} />
+            <BehaviourSummary node={node} definition={definition} lookups={lookups} standalone={!advanced && !hasReusableActions(definition, node)} disabled={disabled} />
             <Toggle
                 size="sm"
                 label={t('studio_apps_effects.advanced_mode', 'Advanced mode')}

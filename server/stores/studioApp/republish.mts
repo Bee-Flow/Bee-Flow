@@ -18,6 +18,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { readLockedRuntime, type LockedRuntime } from './releaseRead.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -35,9 +36,15 @@ export type RepublishedSnapshot = {
     publishedVersion: number | null; reportId: string | null; createdAt: string | null;
 };
 
+export type RecoveryReason = 'release_changed' | 'code_disabled' | 'incompatible_build';
+export type RecoveryGuard = {
+    keys: string[];
+    verify: (current: LockedRuntime, snapshot: RepublishedSnapshot) => Promise<RecoveryReason | null>;
+};
+export type RepublishOptions = { managedWrite?: unknown; guard?: RecoveryGuard };
 export type RepublishResult =
     | { ok: true; app: Record<string, unknown>; snapshot: RepublishedSnapshot; before: { publishedVersion: number | null; publishedAt: string | null; snapshotId: string | null } }
-    | { refused: 'not_published' | 'unversioned' }
+    | { refused: 'not_published' | 'unversioned' | RecoveryReason }
     | null;
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : (typeof v === 'string' ? v : null));
@@ -59,13 +66,13 @@ function snapshotOf(r: Row): RepublishedSnapshot {
 async function readSnapshot(client: Client, appId: string, versionId: string): Promise<RepublishedSnapshot | null> {
     const { rows } = await client.query(
         `SELECT id, definition, data_model, published_version, report_id, created_at FROM studio_app_versions
-          WHERE id = $1 AND app_id = $2 AND lane = 'published'`,
+          WHERE id = $1 AND app_id = $2 AND lane = 'published' FOR SHARE`,
         [versionId, appId],
     );
     return rows[0] ? snapshotOf(rows[0]) : null;
 }
 
-export async function republishVersion(io: RepublishIo, appId: string, versionId: string, ownerId: string, { managedWrite = null }: { managedWrite?: unknown } = {}): Promise<RepublishResult> {
+export async function republishVersion(io: RepublishIo, appId: string, versionId: string, ownerId: string, { managedWrite = null, guard }: RepublishOptions = {}): Promise<RepublishResult> {
     await io.ready();
     const { rollback } = nodeRequire('../../utils/txRollback') as { rollback: <T>(v: T) => T };
     const { guardOf } = nodeRequire('./shared') as { guardOf: (io: RepublishIo) => { assertManagedWrite(a: Record<string, unknown>): Promise<void> } };
@@ -87,6 +94,11 @@ export async function republishVersion(io: RepublishIo, appId: string, versionId
         if (!(was.is_published === true || was.is_published === 't')) return rollback({ refused: 'not_published' as const });
         // A publication from before versions were recorded on it would leave the live version unknown.
         if (snapshot.publishedVersion === null) return rollback({ refused: 'unversioned' as const });
+        if (guard) {
+            const current = await readLockedRuntime(client, appId, ownerId, guard.keys);
+            const refused = await guard.verify(current, snapshot);
+            if (refused) return rollback({ refused });
+        }
         const payload = JSON.stringify(snapshot.definition);
         const upd = await client.query(
             `UPDATE studio_apps SET published_definition = $1::jsonb, published_version = $2, published_snapshot_id = $3,

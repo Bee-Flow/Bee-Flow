@@ -21,6 +21,7 @@ import type { ClaimedJob } from '../../stores/studioAppData/dataJobQueue.mts';
 import { ROUND_KIND, runClaimedRound } from './report.mts';
 import type { ClaimedRoundPort } from './report.mts';
 import { dropIdleTwins } from './twin.mts';
+import type { Scope } from './release.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -51,24 +52,37 @@ function defaultDeps(): GoLiveJobDeps {
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+/** A queued audience is a proposal. A change of owner membership or a group moving to another
+ * organisation must retire the job before the round, or its report if it happened during the round. */
+async function sameAudience(app: App, scope?: Scope) {
+    if (!scope) return true;
+    const { publicationAudience } = nodeRequire('../appAudience') as typeof import('../appAudience.js');
+    const current = await publicationAudience(app, { sharedGroups: scope.sharedGroups });
+    return !('refusal' in current) && current.effectiveOrg === scope.organizationId;
+}
+
 /** Run one claimed check; see the header. */
 export async function runGoLiveJob(job: ClaimedJob, ctx: JobRunContext, deps: GoLiveJobDeps = defaultDeps()): Promise<JobAnswer> {
     const payload: Obj = job.payload ?? {};
     const app = await deps.getApp(job.appId);
     if (!app) return { status: 'cancelled', errorCode: 'app_gone', error: 'The app is gone.' };
     const actorId = text(payload.actorId) || app.userId;
+    // A first publication or a new audience may check a different policy from the saved one.
+    const scope = payload.scope as Scope | undefined;
+    const audience = { organizationId: text(scope?.organizationId) || null, sharedGroups: scope?.sharedGroups };
     // The idle twins go first: nothing between the check of the draft and the round.
     await deps.sweepTwins().catch(() => {});
     const gate = deps.gate();
     const gateDeps = gate.defaultGateDeps();
     const fingerprintNow = async (): Promise<string | null> => {
         const now = await deps.getApp(job.appId);
-        return now ? (await gate.gather({ app: now, def: deps.canonicalize(now.definition), actorId }, gateDeps)).fingerprint : null;
+        if (!now || now.userId !== app.userId || !await sameAudience(now, scope)) return null;
+        return (await gate.gather({ app: now, def: deps.canonicalize(now.definition), actorId, ...audience }, gateDeps)).fingerprint;
     };
-    const c = await gate.gather({ app, def: deps.canonicalize(app.definition), actorId }, gateDeps);
+    const c = await gate.gather({ app, def: deps.canonicalize(app.definition), actorId, ...audience }, gateDeps);
     // The round reads the app again: its report is kept only when the app is still what was checked.
     const req = gate.roundRequest(c, actorId, gateDeps, { stillCurrent: async () => (await fingerprintNow()) === c.fingerprint });
-    if (c.fingerprint !== text(payload.fingerprint)) {
+    if (c.fingerprint !== text(payload.fingerprint) || !await sameAudience(app, scope)) {
         await req.onLost?.();
         return { status: 'cancelled', errorCode: 'draft_changed', error: 'The app changed before its check ran; a check of the app as it is now runs when it is asked for.' };
     }

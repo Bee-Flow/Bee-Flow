@@ -201,6 +201,7 @@ class StatementLane {
         if (msg.ok) p.resolve(reviveBlobs(msg.result));
         else {
             p.reject(Object.assign(new Error(msg.error?.message || 'statement failed'),
+                msg.error?.code === 'business_rule' ? { status: 422, safe: true } : {},
                 msg.error?.code ? { code: msg.error.code } : {},
                 Number.isInteger(msg.error?.statementIndex) ? { statementIndex: msg.error?.statementIndex } : {}));
         }

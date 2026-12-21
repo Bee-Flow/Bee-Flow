@@ -141,6 +141,15 @@ test('canonicalize: onError and retry are kept and cleaned; the legacy array bec
     assert.equal(JSON.stringify(again.def), JSON.stringify(def));
 });
 
+test('a submitted transaction retains its versioned key through the schema and validator', () => {
+    const key = { kind: 'formula', expr: 'vars.requestId' };
+    const input = app([{ kind: 'transaction', idempotencyKey: key, steps: [create()] }]);
+    input.schemaVersion = 9;
+    const { def } = canonicalizeAppDefinition(input);
+    assert.deepEqual(def.actions.act_main01.steps[0].idempotencyKey, key);
+    assert.deepEqual(validateAppDefinition(def, { dataModel: model }).errors, []);
+});
+
 test('canonicalize: a transaction keeps its children, cleaned like steps', () => {
     const { def } = canonicalizeAppDefinition(app([{ kind: 'transaction', resultVar: 'tx', steps: [create({ junk: 1 })], retry: { times: 1 } }]));
     assert.deepEqual(def.actions.act_main01.steps[0], {

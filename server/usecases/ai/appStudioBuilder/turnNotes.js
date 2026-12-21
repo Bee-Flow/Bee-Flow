@@ -93,7 +93,7 @@ function renderDraftStateNote(def, draftWrap = {}) {
  * `recipeStep`: `tableId` the model table, `stepIndex` the step (from 0) and `stepKind` its kind.
  * `dataView`: the tab of the Data area in front of the person (tables, sources, models, map,
  * variables); a turn there gets the data pack (./dataTurn.mts).
- * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, kind?: string, testId?: string, measureId?: string, sourceId?: string, tableId?: string, stepKind?: string, stepIndex?: number, filePath?: string, selectedNodeIds?: string[], dataView?: string }} EditorContext
+ * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, kind?: string, testId?: string, measureId?: string, sourceId?: string, tableId?: string, stepKind?: string, stepIndex?: number, filePath?: string, selectedNodeIds?: string[], selectedPartId?: string, dataView?: string }} EditorContext
  */
 
 /** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'|'kind'|'testId'|'measureId'|'sourceId'|'tableId'|'stepKind'|'dataView'>} */
@@ -106,6 +106,19 @@ const MAX_CONTEXT_PATH_LEN = 200;
 /** A step number from the client: a whole number from 0, or null. @param {unknown} v @returns {number|null} */
 function stepIndexOf(v) {
     return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_STEP_INDEX ? v : null;
+}
+
+/** @param {EditorContext} out @param {Record<string, unknown>} raw */
+function addSelectedParts(out, raw) {
+    if (Array.isArray(raw.selectedNodeIds)) {
+        const ids = raw.selectedNodeIds
+            .filter((v) => typeof v === 'string' && v && v.length <= MAX_CONTEXT_ID_LEN)
+            .slice(0, MAX_SELECTED_NODE_IDS);
+        if (ids.length) out.selectedNodeIds = ids;
+        if (ids.length === 1 && require('../../../shared/appDefinition/visualDesign.mts').visualId(raw.selectedPartId)) {
+            out.selectedPartId = raw.selectedPartId;
+        }
+    }
 }
 
 /**
@@ -125,12 +138,7 @@ function sanitizeEditorContext(raw) {
     if (typeof raw.filePath === 'string' && raw.filePath && raw.filePath.length <= MAX_CONTEXT_PATH_LEN) out.filePath = raw.filePath;
     const stepIndex = stepIndexOf(raw.stepIndex);
     if (stepIndex !== null) out.stepIndex = stepIndex;
-    if (Array.isArray(raw.selectedNodeIds)) {
-        const ids = raw.selectedNodeIds
-            .filter((v) => typeof v === 'string' && v && v.length <= MAX_CONTEXT_ID_LEN)
-            .slice(0, MAX_SELECTED_NODE_IDS);
-        if (ids.length) out.selectedNodeIds = ids;
-    }
+    addSelectedParts(out, raw);
     return Object.keys(out).length ? out : null;
 }
 
@@ -158,14 +166,27 @@ function tableLines(context, recipeTools) {
 }
 
 /**
- * @param {EditorContext|null|undefined} context
- * @param {{ recipeTools?: boolean }} [opts]  `recipeTools`: the turn's menu has the recipe tools
+ * @typedef {{ recipeTools?: boolean, editableDef?: Record<string, unknown> | null }} NoteOptions
+ * @param {string[]} lines @param {EditorContext} context @param {NoteOptions['editableDef']} def
  */
-function renderEditorContextNote(context, { recipeTools = true } = {}) {
+function addSelectionNote(lines, context, def) {
+    if (context.selectedNodeIds) lines.push(`selected component(s): ${context.selectedNodeIds.join(', ')}`);
+    if (!def || !context.selectedPartId) return;
+    const { selectedEditTarget } = require('../../../appStudio/code/visualAssistant.mts');
+    const target = selectedEditTarget(def, context.selectedNodeIds?.[0], context.selectedPartId);
+    if (!target) return;
+    lines.push(`Selected editable part for app_code_component: ${JSON.stringify(target)}. Supply only the requested keys in editPart.patch (text, color, background, fontSize, hidden, event or target). Keep this placement local unless asked to change all placements. For other details read app_code_list with this nodeId and partId first.`);
+}
+
+/**
+ * @param {EditorContext|null|undefined} context
+ * @param {NoteOptions} [opts]  `recipeTools`: the turn's menu has the recipe tools
+ */
+function renderEditorContextNote(context, { recipeTools = true, editableDef = null } = {}) {
     if (!context) return null;
     const lines = [EDITOR_CONTEXT_PREFIX];
     if (context.screenId) lines.push(`open screen: ${context.screenId}`);
-    if (context.selectedNodeIds) lines.push(`selected component(s): ${context.selectedNodeIds.join(', ')}`);
+    addSelectionNote(lines, context, editableDef);
     if (context.nodeId) lines.push(`focused component: ${context.nodeId}`);
     // "Bewerken" on a chart, tile or table of a report: the visual itself; its filters, drill and interactions are props of the component.
     if (context.kind === 'visual' && context.nodeId) lines.push(`visual to change: ${context.nodeId} (read it with app_get_node, change it with app_update_component; what it reads is its source, how a click and a drill behave are its interactions, drill and drillTarget props)`);

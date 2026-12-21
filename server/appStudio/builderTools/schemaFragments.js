@@ -191,6 +191,7 @@ const ACTION_STEP_PROPS = {
 
 const ACTION_OBJECT_PROPS = {
     kind: { type: 'string', enum: [...ACTION_KINDS] },
+    inputShape: { type: 'object', description: 'Sequence event value contract. Match the event, e.g. {fields:{id:"string",amount:"number"}} or {type:"number"}.' },
     resultShape: { type: 'object', description: 'For a sequence wired to a code event with returns:true, declare {type:"string"} or {fields:{title:"string",amount:"number"}}. Return exactly that value.' },
     steps: {
         type: 'array',

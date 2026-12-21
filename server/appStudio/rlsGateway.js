@@ -24,7 +24,7 @@
 
 const accessFilter = require('../core/dataEngine/accessFilter');
 const studioAppDataStore = require('../stores/studioAppDataStore');
-const { bestEffort } = require('../utils/bestEffort');
+const { isAssignableRole } = require('../stores/studioAppData/roleAssignment.mts');
 
 // ── Viewer role resolution ──────────────────────────────────────────
 
@@ -40,20 +40,22 @@ async function resolveViewerRole(app, viewerId, model, audience = {}) {
     if (!app || !viewerId) return null;
     if (app.userId === viewerId) return 'owner';
 
-    try {
-        const memberRole = await studioAppDataStore.getMemberRole(app.id, viewerId);
-        if (memberRole) return memberRole;
-    } catch (err) { bestEffort('appStudio/rlsGateway:resolveViewerRole', err); /* membership lookup failure → fall through to mapping */ }
+    // Only an absent membership permits fallback. A failed lookup may hide a
+    // more restrictive role. A stale owner assignment must also stop here.
+    const memberRole = await studioAppDataStore.getMemberRole(app.id, viewerId);
+    const role = memberRole === null ? mappedRole(model?.roleMapping, audience) : memberRole;
+    return isAssignableRole(role) ? role : null;
+}
 
-    const roleMapping = (model && typeof model.roleMapping === 'object' && model.roleMapping) ? model.roleMapping : {};
-    const byGroup = (roleMapping.byGroup && typeof roleMapping.byGroup === 'object') ? roleMapping.byGroup : {};
+function mappedRole(roleMapping, audience) {
+    const byGroup = roleMapping?.byGroup ?? {};
+    if (typeof byGroup !== 'object' || Array.isArray(byGroup)) return null;
     const groups = Array.isArray(audience.userGroups) ? audience.userGroups
         : (Array.isArray(audience.groups) ? audience.groups : []);
     for (const g of groups) {
         if (typeof g === 'string' && Object.hasOwn(byGroup, g) && byGroup[g]) return byGroup[g];
     }
-    if (typeof roleMapping.default === 'string' && roleMapping.default) return roleMapping.default;
-    return null;
+    return roleMapping?.default;
 }
 
 module.exports = { ...accessFilter, resolveViewerRole };

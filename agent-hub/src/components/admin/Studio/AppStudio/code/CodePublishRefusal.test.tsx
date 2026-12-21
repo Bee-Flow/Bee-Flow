@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '@/api/mutate';
-import { DraftPin, inCodeEditor, serveCode, stopServing } from './codeEditor.testkit';
+import { codeApp, DraftPin, inCodeEditor, serveCode, stopServing } from './codeEditor.testkit';
 import { asBuilder } from '../collab/buildRights.testkit';
 import CodePublishRefusal, { codeRefusalKey, codeRefusalKeyOfCheck } from './CodePublishRefusal';
 
@@ -12,6 +12,21 @@ const refused = (status: number, body: unknown) => new RefusedError('refused', {
 afterEach(stopServing);
 
 describe('a publication refused for the app\'s code', () => {
+    it('never publishes after a failed visual update and keeps the previous preview', async () => {
+        const user = userEvent.setup();
+        const previous = codeApp({ codeComponents: { PartA: { visual: true, label: 'Cards' } }, code: { build: 'current', bundle: 'working' } });
+        const onPublishAgain = vi.fn();
+        serveCode(() => ({ body: { status: 'failed', buildId: 'failed', pin: { ...PIN, bundle: undefined } } }));
+        const { container } = render(inCodeEditor(
+            <><CodePublishRefusal appId="app_code1" messageKey="studio_code.publish_build_failed" onPublishAgain={onPublishAgain} /><DraftPin /></>, previous,
+        ));
+        await user.click(screen.getByRole('button', { name: 'Update components and publish' }));
+        expect(await screen.findByText('Could not update the components.')).toBeVisible();
+        expect(screen.getByTestId('draft-pin')).toHaveTextContent('working');
+        expect(container).not.toHaveTextContent(/build code|the code|open code/i);
+        expect(onPublishAgain).not.toHaveBeenCalled();
+    });
+
     it('is told apart from any other failure by its status and code, with the sentence as a key', () => {
         const stale = refused(409, { error: 'The code was built for an older version.', code: 'code.build_stale', msgs: [{ key: 'studio_code.publish_build_stale' }] });
         expect(codeRefusalKey(stale)).toBe('studio_code.publish_build_stale');

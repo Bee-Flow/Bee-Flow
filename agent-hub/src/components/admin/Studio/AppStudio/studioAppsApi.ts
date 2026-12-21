@@ -15,6 +15,7 @@ import type { AppDefinition } from './inspector/appDefinition';
 
 /** What a data model save may send besides the model: how to treat values that cannot convert, and the answers to the check of the live app. */
 export interface SchemaSaveOptions {
+    activateBusinessRules?: boolean;
     onUnconvertible?: 'refuse' | 'clear';
     goLiveAcks?: string[];
     removedNameReasons?: Array<{ kind: string; name: string; reason: string }>;
@@ -24,6 +25,7 @@ export interface SchemaSaveOptions {
 function schemaBody(model: Record<string, unknown>, expectedVersion: unknown, opts: SchemaSaveOptions) {
     return {
         model, expectedVersion,
+        ...(opts.activateBusinessRules ? { activateBusinessRules: true } : {}),
         ...(opts.onUnconvertible ? { onUnconvertible: opts.onUnconvertible } : {}),
         ...(opts.goLiveAcks?.length ? { goLiveAcks: opts.goLiveAcks } : {}),
         ...(opts.removedNameReasons?.length ? { removedNameReasons: opts.removedNameReasons } : {}),
@@ -167,7 +169,7 @@ export const studioAppsApi = {
     },
 
     /** body: { isPublished, sharedGroups? } */
-    publish: (id: string, body: { isPublished: boolean; sharedGroups?: string[]; goLiveAcks?: string[]; removedNameReasons?: Array<{ kind: string; name: string; reason: string }> }) => request(apiUrl('PATCH /api/studio-apps/{id}/publish', { params: { id } }), { method: 'PATCH', body: JSON.stringify(body) }),
+    publish: (id: string, body: { isPublished: boolean; sharedGroups?: string[]; expectedFingerprint?: string; goLiveAcks?: string[]; removedNameReasons?: Array<{ kind: string; name: string; reason: string }> }) => request(apiUrl('PATCH /api/studio-apps/{id}/publish', { params: { id } }), { method: 'PATCH', body: JSON.stringify(body) }),
 
     /**
      * Upgrade a pristine created-from-template app to the registry template's
@@ -209,8 +211,10 @@ export const studioAppsApi = {
 
     // Versions
     listVersions: (id: string) => request(apiUrl('GET /api/studio-apps/{id}/versions', { params: { id } })),
-    restoreVersion: (id: string, versionId: string | number | undefined) =>
-        request(apiUrl('POST /api/studio-apps/{id}/versions/{versionId}/restore', { params: { id: String(id), versionId: String(versionId) } }), { method: 'POST' }),
+    restoreVersion: (id: string, versionId: string | number | undefined, expectedVersion?: number) =>
+        request(apiUrl('POST /api/studio-apps/{id}/versions/{versionId}/restore', { params: { id: String(id), versionId: String(versionId) } }), {
+            method: 'POST', body: JSON.stringify({ expectedVersion }),
+        }),
 
     // Run view payload ({ id, name, icon, accentColor, definition, draft? })
     getRuntime: (id: string | null, { draft = false }: { draft?: boolean } = {}) =>
@@ -262,9 +266,9 @@ export const studioAppsApi = {
         }
     },
     /** Dry run of saveSchema: { dryRun, currentVersion, report } — nothing is saved. */
-    previewSchema: (id: string, model: Record<string, unknown>, opts: { onUnconvertible?: 'refuse' | 'clear' } = {}) => request(apiUrl('PUT /api/studio-apps/{id}/schema', { params: { id } }), {
+    previewSchema: (id: string, model: Record<string, unknown>, opts: { onUnconvertible?: 'refuse' | 'clear'; expectedVersion?: number } = {}) => request(apiUrl('PUT /api/studio-apps/{id}/schema', { params: { id } }), {
         method: 'PUT',
-        body: JSON.stringify({ model, dryRun: true, ...(opts.onUnconvertible ? { onUnconvertible: opts.onUnconvertible } : {}) }),
+        body: JSON.stringify({ ...schemaBody(model, opts.expectedVersion, opts), dryRun: true }),
     }),
 };
 

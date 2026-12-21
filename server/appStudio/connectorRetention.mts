@@ -23,7 +23,7 @@
 import { createRequire } from 'node:module';
 import { engineRowCap } from '../stores/lib/appEngineLimits.mts';
 import { isAppAssetRow } from './appAssets.mts';
-import { OUTBOX, CREATE_OUTBOX, attachmentIds } from '../stores/lib/retentionAttachmentOutbox.mts';
+import { OUTBOX, CREATE_OUTBOX } from '../stores/lib/retentionAttachmentOutbox.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -63,10 +63,8 @@ const { OWNER_FILTER } = nodeRequire('./connectorSyncKeys') as { OWNER_FILTER: A
 const MAX_PASSES = 20;
 const MAX_BATCH = 500;
 
-/** The studio attachment IDs held in the given file columns. */
-export function fileIdsFromRows(fileFields: Array<{ key: string }>, rows: Row[] | undefined): string[] {
-    return attachmentIds(fileFields.map(f => f.key), rows);
-}
+import { fileIdsFromRows } from './fileValues.mts';
+export { fileIdsFromRows };
 
 const filePage = () => Math.min(5000, engineRowCap());
 const qi = (name: string) => '"' + String(name).replace(/"/g, '""') + '"';
@@ -238,7 +236,7 @@ async function purgePage(opts: Parameters<typeof runRetention>[0], where: string
 
 type Cleanup = {
     flush: (ownerId: string, appId: string) => Promise<void>;
-    stage: (appId: string, ownerId: string, ids: string[]) => Promise<void>;
+    stage: (appId: string, ownerId: string, ids: string[], readReferences: () => Promise<Set<string>>) => Promise<string[]>;
     listShas: (appId: string, ownerId: string, limit: number, after?: string) =>
         Promise<Array<{ sha: string; revision: string }>>;
     finalizeSha: (appId: string, ownerId: string, sha: string, revision: string, deleteBlob: () => Promise<unknown>) => Promise<void>;
@@ -267,25 +265,25 @@ async function drainOutbox(opts: Parameters<typeof runRetention>[0], page: numbe
     // SQLite schedules a debounced upload after writes. The row deletions and
     // outbox must reach durable storage before retiring the ledger.
     await cleanup.flush(userId, id);
-    let held: Set<string>;
-    try {
-        held = new Set(await collectFileIds(app, model.tables || [], query));
-    } catch (e) {
-        log.warn(`[ConnectorSync] retention on ${where}: could not check which files app records still use: ${(e as Error).message}`);
-        return;
-    }
     let rows = first;
     for (let pass = 0; pass < MAX_PASSES && rows.length; pass++) {
         const ids = rows.map(r => String(r.id));
-        const free = ids.filter(fileId => !held.has(fileId));
-        const kept = ids.length - free.length;
-        if (kept) log.warn(`[ConnectorSync] retention on ${where}: kept ${kept} file(s) of expired mail: still used by an app record`);
-        await cleanup.stage(id, userId, free);
-        await deps.batch(userId, id, [{
-            sql: `DELETE FROM ${OUTBOX} WHERE id IN (${ids.map(() => '?').join(', ')})`, params: ids,
+        const retry = new Set(await cleanup.stage(id, userId, ids, async () => {
+            const held = await collectFileIds(app, model.tables || [], query).catch((error: Error) => {
+                throw new Error(`could not check which files app records still use: ${error.message}`, { cause: error });
+            });
+            const referenced = new Set(held);
+            const kept = ids.filter(fileId => referenced.has(fileId)).length;
+            if (kept) log.warn(`[ConnectorSync] retention on ${where}: kept ${kept} file(s) of expired mail: still used by an app record`);
+            return referenced;
+        }));
+        const done = ids.filter(fileId => !retry.has(fileId));
+        if (done.length) await deps.batch(userId, id, [{
+            sql: `DELETE FROM ${OUTBOX} WHERE id IN (${done.map(() => '?').join(', ')})`, params: done,
         }]);
         if (rows.length < page || pass + 1 === MAX_PASSES) break;
-        ({ rows = [] } = await query(userId, id, `SELECT id FROM ${OUTBOX} ORDER BY id LIMIT ${page}`, []));
+        // A contested ID stays queued for a later sync, without blocking the next page.
+        ({ rows = [] } = await query(userId, id, `SELECT id FROM ${OUTBOX} WHERE id > ? ORDER BY id LIMIT ${page}`, [ids[ids.length - 1]]));
     }
 }
 

@@ -142,3 +142,26 @@ test('a delivery that mails another screen waits for the owner and names the scr
     const seq = (screenId) => ({ kind: 'sequence', name: 'Weekly', steps: [{ id: 's1', kind: 'send_view', connectorId: 'con_1', screenId, recipients: ['a@x.example'] }] });
     assert.deepEqual(definitionPartReasons('action:act_a', seq('scr_sales'), seq('scr_salaries')), ['The action "Weekly" mails a screen it did not mail before: “scr_salaries”.']);
 });
+
+test('clearing screen, section or nested control roles expands visibility even with an empty list', () => {
+    const screen = (level, roles) => {
+        const part = (id, fields) => ({ id, ...fields, ...(level === id && roles ? { visibleToRoles: roles } : {}) });
+        const child = part('cmp_1', { type: 'text' });
+        const group = part('cmp_2', { type: 'container', children: [child] });
+        return part('scr_one', { name: 'One', sections: [part('sec_1', { children: [group] })] });
+    };
+    for (const id of ['scr_one', 'sec_1', 'cmp_2', 'cmp_1']) {
+        for (const unrestricted of [undefined, []]) {
+            const before = screen(id, ['manager']);
+            const after = screen(id, unrestricted);
+            assert.match(definitionPartReasons('screen:scr_one', before, after)[0], /roles that did not see it/);
+            assert.deepEqual(definitionPartReasons('screen:scr_one', after, before), []);
+        }
+    }
+});
+
+test('column rights still interpret an empty list as no access', () => {
+    const table = read => ({ id: 'tbl_a', key: 'orders', fields: [{ id: 'f1', key: 'total', access: { read } }] });
+    assert.deepEqual(dataModelPartReasons('table', table(['manager']), table([])), []);
+    assert.match(dataModelPartReasons('table', table([]), table(['manager']))[0], /wider rights on total/);
+});

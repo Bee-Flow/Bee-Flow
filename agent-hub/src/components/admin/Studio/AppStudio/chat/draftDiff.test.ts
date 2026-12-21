@@ -13,6 +13,20 @@ describe('diffDefinitions', () => {
         expect(diff.addedOnScreens.size).toBe(0);
     });
 
+    it('ignores reordered storage keys at every level, including nested settings, while retaining actual menu changes', () => {
+        const before = clone(KITCHEN_SINK);
+        before.screens[0].settings = { enabled: true, options: { nested: true, labels: ['A', 'B'] } };
+        const scrambled = JSON.parse(JSON.stringify(before), (_k, value) =>
+            value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).reverse()) : value);
+        const after = { ...scrambled, nav: { ...scrambled.nav, appearance: { showSearch: true } } };
+        const diff = diffDefinitions(before, after);
+        expect(diff.menu).toBe('menu');
+        expect(diff.changedIds).toEqual(new Set());
+        expect(diff.addedIds).toEqual(new Set());
+        after.screens[0].settings.options.labels.reverse();
+        expect(diffDefinitions(before, after).changedIds).toEqual(new Set([before.screens[0].id]));
+    });
+
     it('detects an added component and the screen it landed on', () => {
         const next = clone(KITCHEN_SINK);
         next.screens[0].sections[0].children.push({
@@ -97,10 +111,46 @@ describe('diffDefinitions', () => {
         expect(diff.addedOnScreens).toEqual(new Set(['scr_dash01', 'scr_form01']));
     });
 
+    it.each([
+        { appearance: { background: '#23102b' } },
+        { style: 'sidebar' },
+        { groups: [{ name: 'Reports', screens: ['scr_dash01'] }] },
+        { links: [{ name: 'Policies' }] },
+    ])('treats a menu-only change as one update without adding a fake node (%j)', nav => {
+        const diff = diffDefinitions(KITCHEN_SINK, { ...KITCHEN_SINK, nav });
+        expect(diff.menu).toBe('menu');
+        expect(diff.changedIds.size + diff.addedIds.size + diff.addedOnScreens.size).toBe(0);
+    });
+
+    it('counts a simultaneous reorder and menu update once, ignoring inserts and removals', () => {
+        const before = { screens: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
+        const screens = [{ id: 'd' }, { id: 'c' }, { id: 'a' }];
+        expect(diffDefinitions(before, { screens }).menu).toBe('order');
+        const diff = diffDefinitions(before, { screens, nav: { style: 'tabs' } });
+        expect(diff.menu).toBe('both');
+        expect(diff.changedIds.size).toBe(0);
+        expect(diff.addedIds).toEqual(new Set(['d']));
+        expect(diffDefinitions(before, { screens: screens.slice().reverse() }).menu).toBeUndefined();
+    });
+
+    it.each(['icon', 'name', 'menuLabel', 'description', 'showInNav'])('identifies a screen edit to %s by its existing screen, once', key => {
+        const before = { screens: [{ id: 'a' }] };
+        const diff = diffDefinitions(before, { screens: [{ id: 'a', [key]: key === 'showInNav' ? false : 'Reports' }] });
+        expect(diff.changedIds).toEqual(new Set(['a']));
+        expect(diff.menu).toBeUndefined();
+    });
+
     it('handles a null next definition', () => {
         const diff = diffDefinitions(KITCHEN_SINK, null);
         expect(diff.addedIds.size).toBe(0);
         expect(diff.changedIds.size).toBe(0);
         expect(diff.addedOnScreens.size).toBe(0);
     });
+});
+
+it('reports shared parts independently of screen changes, ignoring the build receipt', () => {
+    const before = { code: { tree: 'one', build: 'first' }, design: { a: 9, b: 2 } };
+    expect(diffDefinitions(before, { design: { b: 2, a: 9 }, code: { tree: 'one', build: 'next' } }).areas).toEqual([]);
+    expect(diffDefinitions(before, { code: { tree: 'two' } }).areas).toEqual(['parts', 'appearance']);
+    expect(diffDefinitions(before, { ...before, meta: { name: 'Next' }, roles: ['Finance'] }).areas).toEqual(['details', 'access']);
 });

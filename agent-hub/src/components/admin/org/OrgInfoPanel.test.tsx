@@ -16,6 +16,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import OrganisationSection from '@/pages/settings/OrganisationSection';
 import AdminPage from '@/components/admin/dashboard/AdminPage';
 import { withQueryClient } from '@/test/render';
+import OrgInfoPanel from './OrgInfoPanel';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.mock('@/utils/helpers', async (importOriginal) => ({
@@ -30,6 +31,19 @@ const respond = (status: number, body: unknown) => ({
 
 const ORG = { id: 'org1', name: 'Old BV', tagline: '', allowedDomains: [] };
 const USER = { id: 'u1', organizationId: 'org1', permissions: ['org_admin'], featureFlags: { deploymentMode: 'self-hosted' } };
+
+it('keeps global package admission available to a platform administrator without a selected organisation', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+        if (url === '/auth/organizations' || url === '/auth/groups') return respond(200, []);
+        if (url.endsWith('/studio-code-admin/vendors')) return respond(200, { vendors: [] });
+        return respond(404, {});
+    });
+    const user = { ...USER, organizationId: null, isAdmin: true };
+    render(withQueryClient(<OrgInfoPanel user={user} orgId={null} activeSection="integration_cache" />));
+    expect(await screen.findByText('Libraries for app code')).toBeVisible();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/studio-code-admin/vendors'))).toBe(true));
+    expect(screen.getByText('Libraries for app code')).toBeVisible();
+});
 
 type Put = { url: string; body: Record<string, unknown> };
 let puts: Put[];

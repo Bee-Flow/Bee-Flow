@@ -31,3 +31,17 @@ test('flushVisionImages sends the images with that note and empties the queue', 
     assert.deepEqual(messages[0].content.at(-1), { type: 'text', text: SCREENSHOT_REVIEW_NOTE });
     assert.equal(ls.pendingVisionImages.length, 0);
 });
+
+test('component previews preserve their verdict and only vision models receive the image', async () => {
+    const { modelToolContent } = require('./modelToolContent.mts');
+    const png = 'data:image/png;base64,AAAA';
+    const result = { content: 'Step 2 already verified the intermediate text.', _screenshotDataUrl: png, drawn: true };
+    for (const modelSupportsVision of [false, true]) {
+        const ls = { pendingVisionImages: [] };
+        const content = await modelToolContent('app_code_render', result, { modelSupportsVision }, ls);
+        assert.ok(content.includes(result.content));
+        assert.match(content, /"drawn":true/);
+        assert.ok(!content.includes(png));
+        assert.deepEqual(ls.pendingVisionImages, modelSupportsVision ? [png] : []);
+    }
+});

@@ -52,6 +52,8 @@ stub('../stores/studioAppDataStore', {
     getRowCounts: async () => ({}),
     getMemberRole: async () => null,
     getAttachment: async () => null,
+    reserveUploads: async (ids) => ids.every(id => id.startsWith('f_') || id.startsWith('d_')),
+    releaseUploads: async () => {},
 });
 stub('./studioAppQuota', {
     assertRowQuota: async () => {},
@@ -89,9 +91,7 @@ stub('./mailboxAttachments', {
         derivedCalls.push({ name, size: buffer.length, recordId, fieldKey });
         if (derivedFails.has(name)) throw derivedFails.get(name);
         const fileId = `d_${name}`;
-        // Production stores it; so must the stub, or the rule that reads a
-        // spreadsheet to find out what it is would be tested through its
-        // could-not-read fallback and never through itself.
+        // Retain derived bytes so the spreadsheet rule reads the real content.
         zipBuffers.set(fileId, buffer);
         return { kind: 'studio_attachment', fileId, name, mime: 'application/octet-stream', size: buffer.length };
     },

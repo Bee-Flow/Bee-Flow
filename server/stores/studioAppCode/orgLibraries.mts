@@ -172,7 +172,9 @@ async function releaseFiles(c: Ctx, orgId: string, name: string, hash: string): 
           WHERE l.organization_id = $1 AND r.organization_id = $1 AND l.name = $2 AND r.release_hash = $3`,
         [orgId, name, hash],
     );
-    return rows[0] ? { version: Number(rows[0].version), files: parseFiles(rows[0].files) } : null;
+    if (!rows[0]) return null;
+    const files = parseFiles(rows[0].files);
+    return releaseHashOf(files) === hash ? { version: Number(rows[0].version), files } : null;
 }
 
 export function makeOrgLibraryStore(db: Queryable, opts: { ready?: () => Promise<unknown> } = {}) {

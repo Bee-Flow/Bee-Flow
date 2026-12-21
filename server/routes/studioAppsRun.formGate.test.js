@@ -96,6 +96,22 @@ async function makeApp(gate, extra = {}) {
     return app;
 }
 
+test('step: typed events reject missing, extra and mistyped values before any write', async () => {
+    const act_save = { ...ACTIONS.act_save, inputShape: { fields: { id: 'string', amount: 'number' } } };
+    const app = await makeApp(null, { schemaVersion: 9, actions: { ...ACTIONS, act_save } });
+    const run = (value) => post(app, 'act_save/step', { stepIndex: 0, value }, ADMIN);
+    const valid = { id: 'item', amount: 0 };
+    for (const value of [undefined, null, [], {}, { ...valid, amount: '0' }, { ...valid, more: false }]) {
+        const refused = await run(value);
+        assert.equal(refused.status, 422);
+        assert.equal(refused.body.code, 'action_input_invalid');
+    }
+    assert.equal(stepCalls.length, 0);
+    assert.equal((await run(valid)).status, 200);
+    assert.equal(stepCalls.length, 1);
+    assert.deepEqual(stepCalls[0].ctx.value, valid);
+});
+
 const SENT = { title: 'Laptop', amount: 1200, approvedBy: 'someone' };
 const KEPT = { title: 'Laptop', amount: 1200 };
 const post = (app, path, body, user) => api.call('POST', `/api/studio-apps/${app.id}/actions/${path}`, { body, user });
@@ -109,6 +125,22 @@ before(() => {
 });
 
 /** What each route hands on for one viewer of one app. */
+test('a nested step validates the called action and derives its value from its params', async () => {
+    const act_save = { kind: 'sequence', inputShape: { type: 'string' }, steps: [
+        { kind: 'call_action', actionId: 'act_plain' }, { kind: 'call_action', actionId: 'act_nested' },
+    ] };
+    const act_nested = { ...ACTIONS.act_save, inputShape: { fields: { count: 'number' } } };
+    const app = await makeApp(null, { schemaVersion: 9, actions: { ...ACTIONS, act_save, act_plain: ACTIONS.act_save, act_nested } });
+    const run = (ordinal, params, value) => post(app, 'act_save/step', { stepIndex: 0, callPath: [ordinal], params, value }, ADMIN);
+    assert.equal((await run(0, {})).status, 200);
+    assert.equal(stepCalls[0].ctx.value, undefined);
+    assert.equal((await run(1, { count: '1' }, 'a valid root input')).status, 422);
+    assert.equal((await run(1, { count: '1' }, { count: 1 })).status, 422);
+    assert.equal(stepCalls.length, 1);
+    assert.equal((await run(1, { count: 1 })).status, 200);
+    assert.deepEqual(stepCalls[1].ctx.value, { count: 1 });
+});
+
 async function handedOn(app, user) {
     const out = {};
     const step = await post(app, 'act_save/step', { stepIndex: 0, formValues: SENT }, user);

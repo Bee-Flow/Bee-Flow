@@ -115,13 +115,15 @@ test('the per-app pending cap refuses new requests', async () => {
 
 test('attachments are verified in the app ledger; dirty or foreign files drop', async () => {
     const attachmentRows = {
-        f_ok: { id: 'f_ok', mimeType: 'application/pdf', size: 100, scanned: true, quarantined: false },
+        f_private: { id: 'f_private', recordId: 'private', scanned: true },
+        f_ok: { id: 'f_ok', isOwnUpload: true, mimeType: 'application/pdf', size: 100, scanned: true, quarantined: false },
         f_dirty: { id: 'f_dirty', mimeType: 'application/pdf', size: 50, scanned: true, quarantined: true },
     };
     const step = {
         ...BASE_STEP,
         attachments: { kind: 'static', value: [
             { kind: 'studio_attachment', fileId: 'f_ok', name: 'quote.pdf' },
+            { kind: 'studio_attachment', fileId: 'f_private' },
             { kind: 'studio_attachment', fileId: 'f_dirty', name: 'bad.pdf' },
             { kind: 'studio_attachment', fileId: 'f_missing', name: 'ghost.pdf' },
             { notAn: 'attachment' },

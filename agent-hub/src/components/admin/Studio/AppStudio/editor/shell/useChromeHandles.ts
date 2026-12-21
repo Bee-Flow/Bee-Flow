@@ -5,6 +5,17 @@ import type { BuildCueValue } from '../BuildCueContext';
 import { CHAT } from './ShellPanes';
 import type { SidePane } from './ShellPanes';
 
+/** Commands implemented by the mounted header, without a stale handler after unmount. */
+function useHeaderCommand() {
+    const current = useRef<(() => void) | null>(null);
+    const register = useCallback((open: () => void) => {
+        current.current = open;
+        return () => { if (current.current === open) current.current = null; };
+    }, []);
+    const run = useCallback(() => current.current?.(), []);
+    return [run, register] as const;
+}
+
 /** The live build, published by the chat pane and read by the canvas. */
 export type BuildCue = BuildCueValue;
 
@@ -25,13 +36,14 @@ interface ChromeInputs {
  *
  * appId is exposed so the inspector's BI "Configure data" builder can reach
  * the data API without threading a prop through every panel. undoTurn = the
- * shell's single history.undo — the chat pane's "Undo turn" affordance reuses
+ * shell's single history.undo — the chat pane's "Undo change" affordance reuses
  * it (an AI turn is committed as ONE history entry, so one undo reverts the
  * whole turn). The live build is state here because the pane and the canvas
  * are siblings under the shell (see BuildCueContext.js).
  */
 export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
     const { setOpen: setChatOpen } = chatPane;
+    const assistantVisible = !!hasAssistant && chatPane.open;
     // Reach the AI composer from anywhere (⌘K's "Ask the AI builder"): open
     // the chat pane FIRST — focus() inside a display:none subtree is a no-op,
     // and the collapsed state is persisted, so without this the command was
@@ -69,15 +81,11 @@ export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved
     const dataArea = useCallback(() => dataAreaRef.current, []);
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
-    const openTestsRef = useRef<(() => void) | null>(null);
-    const registerOpenTests = useCallback((open: () => void) => {
-        openTestsRef.current = open;
-        return () => { openTestsRef.current = null; };
-    }, []);
-    const openTests = useCallback(() => openTestsRef.current?.(), []);
+    const [openTests, registerOpenTests] = useHeaderCommand();
+    const [openVersions, registerOpenVersions] = useHeaderCommand();
     const chrome = useMemo(
-        () => ({ hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests }),
-        [hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests],
+        () => ({ hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openVersions, registerOpenVersions }),
+        [hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openVersions, registerOpenVersions],
     );
     return { chrome, buildCue };
 }

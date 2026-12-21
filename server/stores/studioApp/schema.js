@@ -225,7 +225,12 @@ const APP_TESTS_DDL = `
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-        CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_tests_name ON studio_app_tests(app_id, kind, target_key, name);
+        ALTER TABLE studio_app_tests ADD COLUMN IF NOT EXISTS last_release JSONB;
+        ALTER TABLE studio_app_tests ADD COLUMN IF NOT EXISTS draft_change JSONB;
+        ALTER TABLE studio_app_tests ADD COLUMN IF NOT EXISTS undone_at TIMESTAMPTZ;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_active_test_name
+            ON studio_app_tests(app_id, kind, target_key, name) WHERE undone_at IS NULL;
+        DROP INDEX IF EXISTS uq_studio_app_tests_name;
         CREATE TABLE IF NOT EXISTS studio_app_test_revisions (
             id TEXT PRIMARY KEY,
             test_id TEXT NOT NULL REFERENCES studio_app_tests(id) ON DELETE CASCADE,

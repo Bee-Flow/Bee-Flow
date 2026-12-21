@@ -18,7 +18,7 @@ const asked = [];
 const answer = { ok: true, approvalId: 'apr_1', approvers: 1 };
 const app = serve('/api/studio-apps', makeGoLiveRouter({
     requireAuth: pass, requireManageApps: pass, gateOwnedApp: pass,
-    getApp: async (id) => (id === 'app_1' ? { id, userId: 'owner', definition: {} } : null),
+    getApp: async (id) => (id === 'app_1' ? { id, userId: 'owner', organizationId: 'org_1', definition: {} } : null),
     canWrite: () => true,
     userOf: () => 'owner',
     gate: () => ({
@@ -31,6 +31,38 @@ const app = serve('/api/studio-apps', makeGoLiveRouter({
 }), { user: { id: 'owner' } });
 
 after(() => app.close());
+
+test('the preview gives the owner only a yes/no organisation hint and uses the real group fallback', async (t) => {
+    const calls = [];
+    const users = {
+        getUser: async id => { calls.push(id); return { groups: id === 'group_owner' ? '["group_a"]' : [] }; },
+        getAllGroups: async () => [{ id: 'group_a', organizationId: 'org_private' }],
+    };
+    const preview = serve('/api/studio-apps', makeGoLiveRouter({
+        requireAuth: pass, requireManageApps: pass,
+        gateOwnedApp: (req, res, next) => {
+            if (req.params.id === 'builder') Object.assign(res.locals, { buildRole: 'builder', ownedApp: { id: 'builder' } });
+            next();
+        },
+        getApp: async id => ({ id, userId: id === 'builder' ? 'owner' : id, definition: {}, organizationId: id === 'stamped' ? 'org_app' : null }),
+        canWrite: () => true,
+        userOf: req => req.params.id,
+        gate: () => ({ previewGoLive: async () => ({ outcome: 'pass' }) }),
+        audience: { userStore: users, validateSharedGroupsForOrg: async (_, groups) => groups },
+    }), { user: { id: 'owner' } });
+    t.after(() => preview.close());
+    const read = async id => {
+        const answer = await preview.call('GET', '/api/studio-apps/' + id + '/golive');
+        assert.strictEqual(answer.status, 200);
+        return answer.body;
+    };
+    assert.deepStrictEqual(await read('unassigned'), { outcome: 'pass', hasPublishingOrganization: false });
+    assert.deepStrictEqual(await read('group_owner'), { outcome: 'pass', hasPublishingOrganization: true });
+    assert.deepStrictEqual(await read('stamped'), { outcome: 'pass', hasPublishingOrganization: true });
+    assert.deepStrictEqual(await read('builder'), { outcome: 'pass' });
+    assert.strictEqual((await preview.call('GET', '/api/studio-apps/builder/golive?sharedGroups=%5B%5D')).status, 403);
+    assert.deepStrictEqual(calls, ['unassigned', 'group_owner']);
+});
 
 test('a request for a second person is about the publication, or about the model save it names', async () => {
     const publication = await app.call('POST', '/api/studio-apps/app_1/golive/approval', { body: { keys: ['tests_red'] } });

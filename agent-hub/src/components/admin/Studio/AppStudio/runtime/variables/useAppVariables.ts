@@ -39,7 +39,7 @@ export interface AppVariables {
     setVars: Dispatch<SetStateAction<Vars>>;
     /** A step scope's `vars` with the derived variables worked out again; null when none is declared. */
     deriveVars: ((scope: ExpressionScope) => Vars) | null;
-    /** onNavigate, resetting the screen variables first when the run moves to another screen. */
+    /** Reset screen variables only on an accepted move, before the next action step. */
     onNavigate: NavigateFn | null | undefined;
 }
 
@@ -90,11 +90,12 @@ function useScreenReset(definition: RunnerDefinition | null | undefined, screenI
     return useMemo<NavigateFn | null | undefined>(() => {
         if (!hasScreenVars || !onNavigate) return onNavigate;
         return (target, params) => {
+            if (onNavigate(target, params) === false) return false;
             if (!Object.is(target, shown.current)) {
                 resetFor.current = target;
                 reset();
             }
-            onNavigate(target, params);
+            return true;
         };
     }, [hasScreenVars, onNavigate, reset]);
 }

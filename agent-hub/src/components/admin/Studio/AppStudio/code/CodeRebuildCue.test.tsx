@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useQueryClient } from '@tanstack/react-query';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { codeApp, DraftPin, inCodeEditor, overviewOf, serveCode, stopServing, TABLES } from './codeEditor.testkit';
 import CodeRebuildCue from './CodeRebuildCue';
 import { CODE_STATE_REFRESH_MS, codeStatePoll, retriesCodeState } from './useCodeBuildState';
@@ -18,6 +18,54 @@ const STALE = overviewOf({ status: 'ok' }, { stale: true, current: null });
 afterEach(stopServing);
 
 describe('CodeRebuildCue', () => {
+    it('keeps the previous preview on a failed update and retries the same draft without exposing technical errors', async () => {
+        const user = userEvent.setup();
+        const askAi = vi.fn();
+        const flush = vi.fn(async () => ({ ok: true }));
+        const working = codeApp({ codeComponents: { Progress: { label: 'Progress', visual: true } } });
+        const previous = { ...(working.code as Record<string, unknown>), bundle: 'old-preview' };
+        let attempts = 0;
+        const seen = serveCode(
+            () => {
+                attempts++;
+                const failed = attempts === 1;
+                const pin = failed ? { ...PIN, build: 'bad-preview', bundle: undefined } : PIN;
+                return { body: { status: failed ? 'failed' : 'ok', buildId: pin.build, cached: false,
+                    diagnostics: failed ? [{ message: 'Unexpected token in app.tsx' }] : [], pin } };
+            },
+            build => build === PIN.build ? overviewOf({ buildId: PIN.build, status: 'ok' }) : STALE,
+        );
+        const { container } = render(inCodeEditor(<><CodeRebuildCue appId="app_code1" /><DraftPin /></>,
+            { ...working, code: previous }, { hasAssistant: true, askAi, flush }));
+        const update = await screen.findByRole('button', { name: 'Update components' });
+        expect(update).toHaveAccessibleDescription(/before publishing/);
+        await user.click(update);
+        await screen.findByRole('button', { name: 'Retry update' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Could not update the components.');
+        expect(screen.getByTestId('draft-pin')).toHaveTextContent('old-preview');
+        expect(container).not.toHaveTextContent(/Build code again|Open code|Unexpected token|\.tsx/);
+        await user.click(screen.getByRole('button', { name: 'Fix with AI' }));
+        expect(askAi).toHaveBeenCalledWith(expect.stringContaining('Preserve the layout'));
+        expect(attempts).toBe(1);
+        await user.click(screen.getByRole('button', { name: 'Retry update' }));
+        await waitFor(() => expect(JSON.parse(screen.getByTestId('draft-pin').textContent!)).toEqual(PIN));
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Retry update' })).toBeNull();
+        expect(flush).toHaveBeenCalledTimes(2);
+        expect(seen.filter(r => r.method === 'POST' && r.url.includes('/code/build'))).toHaveLength(2);
+    });
+
+    it('blocks an update if saving failed and keeps the repair controls after reopening a failed component', async () => {
+        const seen = serveCode(() => ({ body: {} }));
+        const user = userEvent.setup();
+        render(inCodeEditor(<CodeRebuildCue variant="panel" appId="app_code1" />,
+            codeApp({ codeComponents: { Progress: { visual: true } } }), { flush: async () => ({ ok: false }) }));
+        await user.click(await screen.findByRole('button', { name: 'Retry update' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Save the latest changes before updating.');
+        expect(screen.queryByRole('button', { name: 'Fix with AI' })).toBeNull();
+        expect(seen.some(r => r.method === 'POST')).toBe(false);
+    });
+
     it('says nothing while the build the draft pins fits the data model', async () => {
         const seen = serveCode(() => ({ body: {} }));
         render(inCodeEditor(<CodeRebuildCue appId="app_code1" />));

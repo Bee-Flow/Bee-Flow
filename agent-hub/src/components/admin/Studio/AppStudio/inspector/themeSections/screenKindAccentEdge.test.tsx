@@ -20,6 +20,17 @@ const DEF = {
 const renderPanel = (screenId: string, definition: Record<string, unknown> = DEF) => renderThemePanel(definition, screenId);
 
 describe('ThemePanel — screen kind', () => {
+    it('identifies a full-screen visual component by name and directs the author to the canvas', () => {
+        const item = { id: 'cmp_item', type: 'code_component', props: { component: 'Part123' } };
+        const screen = { id: 'scr_main', name: 'Main', kind: 'code', sections: [{ id: 'sec_main', children: [item] }] };
+        const layout = renderPanel('scr_main', {
+            ...DEF, screens: [screen], codeComponents: { Part123: { visual: true, label: 'Activity feed' } },
+        }).getByTestId('screen-kind-settings');
+        expect(layout).toHaveTextContent('Activity feed');
+        expect(layout).toHaveTextContent('Select it on the canvas');
+        expect(layout).not.toHaveTextContent(/code|Part123/i);
+    });
+
     it('makes the screen a dashboard, and Page removes the key again', async () => {
         const user = userEvent.setup();
         const one = renderPanel('scr_1');

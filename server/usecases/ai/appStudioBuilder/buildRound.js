@@ -70,6 +70,7 @@ const log = require('../../../telemetry/log');
  *   workMode?: AssembledTurn['workModeState'],
  *   usageTotals: Parameters<typeof trackUsageTotals>[0],
  *   proseParts: string[],
+ *   compactAnswer?: boolean,
  *   clientAbort: AbortController,
  *   locale?: string|null,
  *   beforeCall?: (name: string, args: unknown) => Promise<Record<string, unknown>|null>,
@@ -101,6 +102,12 @@ function roundCap(ctx, ls) {
     if (!ls.roundMaxTokens) ls.roundMaxTokens = builderRoundBudget(ctx.modelId, ctx.tier.maxTokens, { local: isLocalProviderType(ctx.cfg.providerType) });
     return ls.roundMaxTokens;
 }
+
+/** A tool round can describe an unverified edit. Keep the provider reply in
+ * the model's own context while the editor receives progress events instead.
+ * @param {BuildCtx} ctx
+ */
+const modelOutput = (ctx) => ctx.compactAnswer ? () => {} : ctx.send;
 
 /**
  * Send the conversation and stream the answer back. Returns the response, or
@@ -134,7 +141,7 @@ async function requestRound(iter, ctx, ls) {
             promptCacheKey: draftWrap.builderSessionId || undefined,
             userId: String(userId),
         }, {
-            send,
+            send: modelOutput(ctx),
             signal: clientAbort.signal,
             // The card being typed: read the streamed arguments so far and say
             // what they already describe.
@@ -202,7 +209,7 @@ function recoverWrittenCalls(response, iter, toolNameSet) {
  * @param {LoopState} ls
  */
 function accountRound(response, iter, ctx, ls) {
-    if (response.content) ctx.proseParts.push(response.content);
+    if (!ctx.compactAnswer && response.content) ctx.proseParts.push(response.content);
     if (response.usage) {
         trackUsageTotals(ctx.usageTotals, response.usage);
         accumulateUsage(ls.roundTotals, response.usage);

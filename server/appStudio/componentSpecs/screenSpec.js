@@ -16,6 +16,10 @@ const SCREEN_SPEC = {
     name: { type: 'string', required: true, maxLen: 60, default: 'Screen' },
     icon: { type: 'icon', default: null },
     showInNav: { type: 'boolean', default: true },
+    menuLabel: {
+        type: 'string', since: 9, maxLen: 40, default: null,
+        description: 'A short label in the built-in navigation only. Leave empty to use the screen name. Set with app_update_screen { screenId, menuLabel }.',
+    },
     maxWidth: { type: 'enum', values: ['narrow', 'medium', 'wide', 'full'], default: 'medium' },
     // v2 (optional): a layout hint for the renderer; visibleToRoles gates the
     // whole screen by role KEY (role definitions live server-side, not here).

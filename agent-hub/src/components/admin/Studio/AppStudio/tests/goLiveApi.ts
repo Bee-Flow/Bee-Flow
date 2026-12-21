@@ -35,6 +35,8 @@ interface GoLiveTest { id: string; name: string; kind?: string; revision?: numbe
 /** What the Check tab shows, and what a refused publication carries as `goLive`. */
 export interface GoLiveView {
     outcome: GoLiveOutcome;
+    /** Owner only. First publication to chosen groups can use their organisation instead. */
+    hasPublishingOrganization?: boolean;
     sentence: string;
     sentenceMsg?: Msg;
     /** Nothing of the app was live before: the check asks one summary acknowledgement. */
@@ -60,24 +62,40 @@ export interface GoLiveAnswers {
     removedNameReasons: Array<{ kind: string; name: string; reason: string }>;
 }
 
+export interface PublicationCheck {
+    sharedGroups: string[];
+    fingerprint: string;
+}
+
 export interface GoLiveApi {
-    preview(appId: string): Promise<GoLiveView>;
-    run(appId: string): Promise<{ started: boolean; jobId: string | null }>;
+    preview(appId: string, sharedGroups?: string[]): Promise<GoLiveView>;
+    run(appId: string, sharedGroups?: string[]): Promise<{ started: boolean; jobId: string | null }>;
     setPolicy(appId: string, policy: GoLivePolicy | null): Promise<{ ok: boolean; policy: GoLivePolicy | null; lowered?: boolean }>;
     /**
      * With `model`: the keys are lines of that data model save, not of the next publication; with
      * `versionId`: lines of making that older publication live again.
      */
-    askSecondPerson(appId: string, keys: string[], model?: Record<string, unknown>, versionId?: string): Promise<{ ok: boolean }>;
+    askSecondPerson(appId: string, keys: string[], model?: Record<string, unknown>, versionId?: string, publication?: PublicationCheck): Promise<{ ok: boolean }>;
 }
 
+// server/appStudio/goLive/secondPerson.mts shows every line of one approval.
+const APPROVAL_LINES = 200;
+
 export const goLiveApi: GoLiveApi = {
-    preview: (appId) => apiJson('GET /api/studio-apps/{id}/golive', { params: { id: appId } }),
-    run: (appId) => apiJson('POST /api/studio-apps/{id}/golive/run', { params: { id: appId } }),
-    setPolicy: (appId, policy) => apiJson('PUT /api/studio-apps/{id}/golive/policy', { params: { id: appId }, body: { policy } }),
-    askSecondPerson: (appId, keys, model, versionId) => apiJson('POST /api/studio-apps/{id}/golive/approval', {
-        params: { id: appId }, body: { keys, ...(model ? { model } : {}), ...(versionId ? { versionId } : {}) },
+    preview: (appId, sharedGroups) => apiJson('GET /api/studio-apps/{id}/golive', {
+        params: { id: appId }, query: { sharedGroups: JSON.stringify(sharedGroups) },
     }),
+    run: (appId, sharedGroups) => apiJson('POST /api/studio-apps/{id}/golive/run', { params: { id: appId }, body: { sharedGroups } }),
+    setPolicy: (appId, policy) => apiJson('PUT /api/studio-apps/{id}/golive/policy', { params: { id: appId }, body: { policy } }),
+    askSecondPerson: async (appId, keys, model, versionId, publication) => {
+        const subject = { ...(model ? { model } : {}), ...(versionId ? { versionId } : {}), ...publication };
+        for (let i = 0; i < keys.length; i += APPROVAL_LINES) {
+            await apiJson('POST /api/studio-apps/{id}/golive/approval', {
+                params: { id: appId }, body: { keys: keys.slice(i, i + APPROVAL_LINES), ...subject },
+            });
+        }
+        return { ok: keys.length > 0 };
+    },
 };
 
 /** The publication that waits for its check, or how it ended (server: appStudio/goLive/waitingPublication.mts). */
@@ -102,12 +120,18 @@ export const waitingApi: WaitingApi = {
     waiting: (appId) => apiJson('GET /api/studio-apps/{id}/golive/waiting', { params: { id: appId } }),
 };
 
-export const goLivePreviewKey = (appId: string) => ['studio-app-golive', appId] as const;
+// Without a choice this remains the prefix for invalidating every audience of the app.
+export const goLivePreviewKey = (appId: string, sharedGroups?: string[]) =>
+    ['studio-app-golive', appId, ...(sharedGroups ? [[...sharedGroups].sort()] : [])] as const;
 
 /** The check of the draft as it stands (the publish dialog and its check read the same query). */
-export function useGoLivePreview(api: Pick<GoLiveApi, 'preview'>, appId: string, enabled = true) {
+export function useGoLivePreview(api: Pick<GoLiveApi, 'preview'>, appId: string, enabled = true, sharedGroups?: string[]) {
     const { client, attached } = useOptionalQueryClient();
-    return useQuery({ queryKey: goLivePreviewKey(appId), queryFn: () => api.preview(appId), enabled: enabled && attached && !!appId, retry: false, staleTime: 5_000 }, client);
+    return useQuery({
+        queryKey: goLivePreviewKey(appId, sharedGroups),
+        queryFn: () => sharedGroups ? api.preview(appId, sharedGroups) : api.preview(appId),
+        enabled: enabled && attached && !!appId, retry: false, staleTime: 5_000,
+    }, client);
 }
 
 /**

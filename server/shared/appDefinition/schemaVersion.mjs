@@ -49,7 +49,7 @@ import { queryShapeSince } from './schemaVersionQuery.mjs';
 /** The version every definition written before `since` existed has. */
 export const SCHEMA_VERSION_BASE = 2;
 /** The newest version this build reads. A definition above it is refused, never normalised. */
-export const SCHEMA_VERSION_CURRENT = 8;
+export const SCHEMA_VERSION_CURRENT = 9;
 
 /**
  * @typedef {Record<string, number>} SinceMap
@@ -79,7 +79,7 @@ export const SCHEMA_VERSION_CURRENT = 8;
  */
 
 /** The objects of a definition whose keys and scalar values the `keys` / `values` groups mark. */
-export const KEY_FAMILIES = Object.freeze(['screen', 'section', 'sectionStyle', 'node', 'theme', 'design', 'nav', 'navGroup', 'variable', 'codePin']);
+export const KEY_FAMILIES = Object.freeze(['screen', 'section', 'sectionStyle', 'node', 'theme', 'design', 'nav', 'navGroup', 'variable', 'codePin', 'codeComponent', 'codeCapability']);
 /** The family of the query vocabulary: values only (`op`, `fn`, `bucket`). */
 export const QUERY_FAMILY = 'query';
 
@@ -332,6 +332,21 @@ function lookSince(definition, index) {
     return max;
 }
 
+/** Version the reusable component's own contract even before it has any placements.
+ * The contents of user props, data and query parameter maps are not contracts.
+ * @param {unknown} declaration
+ * @param {SinceIndex} index
+ */
+function declarationSince(declaration, index) {
+    if (!isObject(declaration)) return 0;
+    let max = familySince(declaration, 'codeComponent', index);
+    for (const members of [declaration.events, declaration.vars, declaration.targets]) {
+        if (!isObject(members)) continue;
+        for (const member of Object.values(members)) max = Math.max(max, familySince(member, 'codeCapability', index));
+    }
+    return max;
+}
+
 /**
  * The lowest schema version `definition` can be stored as: SCHEMA_VERSION_BASE
  * unless it uses something the index marks with a higher `since` (no query shape counts without `tests`).
@@ -351,5 +366,8 @@ export function requiredSchemaVersion(definition, index, tests) {
     }
     for (const variable of listOf(definition.variables)) max = Math.max(max, familySince(variable, 'variable', index));
     max = Math.max(max, familySince(definition.code, 'codePin', index));
+    if (isObject(definition.codeComponents)) {
+        for (const decl of Object.values(definition.codeComponents)) max = Math.max(max, declarationSince(decl, index));
+    }
     return Math.max(max, lookSince(definition, index));
 }

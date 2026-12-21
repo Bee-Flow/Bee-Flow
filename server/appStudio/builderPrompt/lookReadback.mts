@@ -13,6 +13,7 @@
  *   design  `design preset=midnight font=inter …`: one line, only when a key is off its default
  */
 
+import { menuReadback } from './menuReadback.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -155,4 +156,15 @@ export function designLine(design: unknown): string | null {
 export function designLines(design: unknown): string[] {
     const line = designLine(design);
     return line ? [line] : [];
+}
+
+/** Show menu overrides, even without groups. A model can reference a shortcut
+ * by id without repeating its external destination or an uploaded URL. */
+export function menuLines(raw: unknown) {
+    if (!isObject(raw)) return [];
+    const menu = menuReadback(raw);
+    if (!menu) return [];
+    const { style, header, appearance, footerText, items, brand } = menu;
+    if (!header && !appearance && !footerText && !items && !brand && (raw.groups || style === 'tabs')) return [];
+    return ['menu (app_set_shell) ' + JSON.stringify(menu)];
 }

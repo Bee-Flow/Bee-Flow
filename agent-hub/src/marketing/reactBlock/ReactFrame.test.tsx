@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { PortalRoot } from '@/components/shared/portalRoot';
 import { act, render } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import ReactFrame, { FRAME_SANDBOX, MAX_FRAME_HEIGHT, type ReactFrameProps } from './ReactFrame';
@@ -31,6 +33,50 @@ function answersOf(spy: { mock: { calls: unknown[][] } }) {
 }
 
 describe('ReactFrame', () => {
+    it('holds both kinds of data and calls while the next editor build is loading', () => {
+        const options = { ...BASE, policy: 'sealed' as const, refresh: { retry: 0 }, onFrameCall: vi.fn() };
+        const { frame, rerender } = setup(options);
+        const sent = vi.spyOn(frame.contentWindow!, 'postMessage');
+        const next = { ...options, props: { title: 'After' }, frameState: { vars: { status: 2 }, strings: {} } };
+        rerender(<ReactFrame {...next} refresh={{ retry: 0, loading: true }} />);
+        act(() => { frame.dispatchEvent(new Event('load')); });
+        post({ type: 'bf-call', id: 1 }, frame.contentWindow);
+        expect(options.onFrameCall).not.toHaveBeenCalled();
+        expect(sent).not.toHaveBeenCalled();
+        rerender(<ReactFrame {...next} />);
+        expect(sent.mock.calls.map(([message]) => message)).toEqual([
+            { type: 'bf-state', ...next.frameState },
+            { type: 'bf-react-props', props: next.props },
+        ]);
+    });
+
+    it('replays the latest settings and variables after applying a deferred update, without replacing the frame', () => {
+        const options = { ...BASE, policy: 'sealed' as const, frameState: { vars: { status: 1 }, strings: {} } };
+        const { frame, rerender, container } = setup({ ...options, refresh: { retry: 0 } });
+        const sent = vi.spyOn(frame.contentWindow!, 'postMessage');
+        const report = (attempt: number, state: string) => post({ type: 'bf-react-event', event: 'studio.refresh', value: { attempt, state } }, frame.contentWindow);
+        const compiled = BASE.compiled + '\n/* second */';
+        const next = { ...options, compiled, props: { title: 'Changed' }, frameState: { vars: { status: 2 }, strings: {} } };
+        rerender(<ReactFrame {...next} refresh={{ retry: 0 }} />);
+        expect(sent.mock.calls.map(([message]) => message)).toEqual([{ type: 'bf-project-update', compiled, force: false, attempt: 1 }]);
+        sent.mockClear();
+        report(1, 'pending');
+        report(1, 'applied');
+        const latest = { ...next, props: { title: 'Latest' } };
+        rerender(<ReactFrame {...latest} refresh={{ retry: 0 }} />);
+        expect(sent).not.toHaveBeenCalled();
+        rerender(<ReactFrame {...latest} refresh={{ retry: 1 }} />);
+        report(1, 'applied');
+        expect(sent.mock.calls.map(([message]) => message)).toEqual([{ type: 'bf-project-update', compiled, force: true, attempt: 2 }]);
+        sent.mockClear();
+        report(2, 'applied');
+        expect(container.querySelector('iframe')).toBe(frame);
+        expect(sent.mock.calls.map(([message]) => message)).toEqual([
+            { type: 'bf-state', ...latest.frameState },
+            { type: 'bf-react-props', props: latest.props },
+        ]);
+    });
+
     it('is sandboxed without same-origin, marked for screenshots, lazy, titled and starts at minHeight', () => {
         const { frame } = setup();
         expect(frame.getAttribute('sandbox')).toBe(FRAME_SANDBOX);
@@ -228,4 +274,26 @@ describe('ReactFrame', () => {
         expect(frame.hasAttribute('srcdoc')).toBe(false);
         expect(frame.getAttribute('height')).toBe('240');
     });
+});
+
+it('sends the sealed relay to the editor only inside a dedicated device portal', () => {
+    const device = document.createElement('iframe');
+    device.setAttribute('data-studio-device', '');
+    document.body.appendChild(device);
+    const host = device.contentDocument!.body;
+    const frame = <ReactFrame {...BASE} policy="sealed" />;
+    const view = render(frame);
+    try {
+        expect(view.container.querySelector('iframe')?.srcdoc).not.toContain('window.parent.parent');
+        view.rerender(createPortal(<PortalRoot.Provider value={host}>{frame}</PortalRoot.Provider>, host));
+        expect(host.querySelector('iframe')?.srcdoc).toContain('window.parent.parent');
+        device.removeAttribute('data-studio-device');
+        view.rerender(createPortal(<PortalRoot.Provider value={host}><ReactFrame {...BASE} policy="sealed" /></PortalRoot.Provider>, host));
+        expect(host.querySelector('iframe')?.srcdoc).not.toContain('window.parent.parent');
+        view.rerender(<PortalRoot.Provider value={document.body}>{frame}</PortalRoot.Provider>);
+        expect(view.container.querySelector('iframe')?.srcdoc).not.toContain('window.parent.parent');
+    } finally {
+        view.unmount();
+        device.remove();
+    }
 });

@@ -13,6 +13,39 @@ import { sayMsg } from '../tests/sayMsg';
 // The pieces of the Publish modal: its footer, the publication that waits for its check, the
 // pre-flight check, the current status and the Nextcloud menu option.
 
+interface PublishTabProps {
+    t: TranslateFn;
+    blockers: ReactNode;
+    status: ReactNode;
+    picker: ReactNode;
+    showMenu: boolean;
+    ncMenu: boolean;
+    onNcMenu: (on: boolean) => void;
+    /** What the check found (absent for a private draft and a managed app). */
+    check: ReactNode;
+    /** The dry run on request ("Check this app"). */
+    tryIt: ReactNode;
+}
+
+/** What goes live, in order: who can open it, the Nextcloud menu, what the check found, and the dry run. */
+export function PublishTab({ t, blockers, status, picker, showMenu, ncMenu, onNcMenu, check, tryIt }: PublishTabProps) {
+    return (
+        <>
+            {blockers}
+            {status}
+            {picker}
+            {/*
+              * Nextcloud app menu — only meaningful for a published app. The entry's ICON is visible
+              * to everyone on the connected Nextcloud (AppAPI's top-menu entries are instance-wide);
+              * opening the app still enforces the audience above. The copy says exactly that.
+              */}
+            {showMenu ? <NcMenuOption t={t} checked={ncMenu} onChange={onNcMenu} /> : null}
+            {check}
+            {tryIt}
+        </>
+    );
+}
+
 interface PublishFooterProps {
     t: TranslateFn;
     busy: boolean;
@@ -119,6 +152,7 @@ interface CheckPanelProps {
     t: TranslateFn;
     checking: boolean;
     canCheck: boolean;
+    readyToPublish?: boolean;
     onCheck: () => void;
     checkResult: Findings | null;
     revealTarget: (issue: DryRunIssue) => IssueTarget | null;
@@ -131,7 +165,7 @@ interface CheckPanelProps {
  * a screen that is blank for everyone but the owner, or a save step writing a
  * column that was renamed all surface here rather than in front of a colleague.
  */
-export function CheckPanel({ t, checking, canCheck, onCheck, checkResult, revealTarget, onReveal }: CheckPanelProps) {
+export function CheckPanel({ t, checking, canCheck, readyToPublish = true, onCheck, checkResult, revealTarget, onReveal }: CheckPanelProps) {
     return (
     <div
         className="rounded-lg border px-3 py-2.5 border-[var(--border-subtle)] bg-[var(--bg-primary)]"
@@ -159,7 +193,8 @@ export function CheckPanel({ t, checking, canCheck, onCheck, checkResult, reveal
             checkResult.errors.length === 0 && checkResult.warnings.length === 0 ? (
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {t('app_studio.publish.check_all_good', 'Everything loaded and every step checks out.')}
+                    {readyToPublish ? t('app_studio.publish.check_all_good', 'Everything loaded and every step checks out.')
+                        : t('studio_visual.screens_checked', 'Screen and action checks passed. Other publishing requirements are still open.')}
                 </p>
             ) : (
                 <div className="mt-2.5">
@@ -178,7 +213,7 @@ export function CheckPanel({ t, checking, canCheck, onCheck, checkResult, reveal
 }
 
 /** Show the app in the connected Nextcloud's app menu (the icon is instance-wide; the audience still decides who can use it). */
-export function NcMenuOption({ t, checked, onChange }: { t: TranslateFn; checked: boolean; onChange: (on: boolean) => void }) {
+function NcMenuOption({ t, checked, onChange }: { t: TranslateFn; checked: boolean; onChange: (on: boolean) => void }) {
     return (
         <label
             className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 border-[var(--border-subtle)] bg-[var(--bg-primary)]"

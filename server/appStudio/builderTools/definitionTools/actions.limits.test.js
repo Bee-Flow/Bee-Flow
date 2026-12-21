@@ -18,6 +18,18 @@ const src = (v) => ({ kind: 'static', value: v });
 const sources = (n, label = (i) => `Source ${i}`) => Array.from({ length: n }, (_, i) => ({ label: label(i), source: src([i]) }));
 const generate = (extra) => ({ kind: 'sequence', steps: [{ kind: 'ai_generate', prompt: 'Summarise', resultVar: 'out', ...extra }] });
 
+test('a visual event input contract survives both creation and editing through the builder', async () => {
+    const draft = wrapOf();
+    const inputShape = { fields: { id: 'string', amount: 'number' } };
+    const saved = await applySetActionTool(draft, { action: { ...generate({}), inputShape } });
+    assert.ok(saved.actionId, saved.error);
+    assert.deepEqual(draft.def.actions[saved.actionId].inputShape, inputShape);
+    const changedShape = { type: 'string' };
+    const updated = await applySetActionTool(draft, { actionId: saved.actionId, action: { ...generate({}), inputShape: changedShape } });
+    assert.ok(updated.actionId, updated.error);
+    assert.deepEqual(draft.def.actions[saved.actionId].inputShape, changedShape);
+});
+
 test('an AI step with 12 context sources keeps all 12', async () => {
     const wrap = wrapOf();
     const r = await applySetActionTool(wrap, { action: generate({ contextSources: sources(12) }) });

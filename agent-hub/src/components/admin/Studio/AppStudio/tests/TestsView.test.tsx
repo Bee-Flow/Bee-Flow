@@ -48,7 +48,7 @@ function fakeApi(initial: TestSummary[]): Fake {
         }),
         run: vi.fn(async (_app: string, only?: string[]) => {
             const ran: TestOutcome[] = tests.filter((x) => !only || only.includes(x.id)).map((x) => ({ id: x.id, name: x.name, status: 'passed', failures: [], runId: 'sar_9' }));
-            for (const r of ran) update(r.id, { status: 'passed', lastRunId: 'sar_9', lastRunAt: '2026-12-10T09:00:00.000Z' });
+            for (const r of ran) update(r.id, { status: 'passed', stale: false, lastRunId: 'sar_9', lastRunAt: '2026-12-10T09:00:00.000Z' });
             return { ok: true, verdict: 'passed' as const, summary: { total: ran.length, passed: ran.length, failed: 0, error: 0, infra: 0, notRun: 0 }, failures: [], tests: ran };
         }),
         confirm: vi.fn(async (_app: string, id: string, intent: string) => ({ test: update(id, { intent, confirmed: true, coverage: 'confirmed' }) })),
@@ -103,6 +103,21 @@ describe('<TestsView>', () => {
         expect(within(rows[1]).getByText('Not run to the end')).toBeTruthy();
         expect(screen.getByTestId('tests-summary').textContent).toBe('1 of 2 pass');
         expect(screen.getByTestId('tests-coverage').textContent).toBe('1 of 1 actions covered by a confirmed test');
+    });
+
+    it('shows when a previous pass is stale and reruns the saved test for the current version', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi([SUMMARY({ stale: true, previousStatus: 'passed', lastRunAt: '2026-12-10T09:00:00.000Z' })]);
+        renderWithClient(<TestsView appId="app1" actionIds={['act_send']} api={api} runs={runs} />);
+        expect(await screen.findByText('Out of date')).toBeTruthy();
+        expect(screen.getByTestId('tests-summary')).toHaveTextContent('0 of 1 pass');
+        await user.click(screen.getByRole('button', { name: 'sends the offer' }));
+        const detail = await screen.findByTestId('test-last-run');
+        expect(detail).toHaveTextContent('Run the test again');
+        await user.click(screen.getByRole('button', { name: 'Run again' }));
+        await waitFor(() => expect(api.run).toHaveBeenCalledWith('app1', ['t1']));
+        await waitFor(() => expect(screen.getByTestId('tests-summary')).toHaveTextContent('1 of 1 pass'));
+        expect(screen.queryByText('Out of date')).toBeNull();
     });
 
     it('a builder reads and writes the tests, and is told that the owner runs them, without a Run button', async () => {

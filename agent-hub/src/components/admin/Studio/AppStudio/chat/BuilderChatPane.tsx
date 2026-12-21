@@ -1,13 +1,13 @@
-import { Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AppAssistantWelcome from './AppAssistantWelcome';
+import './conversation.css';
 import BuildRequestReview from './BuildRequestReview';
 import { briefText, type PreparedBrief } from '../creation/designBrief';
-import type { WelcomePickKind } from './AppAssistantWelcome';
 import { planModeFor, useAppWorkModePrefs } from './appWorkModes';
 import BuilderComposer from './BuilderComposer';
 import { draftContextFor } from './useComposerDraft';
-import type { EditorChrome } from './builderPaneModel';
+import type { TurnChange } from './WhatChanged';
 import BuilderTranscript from './BuilderTranscript';
 import { useBuildCue } from './useBuildCue';
 import { useBuilderTurn } from './useBuilderTurn';
@@ -18,6 +18,7 @@ import { useTeamChoice, useTeamOption } from './useTeamBuild';
 import { restoredTurnChange } from './restoredChange';
 import ValidationNotice from './ValidationNotice';
 import useAppTables from '../bi/useAppTables';
+import { useMayDo } from '../collab/buildRights';
 import useModelTierSelection from '@/hooks/useModelTierSelection';
 import useStickToBottom from '@/hooks/useStickToBottom';
 import useTranslation from '@/hooks/useTranslation';
@@ -88,7 +89,7 @@ function useOpenDraft(prompt: string, focus?: () => void) {
     }, [prompt, focus]);
 }
 
-function useBuildScroll(running: boolean) {
+function useBuildScroll(running: boolean, enabled: boolean) {
     // Follow the build — a new tool-call row, the plan card, markdown that
     // lands a beat late — but only while the reader is at the bottom. The old
     // hard `scrollTop = scrollHeight` on [messages, running] did neither: it
@@ -96,15 +97,43 @@ function useBuildScroll(running: boolean) {
     // scrolled up to re-read (owner, 2026-09-16).
     const listRef = useRef<HTMLDivElement>(null);
     const listBodyRef = useRef<HTMLDivElement>(null);
-    const { onScroll, forceStick } = useStickToBottom({ containerRef: listRef, contentRef: listBodyRef });
+    const { onScroll: track, forceStick, isStuck } = useStickToBottom({ containerRef: listRef, contentRef: listBodyRef, enabled });
+    const [away, setAway] = useState(false);
     useEffect(() => { if (running) forceStick(); }, [running, forceStick]);
-    return { listRef, listBodyRef, onScroll };
+    const onScroll = () => { track(); setAway(!isStuck()); };
+    const jump = () => { forceStick(); setAway(false); listRef.current?.focus({ preventScroll: true }); };
+    return { listRef, listBodyRef, onScroll, jump, away: enabled && away };
 }
 
-export default function BuilderChatPane({ appId, initialPrompt = '', initialBrief, autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
+/** Only the current draft's own history entry can be used, once. */
+function useTurnUndo(appId: string, busy: boolean, change: TurnChange | null, clear: (value: null) => void) {
+    const { definition, version } = useAppEditorState();
+    const chrome = useEditorChrome();
+    const undo = !busy && change?.committed?.appId === appId && change.committed.version === version
+        && change.finalDef === definition && (chrome?.appId == null || chrome.appId === appId) ? chrome?.undoTurn : null;
+    const ready = useRef<TurnChange | null>(null);
+    useLayoutEffect(() => {
+        ready.current = undo ? change : null;
+        return () => { ready.current = null; };
+    }, [change, undo]);
+    if (!undo || !change) return null;
+    return () => {
+        if (ready.current !== change) return;
+        ready.current = null;
+        undo();
+        clear(null);
+    };
+}
+
+export default function BuilderChatPane(props: BuilderChatPaneProps) {
+    // End the previous app's stream and forget its decisions and history handles.
+    return <AppConversation key={props.appId} {...props} />;
+}
+
+function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
     const { t } = useTranslation();
-    const { definition, screenId, selectedNodeId, selectedNodeIds, streamLock, dispatch } = useAppEditorState();
-    const chrome = useEditorChrome() as EditorChrome | null;
+    const { definition, screenId, selectedNodeId, selectedNodeIds, activePart, streamLock, dispatch } = useAppEditorState();
+    const chrome = useEditorChrome();
 
     // Same tier machinery as the automations builder (shared hook + selector);
     // the choice persists per user and rides every turn incl. plan approvals.
@@ -122,7 +151,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
     // decides, as before); its auto-sent brief sets planMode 'never' itself.
     const { workMode, setWorkMode, alwaysPlanLarge, setAlwaysPlanLarge } = useAppWorkModePrefs();
     const [teamChosen, chooseTeam] = useTeamChoice(appId);
-    // A small targeted ask (an idea, a Fix): never worth the plan-first flow.
+    // A dedicated repair button requests that specific fix. Suggestions follow the selected work mode.
     const smallAsk = useMemo<AppBuilderSendOptions>(
         () => (forcedTier ? { planMode: 'never' } : { workMode: 'build', planMode: 'never' }),
         [forcedTier],
@@ -138,7 +167,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
         chromeRef.current = chrome;
     });
 
-    const { stream, lastChange, setLastChange, changeOpen, setChangeOpen, reveal, doneInfoRef, beginTurn } = useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, onTurnEnd, onAppUpdated });
+    const { stream, lastChange, setLastChange, reveal, doneInfoRef, beginTurn } = useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, onTurnEnd, onAppUpdated });
     const { messages, running, send, stop, lastValidation, pendingPlan, reviewQuestions, phases, checkpoints, continuation, turn, engine, toolDraft, todos } = stream;
     // "Team" (several agents led by a coordinator) is WHO builds, beside how to work: an entry in the picker of the
     // depths where the server offers it. A pinned-tier mount (a playbook drives the build) never gets it.
@@ -158,7 +187,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
     const busy = running || streamLock || starting;
     const { startTurn, retryLastTurn, approvePlan, startTeamPlan, cancelStart } = useTurnControls({
         busy, send, tierForSend, modeOptions, autoSend, messageCount: messages.length, pendingPlan: pendingPlan as { planId?: unknown } | null,
-        dispatch, setStarting, beginTurn, definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
+        dispatch, setStarting, beginTurn, definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds, activePart,
     });
 
     // Stop covers both halves of a busy pane: a running stream, and a start
@@ -186,32 +215,19 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
         }
     }, [shownChange, dispatch]);
 
-    // "Undo turn" is good for exactly one click: the turn's single history
-    // entry. Once it is undone the summary describes state that no longer
-    // exists, and a second undo would swallow the user's OWN previous edit —
-    // so the summary (and with it the button) goes away.
-    const undoTurn = useCallback(() => {
-        chromeRef.current?.undoTurn?.();
-        setLastChange(null);
-    }, [setLastChange]);
+    const undoTurn = useTurnUndo(appId, busy, lastChange, setLastChange);
 
-    // "Revert to checkpoint": the version-history modal lives in EditorHeader
-    // and isn't reachable from the chat pane, so point the user at it. (Noted
-    // as a leftover — a chrome.openVersions handle would let us open it here.)
-    const revertToCheckpoint = useCallback(() => {
-        toast.info(t('studio_apps_edit.chat.revert_hint', 'Open “Version history” in the editor header to restore a checkpoint.'));
-    }, [t]);
+    // The header owns the permission check, save guard and restore confirmation.
+    const maySeeVersions = useMayDo('versions');
 
-    const { listRef, listBodyRef, onScroll } = useBuildScroll(running);
     const { tables, isLoading: tablesLoading, isError: tablesFailed } = useAppTables(appId);
     const tableCount = tablesLoading || tablesFailed ? null : tables.length;
     const showWelcome = messages.length === 0 && !running && !pendingPlan && !reviewQuestions?.length;
+    const { listRef, listBodyRef, onScroll, jump, away } = useBuildScroll(running, !showWelcome);
     const [pendingBrief, setPendingBrief] = useState(initialBrief);
     const [include, setInclude] = useState(true);
     const review = showWelcome && !chrome?.aiDraft ? pendingBrief : undefined;
-    const onPickWelcome = useCallback((text: string, kind: WelcomePickKind) => {
-        startTurn(text, undefined, kind === 'idea' ? smallAsk : undefined);
-    }, [startTurn, smallAsk]);
+    const onPickWelcome = useCallback((text: string) => { void startTurn(text); }, [startTurn]);
     // A team run takes no pictures: a message with one goes to the assistant itself, and the person is told.
     const sendOptionsFor = useCallback((attached: string[]): AppBuilderSendOptions | undefined => {
         if (!attached.length) return undefined;
@@ -225,38 +241,55 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
     );
     const fixAll = useCallback(() => startTurn('Fix the validation errors in this app so it passes checks, without removing working features.', undefined, smallAsk), [startTurn, smallAsk]);
     const currentPhase = phases.length ? phases[phases.length - 1] as BuildPhaseInfo : null;
-    const { waitingForFirstToken } = useBuildCue({ running, messages, turn, engine, toolDraft: toolDraft as ToolDraft | null, todos, currentPhase, reveal, doneInfoRef, definitionRef, chromeRef });
+    const { waitingForFirstToken } = useBuildCue({
+        running, messages, turn, engine, toolDraft: toolDraft as ToolDraft | null, todos, currentPhase, reveal, doneInfoRef, definitionRef, chromeRef,
+        awaitingInput: !!(pendingPlan || stream.waitingTeamPlan || reviewQuestions?.length),
+        validationErrors: !!lastValidation?.errors?.length,
+    });
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-[var(--bg-secondary)]">
+        <div className="studio-conversation flex h-full min-h-0 min-w-0 flex-col bg-[var(--bg-secondary)]">
             <PaneHeader />
 
             {/* Messages */}
-            <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 custom-scrollbar">
-                {review && <BuildRequestReview brief={review} mode={workMode} planLarge={alwaysPlanLarge} include={include} toggle={setInclude} />}
-                {showWelcome && !review && (
-                    <AppAssistantWelcome
-                        definition={definition}
-                        selectedNodeId={selectedNodeId}
-                        tableCount={tableCount}
-                        onPick={busy ? undefined : onPickWelcome}
-                        workMode={workMode}
-                        onWorkModeChange={forcedTier ? null : setWorkMode}
-                    />
-                )}
-                {!showWelcome && (
-                    <div ref={listBodyRef} className="flex w-full flex-col gap-4">
-                        <BuilderTranscript
-                            messages={messages} running={running} busy={busy} pendingPlan={pendingPlan}
-                            currentPhase={currentPhase} continuation={continuation}
-                            lastChange={shownChange} changeOpen={changeOpen} onToggleChange={() => setChangeOpen((o) => !o)}
-                            onSelectChanged={selectChangedNode} onUndoTurn={lastChange && chrome?.undoTurn ? undoTurn : null}
-                            onRevert={checkpoints.length ? revertToCheckpoint : null} onRetry={retryLastTurn}
-                            onApprovePlan={approvePlan} onDiscussPlan={focusComposer} waitingForFirstToken={waitingForFirstToken}
-                            reviewQuestions={reviewQuestions} onAnswerQuestions={(text) => startTurn(text)}
-                            teamPlan={teamPlan}
+            <div className="relative min-h-0 flex-1">
+                <div ref={listRef} onScroll={onScroll} tabIndex={-1} role="region" aria-label={t('studio_conversation.thread', 'Conversation')}
+                    className="h-full overflow-y-auto overscroll-contain px-4 py-4 custom-scrollbar">
+                    {review && <BuildRequestReview brief={review} mode={workMode} planLarge={alwaysPlanLarge} include={include} toggle={setInclude} />}
+                    {showWelcome && !review && (
+                        <AppAssistantWelcome
+                            definition={definition}
+                            selectedNodeId={selectedNodeId}
+                            tableCount={tableCount}
+                            onPick={busy ? undefined : onPickWelcome}
+                            workMode={workMode}
+                            onWorkModeChange={forcedTier ? null : setWorkMode}
                         />
-                    </div>
+                    )}
+                    {!showWelcome && (
+                        <div ref={listBodyRef} className="flex w-full min-w-0 flex-col gap-4">
+                            <BuilderTranscript
+                                messages={messages} running={running} busy={busy} pendingPlan={pendingPlan}
+                                progress={{ currentPhase, continuation, waitingForFirstToken, toolDraft: toolDraft?.name }}
+                                initialBrief={initialBrief}
+                                actions={shownChange && !running ? {
+                                    change: shownChange, onSelect: selectChangedNode,
+                                    // Only the latest history entry can be undone from this reply.
+                                    onUndo: undoTurn,
+                                    onRevert: !busy && maySeeVersions && checkpoints.length ? chrome?.openVersions ?? null : null,
+                                } : undefined}
+                                onRetry={retryLastTurn} onApprovePlan={approvePlan} onDiscussPlan={focusComposer}
+                                reviewQuestions={reviewQuestions} onAnswerQuestions={(text) => startTurn(text)}
+                                teamPlan={teamPlan}
+                            />
+                        </div>
+                    )}
+                </div>
+                {away && (
+                    <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-8 -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] shadow-sm hover:bg-[var(--bg-tertiary)]"
+                        onClick={jump}>
+                        <ArrowDown size={14} aria-hidden />{t('studio_conversation.latest', 'Latest message')}
+                    </button>
                 )}
             </div>
 

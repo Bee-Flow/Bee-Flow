@@ -4,10 +4,11 @@
 module.exports = {
     name: 'app_code_write',
     since: 4,
-    description: "Write a whole file of the code tree (.ts or .tsx), creating it or replacing it. A code component lives in components/<Name>/ with its entry index.tsx (default export: the component, typed with <Name>Props) and any helper files it imports relatively. Imports: react, @beeflow/app, @beeflow/ui, relative files, and only the libraries app_code_types lists under \"modules\"; anything else fails the build. Every write builds the code: the answer has build.status and the first diagnostics (file, line, TypeScript code). Fix them and write again until the status is \"ok\".",
+    description: "Write a whole file of the code tree (TS, TSX, CSS, JSON or supported assets), creating it or replacing it. A code component lives in components/<Name>/ with its entry index.tsx (default export: the component, typed with <Name>Props) and any helper files it imports relatively. Imports: react, @beeflow/app, @beeflow/ui, relative files, and only the libraries app_code_types lists under \"modules\"; anything else fails the build. Every write builds the code: the answer has build.status and the first diagnostics (file, line, TypeScript code). Fix them and write again until the status is \"ok\".",
     schema: {
         "type": "object",
         "properties": {
+            "files": require('../projectModuleSchema.mts').projectFilesSchema,
             "path": {
                 "type": "string",
                 "description": "The path of the file."
@@ -18,7 +19,7 @@ module.exports = {
             },
             "version": {
                 "type": "integer",
-                "description": "The version you read (from app_code_read); 0 creates only. Leave out to write whatever is there."
+                "description": "The version you read (from app_code_read); 0 creates only. Required to replace a file in a visual project."
             }
         },
         "required": [

@@ -253,3 +253,14 @@ describe('collectVariableUsage — a derived variable (schema 3) reads what its 
         expect(describeSite(usage.reads.get('price')?.[0])).toBe('the formula of total');
     });
 });
+
+it('counts variables wired through a reusable component before offering rename or removal', () => {
+    const usage = collectVariableUsage(app({
+        variables: [{ name: 'query', type: 'text' }],
+        children: [{ id: 'cmp_1', type: 'code_component', props: { vars: { filter: 'query', empty: null } } }],
+    }));
+    expect(usage.countOf('query')).toBe(1);
+    expect(usage.countOf('filter')).toBe(0);
+    expect(usage.reads.get('query')).toMatchObject([{ nodeId: 'cmp_1', screenId: 'scr_a' }]);
+    expect([...usage.unknown]).toEqual([]);
+});

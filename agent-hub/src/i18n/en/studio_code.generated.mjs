@@ -93,6 +93,7 @@ export default {
     "studio_code.problem_at": "{file}, line {line}: {message}",
     "studio_code.publish_build_failed": "The code of this app does not build. Fix the errors the build shows, then publish.",
     "studio_code.publish_build_stale": "The code was built for an older version of its components or data model. Build it again, then publish.",
+    "studio_code.publish_design_changed": "Some edited parts are missing or have changed. Check the component and build the app again.",
     "studio_code.publish_not_built": "The code of this app has not been built yet. Build it, then publish.",
     "studio_code.publish_rebuild": "Build the code and publish again",
     "studio_code.queries": "Data it reads",

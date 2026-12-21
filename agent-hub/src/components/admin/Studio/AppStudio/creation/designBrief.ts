@@ -22,18 +22,21 @@ export function directions(t: TranslateFn, screen: boolean) {
 }
 
 function implementation(t: TranslateFn, method: BuildMethod, screen: boolean, canCode: boolean) {
-    if (method === 'visual') return t('studio_workspace.brief_visual', 'Use only standard Bee Flow components and actions so I can edit every part visually.');
+    if (method === 'visual') return t('studio_visual.brief_standard', 'Use only standard Bee Flow components and actions.');
     if (!canCode) return '';
-    if (method === 'auto') return t('studio_workspace.brief_ai_choice', 'Choose the best approach for each screen. You may write custom components or entire screens when the platform allows it.');
+    if (method === 'auto') return screen
+        ? t('studio_visual.brief_auto_screen', 'Use standard or custom parts as needed. Make each part editable on this screen.')
+        : t('studio_visual.brief_auto', 'Start on the blank home screen. Use standard or custom parts as needed. Keep each part editable.');
     return screen
-        ? t('studio_workspace.brief_custom_screen', 'Design and write this screen in React with your own code components. Connect data and events to Bee Flow. Compile the code and fix errors.')
-        : t('studio_workspace.brief_custom_app', 'Design and build the complete app yourself. Write custom React screens and reusable components. Connect the screens, data and actions in Bee Flow. Compile the code and fix errors. If custom code is unavailable, tell me and use the visual editor.');
+        ? t('studio_visual.brief_custom_screen', 'Create this screen with reusable custom controls. Let me edit each part separately.')
+        : t('studio_visual.brief_custom', 'Start on the blank home screen. Build the app with reusable custom controls. Let me edit each part separately.');
 }
 
 /** Only a stable table reference is supplied to the builder. No field labels or row samples. */
 export function prepareBrief(t: TranslateFn, request: string, direction: Direction, source: ScreenSource | undefined, { method, canCode }: { method: BuildMethod; canCode: boolean }) {
-    const intro = source ? t('studio_workspace.brief_screen', 'Build one screen using table {id}. Preserve existing screens and permissions.', { id: source.id })
+    const intro = source ? t('studio_visual.brief_screen', 'Add a screen for the selected table. Keep the existing screens and permissions.')
         : t('studio_workspace.brief_app', 'Build this app in Bee Flow Studio.');
+    const sourceInfo = source ? { sentIntro: t('studio_workspace.brief_screen', 'Build one screen using table {id}. Preserve existing screens and permissions.', { id: source.id }) } : {};
     const look = direction === 'free'
         ? source ? t('studio_workspace.brief_match', 'Match this app or choose an original design if blank.')
             : t('studio_workspace.brief_free', 'Choose a distinctive layout, typography, colour and visualisations for this workflow.')
@@ -41,17 +44,17 @@ export function prepareBrief(t: TranslateFn, request: string, direction: Directi
             : t('studio_workspace.brief_preset', 'Start from the {preset} preset. Adapt the layout, typography and visual details to this workflow.', { preset: direction });
     const first = direction !== 'free' && source
         ? t('studio_workspace.brief_first', 'If the app is blank, apply the {preset} preset to it.', { preset: direction }) : '';
-    const data = source?.kind === 'model' || source?.linked ? t('studio_workspace.brief_read', 'Use read-only bindings for this table.') : '';
-    const finish = t('studio_workspace.brief_finish', 'Use Bee Flow bindings and role checks. Test the interactions, empty states and narrow layout.');
+    const data = source?.kind === 'model' || source?.linked ? t('studio_visual.brief_read', 'Keep this table read-only.') : '';
+    const finish = t('studio_visual.brief_result', 'Keep temporary choices on the screen. Connect data and actions where needed. Respect access permissions. Check the controls, phone layout and empty states.');
     const instructions = [look, first, implementation(t, method, !!source, canCode), data, finish].filter(Boolean);
-    return { intro, request: request.trim(), instructions, method, direction };
+    return { intro, ...sourceInfo, request: request.trim(), instructions, method, direction };
 }
 
 export type PreparedBrief = ReturnType<typeof prepareBrief>;
 
 /** Reassemble the visible settings with the author's edited request on send. */
 export function briefText(brief: PreparedBrief, request = brief.request) {
-    return [brief.intro, request.trim(), brief.instructions.join(' ')].join('\n\n');
+    return [brief.sentIntro || brief.intro, request.trim(), brief.instructions.join(' ')].join('\n\n');
 }
 
 export function starterIdeas(t: TranslateFn, source?: ScreenSource) {

@@ -4,6 +4,11 @@
 type Json = any;
 
 declare namespace DbRow {
+    /** Row of `_bf_business_rules`. */
+    interface BfBusinessRules {
+        id: number;
+        policy: string;
+    }
     /** Row of `_bf_erase_marks`. */
     interface BfEraseMarks {
         n: string;
@@ -45,6 +50,10 @@ declare namespace DbRow {
         step_id: string | null;
         subject_hashes: Json | null;
         table_id: string;
+    }
+    /** Row of `_bf_submissions`. */
+    interface BfSubmissions {
+        key: string;
     }
     /** Row of `_bf_suppressed`. */
     interface BfSuppressed {
@@ -3697,7 +3706,9 @@ declare namespace DbRow {
     }
     /** Row of `studio_app_attachments`. */
     interface StudioAppAttachments {
+        active_binds: number;
         app_id: string;
+        bind_revision: number;
         created_at: Date;
         field_key: string | null;
         id: string;
@@ -3709,6 +3720,7 @@ declare namespace DbRow {
         sha256: string;
         size: string;
         updated_at: Date;
+        uploaded_by_user: string | null;
         uploaded_by_visitor: string | null;
     }
     /** Row of `studio_app_builder_sessions`. */
@@ -4215,9 +4227,11 @@ declare namespace DbRow {
         confirmed_by: string | null;
         created_at: Date;
         created_by: string | null;
+        draft_change: Json | null;
         id: string;
         intent: string | null;
         kind: string;
+        last_release: Json | null;
         last_run_at: Date | null;
         last_run_id: string | null;
         last_status: string | null;
@@ -4228,6 +4242,7 @@ declare namespace DbRow {
         target: Json;
         target_key: string;
         touch: Json | null;
+        undone_at: Date | null;
         updated_at: Date;
         updated_by: string | null;
     }

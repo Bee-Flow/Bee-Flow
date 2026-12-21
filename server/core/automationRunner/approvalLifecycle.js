@@ -193,8 +193,8 @@ async function announceExpiredApproval(ap, continued = false) {
         approvalId: ap.id, runId: ap.runId, stepId: ap.stepId,
         decidedBy: null, decision: 'expired', source: 'reaper',
     }).catch((e) => bestEffort('core/automationRunner/approvalLifecycle:announceExpiredApproval', e));
-    runnerPort('approvals').dispatchApprovalDecided(ap);
-    await runnerPort('approvals').runOnDecidedHook(ap);
+    const hook = await runnerPort('approvals').runOnDecidedHook(ap);
+    runnerPort('approvals').dispatchApprovalDecided(ap, { updateFailed: !!hook?.error });
     // A deployment gate that ran out of time cancels its deployment. A store
     // call; the runner's reconcileAwaitingApprovals backstops a failure.
     if (ap.source === 'deployment') {

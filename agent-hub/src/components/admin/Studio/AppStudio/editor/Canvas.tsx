@@ -6,6 +6,8 @@ import AppDataScope from '../runtime/AppDataScope';
 import { BrowserRunProvider, useBrowserRunStore } from '../runtime/BrowserRunContext';
 import { mergeFormValues } from '../runtime/formValues';
 import useActionRunner from '../runtime/useActionRunner';
+import useRunNavigation from '../runtime/useRunNavigation';
+import { reachable } from '../runtime/screenRoute';
 import useConfirmDialog from '../runtime/useConfirmDialog';
 import { useAppEditor } from '../state/AppEditorContext';
 import './editor.css';
@@ -46,7 +48,7 @@ export default function Canvas(props: CanvasProps) {
 }
 
 function CanvasContent({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: CanvasProps) {
-    const { definition, screenId, mode, previewUser, dispatch } = useAppEditor();
+    const { definition, screenId, mode, previewRole, previewUser, dispatch } = useAppEditor();
     // The shell's autosave flush — preview needs the server to be looking at
     // the same draft it is before it runs a step by ordinal.
     const chrome = useEditorChrome();
@@ -55,7 +57,11 @@ function CanvasContent({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: 
     // forms published by AppForm, screen params from navigate-with-params, vars
     // lifted out of the action runner.
     const [forms, setForms] = useState({});
-    const [screenParams, setScreenParams] = useState({});
+    const role = mode === 'preview' ? previewRole : null;
+    const show = useCallback((sid: string) => dispatch({ type: 'set_screen', screenId: sid }), [dispatch]);
+    const { screenParams, handleNavigate: onNavigate } = useRunNavigation({
+        definition, urlRoute: false, homeScreenId: null, previewRole: role || 'owner', onNavigate: show, initialScreenParams: null,
+    });
     // Same fold as the run surface (mergeFormValues), unchanged values included:
     // publishing what the scope already has must not re-memo buildScope.
     // The inspector's "Test with what is on screen" reads the SAME values from
@@ -68,14 +74,6 @@ function CanvasContent({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: 
         setForms((prev) => mergeFormValues(prev, formName, values));
         screenValues?.publish(formName, values);
     }, [screenValues]);
-
-    const onNavigate = useCallback(
-        (sid: string, params?: unknown) => {
-            setScreenParams(params && typeof params === 'object' ? params : {});
-            dispatch({ type: 'set_screen', screenId: sid });
-        },
-        [dispatch],
-    );
 
     // A house-style modal confirm for `confirm` steps (default is window.confirm).
     const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -122,7 +120,8 @@ function CanvasContent({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: 
         <BrowserRunProvider value={browseStore}>
         <AppDataScope
             appId={app?.id}
-            definition={definition}
+            definition={!role || reachable(definition, screenId, role) ? definition : null}
+            sectionRole={role || undefined}
             screenId={screenId}
             sample={mode === 'edit'}
             draft

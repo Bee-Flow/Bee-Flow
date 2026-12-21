@@ -1,0 +1,34 @@
+/* Studio's conversation lives in the resizable 280–480px editor column. Keep
+   prose aligned with the canvas and let a long name wrap before a control. */
+.studio-conversation {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+}
+.studio-conversation :where(button, summary, input, [role="region"]):focus-visible {
+    outline: 2px solid var(--type-ai);
+    outline-offset: -2px;
+}
+.studio-conversation .studio-answer {
+    font-size: 0.875rem;
+    line-height: 1.55;
+}
+.studio-conversation .studio-answer :is(p, ol, ul, blockquote) {
+    margin-block: 0.55em;
+    font: inherit;
+}
+.studio-conversation .studio-answer :is(h1, h2, h3, h4) {
+    margin-block: 0.85em 0.35em;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+}
+.studio-conversation .studio-answer :is(ul, ol) {
+    padding-inline-start: 1.3em;
+}
+.studio-conversation .studio-answer > :first-child { margin-block-start: 0; }
+.studio-conversation .studio-answer > :last-child { margin-block-end: 0; }
+.studio-conversation .studio-answer .table-wrapper {
+    max-width: 100%;
+    overflow-x: auto;
+}

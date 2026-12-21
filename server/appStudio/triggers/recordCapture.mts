@@ -91,7 +91,7 @@ function build(segments: Segment[], armed: Array<Armed | null>, d: OutboxDeps): 
         const a = armed[i];
         const before = a && a.event !== 'create' ? push(reads(a)) : [];
         const writes = push(segment.statements);
-        const after = a && a.event !== 'delete' ? push(reads(a)) : [];
+        const after = a && a.event !== 'delete' ? push(reads(a).map(s => ({ ...s, captureAfter: a.table.id }))) : [];
         return { armed: a, before, writes, after };
     });
     return { statements, slots };

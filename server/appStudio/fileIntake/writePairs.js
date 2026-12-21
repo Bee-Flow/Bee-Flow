@@ -69,6 +69,7 @@ async function writePairs(app, model, step, pairs, {
         // narrow the match so two orders never collide on the same part number.
         const baseCol = Object.entries(mapping).find(([, out]) => out === 'base_name')?.[0] || null;
         const writeToRows = require(WRITE_TO_ROWS);
+        writeToRows.requireAtomicWrite(model, table, pairs.length);
         const run = { ctx, viewer, resolveValue: (/** @type {unknown} */ b) => resolveBinding(b, ctx, scope) };
         const prep = await prepareKeyAndReplace(app, model, table, step.writeTo, { constants, baseCol, run });
         if (prep.ok === false) return prep;

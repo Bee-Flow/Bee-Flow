@@ -839,16 +839,6 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/chat/AppBuilderActivity.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
-  "src/components/admin/Studio/AppStudio/chat/BuilderChatPane.autoSend.test.jsx": {
-    "import/order": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/chat/BuilderChatPane.tsx": {
     "complexity": {
       "count": 1
@@ -860,17 +850,7 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/chat/BuilderComposer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/chat/PlanCard.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/admin/Studio/AppStudio/chat/WhatChanged.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
@@ -883,21 +863,10 @@
   "src/components/admin/Studio/AppStudio/chat/useBuildCue.ts": {
     "complexity": {
       "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
     }
   },
   "src/components/admin/Studio/AppStudio/chat/useBuilderTurn.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/admin/Studio/AppStudio/editor/BuildBanner.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1376,9 +1345,6 @@
   },
   "src/components/admin/Studio/AppStudio/runtime/AppShell.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

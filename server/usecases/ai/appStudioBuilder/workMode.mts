@@ -4,7 +4,7 @@
  * A port of the minimal part of the automation builder's work modes
  * (usecases/ai/automationBuilder/workMode.js, modeRules.mts): the question card
  * (app_ask_questions), the per-mode rules, the note that tells the model what
- * became of its last questions, and the discuss-mode gate. No preview/apply
+ * became of its last questions, and the gates before a change. No preview/apply
  * proposals, no handover, no datatable questions, no 'approve' mode.
  *
  * Without `workMode` nothing here runs: no tool is offered and no note is added.
@@ -13,9 +13,8 @@
  * the cached prefix, so a mode never changes them. app_ask_questions is
  * offered in EVERY work mode (one tools array for all four, so switching mode
  * between turns keeps the cache), the mode's directive travels as a machine
- * note in the user message (turnNotes.renderWorkModeNote), and discuss is
- * enforced by REFUSING a call with a clear tool error (gateWorkModeCall), not
- * by removing tools.
+ * note in the user message (turnNotes.renderWorkModeNote). The server checks
+ * the mode and approval before each call (gateWorkModeCall).
  */
 
 import { createRequire } from 'node:module';
@@ -85,6 +84,11 @@ export function questionLimit(mode: WorkMode, approved: boolean): number {
 
 /** Does this mode ask first and propose a plan before it builds? */
 export const asksFirst = (mode: unknown): boolean => mode === 'plan' || mode === 'describe';
+
+/** Both tool execution and automatic finalization must wait for the same approval. */
+export function allowsBuild(mode: unknown, approved: boolean): boolean {
+    return mode !== 'discuss' && (!asksFirst(mode) || approved);
+}
 
 export type DirectiveInput = {
     mode: WorkMode;
@@ -210,7 +214,7 @@ export function askQuestions(args: unknown, { mode, approved, closed }: AskInput
     };
 }
 
-// ── Discuss: fail closed ─────────────────────────────────────────────
+// ── Before a change ──────────────────────────────────────────────────
 
 const DISCUSS_REFUSAL = 'Discuss mode (just advise): the app stays unchanged, so this tool is not available. Answer in text; describe any change as a suggestion and say that nothing was changed.';
 
@@ -222,15 +226,30 @@ export const DISCUSS_READ_TOOLS: ReadonlySet<string> = new Set([
     'app_search_documents', 'app_read_document', 'app_list_automations', 'app_inspect_automation',
     'app_list_templates', 'app_dry_run', 'app_screenshot',
     // A test run changes nothing in the app either: it runs in a test world and only notes its outcome.
-    'app_list_tests', 'app_run_tests',
+    'app_list_tests', 'app_run_tests', 'app_list_business_rules',
     // The Data area's reads and checks: a preview, a checked column proposal (saves nothing), a measure's figures, the runs.
     'app_preview_recipe', 'app_propose_column', 'app_query_measures', 'app_preview_analysis', 'app_list_data_runs',
 ]);
 
+const PLAN_TOOLS = new Set(['app_ask_questions', 'app_propose_plan', 'app_code_list', 'app_code_read', 'app_code_types']);
+
 /** The refusal for a tool call in `mode`, or null when the call may run. */
-export function gateWorkModeCall(name: string, mode: WorkMode): string | null {
-    if (mode !== 'discuss') return null;
-    return DISCUSS_READ_TOOLS.has(name) ? null : DISCUSS_REFUSAL;
+export function gateWorkModeCall(name: string, mode: WorkMode, approved = false): string | null {
+    if (allowsBuild(mode, approved) || DISCUSS_READ_TOOLS.has(name)) return null;
+    if (mode === 'discuss') return DISCUSS_REFUSAL;
+    return PLAN_TOOLS.has(name) ? null : 'Wait for the user to approve the plan before changing the app. Read the draft, then call app_ask_questions or app_propose_plan.';
+}
+
+// The Data area has its own menu and individual confirmations (dataTurn.mts).
+// Only reads, checks and proposals the user applies can run before approval.
+const DATA_PREVIEWS = new Set(['app_inspect_source', 'app_model_shape', 'app_propose_model', 'app_table_speed', 'app_propose_speed']);
+
+export function isDataPreview(name: string, args: unknown): boolean {
+    if (DISCUSS_READ_TOOLS.has(name) || DATA_PREVIEWS.has(name)) return true;
+    if (!args || typeof args !== 'object') return false;
+    // app_run_data_job never saves the draft. A trial or status lookup also queues no load.
+    const a = args as Record<string, unknown>;
+    return name === 'app_run_data_job' && (a.mode === 'trial' || a.status === true);
 }
 
 // ── The next turn ────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { controlSurfaceClass, CONTROL_BORDER_STRONG, FOCUS_RING } from '@/components/automation/Builder/flow/settings/formStyles';
 import AppIcon from '@/components/icons/AppIcon';
@@ -131,9 +131,11 @@ export const INPUT_CLS = controlSurfaceClass(
 );
 
 export function TextField({ label, value, onChange, placeholder, hint, disabled = false, type = 'text' }: TextFieldProps) {
+    const id = useId();
     return (
-        <FormField label={label} hint={hint}>
+        <FormField htmlFor={id} label={label} hint={hint}>
             <input
+                id={id}
                 type={type}
                 className={INPUT_CLS}
                 value={value ?? ''}
@@ -154,9 +156,11 @@ export function TextField({ label, value, onChange, placeholder, hint, disabled 
  * (the browser shows the first option) rather than inventing an entry.
  */
 export function SelectField({ label, value, onChange, options, hint, disabled = false, ariaLabel }: SelectFieldProps) {
+    const id = useId();
     return (
-        <FormField label={label} hint={hint}>
+        <FormField htmlFor={id} label={label} hint={hint}>
             <select
+                id={id}
                 className={INPUT_CLS}
                 value={value ?? ''}
                 onChange={(e) => onChange(e.target.value)}
@@ -172,9 +176,11 @@ export function SelectField({ label, value, onChange, options, hint, disabled = 
 }
 
 export function TextAreaField({ label, value, onChange, placeholder, hint, rows = 3, disabled = false }: TextAreaFieldProps) {
+    const id = useId();
     return (
-        <FormField label={label} hint={hint}>
+        <FormField htmlFor={id} label={label} hint={hint}>
             <textarea
+                id={id}
                 className={`${INPUT_CLS} resize-y`}
                 value={value ?? ''}
                 onChange={(e) => onChange(e.target.value)}
@@ -188,9 +194,11 @@ export function TextAreaField({ label, value, onChange, placeholder, hint, rows 
 
 /** Numeric field; an empty input commits null (the "unset" prop value). */
 export function NumberField({ label, value, onChange, placeholder, hint, disabled = false, step }: NumberFieldProps) {
+    const id = useId();
     return (
-        <FormField label={label} hint={hint}>
+        <FormField htmlFor={id} label={label} hint={hint}>
             <input
+                id={id}
                 type="number"
                 className={INPUT_CLS}
                 value={value ?? ''}

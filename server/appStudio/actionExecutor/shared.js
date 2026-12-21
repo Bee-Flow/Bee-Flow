@@ -11,6 +11,7 @@
 const { CURRENT_USER_KEYS, seedVariableDefaults } = require('../componentSpecs');
 const { tryEvaluate } = require('../../shared/expr/index.mjs');
 const { applyDerivedVariables } = require('../../shared/appDefinition/variableScopes.mjs');
+const { uploadAuthor } = require('../actionFileAccess.mts');
 
 // Hygiene ceiling on how many column bindings one record write resolves. Far
 // above any real table (dataModel caps fields at 100) — just an abuse guard.
@@ -252,6 +253,7 @@ async function storeStudioAttachment({ app, step, ctx, scope, buffer, contentTyp
     const studioAppDataStore = require('../../stores/studioAppDataStore');
     const ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
         recordId: attachToRecordId || null,
+        ...uploadAuthor(ctx),
         fieldKey: attachToRecordId ? fieldKey : null,
         mimeType: contentType,
         sha256,

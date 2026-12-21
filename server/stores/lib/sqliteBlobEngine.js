@@ -64,7 +64,7 @@ const { DEFAULT_STATEMENT_ROW_CAP } = require('./appEngineLimits.mts');
  *   workDir: string, buildKey: (ownerId: string, id: string) => string, metaTable: string, logPrefix: string,
  *   entityLabel: string, storage: Pick<typeof import('../storageStore'), 'isAvailable' | 'streamFile' | 'uploadFile' | 'deleteFile'>,
  *   runQuery: typeof import('../../db').run, assertServable?: (ownerId: string, id: string) => Promise<unknown>,
- *   statementTimeoutMs?: number, rowCap?: () => number,
+ *   businessRules?: boolean, statementTimeoutMs?: number, rowCap?: () => number,
  * }} config
  *   workDir: absolute dir for local .db materialisation (wrapper resolves its env-var fallback).
  *   buildKey: (ownerId, id) => RustFS object key. metaTable: Postgres table for the db_sha256/db_size
@@ -77,7 +77,7 @@ const { DEFAULT_STATEMENT_ROW_CAP } = require('./appEngineLimits.mts');
  *   rows one statement hands back, asked per statement (Infinity = no cap; default
  *   DEFAULT_STATEMENT_ROW_CAP, appEngineLimits.mts).
  */
-function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery, assertServable, statementTimeoutMs, rowCap = () => DEFAULT_STATEMENT_ROW_CAP } = /** @type {NonNullable<Parameters<typeof createSqliteBlobEngine>[0]>} */ ({})) {
+function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery, assertServable, businessRules = false, statementTimeoutMs, rowCap = () => DEFAULT_STATEMENT_ROW_CAP } = /** @type {NonNullable<Parameters<typeof createSqliteBlobEngine>[0]>} */ ({})) {
     if (!workDir || typeof buildKey !== 'function' || !metaTable || !logPrefix || !entityLabel
         || !storage || typeof runQuery !== 'function') {
         throw new Error('createSqliteBlobEngine requires workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery');
@@ -118,7 +118,7 @@ function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entit
 
     // ── Public API (module-internal — see security note at top) ─────
     const { getReadHandle, query, schema } = createReadApi({ getHandle, runner, rowCap });
-    const { getWriteHandle, exec, batch, applyMigration } = createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap });
+    const { getWriteHandle, exec, batch, applyMigration } = createWriteApi({ businessRules, getHandle, scheduleFlush, entityLabel, runner, rowCap });
     const { sizeBytes, reset } = createStorageOps({ handles, localPathFor, dbKey, storage, runQuery, metaTable, entityLabel });
     const { flush, invalidate, closeAll: closeHandles } = createCloseOps({ handles, localPathFor, flushNow, logPrefix, entityLabel });
 

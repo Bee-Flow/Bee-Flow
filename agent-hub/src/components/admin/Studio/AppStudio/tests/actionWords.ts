@@ -73,7 +73,7 @@ function dataWordsOf(data: DataInfo | undefined, t: TranslateFn): Record<string,
 export function testAbout(test: Pick<TestSummary, 'target' | 'label' | 'labelKey' | 'labelValues'>, words: Record<string, string>, t: TranslateFn): string {
     const id = typeof test.target.actionId === 'string' ? test.target.actionId : '';
     if (id && Object.hasOwn(words, id)) return words[id];
-    for (const kind of ['source', 'table', 'measure'] as const) {
+    for (const kind of ['source', 'table', 'measure', 'component'] as const) {
         const ref = typeof test.target[kind] === 'string' ? `${kind}:${test.target[kind]}` : '';
         if (ref && Object.hasOwn(words, ref)) return words[ref];
     }

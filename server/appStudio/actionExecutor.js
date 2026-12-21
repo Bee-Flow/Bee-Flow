@@ -58,6 +58,7 @@ const { executeDataStep } = require('./actionExecutor/dispatch');
 
 module.exports = {
     executeDataStep,
+    decisionWrite: require('./actionExecutor/approvalWrite.mts').decisionWrite,
     writeRecord,
     // The batch sibling — the choke point connectorSync writes every synced row
     // through, so it must be reachable from outside this module.

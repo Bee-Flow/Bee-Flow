@@ -2,7 +2,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { run, getAll, withTransaction } = require('../../db');
+const { getAll, withTransaction } = require('../../db');
 const { lockAttachmentBlob } = require('./attachments');
 const { initDB } = require('./schema');
 const { ASSET_FIELD_KEY } = require('../lib/retentionAttachmentOutbox.mts');
@@ -13,22 +13,42 @@ const { ASSET_FIELD_KEY } = require('../lib/retentionAttachmentOutbox.mts');
  * @param {string} appId
  * @param {string} ownerId
  * @param {string[]} ids
+ * @param {() => Promise<Set<string>>} readReferences Check app records after taking the ledger snapshot.
+ * @returns {Promise<string[]>} IDs to leave queued because a record writer reserved them.
  */
-async function stageRetentionAttachments(appId, ownerId, ids) {
-    if (!ids.length) return;
+async function stageRetentionAttachments(appId, ownerId, ids, readReferences) {
+    if (!ids.length) return [];
     await initDB();
-    await run(
-        `WITH retired AS (
-            DELETE FROM studio_app_attachments
-            WHERE app_id = $1 AND owner_user_id = $2 AND id = ANY($3::text[])
-              AND (field_key IS DISTINCT FROM $4 OR NULLIF(record_id, '') IS NOT NULL)
-            RETURNING sha256
-         )
-         INSERT INTO studio_app_retention_blobs (app_id, owner_user_id, sha256, revision)
-         SELECT DISTINCT $1, $2, sha256, $5 FROM retired WHERE sha256 ~ '^[0-9a-f]{64}$'
-         ON CONFLICT (app_id, owner_user_id, sha256) DO UPDATE SET revision = EXCLUDED.revision`,
-        [appId, ownerId, ids, ASSET_FIELD_KEY, randomUUID()],
+    const snapshot = await getAll(
+        `SELECT id, bind_revision, active_binds FROM studio_app_attachments
+         WHERE app_id = $1 AND owner_user_id = $2 AND id = ANY($3::text[])
+           AND (field_key IS DISTINCT FROM $4 OR NULLIF(record_id, '') IS NOT NULL)`,
+        [appId, ownerId, ids, ASSET_FIELD_KEY],
     );
+    // A save can start and finish while the separate app database is scanned.
+    // Its revision change must win even if the reservation is already released.
+    const held = await readReferences();
+    const free = snapshot.filter(row => !held.has(row.id));
+    const candidates = free.filter(row => row.active_binds === 0);
+    if (!candidates.length) return free.map(row => row.id);
+    const removed = await getAll(
+        `WITH retired AS (
+            DELETE FROM studio_app_attachments AS a
+            USING unnest($3::text[], $4::integer[]) AS expected(id, rev)
+            WHERE a.app_id = $1 AND a.owner_user_id = $2 AND a.id = expected.id
+              AND a.active_binds = 0 AND a.bind_revision = expected.rev
+              AND (a.field_key IS DISTINCT FROM $6 OR NULLIF(a.record_id, '') IS NOT NULL)
+            RETURNING a.id, a.sha256
+         ), staged AS (
+            INSERT INTO studio_app_retention_blobs (app_id, owner_user_id, sha256, revision)
+            SELECT DISTINCT $1, $2, sha256, $5 FROM retired WHERE sha256 ~ '^[0-9a-f]{64}$'
+            ON CONFLICT (app_id, owner_user_id, sha256) DO UPDATE SET revision = EXCLUDED.revision
+         )
+         SELECT id FROM retired`,
+        [appId, ownerId, candidates.map(row => row.id), candidates.map(row => row.bind_revision), randomUUID(), ASSET_FIELD_KEY],
+    );
+    const retired = new Set(removed.map(row => row.id));
+    return free.map(row => row.id).filter(id => !retired.has(id));
 }
 
 /**

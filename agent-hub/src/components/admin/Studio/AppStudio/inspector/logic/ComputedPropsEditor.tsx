@@ -1,4 +1,5 @@
 import { Plus, X } from 'lucide-react';
+import { hasFixedFrameProps } from '@shared/appDefinition/codeOps.mjs';
 import { useState } from 'react';
 import FormulaField from './FormulaField';
 import { useCatalogComponents } from '../panels/SpecPanel';
@@ -46,16 +47,16 @@ export default function ComputedPropsEditor({ node, value, onChange, definition 
     // hard validation error server-side, so it must never reach node.computed.
     const [blankKeys, setBlankKeys] = useState<string[]>([]);
 
-    // Props eligible to compute: everything the type declares MINUS binding
-    // props (those have their own richer editor) and props already computed.
+    // Existing frame formulas are removable, but may no longer be added or edited.
+    const fixed = hasFixedFrameProps(node.type);
     const specProps: Record<string, { type?: string }> = catalog?.[node?.type]?.props
         || inferProps(getComponentEntry(node?.type)?.defaultProps);
     const entries = [
         ...Object.entries(computed).map(([k, v]) => [k, exprOf(v)]),
-        ...blankKeys.filter((k) => !(k in computed)).map((k) => [k, '']),
+        ...blankKeys.filter((k) => !fixed && !(k in computed)).map((k) => [k, '']),
     ];
     const bound = new Set(entries.map(([k]) => k));
-    const available = Object.entries(specProps)
+    const available = fixed ? [] : Object.entries(specProps)
         .filter(([k, fs]) => fs?.type !== 'binding' && !bound.has(k))
         .map(([k]) => k);
 
@@ -102,7 +103,7 @@ export default function ComputedPropsEditor({ node, value, onChange, definition 
                             className={INPUT_CLS}
                             value={key}
                             onChange={(e) => renameKey(key, e.target.value)}
-                            disabled={disabled}
+                            disabled={disabled || fixed}
                             aria-label={t('studio_apps_insp.logic.computed_property', 'Computed property')}
                         >
                             <option value={key}>{specPropLabel(key, t)}</option>
@@ -118,7 +119,7 @@ export default function ComputedPropsEditor({ node, value, onChange, definition 
                         definition={definition}
                         node={node}
                         placeholder={t('studio_apps_insp.logic.computed_placeholder', "e.g. item.status == 'done' ? 'Done' : 'Open'")}
-                        disabled={disabled}
+                        disabled={disabled || fixed}
                     />
                 </div>
             ))}

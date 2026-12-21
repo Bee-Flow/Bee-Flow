@@ -3,6 +3,9 @@ import { roleAllows } from '../roleGate';
 export interface NavScreen {
     id: string;
     name?: string;
+    menuLabel?: string | null;
+    /** Full title when navigation displays the shorter label. */
+    title?: string;
     icon?: string | null;
     description?: string | null;
     showInNav?: boolean;
@@ -53,7 +56,8 @@ export interface NavDefinition {
  *     group order (that is also the flattened tabs order).
  */
 export function navModel(definition: NavDefinition | null | undefined, previewRole: string | null = null): NavModel {
-    const screens = definition?.screens || [];
+    const screens = (definition?.screens || []).map(s => s?.menuLabel && typeof s.menuLabel === 'string'
+        ? { ...s, title: s.name, name: s.menuLabel.trim().slice(0, 40) || s.name } : s);
     const navScreens = screens.filter((s) => s && s.showInNav !== false && roleAllows(s, previewRole));
     const rawGroups = Array.isArray(definition?.nav?.groups) ? definition.nav.groups : [];
     const claimed = new Set<string>();
