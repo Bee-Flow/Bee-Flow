@@ -192,24 +192,22 @@ function sumUsage(a, b) {
  * `rawArguments` is the argument string as it arrived (null when the
  * provider handed up an object), for a repair round that quotes it back.
  *
- * Nothing here throws. An unparsable argument string is logged with up to
- * 4 kB of it — the compose failures of 2026-09-17 were invisible until then
- * — and an object that parsed but looks garbled is logged as such while the
- * caller still gets it (the tool's own validation decides).
+ * A parse failure can log up to 4 kB for diagnosis unless the caller
+ * disables content logging. The caller still validates parsed arguments.
  *
  * @param {any} result   - what adapter.chat returned
  * @param {string} toolName - the forced tool's function name
- * @param {{ modelId?: string }} [ctx] - for the log line only
+ * @param {{ modelId?: string, logResponseContent?: boolean }} [ctx] - private surfaces must disable response excerpts
  * @returns {{ structured: any|null, content: string|null, usage: any|undefined, raw: any,
  *             stopReason: string|null, rawArguments: string|null }}
  */
-function extractForcedResult(result, toolName, { modelId = '?' } = {}) {
+function extractForcedResult(result, toolName, { modelId = '?', logResponseContent = true } = {}) {
     const stopReason = readStopReason(result);
     const fromCall = parseToolCallArgsDetailed(_forcedCall(result, toolName));
     const read = fromCall.structured
         ? { structured: fromCall.structured, source: fromCall.repaired ? 'tool_call (loose parse)' : 'tool_call', rawArguments: fromCall.rawArguments }
-        : _readWithoutCall(result, toolName, fromCall.rawArguments);
-    _logForcedRead(read, `[LLMClient] forced tool ${toolName} on ${modelId}`, stopReason || '?');
+        : _readWithoutCall(result, toolName, fromCall.rawArguments, logResponseContent);
+    if (logResponseContent) _logForcedRead(read, `[LLMClient] forced tool ${toolName} on ${modelId}`, stopReason || '?');
     return {
         structured: read.structured || null,
         content: result?.content ?? null,
@@ -230,9 +228,10 @@ function _forcedCall(result, toolName) {
  * No parsable tool call: a call written as text, then a JSON answer body.
  * The raw arguments of the real call, when there were any, stay the raw.
  * @param {{ content?: unknown, thinking?: unknown } | null | undefined} result @param {string} toolName @param {string | null} rawArguments
+ * @param {boolean} logResponseContent
  */
-function _readWithoutCall(result, toolName, rawArguments) {
-    const written = forcedCallWrittenAsText(result, toolName);
+function _readWithoutCall(result, toolName, rawArguments, logResponseContent) {
+    const written = forcedCallWrittenAsText(result, toolName, logResponseContent);
     if (written) return { structured: written.structured, source: `written as text in the ${written.from}`, rawArguments: rawArguments ?? written.rawArguments };
     const structured = _parseJsonContent(result?.content);
     return { structured, source: structured ? 'content' : null, rawArguments };
@@ -320,7 +319,7 @@ class LLMClient {
      *   and `rawArguments` (the argument string as it arrived, null for an
      *   object or the native route) are additive — see extractForcedResult.
      */
-    async chatForcedTool(modelId, messages, toolDef, { rateLimit, ...options } = /** @type {any} */ ({})) {
+    async chatForcedTool(modelId, messages, toolDef, { rateLimit, logResponseContent, ...options } = /** @type {any} */ ({})) {
         const resolved = await this._resolve(modelId);
         const { apiKey, baseUrl, adapter, project, location, serviceAccountKey } = resolved;
         const providerOpts = { project, location, serviceAccountKey };
@@ -364,7 +363,7 @@ class LLMClient {
         if (adapter instanceof LocalProvider && schema) {
             try {
                 const viaGrammar = await chatVia(rateLimit, adapter, apiKey, baseUrl, modelId, messages, { ...forcedOpts, forcedTool: toolDef });
-                const read = extractForcedResult(viaGrammar, toolName, { modelId });
+                const read = extractForcedResult(viaGrammar, toolName, { modelId, logResponseContent });
                 if (read.structured) return read;
                 log.warn(`[LLMClient] forced tool ${toolName} on ${modelId}: the grammar route gave nothing parseable (stop=${read.stopReason}); trying the tool route once`);
             } catch (e) {
@@ -380,7 +379,7 @@ class LLMClient {
         // into its reasoning, instead of a tool call (see providers/local.js). Every shape
         // seen is read by extractForcedResult; `structured: null` for an answer that sat
         // in `content` made every caller report "the model answered nothing".
-        const read = extractForcedResult(result, toolName, { modelId });
+        const read = extractForcedResult(result, toolName, { modelId, logResponseContent });
         if (read.structured || !shouldRetryUnforced(adapter, modelId, read)) return read;
 
         // A model that refuses a forced tool_choice (Claude Sonnet 5.5 /
@@ -399,7 +398,7 @@ class LLMClient {
                 : 'Call one of the provided tools now with your answer. Do not reply in plain text.',
         });
         const retried = await chatVia(rateLimit, adapter, apiKey, baseUrl, modelId, retryMessages, forcedOpts);
-        const second = extractForcedResult(retried, toolName, { modelId });
+        const second = extractForcedResult(retried, toolName, { modelId, logResponseContent });
         // Both rounds were billed; a caller that books usage must see both.
         return second.structured ? { ...second, usage: sumUsage(result?.usage, retried?.usage) } : read;
     }

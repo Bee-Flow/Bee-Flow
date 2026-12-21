@@ -338,13 +338,15 @@ const ORG_ADMIN_REQUIRED = 'Organization admin access required';
  *     other org is a 403; naming their own changes nothing.
  * A repeated `?orgId` is a 400 for everyone. The 400/403/404 of `?orgId` go
  * to `next(err)` as HttpError (same `error` text as the 403 below).
+ * A fixed callback can supply the session's choice under the same checks.
+ * @param {{ sessionOrgId?: (req: import('express').Request) => string | null }} [options]
  */
-function requirePrimaryOrgAdmin() {
+function requirePrimaryOrgAdmin({ sessionOrgId } = {}) {
     return tagGate(async (req, res, next) => {
         if (!req.session?.user) return res.status(401).json({ error: 'Unauthorized' });
         /** @type {string | null} */
         let named;
-        try { named = namedOrgIdOf(req); } catch (err) { return next(err); }
+        try { named = namedOrgIdOf(req) ?? sessionOrgId?.(req) ?? null; } catch (err) { return next(err); }
         if (named && isSuperAdmin(req)) {
             if (!(await userStore.getOrganization(named))) {
                 return next(new HttpError(404, 'organization_not_found', 'Organization not found'));

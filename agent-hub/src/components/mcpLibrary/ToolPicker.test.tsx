@@ -45,7 +45,7 @@ function renderPicker(tools: McpTool[] = MIXED, initial: string[] = [], extra: {
 const box = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}(?![a-z0-9_])`) });
 const shownNames = () => screen.getAllByRole('checkbox').map(c => c.closest('label')?.querySelector('code')?.textContent);
 
-it('All, Only read-only and None replace the selection, in the server\'s order', async () => {
+it('All, Select read-only and None replace the selection, in the server\'s order', async () => {
     const { user, onChange } = renderPicker(MIXED, ['write_file']);
     expect(screen.getByText('1 of 4 switched on')).toBeInTheDocument();
 
@@ -53,7 +53,7 @@ it('All, Only read-only and None replace the selection, in the server\'s order',
     expect(onChange).toHaveBeenLastCalledWith(['read_file', 'write_file', 'drop_table', 'mystery']);
     expect(screen.getByText('4 of 4 switched on')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Only read-only' }));
+    await user.click(screen.getByRole('button', { name: 'Select read-only' }));
     expect(onChange).toHaveBeenLastCalledWith(['read_file']);
     expect(box('read_file')).toBeChecked();
     expect(box('write_file')).not.toBeChecked();
@@ -63,9 +63,9 @@ it('All, Only read-only and None replace the selection, in the server\'s order',
     expect(screen.getByText('0 of 4 switched on')).toBeInTheDocument();
 });
 
-it('offers "Only read-only" only when some tool says it only reads', () => {
+it('offers "Select read-only" only when some tool says it only reads', () => {
     renderPicker([tool('a', { readOnly: false }), tool('b')]);
-    expect(screen.queryByRole('button', { name: 'Only read-only' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select read-only' })).not.toBeInTheDocument();
 });
 
 it('toggling a tool keeps the selection in the server\'s order, not the click order', async () => {
@@ -91,10 +91,10 @@ it('shows the server\'s hints: destructive wins over read/write, and a tool that
 
 it('notes how many tools do not say whether they change data, singular and plural', () => {
     const { unmount } = render(<ToolPicker tools={MIXED} selected={[]} onChange={() => {}} />);
-    expect(screen.getByText('1 tool does not say whether it changes data. Leave it off if you are unsure.')).toBeInTheDocument();
+    expect(screen.getByText('1 action does not say whether it changes data. Leave it off if you are unsure.')).toBeInTheDocument();
     unmount();
     render(<ToolPicker tools={[tool('a'), tool('b')]} selected={[]} onChange={() => {}} />);
-    expect(screen.getByText('2 tools do not say whether they change data. Leave them off if you are unsure.')).toBeInTheDocument();
+    expect(screen.getByText('2 actions do not say whether they change data. Leave them off if you are unsure.')).toBeInTheDocument();
 });
 
 it('says nothing about unlabelled tools when every tool says what it does', () => {
@@ -124,7 +124,7 @@ it('has no search for a short list', () => {
 
 it('searches a long list by name and description; a search with no match can be cleared', async () => {
     const { user } = renderPicker(MANY);
-    const search = screen.getByRole('searchbox', { name: 'Search tools' });
+    const search = screen.getByRole('searchbox', { name: 'Search actions' });
 
     await user.type(search, 'TOOL_3');
     expect(shownNames()).toEqual(['tool_3']);
@@ -135,16 +135,41 @@ it('searches a long list by name and description; a search with no match can be 
     await user.clear(search);
     await user.type(search, 'nothing like this');
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    expect(screen.getByText(/No tool matches\./)).toBeInTheDocument();
+    expect(screen.getByText(/No action matches\./)).toBeInTheDocument();
     const list = screen.getByRole('list');
     await user.click(within(list).getByRole('button', { name: 'Clear the search' }));
     expect(search).toHaveValue('');
     expect(screen.getAllByRole('checkbox')).toHaveLength(10);
 });
 
-it('"All" during a search still switches on every tool, not only the ones shown', async () => {
+it('bulk selection during a search affects only the matching actions', async () => {
     const { user, onChange } = renderPicker(MANY);
-    await user.type(screen.getByRole('searchbox', { name: 'Search tools' }), 'tool_1');
-    await user.click(screen.getByRole('button', { name: 'All' }));
-    expect(onChange).toHaveBeenLastCalledWith(MANY.map(tl => tl.name));
+    await user.type(screen.getByRole('searchbox', { name: 'Search actions' }), 'tool_1');
+    const names = shownNames();
+    expect(names.length).toBeLessThan(MANY.length);
+    await user.click(screen.getByRole('button', { name: 'All shown' }));
+    expect(onChange).toHaveBeenLastCalledWith(names);
+});
+
+it('shows provider titles and never changes hidden permissions when using the Apps filter', async () => {
+    const tools = [...MIXED, tool('forecast', { title: 'Show the forecast', readOnly: true, hasApp: true })];
+    const { user, onChange } = renderPicker(tools, ['read_file']);
+    await user.click(screen.getByRole('button', { name: 'MCP Apps' }));
+    expect(screen.getByRole('checkbox', { name: 'Show the forecast' })).toBeVisible();
+    expect(shownNames()).toEqual(['forecast']);
+    await user.click(screen.getByRole('button', { name: 'All shown' }));
+    expect(onChange).toHaveBeenLastCalledWith(['read_file', 'forecast']);
+    await user.click(screen.getByRole('button', { name: 'Clear shown' }));
+    expect(onChange).toHaveBeenLastCalledWith(['read_file']);
+});
+
+it('explains a verified interactive action without renaming it on other services or changing the identifier sent', async () => {
+    const onChange = vi.fn();
+    const tools = [tool('create_diagram', { title: 'Create diagram', hasApp: true, readOnly: true })];
+    const { rerender } = render(<ToolPicker catalogId="drawio" tools={tools} selected={[]} onChange={onChange} />);
+    expect(screen.getByText('create_diagram')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Show a diagram' }));
+    expect(onChange).toHaveBeenCalledWith(['create_diagram']);
+    rerender(<ToolPicker tools={tools} selected={[]} onChange={onChange} />);
+    expect(screen.getByRole('checkbox', { name: 'Create diagram' })).toBeInTheDocument();
 });

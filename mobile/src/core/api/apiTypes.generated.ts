@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2266 operations. */
+/** 2275 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3998,11 +3998,47 @@ export interface ApiOperations {
     }>;
     'POST /api/maintenance/clear': Op<NoParams, UndeclaredQuery, Record<string, never>>;
     'GET /api/mcp-library/me': Op;
+    'GET /api/mcp-library/me/oauth/{catalogId}/callback': Op<{ catalogId: string | number }>;
     'PUT /api/mcp-library/me/{id}/credential': Op<{ id: string | number }, UndeclaredQuery, {
         value: string;
+    } | {
+        flowId: string;
     }>;
     'DELETE /api/mcp-library/me/{id}/credential': Op<{ id: string | number }>;
+    'POST /api/mcp-library/me/{id}/guide': Op<{ id: string | number }, UndeclaredQuery, {
+        locale?: string;
+        problem?: 'sign_in' | 'address' | 'timeout' | 'policy' | 'actions' | 'other';
+        question?: string;
+        topic: 'connect' | 'key' | 'problem' | 'use' | 'apps';
+        webSearch?: boolean;
+    }>;
+    'POST /api/mcp-library/me/{id}/oauth/start': Op<{ id: string | number }, UndeclaredQuery, {
+        locale?: string;
+    }>;
+    'POST /api/mcp-library/oauth/cancel': Op<NoParams, UndeclaredQuery, {
+        flowId: string;
+    }>;
+    'GET /api/mcp-library/oauth/status': Op;
+    'GET /api/mcp-library/oauth/{catalogId}/client.json': Op<{ catalogId: string | number }>;
     'GET /api/mcp-library/org': Op;
+    'POST /api/mcp-library/org/guide': Op<NoParams, UndeclaredQuery, {
+        catalogId?: string;
+        counts?: {
+            apps: number;
+            other: number;
+            read: number;
+            selected: number;
+        };
+        locale?: string;
+        problem?: 'sign_in' | 'address' | 'timeout' | 'policy' | 'actions' | 'other';
+        question?: string;
+        topic: 'choose' | 'connect' | 'key' | 'tools' | 'access' | 'problem' | 'use' | 'apps';
+        webSearch?: boolean;
+    }>;
+    'GET /api/mcp-library/org/oauth/{catalogId}/callback': Op<{ catalogId: string | number }>;
+    'POST /api/mcp-library/org/oauth/{catalogId}/start': Op<{ catalogId: string | number }, UndeclaredQuery, {
+        locale?: string;
+    }>;
     'POST /api/mcp-library/org/probe': Op<NoParams, UndeclaredQuery, {
         auth?: {
             header?: string;
@@ -4010,6 +4046,7 @@ export interface ApiOperations {
         };
         catalogId?: string;
         credential?: string;
+        flowId?: string;
         url?: string;
     }>;
     'PUT /api/mcp-library/org/server-wide/{serverId}': Op<{ serverId: string | number }, UndeclaredQuery, {
@@ -4031,7 +4068,9 @@ export interface ApiOperations {
         credential?: string;
         credentialMode?: 'shared' | 'personal';
         description?: string;
+        flowId?: string;
         name?: string;
+        review?: string;
         tools?: Array<string>;
         url?: string;
     }>;

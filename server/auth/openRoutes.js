@@ -20,6 +20,7 @@ const OPEN_ROUTES = new Map(/** @type {Array<[string, OpenReason]>} */ ([
     // ── Health & API-naamkaartje ─────────────────────────────────────────
     ['GET /api/health', 'gezondheidsprobe — bewust anoniem, alleen status/buildstempel (index.js)'],
     ['GET /api', 'API-naamkaartje ({ name, status }) — geen data, geen sessie nodig'],
+    ['GET /api/mcp-library/oauth/:catalogId/client.json', 'publiek OAuth-clientdocument voor gecontroleerde diensten, alleen vaste adressen en geen accountgegevens'],
     ['GET /api/guard/health', 'statusprobe van de PII-guard-service, zelfde klasse als /api/health — meldt configured/available, geen gebruikersdata'],
     ['GET /api/health/schema', 'schema-gezondheidsprobe, per header "Ongeauthenticeerd, net als /api/health" (routes/healthSchema.js)'],
     ['GET /api/ready', {

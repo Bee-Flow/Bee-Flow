@@ -59,7 +59,7 @@ it('step 1 of a library entry: the official endpoint is fixed, and Next waits fo
     const { user } = renderWizard();
     const dialog = screen.getByRole('dialog', { name: 'Add Linear' });
     expect(dialog).toHaveTextContent('Step 1 of 3 · Connect');
-    expect(dialog).toHaveTextContent('Runs at mcp.linear.app, operated by Linear.');
+    expect(dialog).toHaveTextContent('When you use Linear, Bee Flow sends the information needed for that action to mcp.linear.app.');
     expect(screen.queryByLabelText('Server address')).not.toBeInTheDocument();
     expect(next()).toBeDisabled();
 
@@ -67,7 +67,7 @@ it('step 1 of a library entry: the official endpoint is fixed, and Next waits fo
     expect(next()).toBeDisabled();
     await user.click(checkConnection());
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Connected · 3 tools');
+    expect(await screen.findByRole('status')).toHaveTextContent('Connected · 3 actions');
     expect(next()).toBeEnabled();
     // The library id and the (trimmed) key: no url, no auth style to override.
     expect(api.bodies('POST', PROBE)).toEqual([{ catalogId: 'linear', credential: 'lin_api_123' }]);
@@ -109,16 +109,17 @@ it('a failure without a known code shows the server\'s own sentence', async () =
     expect(api.bodies('POST', PROBE)).toHaveLength(1);
 });
 
-it('step 2 preselects every tool except the ones the server calls destructive', async () => {
+it('keeps the key personal and preselects only tools with unambiguous read hints', async () => {
     const { user } = renderWizard();
+    expect(screen.getByRole('radio', { name: /^Everyone uses their own key/ })).toHaveAttribute('aria-checked', 'true');
     await connect(user);
     await user.click(next());
 
-    expect(screen.getByRole('dialog')).toHaveTextContent('Step 2 of 3 · Tools');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Step 2 of 3 · Actions');
     expect(screen.getByRole('checkbox', { name: /^list_issues/ })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /^create_issue/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^create_issue/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /^delete_issue/ })).not.toBeChecked();
-    expect(screen.getByText('2 of 3 switched on')).toBeInTheDocument();
+    expect(screen.getByText('1 of 3 switched on')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'None' }));
     expect(next()).toBeDisabled();
@@ -126,23 +127,25 @@ it('step 2 preselects every tool except the ones the server calls destructive', 
 
 it('step 3 with groups needs at least one group; Install posts every choice; the last step says it is ready', async () => {
     const { user, onOpenInstalled } = renderWizard();
+    await user.click(screen.getByRole('radio', { name: /^One key for everyone/ }));
     await connect(user);
     await user.click(next());
+    await user.click(screen.getByRole('checkbox', { name: /^create_issue/ }));
     await user.click(next());
     expect(screen.getByRole('dialog')).toHaveTextContent('Step 3 of 3 · Access');
 
     const install = screen.getByRole('button', { name: 'Install' });
-    expect(install).toBeEnabled();
-    await user.click(screen.getByRole('radio', { name: /^Specific groups/ }));
+    expect(screen.getByRole('radio', { name: /^Specific groups/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/These actions may make changes/)).toHaveTextContent('create_issue');
     expect(install).toBeDisabled();
     expect(screen.getByText('Pick at least one group.')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Engineering' }));
     expect(install).toBeEnabled();
-    expect(screen.getByText('2 tools switched on')).toBeInTheDocument();
+    expect(screen.getByText('2 actions switched on')).toBeInTheDocument();
 
     await user.click(install);
     expect(await screen.findByText('Linear is ready')).toBeInTheDocument();
-    expect(screen.getByText('2 tools are now available in the chats and agents of the people you chose.')).toBeInTheDocument();
+    expect(screen.getByText('2 actions are now available in the chats and agents of the people you chose.')).toBeInTheDocument();
     expect(api.bodies('POST', INSTALL)).toEqual([{
         catalogId: 'linear',
         credential: 'lin_api_123',
@@ -160,6 +163,7 @@ it('a refused install stays on the access step with the reason', async () => {
     await connect(user);
     await user.click(next());
     await user.click(next());
+    await user.click(screen.getByRole('radio', { name: /^Everyone in the organisation/ }));
     await user.click(screen.getByRole('button', { name: 'Install' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Only the official servers in the library can be installed on this server.');
     expect(screen.getByRole('dialog')).toHaveTextContent('Step 3 of 3 · Access');
@@ -201,7 +205,9 @@ it('a custom server sends its address and header auth, then installs under its o
     expect(api.bodies('POST', PROBE)).toEqual([{ url: 'https://mcp.desk.example/mcp', auth, credential: 'desk-secret' }]);
 
     await user.click(next());
+    await user.click(screen.getByRole('checkbox', { name: 'reply' }));
     await user.click(next());
+    await user.click(screen.getByRole('radio', { name: /^Everyone in the organisation/ }));
     expect(screen.getByText('Every member connects their own key.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Install' }));
 
@@ -214,15 +220,99 @@ it('a custom server sends its address and header auth, then installs under its o
 });
 
 // The done sentence has its own singular and plural (nOf), so one tool does
-// not read "1 tool are now available …".
+// not read "1 action are now available …".
 it('with one tool the done step reads in the singular', async () => {
     api.on('POST', INSTALL, { body: { server: installedServer({ id: 'srv-linear', name: 'Linear', enabledToolCount: 1 }) } });
     const { user } = renderWizard();
     await connect(user);
     await user.click(next());
     await user.click(next());
+    await user.click(screen.getByRole('radio', { name: /^Everyone in the organisation/ }));
     await user.click(screen.getByRole('button', { name: 'Install' }));
     await screen.findByText('Linear is ready');
-    expect(screen.queryByText(/1 tool are /)).not.toBeInTheDocument();
-    expect(screen.getByText('1 tool is now available in the chats and agents of the people you chose.')).toBeInTheDocument();
+    expect(screen.queryByText(/1 action are /)).not.toBeInTheDocument();
+    expect(screen.getByText('1 action is now available in the chats and agents of the people you chose.')).toBeInTheDocument();
+});
+
+const signIn = '/api/mcp-library/org/oauth/notion_cloud/start';
+const statusUrl = '/api/mcp-library/oauth/status';
+const flowId = 'a'.repeat(43);
+const providerUrl = 'https://mcp.notion.com/authorize?state=demo';
+const notion = catalogEntry({
+    id: 'notion_cloud', name: 'Notion', host: 'mcp.notion.com', url: 'https://mcp.notion.com/mcp',
+    signIn: true, signInAvailable: true, credential: { key: 'token', label: 'Sign in with Notion', help: null, helpUrl: null },
+});
+
+it('signs in directly with the provider and sends only a session reference to check and install', async ctx => {
+    const popup = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    ctx.onTestFinished(() => open.mockRestore());
+    api.on('POST', signIn, { body: { flowId, url: providerUrl } });
+    api.on('GET', statusUrl, { body: { flowId, state: 'approved' } });
+    api.on('POST', INSTALL, { body: { server: installedServer({ signIn: true, name: 'Notion', catalogId: notion.id }) } });
+    const { user } = renderWizard(notion);
+    expect(checkConnection()).toBeDisabled();
+    expect(screen.queryByRole('radio', { name: /One key for everyone/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign in with Notion' }));
+    await screen.findByText('Signed in with your own account');
+    expect(popup.opener).toBeNull();
+    expect(popup.location.replace).toHaveBeenCalledWith(providerUrl);
+    expect(next()).toBeDisabled();
+    await user.click(checkConnection());
+    await screen.findByText(/^Connected · /);
+    expect(api.bodies('POST', PROBE)).toEqual([{ catalogId: notion.id, flowId }]);
+    await user.click(next());
+    await user.click(next());
+    expect(screen.getByText(/Each person signs in/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Engineering' }));
+    await user.click(screen.getByRole('button', { name: 'Install' }));
+    await screen.findByText('Notion is ready');
+    expect(api.bodies('POST', INSTALL)).toEqual([{
+        catalogId: notion.id, flowId, credentialMode: 'personal', tools: ['list_issues'], access: { mode: 'groups', groupIds: ['g-eng'] },
+    }]);
+});
+
+it('offers a safe link when the new tab is blocked and supports cancellation', async ctx => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    ctx.onTestFinished(() => open.mockRestore());
+    api.on('POST', signIn, { body: { flowId, url: providerUrl } });
+    api.on('GET', statusUrl, { body: { flowId, state: 'waiting' } });
+    api.on('POST', '/api/mcp-library/oauth/cancel', { status: 204 });
+    const { user } = renderWizard(notion);
+    await user.click(screen.getByRole('button', { name: 'Sign in with Notion' }));
+    const link = await screen.findByRole('link', { name: 'Open the sign-in page' });
+    expect(link).toHaveAttribute('href', providerUrl);
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await user.click(screen.getByRole('button', { name: 'Cancel sign-in' }));
+    expect(api.bodies('POST', '/api/mcp-library/oauth/cancel')).toEqual([{ flowId }]);
+    expect(checkConnection()).toBeDisabled();
+});
+
+it('does not continue with a different sign-in attempt or an unrecognised website', async ctx => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    ctx.onTestFinished(() => open.mockRestore());
+    api.on('POST', signIn, { body: { flowId, url: providerUrl } });
+    api.on('GET', statusUrl, { body: { flowId: 'other', state: 'approved' } });
+    const { user } = renderWizard(notion);
+    await user.click(screen.getByRole('button', { name: 'Sign in with Notion' }));
+    await screen.findByText(/This sign-in has expired/);
+    expect(checkConnection()).toBeDisabled();
+    api.on('POST', signIn, { body: { flowId, url: 'https://wrong.example.org/' } });
+    await user.click(screen.getByRole('button', { name: 'Sign in with Notion' }));
+    await screen.findByText(/Sign-in did not finish/);
+    expect(screen.queryByRole('link', { name: 'Open the sign-in page' })).not.toBeInTheDocument();
+    expect(api.bodies('POST', PROBE)).toHaveLength(0);
+});
+
+it('accepts a separate sign-in website only when the reviewed service specifies it', async ctx => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    ctx.onTestFinished(() => open.mockRestore());
+    const url = 'https://auth.monday.com/oauth2/authorize?state=demo';
+    const route = '/api/mcp-library/org/oauth/monday_cloud/start';
+    api.on('POST', route, { body: { flowId, url } });
+    api.on('GET', statusUrl, { body: { flowId, state: 'waiting' } });
+    const entry = catalogEntry({ ...notion, id: 'monday_cloud', name: 'monday.com', url: 'https://mcp.monday.com/mcp', host: 'mcp.monday.com' });
+    const { user } = renderWizard(entry);
+    await user.click(screen.getByRole('button', { name: 'Sign in with monday.com' }));
+    expect(await screen.findByRole('link', { name: 'Open the sign-in page' })).toHaveAttribute('href', url);
 });

@@ -1,3 +1,4 @@
+import { AppBadge } from '../AppSupport';
 import { CloudOff, Globe, Plus, Server } from 'lucide-react';
 import { useState } from 'react';
 import { useServerMcpQuery } from '@/api/queries/serverMcp';
@@ -71,6 +72,7 @@ export default function ServerMcpPanel() {
                                 </div>
                                 <div className="mt-auto flex flex-wrap gap-1.5 w-full">
                                     <span className={CHIP}>{toolCount(t, (s.tools_cache || []).length)}</span>
+                                    {s.tools_cache?.some(tool => tool.ui?.resourceUri) && <AppBadge detected="tool" />}
                                     <span className={CHIP}>
                                         {s.transport === 'http'
                                             ? <><Globe size={11} aria-hidden="true" />{t('mcp_library.runs_on.remote', 'Remote')}</>

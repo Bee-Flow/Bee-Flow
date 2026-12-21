@@ -14,6 +14,7 @@ import { ApiError, apiClient } from '../client';
 import { McpLibraryError, mcpLibraryKeys } from './mcpLibrary';
 
 export interface ServerMcpTool {
+    ui?: { resourceUri?: string; visibility?: string[] };
     name: string;
     description?: string;
 }

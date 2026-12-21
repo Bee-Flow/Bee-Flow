@@ -11,6 +11,8 @@
     "rich_visuals.admin.load_failed": "Deze instelling kon niet worden geladen.",
     "rich_visuals.frame.ai_label": "Visual door de AI",
     "rich_visuals.frame.app_label": "App van {server}",
+    "rich_visuals.frame.link_title": "De app wil deze link openen",
+    "rich_visuals.frame.link_open": "Link openen",
     "rich_visuals.frame.network_blocked": "Deze app vraagt om netwerktoegang ({domains}); dat is hier niet beschikbaar.",
     "rich_visuals.frame.message_title": "De app wil dit bericht namens jou versturen",
     "rich_visuals.frame.message_send": "Versturen",

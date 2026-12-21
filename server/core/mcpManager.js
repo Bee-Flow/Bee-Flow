@@ -1,6 +1,6 @@
 // @typecheck
 /**
- * MCP Manager — Runtime manager for stdio-based MCP server connections
+ * MCP Manager — Per-user, server-wide stdio and HTTP connections
  *
  * Spawns MCP servers as child processes (npx, uv, etc.) via StdioClientTransport.
  * Maintains per-user connection pools with idle timeouts for efficient reuse.
@@ -9,7 +9,7 @@
  * Users provide credentials in their settings.
  * At runtime, processes are spawned with user-specific env vars.
  * 
- * NOTE: @modelcontextprotocol/sdk is ESM-only — uses dynamic import().
+ * HTTP uses negotiation. Local processes use initialize to avoid a second spawn.
  */
 
 const path = require('path');
@@ -17,8 +17,11 @@ const { buildMcpChildEnv } = require('./mcpChildEnv');
 const mcpStore = require('../stores/mcpStore');
 const configStore = require('../stores/configStore');
 const log = require('../telemetry/log');
-const { bestEffort, ignoreGone } = require('../utils/bestEffort');
-const { urlWithoutQuery } = require('../utils/logUrl.mts');
+const { bestEffort } = require('../utils/bestEffort');
+const { serverTransport, CLIENT_OPTIONS, HTTP_OPTIONS, CONNECT_MS } = require('./customIntegrations/mcpTransport.mts');
+const { modelVisibleTool } = require('./conversation/mcpAppHost.mts');
+const { scrubSecrets, connectionError, capResultChars, extractTextContent } = require('./mcpResult.mts');
+const { hashDefinition } = require('../utils/definitionHash.mts');
 
 /** Repo root of this service — `/app` in the Docker image. */
 const SERVER_ROOT = path.resolve(__dirname, '..');
@@ -48,20 +51,17 @@ const cachedToolOf = (/** @type {Parameters<typeof import('./conversation/mcpApp
 /** Lazy-loaded SDK modules (ESM dynamic import) */
 let _Client = null;
 let _StdioClientTransport = null;
-let _StreamableHTTPClientTransport = null;
+
+function clientOptions(transport) {
+    return transport === 'http' ? HTTP_OPTIONS : CLIENT_OPTIONS;
+}
 
 async function loadSDK() {
     if (_Client && _StdioClientTransport) return;
-    const clientMod = await import('@modelcontextprotocol/sdk/client');
-    const transportMod = await import('@modelcontextprotocol/sdk/client/stdio.js');
+    const clientMod = await import('@modelcontextprotocol/client');
+    const transportMod = await import('@modelcontextprotocol/client/stdio');
     _Client = clientMod.Client;
     _StdioClientTransport = transportMod.StdioClientTransport;
-    try {
-        const httpMod = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-        _StreamableHTTPClientTransport = httpMod.StreamableHTTPClientTransport;
-    } catch (_) {
-        log.warn('[MCP] StreamableHTTPClientTransport not available — HTTP transport disabled');
-    }
 }
 
 /**
@@ -87,101 +87,108 @@ async function initialize() {
     }
 }
 
-/**
- * Get or create a connection for a specific user + server combo.
- * Spawns the server process with user's env vars.
- */
-async function getConnection(serverId, userId) {
-    const poolKey = `${userId}:${serverId}`;
-
-    // Return existing connection if alive
-    const existing = connectionPool.get(poolKey);
-    if (existing) {
-        existing.lastUsed = Date.now();
-        clearTimeout(existing.timer);
-        existing.timer = setTimeout(() => closeConnection(poolKey), IDLE_TIMEOUT_MS);
-        return existing.client;
-    }
-
-    // One spawn per key: two calls of one round both ask before the first connect has finished.
-    if (!connecting.has(poolKey)) connecting.set(poolKey, openConnection(serverId, userId, poolKey).finally(() => connecting.delete(poolKey)));
-    return connecting.get(poolKey);
+// A shared tool cache and the chat must never publish a credential a
+// provider echoed. Treat the raw token of an Authorization value as private too.
+function privateValues(credentials) {
+    const raw = credentials.AUTHORIZATION?.replace(/^(?:Bearer|Basic)\s+/i, '');
+    return raw ? { ...credentials, __authorization: raw } : credentials;
 }
 
-/** Spawn (or connect to) the server for one user and pool the connection. @param {string} poolKey */
-async function openConnection(serverId, userId, poolKey) {
-    const server = await mcpStore.getServer(serverId);
-    if (!server || !server.enabled) {
-        throw new Error(`MCP server ${serverId} not available`);
+function safeTools(list, secrets) {
+    const tools = (list || []).filter(modelVisibleTool).map(cachedToolOf);
+    const serialized = JSON.stringify(tools);
+    if (scrubSecrets(serialized, secrets) !== serialized) throw new Error('Unsafe MCP tool metadata.');
+    return tools;
+}
+
+async function connectionSettings(serverId, userId, toolName) {
+    let server = await mcpStore.getServer(serverId);
+    if (server?.enabled && !server.tools_cache?.length) {
+        await discoverWithUserCreds(serverId, userId);
+        server = await mcpStore.getServer(serverId);
     }
-
-    await loadSDK();
-
-    // Build env vars from user's stored credentials
+    if (!server?.enabled || !(server.tools_cache || []).some(t => t.name === toolName && modelVisibleTool(t))) {
+        throw new Error('MCP action unavailable.');
+    }
     const userEnv = {};
-    for (const cred of (server.required_credentials || [])) {
+    for (const cred of server.required_credentials || []) {
         const value = await configStore.getSecret(`mcp_cred_${serverId}_${cred.key}_user_${userId}`);
         if (value) userEnv[cred.key] = value;
     }
+    // A changed definition or a credential rotated in a different process
+    // invalidates both a pooled client and an in-flight connection.
+    const { command, args, transport, url } = server;
+    const fingerprint = hashDefinition({ command, args, transport, url, userEnv });
+    return { server, userEnv, fingerprint };
+}
 
-    let transport;
-    if (server.transport === 'http' && server.url) {
-        if (!_StreamableHTTPClientTransport) {
-            throw new Error('StreamableHTTP transport not available — update @modelcontextprotocol/sdk');
-        }
-        log.info(`[MCP] Connecting to HTTP server "${server.name}" for user ${userId}: ${urlWithoutQuery(server.url)}`);
-        /** @type {{ Authorization?: string }} */
-        const httpHeaders = {};
-        // If user has an auth credential, pass it as Authorization header
-        if (userEnv.AUTHORIZATION) httpHeaders['Authorization'] = userEnv.AUTHORIZATION;
-        else if (userEnv.API_KEY) httpHeaders['Authorization'] = `Bearer ${userEnv.API_KEY}`;
-        transport = new _StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: httpHeaders } });
-    } else {
-        if (!server.command) throw new Error(`MCP server ${serverId} has no command configured`);
-        log.info(`[MCP] Spawning "${server.name}" for user ${userId}: ${server.command} ${(server.args || []).join(' ')}`);
-        transport = new _StdioClientTransport({
-            command: server.command,
-            args: resolveBundledArgs(server.args),
-            // Allow-list, not the whole parent environment — see core/mcpChildEnv.js.
-            // An MCP server is third-party code, often an `npx` download resolved at
-            // this moment; it has no business holding DATABASE_URL or
-            // MASTER_ENCRYPTION_KEY. Configured per-server credentials still reach it
-            // through userEnv.
-            env: buildMcpChildEnv(userEnv),
-        });
+async function getConnection(serverId, userId, toolName) {
+    const poolKey = `${userId}:${serverId}`;
+    const settings = await connectionSettings(serverId, userId, toolName);
+    const { fingerprint } = settings;
+    const existing = connectionPool.get(poolKey);
+    if (existing?.fingerprint === fingerprint) {
+        clearTimeout(existing.timer);
+        existing.timer = setTimeout(() => closeConnection(poolKey, existing.client), IDLE_TIMEOUT_MS);
+        existing.timer.unref?.();
+        return existing;
     }
+    const pending = connecting.get(poolKey);
+    if (pending?.fingerprint === fingerprint) return pending.promise;
+    const closed = closeConnection(poolKey);
+    const controller = new AbortController();
+    const promise = closed.then(() => openConnection(settings, poolKey, controller.signal))
+        .finally(() => { if (connecting.get(poolKey)?.controller === controller) connecting.delete(poolKey); });
+    connecting.set(poolKey, { fingerprint, controller, promise });
+    return promise;
+}
 
-    const client = new _Client({ name: 'beeflow-agent', version: '1.0.0' });
-
-    await client.connect(transport);
-
-    const timer = setTimeout(() => closeConnection(poolKey), IDLE_TIMEOUT_MS);
-    connectionPool.set(poolKey, { client, transport, lastUsed: Date.now(), timer });
-
-    // Safety net: a credential-gated server can't be probed at admin-install time
-    // (no creds yet), so its tools_cache may be empty. Now that we have a live,
-    // authenticated connection, discover + cache tools one time so agents see them.
+async function openConnection({ server, userEnv, fingerprint }, poolKey, signal) {
+    await loadSDK();
+    signal.throwIfAborted();
+    const secrets = privateValues(userEnv);
+    const client = new _Client({ name: 'beeflow-agent', version: '1.0.0' }, clientOptions(server.transport));
     try {
-        const fresh = await mcpStore.getServer(serverId);
-        if (fresh && (fresh.tools_cache || []).length === 0) {
-            const listed = await client.listTools();
-            const tools = (listed.tools || []).map(cachedToolOf);
-            if (tools.length) {
-                await mcpStore.updateServer(serverId, { tools_cache: tools, status: 'ready', error: null });
-            }
-        }
-    } catch (err) { bestEffort('core/mcpManager:getConnection', err); /* best-effort — never block a runtime connection on discovery */ }
+        const transport = transportFor(server, userEnv);
+        await client.connect(transport, { signal: AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)]) });
+        signal.throwIfAborted();
+        const timer = setTimeout(() => closeConnection(poolKey, client), IDLE_TIMEOUT_MS);
+        timer.unref?.();
+        const entry = { client, fingerprint, secrets, timer };
+        connectionPool.set(poolKey, entry);
+        return entry;
+    } catch (err) {
+        try { await client.close(); } catch { bestEffort('mcpManager:failedConnect', new Error('Connection already closed.')); }
+        throw connectionError(err, secrets);
+    }
+}
 
-    return client;
+function transportFor(server, userEnv) {
+    if (server.transport === 'http') {
+        if (!server.url) throw new Error('Missing MCP address.');
+        return serverTransport(server.url, userEnv);
+    }
+    if (!server.command) throw new Error('Missing MCP command.');
+    return new _StdioClientTransport({
+        command: server.command,
+        args: resolveBundledArgs(server.args),
+        // The same restricted environment for tests and real tool calls.
+        env: buildMcpChildEnv(userEnv),
+        stderr: 'ignore',
+    });
 }
 
 /**
  * Close a pooled connection.
  * @param {string} poolKey
  */
-async function closeConnection(poolKey) {
+async function closeConnection(poolKey, expectedClient = null) {
+    if (!expectedClient) {
+        connecting.get(poolKey)?.controller.abort();
+        connecting.delete(poolKey);
+    }
     const entry = connectionPool.get(poolKey);
-    if (!entry) return;
+    if (!entry || (expectedClient && expectedClient !== entry.client)) return;
 
     clearTimeout(entry.timer);
     connectionPool.delete(poolKey);
@@ -189,7 +196,7 @@ async function closeConnection(poolKey) {
     try {
         await entry.client.close();
     } catch (err) {
-        log.warn(`[MCP] Error closing connection ${poolKey}:`, /** @type {Error} */ (err).message);
+        log.warn('[MCP] Error closing connection.');
     }
 }
 
@@ -208,7 +215,7 @@ async function getAllToolsAsOpenAI() {
             log.info(`[MCP-DEBUG]   Server "${server.id}": enabled=${server.enabled}, tools_cache=${cacheLen}, status=${server.status}`);
             for (const tool of (server.tools_cache || [])) {
                 // MCP Apps: a tool whose visibility leaves out "model" is only for its own View, never offered to the AI.
-                if (Array.isArray(tool.ui?.visibility) && !tool.ui.visibility.includes('model')) continue;
+                if (!modelVisibleTool(tool)) continue;
                 const prefixedName = `mcp_${server.id}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_');
                 tools.push({
                     type: 'function',
@@ -239,6 +246,7 @@ async function callToolByPrefixedName(prefixedName, args, userId, /** @type {imp
 
     for (const server of servers) {
         for (const tool of (server.tools_cache || [])) {
+            if (!modelVisibleTool(tool)) continue;
             const expected = `mcp_${server.id}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_');
             if (expected === prefixedName) {
                 return await callTool(server.id, tool.name, args, userId, opts);
@@ -255,7 +263,8 @@ async function callToolByPrefixedName(prefixedName, args, userId, /** @type {imp
 async function callTool(serverId, toolName, args = {}, userId, /** @type {import('./conversation/a2uiTool.mts').McpA2uiOptions} */ opts = {}) {
     if (!userId) throw new Error('User ID required for MCP tool calls');
 
-    const client = await getConnection(serverId, userId);
+    const { client, secrets } = await getConnection(serverId, userId, toolName);
+    const containsSecret = text => scrubSecrets(text, secrets) !== text;
 
     // OTel MCP metric — best-effort, PII-safe (server id + tool name only, no args).
     const _t0 = process.hrtime.bigint();
@@ -270,26 +279,21 @@ async function callTool(serverId, toolName, args = {}, userId, /** @type {import
     };
 
     try {
-        const result = await client.callTool({ name: toolName, arguments: args });
-        _recMcp('ok');
-        await require('./conversation/a2uiTool.mts').offerMcpA2ui(result, client, opts); // A2UI in the result goes to the chat; the text below to the model
-        // An MCP Apps View, when the turn offers rich visuals.
-        await require('./conversation/mcpAppHost.mts').offerMcpApp({ serverId, toolName, args, result, client, opts, getServer: (/** @type {string} */ id) => mcpStore.getServer(id) });
-        // MCP returns { content: [{ type, text }] } — extract text
-        if (result.content && Array.isArray(result.content)) {
-            return result.content
-                .filter(c => c.type === 'text')
-                .map(c => c.text)
-                .join('\n');
+        const result = await client.callTool({ name: toolName, arguments: args }, { timeout: 60_000 });
+        _recMcp(result.isError ? 'error' : 'ok');
+        if (!result.isError && opts.onA2ui) {
+            await require('./conversation/a2uiTool.mts').offerMcpA2ui(result, client, opts, containsSecret);
+            await require('./conversation/mcpAppHost.mts').offerMcpApp({
+                serverId, toolName, args, result, client, opts, containsSecret,
+                getServer: (/** @type {string} */ id) => mcpStore.getServer(id),
+            });
         }
-        return JSON.stringify(result);
+        return capResultChars(scrubSecrets(extractTextContent(result), secrets));
     } catch (err) {
         _recMcp('error');
-        // If call fails, close the connection so it's re-spawned next time
-        const poolKey = `${userId}:${serverId}`;
-        await closeConnection(poolKey);
-        log.error(`[MCP] Tool call failed: ${serverId}/${toolName}:`, /** @type {Error} */ (err).message);
-        throw err;
+        await closeConnection(`${userId}:${serverId}`, client);
+        log.warn('[MCP] A tool call failed.');
+        throw connectionError(err, secrets);
     }
 }
 
@@ -303,41 +307,22 @@ async function callTool(serverId, toolName, args = {}, userId, /** @type {import
 async function testCommand(command, args = [], envVars = {}, transportType = 'stdio', url = null) {
     await loadSDK();
     let client;
-    let transport;
+    const secrets = privateValues(envVars);
     try {
-        if (transportType === 'http' && url) {
-            if (!_StreamableHTTPClientTransport) {
-                return { success: false, tools: [], error: 'StreamableHTTP transport not available' };
-            }
-            // Pass auth the same way getConnection does, so credential-gated remote
-            // servers can be probed once the caller supplies their credentials.
-            /** @type {{ Authorization?: string }} */
-            const httpHeaders = {};
-            if (envVars.AUTHORIZATION) httpHeaders['Authorization'] = envVars.AUTHORIZATION;
-            else if (envVars.API_KEY) httpHeaders['Authorization'] = `Bearer ${envVars.API_KEY}`;
-            transport = new _StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: httpHeaders } });
-        } else {
-            transport = new _StdioClientTransport({
-                command,
-                args: resolveBundledArgs(args),
-                // Same allow-list as the runtime spawn above (core/mcpChildEnv.js).
-                // The test path spawns exactly the same third-party command, so it
-                // must not be the looser of the two.
-                env: buildMcpChildEnv(envVars),
-            });
-        }
-        client = new _Client({ name: 'beeflow-test', version: '1.0.0' });
-        await client.connect(transport);
+        const transport = transportFor({ transport: transportType, url, command, args }, envVars);
+        client = new _Client({ name: 'beeflow-test', version: '1.0.0' }, clientOptions(transportType));
+        const signal = AbortSignal.timeout(CONNECT_MS);
+        await client.connect(transport, { signal });
 
-        const result = await client.listTools();
-        const tools = (result.tools || []).map(cachedToolOf);
+        const result = await client.listTools({}, { signal });
+        const tools = safeTools(result.tools, secrets);
 
         return { success: true, tools, error: null };
     } catch (err) {
-        return { success: false, tools: [], error: /** @type {Error} */ (err).message };
+        return { success: false, tools: [], error: connectionError(err, secrets).message };
     } finally {
         if (client) {
-            try { await client.close(); } catch (_) { ignoreGone('core/mcpManager:closeTestClient', _); }
+            try { await client.close(); } catch { bestEffort('mcpManager:closeTestClient', new Error('Connection already closed.')); }
         }
     }
 }
@@ -418,7 +403,7 @@ async function addServer({ id, name, command, args = [], required_credentials = 
  */
 async function removeServer(serverId) {
     // Close all user connections for this server
-    for (const [key] of connectionPool) {
+    for (const key of new Set([...connectionPool.keys(), ...connecting.keys()])) {
         if (key.endsWith(`:${serverId}`)) {
             await closeConnection(key);
         }
@@ -501,6 +486,11 @@ async function discoverWithUserCreds(serverId, userId) {
  * @param {string} userId
  */
 async function saveUserCredential(userId, serverId, credKey, value) {
+    const server = await mcpStore.getServer(serverId);
+    if (!server?.required_credentials?.some(entry => entry.key === credKey)) {
+        const { HttpError } = require('./http/errors');
+        throw new HttpError(400, 'invalid_credential', 'Choose the sign-in field for this service.');
+    }
     await configStore.setSecret(`mcp_cred_${serverId}_${credKey}_user_${userId}`, value || '');
     // Close any existing connection so it re-spawns with new creds
     const poolKey = `${userId}:${serverId}`;
@@ -510,7 +500,7 @@ async function saveUserCredential(userId, serverId, credKey, value) {
     try {
         await discoverWithUserCreds(serverId, userId);
     } catch (err) {
-        log.warn(`[MCP] Post-credential tool discovery failed for ${serverId}:`, /** @type {Error} */ (err).message);
+        log.warn('[MCP] Post-credential tool discovery failed.');
     }
 }
 
@@ -520,7 +510,9 @@ async function saveUserCredential(userId, serverId, credKey, value) {
  */
 async function disconnectUser(userId) {
     const prefix = `${userId}:`;
-    for (const poolKey of [...connectionPool.keys()]) if (userId && poolKey.startsWith(prefix)) await closeConnection(poolKey);
+    for (const key of new Set([...connectionPool.keys(), ...connecting.keys()])) {
+        if (userId && key.startsWith(prefix)) await closeConnection(key);
+    }
 }
 
 module.exports = {

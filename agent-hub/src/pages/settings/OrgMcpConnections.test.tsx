@@ -37,8 +37,8 @@ function member(over: Partial<MemberServer>): MemberServer {
 
 const SERVERS = [
     member({}),
-    member({ id: 'srv-stripe', name: 'Stripe', host: 'mcp.stripe.com', credential: { label: 'Stripe key', help: 'A restricted key is enough.', helpUrl: null }, sharedKey: true }),
-    member({ id: 'srv/sentry', name: 'Sentry', host: 'mcp.sentry.dev', credential: { label: 'Sentry token', help: null, helpUrl: null }, connected: true }),
+    member({ id: 'srv-stripe', catalogId: 'stripe', name: 'Stripe', host: 'mcp.stripe.com', credential: { label: 'Stripe key', help: 'A restricted key is enough.', helpUrl: null }, sharedKey: true }),
+    member({ id: 'srv/sentry', catalogId: 'sentry', name: 'Sentry', host: 'mcp.sentry.dev', credential: { label: 'Sentry token', help: null, helpUrl: null }, connected: true }),
 ];
 
 let api: ReturnType<typeof fakeBackend>;
@@ -89,7 +89,7 @@ it('shows one row per server with where its key stands', async () => {
 it('with a shared organisation key, the field says when an own key is worth adding', async () => {
     const user = await renderLoaded();
     await user.click(within(row('Stripe')).getByRole('button', { name: 'Add your key' }));
-    expect(within(row('Stripe')).getByText('A restricted key is enough.')).toBeInTheDocument();
+    expect(within(row('Stripe')).getByText(/Create an agent API key/)).toBeInTheDocument();
     expect(within(row('Stripe')).getByText(/Your organisation already shares a key\./)).toBeInTheDocument();
 });
 
@@ -128,4 +128,48 @@ it('a connected member can remove their own key (the id is encoded in the path)'
     await user.click(within(sentry).getByRole('button', { name: 'Replace' }));
     await user.click(within(sentry).getByRole('button', { name: 'Remove my key' }));
     expect(api.bodies('DELETE', `${ME}/srv%2Fsentry/credential`)).toEqual([undefined]);
+});
+
+it('shows services that work without keys. A chat example is available only for an enabled view', async () => {
+    const apps = { id: 'draw', name: 'draw.io', catalogId: 'drawio', hasApps: true, richVisuals: true, appActions: ['create_diagram'] };
+    const off = { ...apps, id: 'off', name: 'Diagrams', richVisuals: false };
+    const other = { ...apps, id: 'other', name: 'Graphics', appActions: ['other_action'] };
+    api.on('GET', ME, { body: { servers: SERVERS, available: [apps, off, other] } });
+    const user = await renderLoaded();
+    await user.click(screen.getByRole('button', { name: /MCP Apps/ }));
+    expect(screen.queryByText('Linear')).toBeNull();
+    expect(within(row('draw.io')).getByText(/No key needed/)).toBeVisible();
+    expect(within(row('Diagrams')).getByText(/turned off interactive views/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy example' }));
+    expect(await navigator.clipboard.readText()).toContain('draw.io');
+    expect(screen.queryByRole('button', { name: 'Add your key' })).toBeNull();
+    expect(api.sent).toHaveLength(1);
+});
+
+it('connects an account in the provider tab for the exact installation and disconnects only after confirmation', async ctx => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    ctx.onTestFinished(() => open.mockRestore());
+    const account = member({ id: 'notion-1', catalogId: 'notion_cloud', host: 'mcp.notion.com', name: 'Notion', signIn: true, signInAvailable: true });
+    const flowId = 'x'.repeat(43);
+    api.on('GET', ME, () => ({ body: { servers: [account] } }));
+    api.on('POST', ME + '/notion-1/oauth/start', { body: { flowId, url: 'https://mcp.notion.com/authorize' } });
+    api.on('GET', '/api/mcp-library/oauth/status', { body: { flowId, state: 'approved' } });
+    const credential = ME + '/notion-1/credential';
+    api.on('PUT', credential, () => {
+        account.connected = true;
+        return { body: { connected: true } };
+    });
+    api.on('DELETE', credential, () => {
+        account.connected = false;
+        return { body: { connected: false } };
+    });
+    const user = await renderLoaded();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign in with Notion' }));
+    await user.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    expect(api.bodies('PUT', credential)).toEqual([{ flowId }]);
+    expect(api.bodies('DELETE', credential)).toEqual([]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
+    await screen.findByRole('button', { name: 'Sign in with Notion' });
+    expect(api.bodies('DELETE', credential)).toHaveLength(1);
 });

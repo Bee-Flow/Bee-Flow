@@ -70,7 +70,7 @@ before(async () => {
     // Both orgs on a plan that grants the features their routers gate on
     // (automations, datatables); an org without a plan is refused by the licence
     // gate, which is an entitlement, not an identity, and not what this test is about.
-    const plan = await userStore.createPlan({ name: 'Matrix plan', tier: 'pro', allowed_features: ['automations', 'datatables', 'webpages', 'agents', 'knowledge', 'notebooks'] });
+    const plan = await userStore.createPlan({ name: 'Matrix plan', tier: 'pro', allowed_features: ['automations', 'datatables', 'webpages', 'agents', 'knowledge', 'notebooks', 'mcp_marketplace'] });
     for (const [id, name] of [[ORG_A, 'Org A'], [ORG_B, 'Org B']]) {
         await userStore.createOrganization({ id, name }, { autoGrantTrial: false });
         await userStore.setOrgSubscription(id, { plan_id: plan.id, status: 'active' });
@@ -237,6 +237,44 @@ test('supportInbox: the inbox list of an admin of org A who is a plain group mem
     assert.deepEqual(res.body.inboxes.filter((i) => i.organization_id === ORG_B).map((i) => i.id), []);
 });
 
+// Catalogue ids are public. The chosen organisation and a pending sign-in
+// belong to a particular user and session, even for the same provider.
+const MCP_CLIENT = 'GET /api/mcp-library/oauth/:catalogId/client.json';
+const MCP_START = 'POST /api/mcp-library/org/oauth/:catalogId/start';
+const MCP_ORG_RETURN = 'GET /api/mcp-library/org/oauth/:catalogId/callback';
+const MCP_MEMBER_RETURN = 'GET /api/mcp-library/me/oauth/:catalogId/callback';
+
+test('MCP client metadata is public but another organisation cannot start or finish a sign-in for B', async t => {
+    const origin = process.env.PUBLIC_BASE_URL;
+    process.env.PUBLIC_BASE_URL = 'https://hub.example.org';
+    t.after(() => {
+        if (origin === undefined) delete process.env.PUBLIC_BASE_URL;
+        else process.env.PUBLIC_BASE_URL = origin;
+    });
+    const catalogId = 'notion_cloud';
+    const session = {};
+    const api = h.serve('/api/mcp-library', require('./routes/mcpLibrary'), { session });
+    t.after(() => api.close());
+    const network = t.mock.method(require('./core/customIntegrations/ssrfGuard'), 'safeFetch', async () => {
+        throw new Error('A cross-organisation request must stop before discovery or token exchange');
+    });
+    const call = (route, user, query = '') => {
+        const [method, url] = fill(route, catalogId).split(' ');
+        return api.call(method, url + query, { user, body: method === 'POST' ? {} : undefined });
+    };
+    const metadata = await call(MCP_CLIENT, null);
+    assert.equal(metadata.status, 200);
+    assert.deepEqual(metadata.body, require('./core/customIntegrations/mcpLibrary/oauth.mts').metadataDocument(catalogId));
+    for (const user of [ADMIN_A, USER_B_ADMIN]) assert.deepEqual((await call(MCP_CLIENT, user)).body, metadata.body);
+    assert.equal((await call(MCP_START, ADMIN_A, '?orgId=' + ORG_B)).status, 403);
+    const attempt = { userId: USER_B.id, orgId: ORG_B, catalogId, createdAt: Date.now(), challenge: { state: 'pending' } };
+    session.mcpSignIn = { ...attempt, serverId: created.get('mcpLibrary').id };
+    assert.equal((await call(MCP_MEMBER_RETURN, USER_A, '?state=pending&code=sample')).status, 400);
+    session.mcpSignIn = { ...attempt, userId: USER_B_ADMIN.id, serverId: null };
+    assert.equal((await call(MCP_ORG_RETURN, ADMIN_A, '?state=pending&code=sample')).status, 400);
+    assert.equal(network.mock.callCount(), 0);
+});
+
 // A public app exchanges its page credential for a visitor identity. The
 // organisation session alone cannot control a run, and two visitors stay isolated.
 const PUBLIC_RUN_END = 'POST /api/public-app/:token/actions/:actionId/runs/end';
@@ -315,7 +353,7 @@ const exemptions = require('./tenantIsolation.exemptions.json');
 
 const PARAM = /:[A-Za-z_]+/;
 const paramRoutes = Object.keys(contract.routes).filter((id) => PARAM.test(id.split(' ')[1]));
-const covered = new Set([PUBLIC_RUN_END, ...FIXTURES.flatMap((f) => f.routes)]);
+const covered = new Set([PUBLIC_RUN_END, MCP_CLIENT, MCP_START, MCP_ORG_RETURN, MCP_MEMBER_RETURN, ...FIXTURES.flatMap((f) => f.routes)]);
 
 test('every route with a path parameter is covered by a fixture or exempted with a reason', () => {
     const missing = paramRoutes.filter((id) => !covered.has(id) && !exemptions.routes[id]);

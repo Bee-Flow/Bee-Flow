@@ -4,12 +4,16 @@ import type { ServerMcpCandidate } from '@/api/queries/serverMcp';
 import { useTranslation } from '@/hooks/useTranslation';
 import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import ServerLogo from '../ServerLogo';
+import { appEvidence } from '@/shared/mcp/apps.mts';
+import { AppBadge } from '../AppSupport';
+import { catalogText } from '../libraryText';
 import { CHIP, CHIP_SUCCESS, LABEL } from '../ui';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/fields';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface CandidateRowProps {
+    curated?: boolean;
     candidate: ServerMcpCandidate;
     installed: boolean;
     busy: boolean;
@@ -22,7 +26,7 @@ interface CandidateRowProps {
  * exact command (or address) is always on screen: for a local server that
  * line is the program this server is about to download and run.
  */
-export default function CandidateRow({ candidate, installed, busy, disabled, onInstall }: CandidateRowProps) {
+export default function CandidateRow({ candidate, installed, busy, disabled, onInstall, curated }: CandidateRowProps) {
     const { t } = useTranslation();
     const urlId = useId();
     const [asking, setAsking] = useState(false);
@@ -34,13 +38,14 @@ export default function CandidateRow({ candidate, installed, busy, disabled, onI
     return (
         <li className="flex flex-col gap-2 px-3 py-3">
             <div className="flex items-start gap-3">
-                <ServerLogo server={{ id: candidate.id, name: candidate.name, repository: candidate.repository, homepage: candidate.homepage, icon: candidate.icon }} />
+                <ServerLogo server={{ id: curated ? candidate.id : undefined, name: candidate.name }} />
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                         <span className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>{candidate.name}</span>
-                        {candidate.verified && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
+                        {curated && candidate.verified && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
                     </div>
-                    {candidate.description && <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{candidate.description}</p>}
+                    {candidate.description && <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{curated ? catalogText(t, candidate.id, 'description', candidate.description) : candidate.description}</p>}
+                    {curated && <AppBadge evidence={appEvidence(candidate.id)} />}
                     <code className={cx('mt-1 block break-all text-[var(--ui-text-muted)]', TEXT_XS)}>{runs}</code>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                         <span className={CHIP}>

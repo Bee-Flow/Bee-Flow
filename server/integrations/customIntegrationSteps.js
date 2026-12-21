@@ -104,10 +104,10 @@ function getByDotPath(obj, path) {
  * delegating. No cache entry ⇒ the tool is not part of this integration's
  * frozen tool set.
  * @param {CustomIntegrationRow} integration
- * @param {{ prefixedName: string, toolName: string, args: Record<string, unknown>, userId: string, secretValues: string[] }} call
+ * @param {{ prefixedName: string, toolName: string, args: Record<string, unknown>, userId: string, secretValues: string[], view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} call
  * @returns {Promise<Refusal | { result: unknown, truncated?: boolean }>}
  */
-async function callRemoteMcpTool(integration, { prefixedName, toolName, args, userId, secretValues }) {
+async function callRemoteMcpTool(integration, { prefixedName, toolName, args, userId, secretValues, view }) {
     let client;
     try {
         client = require('../core/customIntegrations/customMcpClient');
@@ -120,7 +120,7 @@ async function callRemoteMcpTool(integration, { prefixedName, toolName, args, us
         return { refusal: `Tool "${toolName}" is not part of this integration. Re-activate the integration to refresh its tools.` };
     }
     const remoteName = cacheEntry._cint?.rawName || toolName;
-    const res = await client.callTool(integration, remoteName, args || {}, userId);
+    const res = await client.callTool(integration, remoteName, args || {}, userId, { ...view, ui: cacheEntry._cint?.ui });
     if (res && typeof res === 'object' && typeof res.error === 'string') {
         return { refusal: truncateBudget(res.error, DEFAULT_MAX_RESPONSE_CHARS).text };
     }

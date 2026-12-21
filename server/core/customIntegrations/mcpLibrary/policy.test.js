@@ -10,7 +10,7 @@
  *     all come back as the default ('official');
  *   - normalizeHostPattern accepts bare DNS names only;
  *   - getPolicy / setPolicy go through deps.configStore, and an unreachable
- *     store yields the default, not something wider.
+ *     store fails closed.
  *
  * No module mocking: deps.configStore is replaced on the seam object.
  *
@@ -185,10 +185,13 @@ describe('checkUrl', () => {
             }
         });
 
-        it('trusts the host, not the path, and ignores case and a trailing dot', () => {
-            assert.deepStrictEqual(checkUrl(OFFICIAL_ONLY, 'https://mcp.linear.app/other/path'), { allowed: true, official: true });
+        it('pins the full endpoint, including path, port and any fixed restrictions', () => {
+            for (const url of ['https://mcp.linear.app/other/path', 'https://mcp.linear.app:8443/mcp', 'https://mcp.linear.app./mcp']) {
+                assert.deepStrictEqual(checkUrl(OFFICIAL_ONLY, url), { allowed: false, reason: 'not_official' });
+                assert.deepStrictEqual(checkUrl(ANY, url), { allowed: true, official: false });
+            }
             assert.deepStrictEqual(checkUrl(OFFICIAL_ONLY, 'https://MCP.LINEAR.APP/mcp'), { allowed: true, official: true });
-            assert.deepStrictEqual(checkUrl(OFFICIAL_ONLY, 'https://mcp.linear.app./mcp'), { allowed: true, official: true });
+            assert.deepStrictEqual(checkUrl(OFFICIAL_ONLY, 'https://mcp.linear.app:443/mcp'), { allowed: true, official: true });
         });
 
         it('refuses a self-hosted template and any other host', () => {
@@ -265,6 +268,9 @@ describe('checkUrl', () => {
             });
 
             it(`${name}: credentials in the URL are refused, even for an official host`, () => {
+                assert.deepStrictEqual(checkUrl(p, 'https://mcp.linear.app/mcp?token=example'), { allowed: false, reason: 'url_parameters' });
+                assert.deepStrictEqual(checkUrl(p, 'https://mcp.example.com/mcp?arbitrary=secret'), { allowed: false, reason: 'url_parameters' });
+                assert.deepStrictEqual(checkUrl(p, 'https://mcp.linear.app/mcp#fragment'), { allowed: false, reason: 'invalid_url' });
                 assert.deepStrictEqual(checkUrl(p, 'https://user:pw@mcp.linear.app/mcp'), { allowed: false, reason: 'invalid_url' });
                 assert.deepStrictEqual(checkUrl(p, 'https://user@mcp.example.com/mcp'), { allowed: false, reason: 'invalid_url' });
                 assert.deepStrictEqual(checkUrl(p, 'https://:pw@mcp.example.com/mcp'), { allowed: false, reason: 'invalid_url' });
@@ -313,14 +319,14 @@ describe('getPolicy / setPolicy (through deps.configStore)', () => {
         assert.deepStrictEqual(await getPolicy(), { remote: 'official', allowedHosts: [] });
     });
 
-    it('a store that throws yields the default, not something wider', async () => {
+    it('a store that throws cannot turn a server on', async () => {
         deps.configStore = () => ({ getConfig: async () => { throw new Error('db down'); } });
-        assert.deepStrictEqual(await getPolicy(), { remote: 'official', allowedHosts: [] });
+        assert.deepStrictEqual(await getPolicy(), { remote: 'off', allowedHosts: [] });
     });
 
-    it('a store that cannot even be loaded yields the default', async () => {
+    it('a store that cannot even be loaded fails closed', async () => {
         deps.configStore = () => { throw new Error('cannot load'); };
-        assert.deepStrictEqual(await getPolicy(), { remote: 'official', allowedHosts: [] });
+        assert.deepStrictEqual(await getPolicy(), { remote: 'off', allowedHosts: [] });
     });
 
     it('setPolicy stores and returns the normalised value', async () => {

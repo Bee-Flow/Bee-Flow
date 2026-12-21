@@ -71,7 +71,9 @@ export const A2UI_LIMITS = Object.freeze({
     chartSeries: 8,
     chartPoints: 120,
     htmlBytes: 200000,
-    mcpAppBytes: 1000000,
+    // A self-contained draw.io view is ~1.46 MB before input and output.
+    // Keep an explicit ceiling for the entire view, including tool data.
+    mcpAppBytes: 2_000_000,
     expressChars: 100000,
 });
 

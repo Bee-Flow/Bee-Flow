@@ -1,27 +1,21 @@
-import McpLogoJs from '../../utils/mcpLogos';
-
-// A .jsx module; its inferred props do not know the server shape.
-const McpLogo = McpLogoJs;
+import McpLogo, { bestLogoUrl, type McpLogoServer } from '../../utils/mcpLogos';
+import { cx } from '@/ui/cx';
 
 interface ServerLogoProps {
-    /** Anything with a name; id/repository/homepage/icon improve the logo. */
-    server: { id?: string | null; name: string; repository?: string | null; homepage?: string | null; icon?: string | null };
+    server: McpLogoServer & { name: string };
     size?: number;
 }
 
-/**
- * The server's logo in a neutral tile, Studio-style. McpLogo walks its own
- * fallbacks (catalogue logo → GitHub owner avatar → emoji → letter), so the
- * tile is never empty.
- */
+/** Give dark marks a light surface in both themes. The adjacent name labels the service. */
 export default function ServerLogo({ server, size = 32 }: ServerLogoProps) {
-    const inner = Math.round(size * 0.66);
-    const tile = size >= 36
-        ? 'w-10 h-10 rounded-[10px]'
-        : 'w-8 h-8 rounded-lg';
     return (
-        <span className={`${tile} grid place-items-center flex-shrink-0 overflow-hidden bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]`} aria-hidden="true">
-            <McpLogo server={server as Record<string, unknown>} size={inner} />
+        <span
+            className={cx('grid shrink-0 place-items-center overflow-hidden border border-[var(--border-subtle)]',
+                size >= 36 ? 'h-10 w-10 rounded-[10px]' : 'h-8 w-8 rounded-lg',
+                bestLogoUrl(server) ? 'bg-white [&>span]:text-slate-800' : 'bg-[var(--bg-tertiary)]')}
+            aria-hidden="true"
+        >
+            <McpLogo server={server} size={Math.round(size * 0.68)} />
         </span>
     );
 }
