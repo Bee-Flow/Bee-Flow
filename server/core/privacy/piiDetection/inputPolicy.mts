@@ -15,6 +15,7 @@ export type ShieldConfig = {
     enabled?: boolean;
     piiDetectionAction?: string;
     piiFailureMode?: string;
+    dlpFailureMode?: string;
 };
 
 export type InputPolicy = {
@@ -28,6 +29,13 @@ export type GateMessage = {
     role?: string;
     content?: string | Array<{ type?: string; text?: string }> | null;
 };
+
+// The current field wins over the legacy DLP setting. Only an explicit
+// fail_open permits sending unscanned text when protection is required.
+export function inputFailureMode(shield?: ShieldConfig | null, aiConfig?: GateConfig | null) {
+    const mode = shield?.piiFailureMode || shield?.dlpFailureMode || aiConfig?.piiFailureMode;
+    return mode === 'fail_open' ? 'fail_open' : 'fail_closed';
+}
 
 /**
  * The gate's policy for one call.
@@ -52,7 +60,7 @@ export type GateMessage = {
 export function inputPolicy(aiConfig: GateConfig, agentPiiEnabled: boolean, shield: ShieldConfig | null, overrideAction: string | null): InputPolicy {
     const enabled = !!(aiConfig.piiDetectionEnabled || agentPiiEnabled || !!shield?.enabled);
     const action = overrideAction || shield?.piiDetectionAction || aiConfig.piiDetectionAction || 'block';
-    const failureMode = shield?.piiFailureMode || aiConfig.piiFailureMode || 'fail_closed';
+    const failureMode = inputFailureMode(shield, aiConfig);
     const guardRequired = (!!shield?.enabled && failureMode === 'fail_closed') || aiConfig.piiFailureMode === 'fail_closed';
     return { enabled, action, failureMode, guardRequired };
 }
@@ -92,5 +100,5 @@ export function lastUserText(messages: GateMessage[]): { found: boolean; text: s
  */
 export function degradedOutsideScope(affected: string[] | null | undefined, enabledCategories: string[] | null | undefined): boolean {
     const requested = Array.isArray(enabledCategories) && enabledCategories.length ? enabledCategories : null;
-    return !!(affected && requested && !affected.some((c) => requested.includes(c)));
+    return !!(affected?.length && requested && !affected.some((c) => requested.includes(c)));
 }

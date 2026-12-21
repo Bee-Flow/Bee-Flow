@@ -37,11 +37,11 @@ const PRIVACY_MODE_RULES = `
  * `{ moderationViolation, processedUserMessage, userPrivacyMeta, assistantTokenisationInfo }`
  * (each null/unchanged when the gate had nothing to say). `piiReport` is
  * filled in place (validate.js `options.report`).
- * @param {{ messages: import('./chatStream/turnState').ChatMessage[], orgShield: Shield, orgPiiEnabled: boolean, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId?: string | null, model?: string | null, eventCtx: GuardrailEventCtx, piiReport: import('../privacy/piiDetection/validate').PiiGateReport, processedUserMessage: string, globalFailureMode?: string | null }} opts
+ * @param {{ messages: import('./chatStream/turnState').ChatMessage[], orgShield: Shield, orgPiiEnabled: boolean, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId?: string | null, model?: string | null, eventCtx: GuardrailEventCtx, piiReport: import('../privacy/piiDetection/validate').PiiGateReport, processedUserMessage: string, globalFailureMode?: string | null, aiConfig?: import('../llm/modelCache').AIConfig }} opts
  * @param {PiiGateDeps} d
  * @returns {Promise<PiiGateOut>}
  */
-async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode = null }, d) {
+async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode = null, aiConfig }, d) {
     /** @type {PiiGateOut} */
     const out = { moderationViolation: null, processedUserMessage, userPrivacyMeta: null, assistantTokenisationInfo: null };
     try {
@@ -67,7 +67,7 @@ async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, us
         const _ps = d.startPrivacyScanPhase(onEvent, d.messageText(/** @type {Parameters<PiiGateDeps["messageText"]>[0]} */ (messages[messages.length - 1])), { orgId: eventCtx?.organization_id });
         let piiResult;
         try {
-            piiResult = await d.validateInputForPii(piiMessages, orgPiiEnabled, orgShield, null, existingTokenMap, { vaultUserId: userId || null, onProgress: _ps.onProgress, report: piiReport });
+            piiResult = await d.validateInputForPii(piiMessages, orgPiiEnabled, orgShield, null, existingTokenMap, { aiConfig, vaultUserId: userId || null, onProgress: _ps.onProgress, report: piiReport });
         } finally {
             _ps.end();
         }

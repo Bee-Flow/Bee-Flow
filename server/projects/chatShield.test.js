@@ -8,8 +8,7 @@
  *     (fail closed);
  *   - DLP gate off: the PII passage runs only when the shield or the global
  *     flag says so, tokenises, blocks on "PII Detected" and on a fail-closed
- *     degraded detector, and fails open on any other detector error — the
- *     agent path's semantics;
+ *     degraded detector, and honours the failure policy on other errors;
  *   - a shield lookup that fails blocks;
  *   - hidden Unicode is stripped before anything is scanned;
  *   - the guardrail audit gets categories, never values;
@@ -106,7 +105,7 @@ test('PII passage: tokenise, the agent path\'s arguments', async () => {
     assert.strictEqual(cfg, shield);
     assert.strictEqual(override, null);
     assert.strictEqual(existing, null);
-    assert.deepStrictEqual(opts, { vaultUserId: 'u1' });
+    assert.deepStrictEqual(opts, { vaultUserId: 'u1', aiConfig: {} });
     assert.strictEqual(calls.audit[0].violation_categories, 'PHONE');
     assert.ok(!JSON.stringify(calls.audit).includes('0612345678'));
 });
@@ -118,7 +117,7 @@ test('PII passage: the global flag alone switches it on', async () => {
     assert.strictEqual(calls.validate[0][1], false);
 });
 
-test('PII passage: a block and a fail-closed degraded detector stop the call; other errors fail open', async () => {
+test('PII passage: blocks and unexpected errors stop the call unless the policy explicitly allows a failed scan', async () => {
     const shield = { enabled: true };
     const blocked = harness({ shield, validate: () => { throw Object.assign(new Error('PII Detected: EMAIL'), { piiEntities: [{ label: 'EMAIL', text: 'a@b.c' }] }); } });
     await assert.rejects(() => blocked.s.protect({ ...base, shield, text: 'a@b.c' }), { code: 'PRIVACY_BLOCKED', reason: 'pii_block' });
@@ -128,7 +127,25 @@ test('PII passage: a block and a fail-closed degraded detector stop the call; ot
     await assert.rejects(() => degraded.s.protect({ ...base, shield, text: 'hello there' }), { code: 'PRIVACY_BLOCKED', reason: 'pii_unavailable' });
 
     const broken = harness({ shield, validate: () => { throw new Error('socket hang up'); } });
-    assert.deepStrictEqual(await broken.s.protect({ ...base, shield, text: 'hello there' }), { text: 'hello there', tokenMap: null });
+    await assert.rejects(() => broken.s.protect({ ...base, shield, text: 'hello there' }), { code: 'PRIVACY_BLOCKED', reason: 'pii_unavailable' });
+    assert.equal(broken.calls.audit[0].violation_type, 'pii_unavailable');
+    const open = { ...shield, piiFailureMode: 'fail_open' };
+    assert.deepStrictEqual(await broken.s.protect({ ...base, shield: open, text: 'hello there' }), { text: 'hello there', tokenMap: null });
+});
+
+test('a failed DLP scan is not a detection and does not expose a system error as a data category', async () => {
+    const shield = { enabled: true, dlpEnabled: true };
+    const h = harness({ shield, scan: () => ({ action: 'block', scanStatus: 'failed', reason: 'pii_unavailable' }) });
+    await assert.rejects(() => h.s.protect({ ...base, shield, text: 'hello' }), { code: 'PRIVACY_BLOCKED' });
+    assert.equal(h.calls.audit[0].violation_type, 'pii_unavailable');
+    assert.equal(h.calls.audit[0].violation_categories, 'scan_failed');
+});
+
+test('skip an explicitly empty selection, including with a platform default', async () => {
+    const shield = { enabled: true, explicitPiiCategories: true, piiDetectionCategories: [] };
+    const h = harness({ shield, aiConfig: { piiDetectionEnabled: true } });
+    assert.deepEqual(await h.s.protect({ ...base, shield, text: 'hello' }), { text: 'hello', tokenMap: null });
+    assert.equal(h.calls.validate.length, 0);
 });
 
 test('a shield lookup that fails blocks', async () => {

@@ -11,15 +11,14 @@
  * LLM still sees context ("the user has an IBAN") without ever learning the
  * value. No token-map → no restoration needed → no leak path.
  *
- * Intentionally fail-open: if the detector is unavailable or the config says
- * PII is disabled, we leave the memory untouched. This mirrors how the main
- * PII path behaves in guardrailsRunner — availability issues shouldn't brick
- * the whole chat surface.
+ * Under a strict policy omit optional memory when a required scan cannot
+ * finish. A permissive policy can still mask known account fields locally.
  */
 const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 const log = require('../../telemetry/log');
 const { isCustomTypeId } = require('../privacy/customTypes/ids');
 const { displayNameFor } = require('../privacy/customTypes/registry');
+const { inputFailureMode } = require('../privacy/piiDetection/inputPolicy.mts');
 const { scanMemoryBlock } = require('./memoryBlockScan.mts');
 
 /** @type {Record<string, string>} */
@@ -49,8 +48,31 @@ const CATEGORY_LABELS = {
 /**
  * @typedef {{ category: string, label?: string, text?: string, offset?: number, length?: number, confidenceScore?: number, known?: boolean }} PiiSpan
  * @typedef {{ text: string, category: string, role?: string }} KnownEntity
- * @typedef {{piiDetectionCategories?: string[], piiDetectionConfidenceThreshold?: number, piiAllowTerms?: string[], piiAllowPublicOrgs?: boolean}} MemoryOrgShield
+ * @typedef {{enabled?: boolean, piiFailureMode?: string, dlpEnabled?: boolean, dlpFailureMode?: string,
+ *   explicitPiiCategories?: boolean, piiDetectionCategories?: string[], piiDetectionConfidenceThreshold?: number, piiAllowTerms?: string[], piiAllowPublicOrgs?: boolean}} MemoryOrgShield
  */
+
+/**
+ * @param {MemoryOrgShield | null} shield
+ * @param {(import('../privacy/piiDetection/inputProtection').DetectionConfig & {piiDetectionConfidenceThreshold?: number}) | null} ai
+ * @returns {MemoryOrgShield | null}
+ */
+function memoryScanPolicy(shield, ai) {
+    if (shield?.enabled) return selectedPiiCategories(shield)?.length === 0 ? null : shield;
+    if (!ai?.piiDetectionEnabled || ai.piiDetectionAction === 'allow') return null;
+    const { inputCategories } = require('../privacy/piiDetection/inputProtection');
+    const categories = inputCategories(ai, null);
+    return categories.length ? {
+        enabled: true, explicitPiiCategories: true, piiDetectionCategories: categories,
+        piiFailureMode: ai.piiFailureMode, piiDetectionConfidenceThreshold: ai.piiDetectionConfidenceThreshold,
+    } : null;
+}
+
+/** @param {MemoryOrgShield | null} shield */
+function completeScanRequired(shield) {
+    const mode = inputFailureMode(shield);
+    return (!!shield?.enabled || shield?.piiFailureMode === 'fail_closed') && mode === 'fail_closed';
+}
 
 /** @param {string} category */
 function humaniseLabel(category) {
@@ -87,14 +109,16 @@ async function scrubMemoryContext(text, orgShield = null, { knownEntities = [] }
 
         // Note by note, each answer remembered: see memoryBlockScan.mts.
         const result = await scanMemoryBlock(text, enabledCategories, threshold, detectPii);
+        if ((!result || result.degraded) && completeScanRequired(orgShield)) return { scrubbed: '', replacedCategories: [] };
         const entities = withKnownEntities(text, result?.hasPii ? result.entities : [], knownEntities, enabledCategories);
         if (!entities.length) return { scrubbed: text, replacedCategories: [] };
         return labelEntities(text, entities);
     } catch (err) {
-        // The account values are known without a detector: those still go.
+        if (completeScanRequired(orgShield)) return { scrubbed: '', replacedCategories: [] };
+        // Account values are known without a detector.
         const known = withKnownEntities(text, [], knownEntities, enabledForKnown);
         if (known.length) return labelEntities(text, known);
-        log.warn('[ScrubMemory] PII scrub skipped (fail-open):', /** @type {Error} */ (err).message);
+        log.warn('[ScrubMemory] Optional PII scan failed under fail_open');
         return { scrubbed: text, replacedCategories: [] };
     }
 }
@@ -237,15 +261,20 @@ async function tokenizeMemoryContext(text, orgShield = null, { conversationId = 
             ? Math.min(orgShield.piiDetectionConfidenceThreshold, 0.70)
             : (d.DEFAULT_PII_CONFIDENCE_THRESHOLD || 0.70);
         const result = await scanMemoryBlock(text, enabledCategories, threshold, d.detectPii);
+        if ((!result || result.degraded) && completeScanRequired(orgShield)) {
+            return { text: '', tokenMap: {}, replacedCategories: [], mode: 'none' };
+        }
         const merged = withKnownEntities(text, result?.hasPii ? result.entities : [], knownEntities, enabledCategories);
         entities = d.filterAllowed ? d.filterAllowed(merged, orgShield) : merged;
         if (!entities.length) return { text, tokenMap: {}, replacedCategories: [], mode: 'none' };
     } catch (err) {
-        // Same fail-open as the scrub: with no detector we cannot know what to
-        // hide, except the account values, which are known without one.
+        if (completeScanRequired(orgShield)) {
+            log.warn('[ScrubMemory] Optional memory omitted after a failed scan');
+            return { text: '', tokenMap: {}, replacedCategories: [], mode: 'none' };
+        }
         entities = withKnownEntities(text, [], knownEntities, enabledCategories);
         if (!entities.length || !d) {
-            log.warn('[ScrubMemory] PII detection skipped (fail-open):', /** @type {Error} */ (err).message);
+            log.warn('[ScrubMemory] Optional PII detection failed under fail_open');
             return { text, tokenMap: {}, replacedCategories: [], mode: 'none' };
         }
     }
@@ -266,10 +295,10 @@ async function tokenizeMemoryContext(text, orgShield = null, { conversationId = 
         const cats = [...new Set(entities.map((e) => humaniseLabel(e.category)))];
         return { text: withTokenNote(tokenizedText, tokenMap, knownEntities), tokenMap, replacedCategories: cats, mode: 'tokens' };
     } catch (err) {
-        log.warn('[ScrubMemory] tokenising failed, using labels:', /** @type {Error} */ (err).message);
+        log.warn('[ScrubMemory] Tokenisation failed, using labels');
         const { scrubbed, replacedCategories } = labelEntities(text, entities);
         return { text: scrubbed, tokenMap: {}, replacedCategories, mode: 'labels' };
     }
 }
 
-module.exports = { scrubMemoryContext, tokenizeMemoryContext, withTokenNote };
+module.exports = { memoryScanPolicy, scrubMemoryContext, tokenizeMemoryContext, withTokenNote };

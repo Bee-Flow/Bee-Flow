@@ -47,7 +47,10 @@ const restoreStubs = installResolveStub({
             return { providerType: 'test', url: '', apiKey: 'k' };
         },
     },
-    '../../../stores/configStore': { getConfig: async () => null },
+    './inputShield': { resolveTurnShield: async (_req, { userOrgId }) => {
+        assert.equal(userOrgId, 'org-1');
+        return { orgShield: fx.shield };
+    } },
     '../../../core/providers': { getAdapter: () => ({ name: 'test' }) },
     '../../../stores/agentStore': { getConversationOwnerId: async () => null },
     '../../../core/entitlements/limits': {
@@ -102,6 +105,7 @@ function eventsOf(res) {
 
 beforeEach(() => {
     fx.models = [];
+    fx.shield = null;
     fx.groups = [];
     fx.betas = false;
     fx.classifierPools = [];
@@ -118,6 +122,13 @@ async function turn(modelTier, attachments = []) {
     const setup = await resolveTurnSetup({ req, res, userId: 'u1', message: 'hello', modelTier, conversationId: null, attachments });
     return { res, setup };
 }
+
+test('search receives the same resolved policy as the rest of the turn', async () => {
+    fx.shield = { enabled: true, disableSearchOnUpload: true, webSearchGuardPiiCategories: ['email'] };
+    const { setup } = await turn('fast');
+    assert.equal(setup.disableSearchOnUpload, true);
+    assert.deepEqual(setup.webSearchGuardPiiCategories, ['email']);
+});
 
 test('no tier runs on the fast model without asking the groups', async () => {
     allow('pro');

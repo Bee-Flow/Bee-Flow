@@ -56,7 +56,7 @@ function _countLater(req, userId, turn) {
         let orgId = null;
         try {
             orgId = await require('../../../core/llm/modelResolver').resolveEffectiveOrgId(req, { userId });
-        } catch (_) { orgId = null; }
+        } catch (_) { return; } // A failed lookup cannot establish ownership.
         chatSignals.countTurn({ ...turn, orgKey: chatSignals.directOrgKey(orgId), userId });
     })().catch((e) => bestEffort('routes/ai/directChat/chatSignalsTurn:_countLater', e));
 }
@@ -76,6 +76,8 @@ function _countLater(req, userId, turn) {
 function countDirectTurn({ req, userId, chatSignal, config }) {
     try {
         // Snapshot synchronously: what the gates decided, as it stands now.
+        const { notice, optOut } = _fromBody(req);
+        if (optOut || !notice?.startsWith('direct@')) return;
         const dlp = chatSignal && chatSignal.dlp ? chatSignal.dlp : null;
         const pii = chatSignal && chatSignal.pii && typeof chatSignal.pii === 'object' ? chatSignal.pii : {};
         const outcome = dlp
@@ -86,7 +88,7 @@ function countDirectTurn({ req, userId, chatSignal, config }) {
         const hosts = chatSignal && Array.isArray(chatSignal.allowlistedHosts) ? chatSignal.allowlistedHosts : [];
         _countLater(req, userId, {
             surface: 'direct',
-            ..._fromBody(req),
+            notice, optOut,
             outcome,
             categories,
             providerConfig: _providerOf(config),

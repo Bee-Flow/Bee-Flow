@@ -30,10 +30,9 @@ const { getAIConfig, _logLabel, _tokenizeWithVault, _applyAllowlist, _report, _w
  * @typedef {import('./validateOutput').PiiEntity} PiiEntity
  */
 
-const configStore = require('../../../stores/configStore');
 // Leaf modules, no requires back into this file — safe inside the cycle above.
-const { selectedPiiCategories } = require('../customTypes/plan');
-const { ALL_PII_CATEGORY_IDS, LEGACY_CATEGORY_ALIASES, DEFAULT_PII_CONFIDENCE_THRESHOLD, MASKING_ACTIONS } = require('./categories');
+const { inputCategories } = require('./inputProtection');
+const { DEFAULT_PII_CONFIDENCE_THRESHOLD, MASKING_ACTIONS } = require('./categories');
 const { cacheKey, cacheGet, cacheSet } = require('./scanCache');
 const { classifyDegradation } = require('./degradation');
 const { windowCountFor } = require('./windowing');
@@ -41,64 +40,27 @@ const { detectPii } = require('./detect');
 const { inputPolicy, lastUserText, degradedOutsideScope } = require('./inputPolicy.mts');
 
 /** @typedef {NonNullable<Awaited<ReturnType<typeof detectPii>>>} DetectResult */
+/** @typedef {Record<string, string> | null | Promise<Record<string, string> | null>} TokenSeed */
 
 /**
  * What one gate call carries from step to step.
  * @typedef {{ piiAction: string, piiFailureMode: string, report: PiiGateReport | null, orgShieldConfig: { piiDetectionAction?: string, [k: string]: unknown } | null,
- *             existingTokenMap: Record<string, string> | null, vaultUserId: string | null, aiAction: string | undefined, confidenceThreshold: number }} GateCall
+ *             existingTokenMap: TokenSeed, vaultUserId: string | null, aiAction: string | undefined, confidenceThreshold: number }} GateCall
  */
 
+// A missing shield is an explicit decision by the caller. A lone row
+// stored for an unrelated organisation is never a fallback for this turn.
 /**
- * The only stored shield, for callers that do not resolve one themselves.
- *
- * Never the FIRST key of the store: on a multi-tenant install that applies an
- * arbitrary org's categories and threshold to another org's scan, a silent
- * under-detection that looks plausible in the logs. So only an unambiguous
- * answer counts (directChat.js applies the same guard).
- * @returns {Promise<{ piiDetectionCategories?: unknown, piiDetectionConfidenceThreshold?: unknown } | null | undefined>}
- */
-async function legacyStoredShield() {
-    /** @type {Record<string, { piiDetectionCategories?: unknown, piiDetectionConfidenceThreshold?: unknown } | undefined>} */
-    const allConfigs = await configStore.getAllConfig() || {};
-    const shieldKeys = Object.keys(allConfigs).filter(k => k.startsWith('org_privacy_shield_'));
-    if (shieldKeys.length === 1) return allConfigs[shieldKeys[0]];
-    if (shieldKeys.length > 1) {
-        log.warn(`[PiiDetection] ${shieldKeys.length} org shields stored and no orgShieldConfig passed — refusing to guess; scanning ALL categories. The caller should resolve the shield (orgShield.resolveShieldFor).`);
-    }
-    return null;
-}
-
-/**
- * The categories and confidence threshold to scan with: the passed-in org
- * shield (callers already resolved the right org), else the one stored shield,
- * else the AI config's categories, else all of them.
- * @param {import('../../llm/modelCache').AIConfig} aiConfig
+ * @param {Partial<import('../../llm/modelCache').AIConfig>} aiConfig
  * @param {{ [k: string]: unknown } | null} orgShieldConfig
  */
-async function resolveScanScope(aiConfig, orgShieldConfig) {
-    let enabledCategories = ALL_PII_CATEGORY_IDS;
-    let confidenceThreshold = aiConfig.piiDetectionConfidenceThreshold ?? DEFAULT_PII_CONFIDENCE_THRESHOLD;
-    try {
-        const shieldConfig = orgShieldConfig || await legacyStoredShield();
-        if (shieldConfig) {
-            enabledCategories = selectedPiiCategories(shieldConfig) ?? ALL_PII_CATEGORY_IDS;
-            if (typeof shieldConfig.piiDetectionConfidenceThreshold === 'number') {
-                confidenceThreshold = shieldConfig.piiDetectionConfidenceThreshold;
-            }
-            log.info(`[PiiDetection] Using org shield: ${enabledCategories.length}/${ALL_PII_CATEGORY_IDS.length} categories (Email=${enabledCategories.includes('Email')}), confidence ≥ ${confidenceThreshold}`);
-        } else if (aiConfig.piiDetectionCategories && aiConfig.piiDetectionCategories.length > 0) {
-            const aliases = /** @type {Record<string, string>} */ (LEGACY_CATEGORY_ALIASES);
-            enabledCategories = aiConfig.piiDetectionCategories
-                .map(id => aliases[id] || id)
-                .filter(id => ALL_PII_CATEGORY_IDS.includes(id));
-            log.info(`[PiiDetection] Using AI config: ${enabledCategories.length}/${ALL_PII_CATEGORY_IDS.length} categories, confidence ≥ ${confidenceThreshold}`);
-        } else {
-            log.info(`[PiiDetection] No org shield found, using all ${ALL_PII_CATEGORY_IDS.length} categories`);
-        }
-    } catch (shieldErr) {
-        log.warn(`[PiiDetection] Could not load org shield:`, shieldErr.message);
-    }
-    return { enabledCategories, confidenceThreshold };
+function resolveScanScope(aiConfig, orgShieldConfig) {
+    return {
+        enabledCategories: inputCategories(aiConfig, orgShieldConfig),
+        confidenceThreshold: typeof orgShieldConfig?.piiDetectionConfidenceThreshold === 'number'
+            ? orgShieldConfig.piiDetectionConfidenceThreshold
+            : aiConfig.piiDetectionConfidenceThreshold ?? DEFAULT_PII_CONFIDENCE_THRESHOLD,
+    };
 }
 
 /**
@@ -131,7 +93,7 @@ async function answerFromCache(inputText, cached, gate) {
         return null;
     }
     if (MASKING_ACTIONS.has(gate.piiAction)) {
-        const tokenised = await _tokeniseOrFail(inputText, hit.entities, gate.existingTokenMap, gate.vaultUserId, { piiFailureMode: gate.piiFailureMode, report: gate.report });
+        const tokenised = await _tokeniseOrFail(inputText, hit.entities, await gate.existingTokenMap, gate.vaultUserId, { piiFailureMode: gate.piiFailureMode, report: gate.report });
         if (!tokenised) return null;
         log.warn(`[PiiDetection] Tokenizing ${hit.entities.length} entities (cached): ${[...new Set(hit.entities.map(_logLabel))].join(', ')}`);
         _report(gate.report, 'found', hit.entities, 'tokenised');
@@ -251,7 +213,7 @@ async function scanFresh(inputText, key, enabledCategories, gate, onProgress) {
         }
         logFind(result, ms, gate);
         if (MASKING_ACTIONS.has(gate.piiAction)) {
-            const { tokenizedText, tokenMap } = await _tokenizeWithVault(inputText, result.entities, gate.existingTokenMap, gate.vaultUserId);
+            const { tokenizedText, tokenMap } = await _tokenizeWithVault(inputText, result.entities, await gate.existingTokenMap, gate.vaultUserId);
             log.warn(`[PiiDetection] Tokenizing — sending redacted text to AI`);
             _report(gate.report, 'found', result.entities, 'tokenised');
             return { tokenizedText, tokenMap, entities: result.entities };
@@ -298,31 +260,17 @@ function textToScan(messages, report) {
     return text;
 }
 
-/**
- * Loud entry trace so admins can see PII gates firing in logs.
- * @param {boolean} agentPiiEnabled
- * @param {{ piiDetectionEnabled?: boolean }} aiConfig
- * @param {{ enabled?: boolean, piiDetectionAction?: string } | null} orgShieldConfig
- */
-function logGateEntry(agentPiiEnabled, aiConfig, orgShieldConfig) {
-    log.info(`[PiiDetection] validateInputForPii called: agentPiiEnabled=${agentPiiEnabled} aiCfgEnabled=${!!aiConfig.piiDetectionEnabled} shield={enabled:${!!orgShieldConfig?.enabled}, action:${orgShieldConfig?.piiDetectionAction || 'default'}}`);
-}
-
-async function validateInputForPii(/** @type {Array<{ role?: string, content?: string | Array<{ type?: string, text?: string }> | null, [k: string]: unknown }>} */ messages, agentPiiEnabled = false, /** @type {{ enabled?: boolean, piiDetectionAction?: string, piiFailureMode?: string, [k: string]: unknown } | null} */ orgShieldConfig = null, /** @type {string | null} */ overridePiiAction = null, /** @type {Record<string, string> | null} */ existingTokenMap = null, /** @type {{ vaultUserId?: string | null, report?: PiiGateReport | null, onProgress?: (progress: { done: number, total: number, coveredChars: number, totalChars: number }) => void, [k: string]: unknown }} */ options = {}) {
+async function validateInputForPii(/** @type {Array<{ role?: string, content?: string | Array<{ type?: string, text?: string }> | null, [k: string]: unknown }>} */ messages, agentPiiEnabled = false, /** @type {{ enabled?: boolean, piiDetectionAction?: string, piiFailureMode?: string, [k: string]: unknown } | null} */ orgShieldConfig = null, /** @type {string | null} */ overridePiiAction = null, /** @type {TokenSeed} */ existingTokenMap = null, /** @type {{ aiConfig?: Partial<import('../../llm/modelCache').AIConfig>, vaultUserId?: string | null, report?: PiiGateReport | null, onProgress?: (progress: { done: number, total: number, coveredChars: number, totalChars: number }) => void, [k: string]: unknown }} */ options = {}) {
     /** @type {PiiGateReport|null} */
     const report = options.report && typeof options.report === 'object' ? options.report : null;
-    const aiConfig = await getAIConfig();
-
-    logGateEntry(agentPiiEnabled, aiConfig, orgShieldConfig);
+    const aiConfig = options.aiConfig ?? await getAIConfig();
 
     const policy = inputPolicy(aiConfig, agentPiiEnabled, orgShieldConfig, overridePiiAction);
     if (!policy.enabled) {
-        log.info('[PiiDetection] gate=DISABLED (aiConfig + agent + shield all off)');
         _report(report, 'disabled');
         return null;
     }
     if (policy.action === 'allow') {
-        log.info('[PiiDetection] gate=ALLOW (per-call override) — skipping scan');
         _report(report, 'allowed_by_policy');
         return null;
     }
@@ -330,7 +278,11 @@ async function validateInputForPii(/** @type {Array<{ role?: string, content?: s
     const inputText = textToScan(messages, report);
     if (inputText === null) return null;
 
-    const { enabledCategories, confidenceThreshold } = await resolveScanScope(aiConfig, orgShieldConfig);
+    const { enabledCategories, confidenceThreshold } = resolveScanScope(aiConfig, orgShieldConfig);
+    if (enabledCategories.length === 0) {
+        _report(report, 'disabled');
+        return null;
+    }
     const gate = {
         piiAction: policy.action, piiFailureMode: policy.failureMode, guardRequired: policy.guardRequired, report,
         orgShieldConfig, existingTokenMap, vaultUserId: options.vaultUserId || null, aiAction: aiConfig.piiDetectionAction, confidenceThreshold,
@@ -377,14 +329,13 @@ async function _tokeniseOrFail(inputText, entities, existingTokenMap, vaultUserI
  * @returns {PiiError | null}  the error to throw, or null to fail open
  */
 function _gateFailure(e, piiFailureMode, report) {
-    const message = e instanceof Error ? e.message : String(e);
-    log.error('[PiiDetection] Validation failed:', message);
+    log.error('[PiiDetection] Validation failed:', e instanceof Error ? e.name : 'unknown');
     if (piiFailureMode === 'fail_closed') {
         log.warn('[PiiDetection] Gate error — fail_closed: blocking message');
         const err = /** @type {PiiError} */ (new Error('Privacy protection unavailable: PII detection is temporarily unavailable. Please try again shortly.'));
         err.privacyUnavailable = true;
         err.privacyUnavailableKind = 'unavailable';
-        err.degradedReason = `gate_error: ${message}`;
+        err.degradedReason = 'gate_error';
         _report(report, 'failed_closed');
         return err;
     }

@@ -34,9 +34,10 @@ const ENTITIES = [
 
 const fx = { shield: null, validate: null };
 
-const guardrailEventStore = { logGuardrailEvent: async () => {} };
+const eventsWritten = [];
+const guardrailEventStore = { logGuardrailEvent: async e => { eventsWritten.push(e); } };
 const orgShield = {
-    resolveShieldFor: async () => fx.shield,
+    resolveShieldFor: async () => { fx.resolutions++; return fx.shield; },
     mergeWithOrgShield: (a, b) => a || b,
 };
 const piiDetection = {
@@ -44,7 +45,7 @@ const piiDetection = {
     windowCountFor: () => 1,
 };
 const dlpRunner = {
-    getConversationTokenMapAsync: async () => fx.previousTokens || {},
+    getConversationTokenMapAsync: async () => { fx.hydrations++; return fx.loadSeed ? fx.loadSeed() : (fx.previousTokens || {}); },
     getConversationTokenMap: () => ({}),
     mergeTokenMap: () => {},
     getTurnTokenMap: (_convId, map) => map || {},
@@ -62,8 +63,11 @@ const dlpPreflight = {
 
 const restore = installResolveStub({
     '../../../core/dlp/dlpPreflight': dlpPreflight,
-    '../../../stores/configStore': { getConfig: async () => null, getAllConfig: async () => ({}) },
-    '../../../core/aiAgent': { getAIConfig: async () => ({}) },
+    '../../../stores/configStore': { getConfig: async key => {
+        if (key !== 'ai') return null;
+        if (fx.configFailure) throw new Error('test configuration read error');
+        return fx.ai || {};
+    } },
     '../../../stores/guardrailEventStore': guardrailEventStore,
     '../../stores/guardrailEventStore': guardrailEventStore,
     '../../../core/dlp/tokenPreservationPrompt': { buildTokenPreservationAddendum: () => '' },
@@ -138,11 +142,30 @@ test('a follow-up scan receives the stored conversation tokens', async () => {
     fx.shield = TOKENISE_SHIELD;
     fx.previousTokens = { '[email_1]': 'first@example.org' };
     let seed;
-    fx.validate = async (...args) => { seed = args[4]; return null; };
+    fx.validate = async (...args) => { seed = await args[4]; return null; };
     try {
         await turn();
         assert.deepStrictEqual(seed, fx.previousTokens);
     } finally { delete fx.previousTokens; }
+});
+
+test('the input scan starts before a slow token lookup but the turn waits for both', async () => {
+    fx.shield = TOKENISE_SHIELD;
+    const slow = Promise.withResolvers();
+    const seen = Promise.withResolvers();
+    fx.loadSeed = () => slow.promise;
+    fx.validate = async () => { seen.resolve(true); return null; };
+    let finished = false;
+    const pending = turn().then(r => { finished = true; return r; });
+    const tick = new Promise(resolve => setImmediate(() => resolve(false)));
+    try {
+        assert.equal(await Promise.race([seen.promise, tick]), true);
+        assert.equal(finished, false);
+    } finally {
+        slow.resolve({});
+        await pending;
+        delete fx.loadSeed;
+    }
 });
 
 test('a tokenised turn logs no message text and no token value', async () => {
@@ -184,12 +207,24 @@ test('a regex redaction keeps the tokens the PII gate put in', async () => {
         tokenMap: { '[person_1]': NAME, '[email_1]': EMAIL },
         entities: ENTITIES,
     });
-    const { messages } = await turn();
+    const { messages, result } = await turn();
     const sent = messages[2].content;
+    assert.equal(result.tokenizedMessage, sent, 'storage, title and memory must keep the redaction');
     assert.ok(sent.includes('[REDACTED: case-ref]'), sent);
     assert.ok(!sent.includes(NAME), `the real name went back into the prompt: ${sent}`);
     assert.ok(!sent.includes(EMAIL), `the real address went back into the prompt: ${sent}`);
     assert.ok(sent.includes('[person_1]'), sent);
+});
+
+test('redaction never copies an attachment into the text read by memory and the title model', async () => {
+    const { applyInputRegex } = require('../../../usecases/ai/directChat/inputRegexGate');
+    const messages = [{ role: 'user', content: [{ type: 'text', text: 'CASE-4821 [email_1] private attachment' }] }];
+    const result = applyInputRegex({
+        messages, message: 'CASE-4821 ' + EMAIL, tokenizedMessage: 'CASE-4821 [email_1]',
+        regexConfig: { enabled: true, action: 'redact', scope: { userInput: true }, rulesWithNames: [{ name: 'case', pattern: 'CASE-[0-9]+' }] },
+    });
+    assert.equal(result.tokenizedMessage, '[REDACTED: case] [email_1]');
+    assert.equal(messages[0].content[0].text, '[REDACTED: case] [email_1] private attachment');
 });
 
 test('a message the person chose to redact in the DLP review is stored and read on in its redacted form', async () => {
@@ -216,4 +251,76 @@ test('a DLP review that lets the message through as written leaves it as written
         const { result } = await turn();
         assert.strictEqual(result.tokenizedMessage, MESSAGE);
     } finally { delete fx.dlp; }
+});
+
+test('inactive gate does not hydrate tokens, scan or emit a scan phase', async () => {
+    fx.shield = null;
+    fx.hydrations = 0;
+    let scans = 0;
+    fx.validate = async () => { scans++; return null; };
+    const t = await turn();
+    assert.ok(t.result);
+    assert.equal(fx.hydrations, 0);
+    assert.equal(scans, 0);
+    assert.deepEqual(t.events, []);
+    fx.ai = { piiDetectionEnabled: true };
+    try {
+        await turn();
+        assert.equal(scans, 1, 'the platform policy remains effective without an organisation policy');
+    } finally { fx.ai = null; }
+});
+
+test('a configuration read failure cannot switch off protection for an unshielded user', async () => {
+    fx.shield = null;
+    fx.configFailure = true;
+    try {
+        const closed = await turn();
+        assert.equal(closed.result, undefined);
+        assert.ok(closed.events.some(e => e.type === 'dlp_blocked'));
+        assertNoSecretLogged(closed.lines);
+    } finally { fx.configFailure = false; }
+});
+
+test('direct chat honours failure mode even for unexpected errors and never logs the text', async () => {
+    fx.shield = TOKENISE_SHIELD;
+    fx.validate = async () => { throw new Error(MESSAGE); };
+    const closed = await turn();
+    assert.equal(closed.result, undefined);
+    assert.ok(closed.events.some(e => e.type === 'dlp_blocked'));
+    assertNoSecretLogged(closed.lines);
+    fx.shield = { ...TOKENISE_SHIELD, piiFailureMode: 'fail_open' };
+    const open = await turn();
+    assert.ok(open.result);
+    assertNoSecretLogged(open.lines);
+});
+
+test('concurrent stages share a shield only within this request, organisation and user', async () => {
+    const { resolveTurnShield } = require('./inputShield');
+    const req = { session: { user: { id: 'alice' } } };
+    fx.shield = TOKENISE_SHIELD;
+    fx.resolutions = 0;
+    const ids = { userOrgId: 'org1', userId: 'alice' };
+    await Promise.all(Array.from({ length: 10 }, () => resolveTurnShield(req, ids)));
+    assert.equal(fx.resolutions, 1);
+    await resolveTurnShield(req, { ...ids, userId: 'bob' });
+    await resolveTurnShield(req, { ...ids, userOrgId: 'org2' });
+    await resolveTurnShield({ ...req }, ids);
+    assert.equal(fx.resolutions, 4);
+    fx.shield = null;
+    const bound = await resolveTurnShield({ session: { isAdmin: true } }, ids);
+    assert.equal(bound.orgShield, null);
+});
+
+test('a Direct Chat regex block is attributable without recording message, rule or user', async () => {
+    fx.shield = {
+        enabled: true, action: 'block', rulesWithNames: [{ name: 'sensitive rule', pattern: '.*' }],
+        scope: { userInput: true }, piiDetectionAction: 'allow',
+    };
+    eventsWritten.length = 0;
+    await turn();
+    const event = eventsWritten.find(e => e.violation_type === 'regex');
+    assert.deepEqual(event, {
+        organization_id: 'org1', source: 'direct', direction: 'input', action_taken: 'blocked',
+        violation_type: 'regex', violation_categories: 'regex',
+    });
 });

@@ -174,7 +174,7 @@ function recall(key: string, scope: string, piece: string): MemorySpan[] | null 
 
 function remember(key: string, scope: string, piece: string, result: MemoryScanResult): void {
     const engine = result.engineFingerprint;
-    if (!engine || result.degraded) return;
+    if (!engine || result.degraded || result.guardAbsent) return;
     // A different engine answers now: what the previous one said is no longer
     // served (recall compares), and goes when its key is asked for again.
     engineByScope.set(scope, engine);
@@ -231,7 +231,9 @@ export async function scanMemoryBlock(
         tally.scanned += 1;
         const result = await detectPii(piece, enabledCategories, confidenceThreshold);
         if (!result) return null;
-        if (result.degraded) tally.degradedReason = tally.degradedReason || result.degradedReason || 'degraded';
+        if (result.guardAbsent || result.degraded) {
+            tally.degradedReason = tally.degradedReason || result.degradedReason || 'degraded';
+        }
         if (result.engineFingerprint) tally.engine = result.engineFingerprint;
         remember(key, scope, piece, result);
         return (result.entities || []).map((e) => ({ ...e }));

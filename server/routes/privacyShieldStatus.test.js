@@ -75,8 +75,9 @@ const stubs = {
         },
         async isEUModeActive() { return fx.eu; },
     },
-    '../core/aiAgent': {
-        async getAIConfig() {
+    '../stores/configStore': {
+        async getConfig(key) {
+            assert.equal(key, 'ai');
             if (fx.throwOn === 'aiConfig') throw new Error(SECRET_ERROR);
             return fx.aiConfig;
         },
@@ -229,8 +230,9 @@ test('nothing configured reads as off — a healthy guard alone is no claim', as
     const res = await dispatch(SIGNED_IN);
     assert.deepEqual(res.body, {
         enabled: false, source: 'off', action: null, failMode: 'fail_closed',
-        guardReachable: true, euMode: false, coworkEnabled: false, chatMonitoring: CHAT_MONITORING_OFF,
+        guardReachable: false, euMode: false, coworkEnabled: false, chatMonitoring: CHAT_MONITORING_OFF,
     });
+    assert.equal(fx.calls.probe, 0);
 });
 
 test('an org member whose org shield is off gets no implicit personal shield', async () => {
@@ -534,3 +536,20 @@ test('chat signals: the pure fold sanitises whatever it is handed', () => {
     assert.deepEqual(none.chatMonitoring, CHAT_MONITORING_OFF, 'no answer is the off answer');
 });
 
+
+test('explicitly empty category selection reports no scan and performs no probe', async () => {
+    fx.orgId = 'org-acme-42';
+    fx.orgShield = { ...ORG_SHIELD, explicitPiiCategories: true, piiDetectionCategories: [] };
+    healthyGuard();
+    const { body } = await dispatch(SIGNED_IN);
+    assert.deepEqual(body, router.OFF);
+    assert.equal(fx.calls.probe, 0);
+});
+
+test('interactive DLP reports the same failure mode as the runtime with legacy fallback', async () => {
+    fx.orgId = 'org-acme-42';
+    fx.orgShield = { ...ORG_SHIELD, dlpEnabled: true, dlpFailureMode: 'fail_open' };
+    assert.equal((await dispatch(SIGNED_IN)).body.failMode, 'fail_closed');
+    fx.orgShield = { ...fx.orgShield, piiFailureMode: undefined };
+    assert.equal((await dispatch(SIGNED_IN)).body.failMode, 'fail_open');
+});

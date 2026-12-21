@@ -212,19 +212,28 @@ test('scan_failed: audits scan_failed, returns scan_failed, no user-facing event
     assert.equal(auditCalls[0].violation_categories, 'scan_failed');
 });
 
+test('a detector outage records the block without claiming a detection', async () => {
+    reset();
+    const { base } = freshCtx();
+    scanResult = { action: 'block', scanStatus: 'failed', reason: 'guard_not_installed', provider: null, findings: [], summary: {} };
+    const result = await runDlpPreflight(base);
+    assert.equal(result.blocked, true);
+    assert.equal(result.scanStatus, 'failed');
+    assert.equal(auditCalls[0].action_taken, 'blocked');
+    assert.equal(auditCalls[0].violation_categories, 'scan_failed');
+});
+
 // ── T10: the scan reports progress instead of going silent ─────────────────
 // A big paste is scanned window by window against a CPU model and takes
 // minutes. Emitting nothing for that whole time is indistinguishable from a
 // hang, and long enough for a reverse proxy to drop the stream.
-test('the scan is wrapped in a privacy_scan phase that always ends', async () => {
+test('a fast single-window scan does not flash progress on the screen', async () => {
     reset();
     const { base, phases } = freshCtx();
     scanResult = { action: 'allow', provider: null, findings: [], summary: {} };
     await runDlpPreflight(base);
 
-    assert.deepEqual(phases.map(p => p.data.status), ['start', 'end'],
-        'the status line must be closed even when nothing was found');
-    assert.equal(phases[0].data.stage, 'privacy_scan', 'a short message is a one-part scan');
+    assert.deepEqual(phases, []);
 });
 
 test('a multi-window scan reports which part it is on', async () => {

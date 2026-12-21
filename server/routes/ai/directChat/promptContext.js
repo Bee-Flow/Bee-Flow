@@ -15,7 +15,7 @@ const userStore = require('../../../stores/userStore');
 const log = require('../../../telemetry/log');
 const { projectDescriptionContext } = require('../../../projects/projectDescriptionContext');
 const { resolveMemoryPolicy } = require('../../../core/memory/memoryPolicy');
-const { memoryUsedItems, emitMemoryUsed } = require('../../../core/memory/memoryUsed');
+const { memoryUsedItems } = require('../../../core/memory/memoryUsed');
 const { fallback } = require('../../../utils/bestEffort');
 const { registerHandle, handleOf } = require('../../../core/kb/queryLog/hook.mts');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
@@ -60,17 +60,13 @@ async function resolveProjectFor(userId, projectId) {
  * can carry the same data). Resolved once, and only when there are passages
  * to strip. Returns a function from passages to prompt text.
  */
-function makeKbPassagesText({ userOrgForTiers, userId }) {
+function makeKbPassagesText({ userOrgForTiers, userId, req }) {
     let kbShield;
     return async (chunks) => {
         if (kbShield === undefined) {
-            try {
-                const { resolveShieldFor } = require('../../../core/privacy/orgShield');
-                kbShield = await resolveShieldFor({ orgId: userOrgForTiers || null, userId });
-            } catch (e) {
-                kbShield = null;
-                log.warn('[DirectChat] Shield lookup for KB passages failed (fail-open):', e.message);
-            }
+            const { resolveTurnShield } = require('./inputShield');
+            const { orgShield } = await resolveTurnShield(req, { userOrgId: userOrgForTiers || null, userId });
+            kbShield = orgShield;
         }
         const { injectedPassagesPrompt } = require('../../../core/privacy/toolPiiGate');
         return injectedPassagesPrompt(chunks, { shield: kbShield, tag: 'DirectChat' });
@@ -225,7 +221,6 @@ async function retrieveMemories({ req, send, userId, message, userOrgForTiers, v
             memoryContext = '\n\n' + memoryStore.formatMemoriesForPrompt(relevantMemories);
             // Once per turn, before the answer streams.
             memoryUsed = memoryUsedItems(relevantMemories);
-            emitMemoryUsed(send, memoryUsed);
         }
     } catch (e) {
         log.warn('[DirectChat] Memory retrieval failed:', e.message);

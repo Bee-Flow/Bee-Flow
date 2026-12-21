@@ -57,11 +57,13 @@ async function resolveProjectContext({ userId, messageMetadata, conversation, is
 
 /**
  * @param {{ agent?: { config?: Record<string, any> | null, organization_id?: string | null, [k: string]: unknown } | null, agentId?: string, userId?: string, userMessage?: string, validProjectId?: string | null,
+ *   resolvedShield?: import('../memory/scrubMemoryContext').MemoryOrgShield | null,
+ *   globalConfig?: import('../llm/modelCache').AIConfig,
  *   onEvent?: (event: string, data: unknown) => void, memoryPolicy?: Awaited<ReturnType<typeof resolveMemoryPolicy>> | null, usedOut?: { items?: Array<{id: string, type: string, preview: string}> }, conversationId?: string | null }} p
  *   `usedOut`: optional: receives the memories injected this turn (also sent to the client as the
  *   `memory_used` event), so the turn can persist them on the message
  */
-async function resolveMemoryContext({ agent, agentId, userId, userMessage, validProjectId, onEvent, memoryPolicy, usedOut, conversationId = null }) {
+async function resolveMemoryContext({ agent, agentId, userId, userMessage, validProjectId, onEvent, memoryPolicy, usedOut, conversationId = null, resolvedShield, globalConfig }) {
     // ============ MEMORY INTEGRATION ============
     // One gate (core/memory/memoryPolicy.js): embed agents (private user
     // memories must not leak into public embed chats), the user and org
@@ -92,11 +94,6 @@ async function resolveMemoryContext({ agent, agentId, userId, userMessage, valid
             const relevantMemories = await memoryStore.findRelevantMemories(userId, agentId, userMessage, 300, validProjectId || null, { includeGeneral, includeSensitive: policy.sensitive === true });
             if (relevantMemories.length > 0) {
                 memoryContext = memoryStore.formatMemoriesForPrompt(relevantMemories);
-                // Once per turn, before the answer streams.
-                const used = memoryUsedItems(relevantMemories);
-                if (usedOut) usedOut.items = used;
-                emitMemoryUsed(onEvent, used);
-                log.info(`[AgentRuntime] Injected ${relevantMemories.length} memories into prompt`);
             } else {
                 log.info('[AgentRuntime] No memories found for this user/agent');
             }
@@ -110,35 +107,24 @@ async function resolveMemoryContext({ agent, agentId, userId, userMessage, valid
             if (identity.text) memoryContext = identity.text + (memoryContext ? '\n' + memoryContext : '');
 
             if (memoryContext) {
-                // Defence in depth against the "memory leak" class of bug: stored
-                // memories can carry real PII from earlier turns that would bypass
-                // this turn's tokeniser. Detected values and the account values
-                // (knownEntities) become conversation tokens, or labels without one.
-                try {
-                    const configStore = require('../../stores/configStore');
-                    const { getAIConfig } = require('../aiAgent');
-                    const orgShieldForScrub = agent.organization_id
-                        ? await configStore.getConfig(`org_privacy_shield_${agent.organization_id}`)
-                        : null;
-                    const aiCfg = await getAIConfig();
-                    // Shield's master flag gates scrubbing; detectPii() calls
-                    // the PII Guard service when installed.
-                    const scrubEnabled = !!orgShieldForScrub?.enabled || !!aiCfg?.piiDetectionEnabled;
-                    if (scrubEnabled) {
-                        const { tokenizeMemoryContext } = require('../memory/scrubMemoryContext');
-                        const { text: safeText, replacedCategories, mode } = await tokenizeMemoryContext(memoryContext, orgShieldForScrub, { conversationId, userId, knownEntities: identity.knownEntities });
-                        if (replacedCategories.length > 0) {
-                            log.info(`[AgentRuntime] Memory context ${mode === 'tokens' ? 'tokenised' : 'scrubbed'}: ${replacedCategories.join(', ')}`);
-                            memoryContext = safeText;
-                        }
-                    }
-                } catch (scrubErr) {
-                    log.warn('[AgentRuntime] Memory scrub failed (fail-open):', /** @type {Error} */ (scrubErr).message);
+                const shield = resolvedShield === undefined
+                    ? await require('../privacy/orgShield').resolveShieldFor({ orgId: agent.organization_id, userId })
+                    : resolvedShield;
+                const { memoryScanPolicy, tokenizeMemoryContext } = require('../memory/scrubMemoryContext');
+                const scan = memoryScanPolicy(shield, shield?.enabled ? null : globalConfig ?? await require('../aiAgent').getAIConfig());
+                if (scan) {
+                    const safe = await tokenizeMemoryContext(memoryContext, scan, { conversationId, userId, knownEntities: identity.knownEntities });
+                    memoryContext = safe.text;
                 }
-                log.info(`[AgentRuntime] Memory context: ${memoryContext.length} chars`);
+            }
+            if (memoryContext && relevantMemories.length) {
+                const used = memoryUsedItems(relevantMemories);
+                if (usedOut) usedOut.items = used;
+                emitMemoryUsed(onEvent, used);
             }
         } catch (memErr) {
-            log.error('[AgentRuntime] Memory retrieval failed:', /** @type {Error} */ (memErr).message);
+            memoryContext = '';
+            log.warn('[AgentRuntime] Optional memory omitted because retrieval or protection failed');
         }
         emitPhaseEnd(onEvent, 'memory_lookup', Date.now() - _memT);
     }

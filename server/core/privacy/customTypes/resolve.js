@@ -106,22 +106,33 @@ async function hasCustomDataFeature(orgId, lic = null, opts = {}) {
 }
 
 /**
+ * Choose the same categories for a compliance check and a live scan.
+ * This part is read only. It never changes the running detector registry.
+ * @param {any} shield    the stored row (read only)
+ * @param {string} orgId
+ * @param {{ lic?: any, featureCacheMs?: number }} [opts]
+ */
+async function effectiveCustomSelection(shield, orgId, opts = {}) {
+    const state = deriveCustomState(shield, orgId);
+    const featureEnabled = state.types.some(t => !t.legacy)
+        ? await hasCustomDataFeature(orgId, opts.lic, { cacheMs: opts.featureCacheMs ?? RUNTIME_FEATURE_CACHE_MS })
+        : false;
+    const enforced = state.types.filter(t => t.status !== 'invalid' && (featureEnabled || t.legacy));
+    const ids = new Set(enforced.map(t => t.id));
+    const categories = keepKnown(withMigratedIds(shield.piiDetectionCategories, state), ids);
+    return { enforced, ids, piiDetectionCategories: shield.explicitPiiCategories ? categories : withBuiltinDefault(categories) };
+}
+
+/**
  * @param {any} resolved  the object resolveOrgShield is building (mutated)
  * @param {any} shield    the stored row (read only)
  * @param {string} orgId
  * @param {{ lic?: any, featureCacheMs?: number }} [opts]
  */
 async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
-    const state = deriveCustomState(shield, orgId);
-    const featureEnabled = state.types.some(t => !t.legacy)
-        ? await hasCustomDataFeature(orgId, opts.lic, { cacheMs: opts.featureCacheMs ?? RUNTIME_FEATURE_CACHE_MS })
-        : false;
-    const enforced = state.types.filter(t => t.status !== 'invalid' && (featureEnabled || t.legacy));
+    const { enforced, ids, piiDetectionCategories } = await effectiveCustomSelection(shield, orgId, opts);
     registry.syncOrg(orgId, enforced);
-    const ids = new Set(enforced.map(t => t.id));
-
-    const categories = keepKnown(withMigratedIds(resolved.piiDetectionCategories, state), ids);
-    resolved.piiDetectionCategories = shield.explicitPiiCategories ? categories : withBuiltinDefault(categories);
+    resolved.piiDetectionCategories = piiDetectionCategories;
     const policy = resolved.toolPiiPolicy;
     if (policy && typeof policy === 'object') {
         const ext = keepKnown(policy.external?.blockCategories || [], ids);
@@ -154,4 +165,5 @@ module.exports = {
     keepKnown,
     hasCustomDataFeature,
     applyCustomTypes,
+    effectiveCustomSelection,
 };

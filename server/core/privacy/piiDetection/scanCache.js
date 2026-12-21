@@ -54,9 +54,9 @@ const cache = new Map();
 function cacheKey(channel, text, enabledCategories, confidenceThreshold, customKey = null) {
     const digest = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
     const cats = Array.isArray(enabledCategories)
-        ? [...enabledCategories].sort().join(',')
+        ? JSON.stringify([...enabledCategories].sort())
         : 'all';
-    const thr = typeof confidenceThreshold === 'number' ? confidenceThreshold.toFixed(4) : 'default';
+    const thr = typeof confidenceThreshold === 'number' ? String(confidenceThreshold) : 'default';
     const key = `pii:${channel}:${thr}:${cats}:${digest}`;
     if (customKey) return `${key}:c=${customKey}`;
     if (Array.isArray(enabledCategories) && enabledCategories.some(isCustomTypeId)) {

@@ -115,7 +115,7 @@ function outcomeFromDlp(dlp) {
         case 'blocked':
             return dlp.scanStatus === 'failed' ? 'scan_failed_closed' : 'blocked';
         case 'redacted':
-            return 'protected';
+            return dlp.scanStatus === 'failed' ? 'scan_failed_open' : 'protected';
         case 'scan_failed':
             return 'scan_failed_open';
         case 'allow':
@@ -315,13 +315,12 @@ function recordChatTurn({ orgKey, surface, outcome, categories, providerConfig, 
 /** @param {Parameters<typeof countTurn>[0]} args */
 async function _countTurnAsync(args) {
     const { orgKey, surface, userId, optOut, notice, outcome, categories, providerConfig, allowlistedHosts, dryRun } = args || {};
-    if (dryRun) return;
-    if (!V.SURFACES.includes(surface)) return;
+    if (dryRun || optOut === true || !V.SURFACES.includes(surface)) return;
+    if (typeof notice !== 'string' || !notice.startsWith(`${surface}@`)) return;
     const key = typeof orgKey === 'string' && orgKey ? orgKey : 'default';
     const mon = /** @type {{ state: string, version: string|null, surfaces: readonly string[], signals: readonly string[] }} */ (await _resolver().resolveChatMonitoring(key));
     if (!mon || mon.state !== 'on' || !mon.surfaces.includes(surface)) return;
-    if (typeof notice !== 'string' || notice !== `${surface}@${mon.version}`) return;
-    if (optOut === true) return;
+    if (!mon.version || notice !== `${surface}@${mon.version}`) return;
     if (!isAnonymousUserId(userId) && await _objections().isObjecting(userId)) return;
     recordChatTurn({ orgKey: key, surface, outcome, categories, providerConfig, allowlistedHosts, signals: mon.signals });
 }

@@ -18,7 +18,23 @@ test('the message check writes down how long it took, for its organisation', asy
     assert.equal(recorded[0].orgId, 'org-a');
     assert.equal(recorded[0].kind, 'message');
     assert.ok(recorded[0].ms >= 0);
-    assert.deepEqual(events.map(e => e.status), ['start', 'end']);
+    assert.deepEqual(events, [], 'still measured when too quick to show');
+});
+
+test('one slow window is visible once, without delaying the check or leaking a timer', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const events = [];
+    const phase = startPrivacyScanPhase((_e, d) => events.push(d.status), 'short', { orgId: 'org-a' });
+    t.mock.timers.tick(399);
+    assert.deepEqual(events, []);
+    t.mock.timers.tick(1);
+    assert.deepEqual(events, ['start']);
+    phase.end();
+    phase.end();
+    phase.onProgress({ done: 1, total: 3 });
+    t.mock.timers.tick(1000);
+    assert.deepEqual(events, ['start', 'end']);
+    assert.equal(recorded.length, 1);
 });
 
 test('without an organisation nothing is written', () => {

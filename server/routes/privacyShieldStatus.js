@@ -87,6 +87,8 @@ const express = require('express');
 const log = require('../telemetry/log');
 const { fallback } = require('../utils/bestEffort');
 const router = express.Router();
+const { inputFailureMode } = require('../core/privacy/piiDetection/inputPolicy.mts');
+const { hasInputProtection, readInputSettings } = require('../core/privacy/piiDetection/inputProtection');
 const { validate } = require('../core/http/validate');
 const { z, onUnknownKeys } = require('../utils/zod');
 
@@ -103,10 +105,10 @@ const GUARD_PROBE_TTL_MS = 15_000;
 
 const SOURCES = Object.freeze(['org', 'personal', 'platform', 'off']);
 const ACTIONS = Object.freeze(['redact', 'block', 'ask']);
-const FAIL_MODES = Object.freeze(['fail_closed', 'fail_open']);
 
 // dlpRunner.js reads `dlpMode || 'ask'`; this is that table in the canonical
 // vocabulary (orgShield.js synthesizePrivacyFields uses the same mapping).
+const FAIL_MODES = Object.freeze(['fail_closed', 'fail_open']);
 const DLP_MODE_TO_ACTION = Object.freeze({ ask: 'ask', auto_redact: 'redact', block: 'block' });
 
 // Chat signals: the allow-list that shapes `chatMonitoring` (pure, no I/O).
@@ -175,7 +177,7 @@ function isGuardReachable() {
  * Fold the resolved inputs into the response. Pure — exported so the test can
  * pin every configuration → claim mapping without a server.
  *
- * @param {{ aiConfig: ShieldSettings|null, // getAIConfig() — the global admin toggle
+ * @param {{ aiConfig: ShieldSettings|null, // the global admin toggle
  *   orgShield: ShieldSettings|null, // resolveOrgShield(orgId), null when off
  *   userShield: ShieldSettings|null, // resolveUserShield(userId, …), null when off
  *   orgId: string|null, // the caller's effective org
@@ -186,8 +188,7 @@ function isGuardReachable() {
  */
 function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn, guardReachable, euMode, chatMonitoring = null }) {
     const shield = orgShield || userShield || null;
-    const platformOn = !!aiConfig?.piiDetectionEnabled;
-    let enabled = platformOn || !!shield?.enabled;
+    const enabled = hasInputProtection(aiConfig, shield);
 
     /** @type {string | null} */
     let action = null;
@@ -202,29 +203,21 @@ function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn,
             // everything outside it refuses the message.
             const { MASKING_ACTIONS } = require('../core/privacy/piiDetection/categories');
             const raw = shield?.piiDetectionAction || aiConfig?.piiDetectionAction || 'block';
-            if (raw === 'allow') {
-                // validate.js skips the scan entirely on 'allow' (a per-call
-                // override that an API write can also persist). Nothing is
-                // protected, so nothing is claimed.
-                enabled = false;
-            } else {
-                action = MASKING_ACTIONS.has(raw) ? 'redact' : 'block';
-            }
+            action = MASKING_ACTIONS.has(raw) ? 'redact' : 'block';
         }
     }
 
     let source = 'off';
     if (enabled) source = orgShield ? 'org' : shield ? 'personal' : 'platform';
 
-    const rawFailMode = shield?.piiFailureMode || aiConfig?.piiFailureMode || 'fail_closed';
-    const failMode = FAIL_MODES.includes(rawFailMode) ? rawFailMode : 'fail_closed';
+    const failMode = inputFailureMode(shield, aiConfig);
 
     return {
         enabled,
         source,
         action: ACTIONS.includes(action) ? action : null,
         failMode,
-        guardReachable: !!guardReachable,
+        guardReachable: enabled && !!guardReachable,
         euMode: !!euMode,
         // coworkShield.js: no org → no claim; then the flag; then the gate.
         coworkEnabled: !!orgId && !!coworkFlagOn && enabled,
@@ -235,7 +228,7 @@ function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn,
 async function buildStatus(req) {
     const userId = req.session?.user?.id || null;
     const { resolveEffectiveOrgId, isEUModeActive } = require('../core/llm/modelResolver');
-    const { getAIConfig } = require('../core/aiAgent');
+    const configStore = require('../stores/configStore');
     const { resolveOrgShield, resolveUserShield } = require('../core/privacy/orgShield');
     const { resolveCoworkShieldFlag } = require('../core/entitlements/coworkShieldFlag');
     const { resolveChatMonitoring } = require('../core/entitlements/chatMonitoringFlag');
@@ -243,21 +236,18 @@ async function buildStatus(req) {
     // Tier/config resolution of the caller's org (memoised 45 s) — the
     // routes/cowork.js idiom. Never an authz decision.
     const orgId = await resolveEffectiveOrgId(req, { userId }).catch((e) => fallback('routes/privacyShieldStatus:orgId', e, null));
-    const aiConfig = await getAIConfig();
-    // The two steps of resolveShieldFor (core/privacy/orgShield.js), unrolled
-    // only so the answer can say WHICH shield applied; the arguments are the
-    // same, including "no implicit personal default for an org member".
-    const orgShield = orgId ? await resolveOrgShield(orgId) : null;
-    const userShield = orgShield ? null : await resolveUserShield(userId, { allowImplicitDefault: !orgId });
-
-    const [coworkFlag, eu, guardReachable, chatMonitoring] = await Promise.all([
-        resolveCoworkShieldFlag(orgId), // never throws; null org reads OFF
+    const [aiConfig, orgShield, eu, chatMonitoring] = await Promise.all([
+        readInputSettings(configStore),
+        orgId ? resolveOrgShield(orgId) : null,
         isEUModeActive({ userOrgId: orgId, userId }).catch(() => ({ isEU: false })),
-        isGuardReachable(),
-        // The recorder's org key for direct chat (core/privacy/chatSignals
-        // directOrgKey): the effective org, else the 'default' bucket. Never
-        // throws; any error reads off, and then nothing is counted either.
+        // A monitoring notice is independent of the protection claim.
         Promise.resolve(resolveChatMonitoring(orgId || 'default')).catch((e) => fallback('routes/privacyShieldStatus:chatMonitoring', e, null)),
+    ]);
+    const userShield = orgShield ? null : await resolveUserShield(userId, { allowImplicitDefault: !orgId });
+    const enabled = hasInputProtection(aiConfig, orgShield || userShield);
+    const [coworkFlag, guardReachable] = await Promise.all([
+        enabled && orgId ? resolveCoworkShieldFlag(orgId) : { enabled: false },
+        enabled ? isGuardReachable() : false,
     ]);
 
     return summarizeShield({
@@ -309,5 +299,5 @@ module.exports = Object.assign(router, {
  *   piiDetectionAction?: string,
  *   piiFailureMode?: string,
  *   dlpEnabled?: boolean,
- *   dlpMode?: string }} ShieldSettings
+ *   dlpMode?: string, dlpFailureMode?: string, piiDetectionCategories?: string[], explicitPiiCategories?: boolean }} ShieldSettings
  */

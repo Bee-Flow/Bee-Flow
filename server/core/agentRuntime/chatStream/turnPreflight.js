@@ -16,6 +16,8 @@
  * block is the caller's return.
  */
 const testChatMod = require('../testChat');
+const { hasInputProtection } = require('../../privacy/piiDetection/inputProtection');
+const { findMaskedToken } = require('../../privacy/maskedTokens.mts');
 const { withPhase } = require('../phaseEvents');
 const { buildSystemPrompt } = require('../contextBuilder');
 const { runInputGuardrails } = require('../guardrailsRunner');
@@ -40,6 +42,19 @@ const STEP_DEPS = {
 };
 
 /**
+ * A follow-up can still reference old tokens after a policy change.
+ * @param {Parameters<typeof hasInputProtection>[0]} config
+ * @param {Parameters<typeof hasInputProtection>[1]} shield
+ * @param {import('./turnState').ChatMessage[]} messages
+ * @param {import('./turnState').ConversationRow} conversation
+ */
+function hydrateIfNeeded(config, shield, messages, conversation) {
+    if (shield?.dlpEnabled || hasInputProtection(config, shield) || findMaskedToken(messages)) {
+        return hydrateTokenVault(conversation, STEP_DEPS);
+    }
+}
+
+/**
  * @param {{ agent: import('./turnState').AgentRow, agentId: string, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, messageMetadata: import('./turnState').MessageMetadata, modelToUse: string, conversation: import('./turnState').ConversationRow, messages: import('./turnState').ChatMessage[], validProjectId: string | null, validProject: Record<string, any> | null, onEvent: import('./turnState').OnEvent, tools: import('./turnState').ToolDef[] } & Pick<Awaited<ReturnType<typeof import('./turnSetup').setupTurn>>, 'globalConfig' | 'config'> & Pick<Awaited<ReturnType<typeof import('./turnHistory').assembleTurnHistory>>, 'userSave' | 'promptUserMsg'>} opts
  */
 async function runTurnPreflight({
@@ -55,14 +70,20 @@ async function runTurnPreflight({
     // returns `dlpEnabled: false`.
     const dlpShield = await resolveAndPrewarmShield({ agent, userId, messages, config }, STEP_DEPS);
 
-    const { memoryPolicy, memoryUsed, isStrictKnowledge, ...halves } = await buildPromptWithMemory({
-        agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation,
-    }, STEP_DEPS);
+    const [{ memoryPolicy, memoryUsed, isStrictKnowledge, ...halves }] = await Promise.all([
+        buildPromptWithMemory({
+            agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation,
+            resolvedShield: dlpShield, globalConfig,
+        }, STEP_DEPS),
+        // Independent, but both must complete before tokenising a follow-up.
+        hydrateIfNeeded(globalConfig, dlpShield, messages, conversation),
+    ]);
     let { systemPrompt, volatileSystemPrompt } = halves;
 
-    await hydrateTokenVault(conversation, STEP_DEPS);
-
-    const guardrailsResult = await runGuardrailsPhase({ agent, messages, userMessage, globalConfig, onEvent, userId, conversation, messageMetadata, modelToUse }, STEP_DEPS);
+    const guardrailsResult = await runGuardrailsPhase({
+        agent, messages, userMessage, globalConfig, onEvent, userId, conversation, messageMetadata, modelToUse,
+        resolvedShield: dlpShield,
+    }, STEP_DEPS);
     const { moderationViolation, guardrailViolation, regexConfig, webSearchGuardEnabled, webSearchGuardPiiCategories } = guardrailsResult;
     let processedUserMessage = guardrailsResult.processedUserMessage;
     // Privacy / DLP metadata accumulators — attached to the saved user/assistant
