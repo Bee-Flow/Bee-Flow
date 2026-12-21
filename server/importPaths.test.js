@@ -101,6 +101,14 @@ const ALLOWED_PER_FILE = new Map([
         ['../lib/${id}', 'one generated module per project dependency'],
         ['../parts/${id}', 'one generated component per screen'],
     ])],
+    ['appStudio/code/projectStructure.test.js', new Map([
+        ['./parts/Title', 'a local component import in the module layout examples'],
+    ])],
+    ['routes/ai/appStudioBuilder/visualModules.stream.test.js', new Map([
+        ['./parts/Title', 'the title component supplied with the Badge entry'],
+        ['./hooks/useMessage', 'the hook supplied with the Badge edit'],
+        ['./Badge.module.css', 'the stylesheet supplied with the Badge entry'],
+    ])],
     ['appStudio/code/visualProject.test.js', new Map([
         ['./Tag', 'barrel export of the app component'],
     ])],

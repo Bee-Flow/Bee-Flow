@@ -55,7 +55,7 @@ async function reverseChecks(db: Queryable, { appId, previous, definition, versi
                 SELECT 1 FROM studio_app_tests live
                  WHERE live.app_id = t.app_id AND live.undone_at IS NULL AND live.id <> t.id
                    AND (live.kind, live.target_key, live.name) = (t.kind, t.target_key, t.name))
-            AND NOT EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = t.app_id AND a.published_at >= t.created_at)
+            AND NOT EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = $1 AND a.published_at >= t.created_at)
           ORDER BY t.id FOR UPDATE`, [appId, String(version)]);
     if (!rows.length) return;
     await db.query(

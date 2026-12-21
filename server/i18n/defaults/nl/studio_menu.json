@@ -16,7 +16,6 @@
     "studio_menu.collapsed": "Ingeklapt",
     "studio_menu.collapsible": "Inklapbaar",
     "studio_menu.colour": "Menukleur",
-    "studio_menu.compact": "Compact",
     "studio_menu.contrast": "Bij een eigen achtergrondkleur past de tekstkleur zich aan voor voldoende contrast.",
     "studio_menu.dark": "Donker",
     "studio_menu.descriptions": "Beschrijvingen in zijbalk tonen",
@@ -60,5 +59,7 @@
     "studio_menu.width": "Breedte zijbalk (px)",
     "studio_menu.workspace_help": "De zijbalk groepeert schermen die bij elkaar horen. De bovenbalk kan een zoekveld en maximaal drie snelkoppelingen tonen."
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "studio_menu.compact"
+  ]
 }

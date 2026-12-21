@@ -476,12 +476,12 @@ test('scripted build: screen + components → drafts, tool_calls, done', async (
     const model = eventsOf(events, 'model_selected')[0];
     assert.deepStrictEqual(model.data, { modelId: 'test-model-large', tier: 'fast' });
 
-    // Thinking + prose forwarded per the contract shapes.
-    assert.ok(eventsOf(events, 'thinking_start').length >= 1);
-    const think = eventsOf(events, 'thinking')[0].data;
-    assert.strictEqual(think.delta, 'plan the app');
-    assert.ok(typeof think.partId === 'string' && think.partId.length, 'thinking deltas carry a partId (additive)');
-    assert.ok(eventsOf(events, 'message').some((e) => e.data.content === 'Built the search screen.'));
+    // The builder presents the finished answer once, with progress from tool events only.
+    for (const kind of ['thinking_start', 'thinking', 'thinking_stop']) {
+        assert.deepStrictEqual(eventsOf(events, kind), []);
+    }
+    assert.ok(!res.text.includes('plan the app'), 'intermediate model text stays out of the builder stream');
+    assert.strictEqual(eventsOf(events, 'message').filter(e => e.data.content === 'Built the search screen.').length, 1);
 
     // Tool calls with label/ok/summary — plus the typed `added` list and the
     // bounded model-facing payloads the activity rows and ghost clearing read.
@@ -526,6 +526,8 @@ test('scripted build: screen + components → drafts, tool_calls, done', async (
     // The net says WHY it saved, truthfully: nothing ran out on this turn, so
     // the budget wording would be a lie under the model's own closing line.
     const messages = eventsOf(events, 'message').map((e) => e.data.content);
+    assert.strictEqual(messages.length, 2, 'the save confirmation and the final reply');
+    assert.strictEqual(messages.at(-1), 'Built the search screen.');
     assert.ok(messages.some((c) => /saved as it stands/.test(c)), `the auto-finalize is announced: ${JSON.stringify(messages)}`);
     assert.ok(!messages.some((c) => /ran out of build turns/.test(c)), 'the budget wording belongs to the budget exit');
     assert.deepStrictEqual(eventsOf(events, 'error'), [], 'a clean build streams no error');
@@ -800,7 +802,7 @@ test('an explicit small tier gets native app editing without screenshots or disa
         ...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image',
         'app_preview_analysis', 'app_add_analysis',
         'app_get_data_model', 'app_upsert_dataset', 'app_set_variables', 'app_get_action', 'app_update_step',
-        'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_dry_run',
+        'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_reorder_screens', 'app_dry_run',
     ];
     assert.deepStrictEqual([...toolNames].sort(), expected.sort());
     assert.match(turn, /Code components are OFF for this app/);

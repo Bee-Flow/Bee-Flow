@@ -21,6 +21,6 @@ module.exports = {
     canon,
     public: false,
     shape: '{ tree: "sha256:…", build?: "sha256:…", schema?: "sha256:…" }',
-    description: 'The pin on the app code tree and its build, written by the server. '
-        + 'The app_code_* tools write the files and build them; this key changes with every build and is never written by hand.',
+    description: 'App sources and build pinned by the server. '
+        + 'The app_code_* tools write the files and build them. This key changes with every build and is never written by hand.',
 };
