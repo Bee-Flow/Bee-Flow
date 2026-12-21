@@ -1,17 +1,9 @@
-/**
- * The Compliance Center's gate: the permission hides, the capability locks,
- * a loading resolver waits and an unavailable one fails open (the web's
- * RequireTier with a feature).
- */
-
 import { buildAccessSnapshot, type AccessSnapshot, type CompiledEntitlements, type Source } from '@/core/access';
 import { compileEntitlements } from '@/core/access/model/entitlements';
 import type { Entitlements, LicenseInfo } from '@/core/access/model/types';
 import type { PermissionsResponse, User } from '@/core/auth/types';
 
-import { complianceAccess, lockedHint } from './access';
-
-const t = (_key: string, fallback: string) => fallback;
+import { complianceAccess } from './access';
 
 const DPO: User = { id: 'u1', displayName: 'Dee', isAdmin: false, role: 'user', provider: 'local', orgRole: 'member' };
 
@@ -46,21 +38,12 @@ describe('complianceAccess', () => {
         expect(complianceAccess(snap(['use_apps'], ents(['compliance_hub_gdpr'])))).toEqual({ state: 'denied' });
     });
 
-    it('locks an organisation whose plan lacks the capability', () => {
-        const s = snap(['admin_compliance'], ents([], 'business'));
-        const access = complianceAccess(s);
-        expect(access.state).toBe('locked');
-        expect(lockedHint(access, s, t)).toBeTruthy();
+    it('does not advertise a missing capability', () => {
+        expect(complianceAccess(snap(['admin_compliance'], ents([], 'business')))).toEqual({ state: 'denied' });
     });
 
-    it('waits while the entitlements load, and fails open when they are unavailable', () => {
+    it('waits for entitlements and keeps the hub hidden during an outage', () => {
         expect(complianceAccess(snap(['admin_compliance'], { state: 'loading', data: null }))).toEqual({ state: 'pending' });
-        expect(complianceAccess(snap(['admin_compliance'], { state: 'unavailable', data: null }))).toEqual({ state: 'open' });
-    });
-
-    it('has no hint for an open hub', () => {
-        const s = snap(['admin_compliance'], ents(['compliance_hub_gdpr']));
-        expect(lockedHint({ state: 'open' }, s, t)).toBe('');
-        expect(lockedHint({ state: 'locked', reason: null }, s, t)).toMatch(/ask an admin/);
+        expect(complianceAccess(snap(['admin_compliance'], { state: 'unavailable', data: null }))).toEqual({ state: 'denied' });
     });
 });

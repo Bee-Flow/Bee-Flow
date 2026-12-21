@@ -15,10 +15,10 @@ const orgAdmin = person({ orgRole: 'org_admin' }, ['org_admin', 'admin_security'
 const operator = person({ isAdmin: true, role: 'admin' }, []);
 
 describe('visibleDestinations', () => {
-    it('offers the organisation settings to its administrators, not to a member', () => {
+    it('keeps inactive policies off the phone, including for a platform operator', () => {
         const has = (access: typeof member) => visibleDestinations(access, '').some((d) => d.id === 'org-shield');
-        expect(has(operator)).toBe(true);
-        expect(has(orgAdmin)).toBe(true);
+        expect(has({ ...operator, organizationId: 'home' })).toBe(false);
+        expect(has(orgAdmin)).toBe(false);
         expect(has(member)).toBe(false);
     });
 

@@ -16,6 +16,7 @@ export interface ComplianceCounts {
     lastRunAt: string | null;
     /** framework id → score, for the ENABLED frameworks only. */
     scores: Readonly<Record<string, number | null>>;
+    openByFramework: Readonly<Record<string, number | null>>;
     candidates: number | null;
     recentlyInForce: number | null;
     dsr: { open: number; overdue: number | null } | null;
@@ -53,16 +54,16 @@ export function formatDay(iso: string | null | undefined): string | null {
 }
 
 /** A 0–100 score's tone: ≥ 85 good, ≥ 60 attention, else gaps; none is neutral. */
-export function toneOfScore(score: number | null | undefined): RecordTone {
+export function toneOfScore(score: number | null | undefined, open?: number | null): RecordTone {
     if (score === null || score === undefined || !Number.isFinite(score)) return 'neutral';
-    if (score >= 85) return 'success';
+    if (score >= 85 && !open) return 'success';
     if (score >= 60) return 'warning';
     return 'error';
 }
 
 /** The overview headline under a framework's score (web: statusTone.headlineKeyOfScore). */
-export function headlineOfScore(score: number | null | undefined, t: TranslateFn): string {
-    switch (toneOfScore(score)) {
+export function headlineOfScore(score: number | null | undefined, t: TranslateFn, open?: number | null): string {
+    switch (toneOfScore(score, open)) {
         case 'success':
             return t('compliance.ovw_headline_good', 'You are in good shape');
         case 'warning':
@@ -169,7 +170,7 @@ export function rowMeta(section: ComplianceSection, counts: ComplianceCounts | n
     if (!counts) return section.id === 'settings' ? registerMeta('settings', emptyCounts(), t) : null;
     if (section.view === 'checks' || section.id === 'machinery' || section.id === 'custom') {
         const score = scoreOf(counts, section);
-        return score === null ? null : { text: String(score), tone: toneOfScore(score) };
+        return score === null ? null : { text: String(score), tone: toneOfScore(score, counts?.openByFramework[frameworkIdOf(section)]) };
     }
     if (section.id === 'frameworks') return frameworksMeta(counts, t);
     return registerMeta(section.id, counts, t);
@@ -180,6 +181,7 @@ export function emptyCounts(): ComplianceCounts {
         attentionOpen: null,
         lastRunAt: null,
         scores: {},
+        openByFramework: {},
         candidates: null,
         recentlyInForce: null,
         dsr: null,

@@ -62,6 +62,20 @@ describe('readTerm', () => {
 });
 
 describe('buildPayload', () => {
+    it('uses the server merge for custom types and saved examples the phone cannot edit', () => {
+        const doc = {
+            ...SERVER_DEFAULT,
+            customDataTypes: [{ id: 'cdt_123abc4567' }],
+            customDataTests: [{ text: 'synthetic example' }],
+            piiDetectionCategories: ['Person', 'cdt_123abc4567'],
+        };
+        const body = buildPayload(doc, { ...normaliseDoc(doc), dlpScope: 'all' });
+        expect(body).not.toHaveProperty('customDataTypes');
+        expect(body).not.toHaveProperty('customDataTests');
+        expect(body.piiDetectionCategories).toEqual(['Person']);
+        expect(body.dlpScope).toBe('all');
+    });
+
     it('lays the fields over the loaded document, keeps unknown keys and strips the server-written ones', () => {
         const doc = {
             ...SERVER_DEFAULT,
@@ -96,17 +110,18 @@ describe('dirtyStages', () => {
     it('names each tab with edits, in pipeline order, and ignores keys no control owns', () => {
         const doc = { ...SERVER_DEFAULT, dlpScope: 'external' };
         const snap = buildPayload(doc, normaliseDoc(doc));
-        const now = buildPayload({ ...doc, dlpScope: 'all' }, {
+        const now = buildPayload(doc, {
             ...normaliseDoc(doc),
             enabled: true,
             dlpEnabled: true,
             dlpMode: 'block',
+            dlpScope: 'all',
             piiCategories: ['Person'],
         });
         expect(dirtyStages(now, snap)).toEqual([
             { id: 'overview', count: 1 },
             { id: 'detection', count: 1 },
-            { id: 'outbound', count: 2 },
+            { id: 'outbound', count: 3 },
         ]);
         expect(dirtyStages(null, snap)).toEqual([]);
     });

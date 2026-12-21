@@ -43,6 +43,8 @@ export interface Gate {
     anyPerms?: readonly string[];
     /** The server's org-admin predicate (see roles.isOrgAdmin). */
     orgAdmin?: boolean;
+    /** A shield editor needs the product as well as an administrator. */
+    orgShield?: boolean;
     /** The platform operator only. */
     superAdmin?: boolean;
     /** Hidden in Simple Mode, the personal chat-and-agents-only preference. */
@@ -90,6 +92,17 @@ function personFailure(gate: Gate, snapshot: AccessSnapshot): HideReason | null 
     return null;
 }
 
+/** The policy in this snapshot belongs to the current account’s organisation. */
+export function hasOrgShield(snapshot: AccessSnapshot): boolean {
+    return !!snapshot.organizationId && snapshot.entitlementsState === 'ready'
+        && !snapshot.entitlements?.data.degraded
+        && snapshot.entitlements?.data.privacyShieldOrgId === snapshot.organizationId;
+}
+
+export function canEditOrgShield(snapshot: AccessSnapshot): boolean {
+    return hasOrgShield(snapshot) && (snapshot.isSuperAdmin || snapshot.isHomeOrgAdmin);
+}
+
 /** The first entitlement the gate names that the snapshot does not grant. */
 function missingEntitlement(gate: Gate, snapshot: AccessSnapshot): string | null {
     if (gate.license && !hasLicenseFeature(snapshot, gate.license)) return gate.license;
@@ -106,6 +119,9 @@ function hidden(reason: GateReason): GateResult {
 export function evaluateGate(gate: Gate, snapshot: AccessSnapshot): GateResult {
     const person = personFailure(gate, snapshot);
     if (person) return hidden(person);
+    if (gate.orgShield && !canEditOrgShield(snapshot)) {
+        return hidden(snapshot.entitlementsState === 'loading' ? 'pending' : 'not_entitled');
+    }
     const missing = missingEntitlement(gate, snapshot);
     if (missing === null) return OPEN;
     const reason = lockReason(snapshot, missing);

@@ -46,6 +46,7 @@ const readEntitlementFields = shapeOf({
     tier: field.str('community'),
     superAdmin: field.bool(false),
     degraded: field.bool(false),
+    privacyShieldOrgId: field.strOrNull,
     ceiling: readKindLists,
     effective: readKindLists,
     reasons: readReasons,

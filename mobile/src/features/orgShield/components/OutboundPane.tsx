@@ -21,14 +21,23 @@ function DlpGroup({ fields, set }: { fields: ShieldFields; set: (changes: Partia
         { id: 'block', label: t('admin.shield_dlp_mode_block_short', 'Do not send'), description: t('admin.shield_dlp_mode_block_desc', 'Stop the message and ask the person to take the personal data out first.') },
     ];
     return (
-        <Group title={t('admin.shield_step_external_only', 'only for an AI outside your organisation')}>
+        <Group title={t('privacy_compliance.chat_check', 'Chat messages')}>
             <ToggleRow
-                label={t('admin.shield_dlp_preflight', 'One last check before an outside AI')}
-                description={t('admin.shield_dlp_preflight_desc', 'Some AI models run outside your organisation. Just before a message goes to one of those, check it once more for personal data and handle it as chosen below.')}
+                label={t('privacy_compliance.dlp_title', 'Check before sending')}
+                description={t('privacy_compliance.dlp_body', 'This replaces the default check for text in Direct Chat and agent chats. Choose how to handle personal data before sending.')}
                 value={fields.dlpEnabled}
                 onValueChange={(dlpEnabled) => set({ dlpEnabled })}
                 testID="dlp-enabled"
             />
+            {fields.dlpEnabled ? (
+                <ToggleRow
+                    label={t('privacy_compliance.include_internal', 'Include internal AI models')}
+                    description={t('privacy_compliance.scope_explanation', 'When off, only messages to external models are checked. Text sent to internal models skips this scan.')}
+                    value={fields.dlpScope === 'all'}
+                    onValueChange={(all) => set({ dlpScope: all ? 'all' : 'external' })}
+                    testID="dlp-scope"
+                />
+            ) : null}
             {fields.dlpEnabled
                 ? modes.map((mode) => (
                       <OptionRow

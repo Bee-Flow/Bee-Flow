@@ -91,11 +91,11 @@ export function postureHint(row: PostureRow, t: TranslateFn): string | null {
     const flagged = row.tone !== 'ok';
     switch (row.id) {
         case 'guard':
-            return t('admin.shield_posture_guard_hint', 'This service does the actual scanning. Until it is running, nothing on this page has any effect — your own words and patterns still work, they need no model.');
+            return t('privacy_compliance.detector_hint', 'The detection service is unavailable. The failure policy determines whether messages can continue. Local rules can still run.');
         case 'categories':
-            return flagged ? t('admin.shield_posture_categories_hint', 'Protection is on, but nothing is ticked — so nothing will ever be found.') : null;
+            return flagged ? t('privacy_compliance.categories_hint', 'Select the types of personal data to check. Separate pattern rules can still apply.') : null;
         case 'action':
-            return flagged ? t('admin.shield_posture_action_hint', 'Your plan does not include placeholders, so these messages are stopped instead.') : null;
+            return flagged ? t('privacy_compliance.saved_action_hint', 'The saved setting still replaces personal data. Your current plan limits which settings you can select.') : null;
         case 'transparency':
             return flagged ? t('admin.shield_posture_transparency_hint', 'Anyone who can open the conversation can reveal the real values.') : null;
         case 'eu':

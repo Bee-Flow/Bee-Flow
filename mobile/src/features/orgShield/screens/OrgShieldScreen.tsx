@@ -6,10 +6,11 @@
  * are off while the shield is off, as on the web.
  */
 
-import React, { useState } from 'react';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
 
+import { canEditOrgShield, useAccess } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
-import { OrgLockedScreen, useOrgContext } from '@/features/org';
 import { useConfirmLeave } from '@/shared/patterns';
 import { Banner, Button, EmptyState, ErrorState, LoadingState, SaveBar, Screen, ScreenHeader, TabBar, type TabBarItem } from '@/shared/ui';
 
@@ -109,19 +110,26 @@ function Pane({ active, doc, fields, editor, env, guard, onGoTo }: PaneProps) {
     }
 }
 
-/** Someone the PUT would refuse (not an org admin, or no organisation) sees why instead. */
-function AdminOnly() {
-    const t = useTranslation();
-    const denied = {
-        icon: 'ShieldOff' as const,
-        title: t('mobile.orgShield.admin_only_title', 'Only organisation administrators can change the shield'),
-        message: t('mobile.orgShield.admin_only_message', 'Your own privacy settings are under Settings → Privacy, where you can also see what your organisation enforces.'),
-    };
-    return <OrgLockedScreen title={t('settings.privacy_shield', 'Privacy Shield')} denied={denied} />;
-}
-
 export function OrgShieldScreen() {
-    const { orgId, isOrgAdmin } = useOrgContext();
-    if (!orgId || !isOrgAdmin) return <AdminOnly />;
-    return <Editor orgId={orgId} />;
+    const access = useAccess();
+    const t = useTranslation();
+    const router = useRouter();
+    const previous = useRef<string | null>(null);
+    const visible = canEditOrgShield(access);
+    useEffect(() => {
+        if (access.entitlementsState !== 'ready') return;
+        if (!visible && previous.current && previous.current === access.organizationId) router.replace('/org');
+        previous.current = visible ? access.organizationId : null;
+    }, [access.organizationId, access.entitlementsState, visible, router]);
+    if (!access.organizationId || !visible) {
+        return (
+            <Screen edges={['top']} inset>
+                <ScreenHeader title={t('settings.title', 'Settings')} />
+                {access.entitlementsState === 'loading' ? <LoadingState /> : (
+                    <EmptyState icon="Lock" title={t('privacy_compliance.unavailable', 'This page is unavailable')} />
+                )}
+            </Screen>
+        );
+    }
+    return <Editor orgId={access.organizationId} />;
 }

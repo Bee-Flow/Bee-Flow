@@ -31,6 +31,12 @@ const COUNTS = readCounts({
 const meta = (id: string) => rowMeta(sectionById(id)!, COUNTS, t);
 
 describe('counts and row metas', () => {
+    it('uses the open issues alongside the numerical score', () => {
+        const counts = readCounts({ frameworks: { gdpr: { score: 96, open: 1 } } });
+        expect(rowMeta(sectionById('gdpr')!, counts, t)?.tone).toBe('warning');
+        expect(headlineOfScore(96, t, 1)).toBe('A few items need attention');
+    });
+
     it('reads what the server stated and nothing else', () => {
         expect(readCounts([])).toEqual(emptyCounts());
         expect(COUNTS.scores).toEqual({ gdpr: 91, iso27001: 55, nis2: null });

@@ -22,7 +22,7 @@ import type { ComplianceGate } from '../hooks/useComplianceAccess';
 jest.setTimeout(30_000);
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-const OPEN: ComplianceGate = { access: { state: 'open' }, open: true, hint: '' };
+const OPEN: ComplianceGate = { access: { state: 'open' }, open: true, combined: false };
 let mockGate: ComplianceGate = OPEN;
 
 jest.mock('expo-router', () => ({
@@ -133,19 +133,28 @@ describe('the hub', () => {
         expect(await screen.findByText('4 candidates')).toBeTruthy();
     });
 
-    it('tells a member without the permission who it is for, and asks the server nothing', async () => {
-        mockGate = { access: { state: 'denied' }, open: false, hint: '' };
+    it('shows neither the product nor its data to a member without permission', async () => {
+        mockGate = { access: { state: 'denied' }, open: false, combined: false };
         await render(<ComplianceScreen />);
-        expect(screen.getByText('For compliance officers')).toBeTruthy();
+        expect(screen.getByText('This page is unavailable')).toBeTruthy();
+        expect(screen.queryByText(/Compliance/)).toBeNull();
         expect(api.get).not.toHaveBeenCalled();
     });
 
-    it('shows the hub locked with the plan line when the capability is missing', async () => {
-        mockGate = { access: { state: 'locked', reason: 'ceiling' }, open: false, hint: 'Available on a higher plan' };
+    it('does not reveal a register through an old link when the product is missing', async () => {
+        mockGate = { access: { state: 'denied' }, open: false, combined: false };
         await render(<ComplianceSectionScreen section="risks" />);
-        expect(screen.getByText('The Compliance Center is not included in your plan')).toBeTruthy();
-        expect(screen.getByText('Available on a higher plan')).toBeTruthy();
+        expect(screen.getByText('This page is unavailable')).toBeTruthy();
+        expect(screen.queryByText(/Compliance|Risks/)).toBeNull();
         expect(api.get).not.toHaveBeenCalled();
+    });
+
+    it('links to the editor only on the combined home', async () => {
+        mockGate = { ...OPEN, combined: true };
+        await render(<ComplianceScreen />);
+        expect(screen.getByText('Privacy & Compliance')).toBeTruthy();
+        await fireEvent.press(await screen.findByText('Privacy Shield'));
+        expect(mockRouter.push).toHaveBeenCalledWith('/org/shield');
     });
 });
 

@@ -19,6 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { buildAccessSnapshot } from '@/core/access';
+import { compileEntitlements } from '@/core/access/model/entitlements';
+import { readEntitlements } from '@/core/access/readers';
 import type { User } from '@/core/auth/types';
 
 import { DESTINATIONS } from './destinations';
@@ -193,8 +195,15 @@ describe('the organisation settings', () => {
         expect(DESTINATIONS.find((d) => d.href === '/admin')).toBeUndefined();
     });
 
-    it('offers the org-admin sections to an organisation administrator', () => {
-        expect(isReachable(shield, who({ orgRole: 'org_admin' }, ['org_admin']))).toBe(true);
+    it('offers the shield only for an active policy in the administrator’s home organisation', () => {
+        const admin = { ...who({ orgRole: 'org_admin', organizationId: 'o1' }, ['org_admin']), isHomeOrgAdmin: true };
+        const policy = (id: string) => compileEntitlements(readEntitlements({ privacyShieldOrgId: id })!);
+        expect(isReachable(shield, admin)).toBe(false);
+        expect(isReachable(shield, { ...admin, entitlementsState: 'ready', entitlements: policy('o2') })).toBe(false);
+        const active = { ...admin, entitlementsState: 'ready' as const, entitlements: policy('o1') };
+        expect(isReachable(shield, active)).toBe(true);
+        expect(isReachable(shield, { ...active, isHomeOrgAdmin: false })).toBe(false);
+        expect(isReachable(shield, { ...admin, isSuperAdmin: true })).toBe(false);
     });
 
     // Their routes answer a platform admin only: the setup is instance-wide.

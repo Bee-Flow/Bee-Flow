@@ -1,22 +1,12 @@
 /**
- * Privacy Shield and compliance.
- *
- * Three layers, and the screen keeps them visibly separate because they behave
- * differently:
- *
- *   1. YOUR shield (`/api/org-privacy-shield/user/me`) — editable by you,
- *      applies to your own messages, and SECURE BY DEFAULT: `implicitDefault`
- *      marks an account that never changed it, so the UI can say "these are
- *      the defaults in force" rather than pretending you chose them.
- *   2. YOUR ORGANISATION's shield (`/api/org-privacy-shield/:orgId`) — read
- *      here, editable only in the web app, applied on top of yours.
- *   3. Compliance (`/api/dsr/requests`) — data-subject requests, visible to
- *      administrators with `admin_compliance`.
+ * Exercise data rights regardless of plan. Personal defaults apply only to
+ * unbound accounts. For a member, the organisation policy wins, followed by
+ * any explicit personal policy the member had enabled.
  */
 
 import React, { useState } from 'react';
 
-import { useHasPermission } from '@/core/access';
+import { can, hasOrgShield, holds, useAccess } from '@/core/access';
 import { describeError } from '@/core/api/errors';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { useTranslation } from '@/core/i18n';
@@ -34,26 +24,43 @@ import { useSaveUserShield } from '../hooks/mutations';
 import { useDsrRequests, useGuardStatus, useOrgShield, useUserShield } from '../hooks/queries';
 import type { UserShield } from '../model/types';
 
+function usePrivacyVisibility() {
+    const { user } = useAuth();
+    const access = useAccess();
+    const canAdminCompliance = holds(access, 'admin_compliance') && can(access, 'compliance_hub_gdpr');
+    const orgId = user?.organizationId;
+    const showOrg = hasOrgShield(access) && access.organizationId === orgId;
+    const readPersonal = !!user && (!orgId || (!showOrg && access.entitlementsState === 'ready'));
+    const shield = useUserShield(readPersonal);
+    const showPersonal = readPersonal && (!orgId || (!!shield.data?.enabled && !shield.data.implicitDefault));
+    return { canAdminCompliance, orgId, showOrg, readPersonal, shield, showPersonal };
+}
+
+function usePrivacyData() {
+    const { canAdminCompliance, orgId, showOrg, readPersonal, shield, showPersonal } = usePrivacyVisibility();
+    const guard = useGuardStatus(showPersonal);
+    const orgShield = useOrgShield(showOrg ? orgId ?? null : null);
+    const dsr = useDsrRequests(canAdminCompliance);
+    const refresh = useUserRefresh(() => Promise.all([
+        readPersonal && shield.refetch(), showPersonal && guard.refetch(),
+        showOrg && orgShield.refetch(), canAdminCompliance && dsr.refetch(),
+    ]));
+
+    return { canAdminCompliance, showOrg, showPersonal, shield, guard, orgShield, dsr, refresh };
+}
+
 export function OrgPrivacyScreen() {
     const t = useTranslation();
     const { toast } = useToast();
-    const { user } = useAuth();
-    const canAdminCompliance = useHasPermission('admin_compliance');
+    const { canAdminCompliance, showOrg, showPersonal, shield, guard, orgShield, dsr, refresh } = usePrivacyData();
     const [categorySheet, setCategorySheet] = useState(false);
-
-    const shield = useUserShield();
-    const guard = useGuardStatus();
-    const orgShield = useOrgShield(user?.organizationId ?? null);
-    const dsr = useDsrRequests(canAdminCompliance);
     const save = useSaveUserShield({ onSaved: () => toast(t('mobile.org.privacy_saved', 'Privacy settings saved'), 'success') });
 
-    const current = shield.data;
+    const current = showPersonal ? shield.data : null;
     const patch = (changes: Partial<UserShield>) => {
         if (!current) return;
         save.mutate({ ...current, ...changes });
     };
-
-    const refresh = useUserRefresh(() => Promise.all([shield.refetch(), guard.refetch(), orgShield.refetch()]));
 
     return (
         <Screen edges={['top']} inset>
@@ -63,13 +70,13 @@ export function OrgPrivacyScreen() {
             />
 
             <GroupedScroll refresh={refresh}>
-                <ShieldBanners
+                {showPersonal ? <ShieldBanners
                     saveError={save.isError ? save.error : null}
                     guard={guard.data}
                     shield={current}
-                />
+                /> : null}
 
-                {shield.isLoading ? (
+                {!showPersonal ? null : shield.isLoading ? (
                     <LoadingState label={t('mobile.org.privacy_loading', 'Reading your privacy settings')} />
                 ) : shield.isError ? (
                     <Banner tone="error">{describeError(shield.error).message}</Banner>
@@ -84,14 +91,14 @@ export function OrgPrivacyScreen() {
                     </>
                 ) : null}
 
-                {orgShield.data ? <OrgShieldGroup shield={orgShield.data} /> : null}
+                {showOrg && orgShield.data?.enabled ? <OrgShieldGroup shield={orgShield.data} /> : null}
                 <DataRightsGroup />
                 {canAdminCompliance ? (
                     <DsrRequestsGroup requests={dsr.data} loading={dsr.isLoading} />
                 ) : null}
             </GroupedScroll>
 
-            <CategorySheet
+            {showPersonal ? <CategorySheet
                 visible={categorySheet}
                 onClose={() => setCategorySheet(false)}
                 selected={current?.piiDetectionCategories ?? []}
@@ -100,7 +107,7 @@ export function OrgPrivacyScreen() {
                     patch({ piiDetectionCategories: categories });
                     setCategorySheet(false);
                 }}
-            />
+            /> : null}
         </Screen>
     );
 }

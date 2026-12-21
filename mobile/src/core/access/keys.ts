@@ -10,6 +10,7 @@
 
 export const accessKeys = {
     all: ['access'] as const,
+    entitlementsRoot: ['access', 'entitlements'] as const,
     entitlements: (userId: string) => ['access', 'entitlements', userId] as const,
     license: (userId: string) => ['access', 'license', userId] as const,
 };

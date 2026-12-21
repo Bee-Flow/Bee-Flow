@@ -38,6 +38,16 @@ describe('ORG_HUB_GROUPS', () => {
         expect([...flat(inputs)].sort()).toEqual(visibleOrgSections(inputs).map((s) => s.id).sort());
     });
 
+    it('combines only two available products and keeps the individual search destinations', () => {
+        const both = visibleOrgSections({ ...ADMIN, canSeeShield: true });
+        expect(both.map((row) => row.id)).toEqual(expect.arrayContaining(['privacy', 'org_compliance']));
+        const rows = hubGroups(both).flatMap((group) => group.sections);
+        expect(rows.filter((r) => r.id === 'privacy')).toHaveLength(0);
+        expect(rows.find((r) => r.id === 'org_compliance')?.labelFallback).toBe('Privacy & Compliance');
+        expect(flat({ ...ADMIN, canSeeShield: true, canSeeCompliance: false })).toContain('privacy');
+        expect(flat({ ...ADMIN, canSeeShield: false })).not.toContain('privacy');
+    });
+
     it('drops a group with nothing visible in it', () => {
         const groups = hubGroups(visibleOrgSections({ ...ADMIN, canSeeOrg: false, canManageUsers: false }));
         expect(groups.map((g) => g.group.id)).toEqual(['privacy']);

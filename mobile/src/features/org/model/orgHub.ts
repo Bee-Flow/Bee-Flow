@@ -17,6 +17,15 @@ export interface HubGroup {
 /** The groups in their order, each with its visible sections; empty groups drop out. */
 export function hubGroups(visible: readonly OrgSection[]): HubGroup[] {
     const byId = new Map(visible.map((s) => [s.id, s]));
+    // Keep each destination independently searchable. Combine only the index
+    // entry when this person can actually open both editors.
+    const compliance = byId.get('org_compliance');
+    if (compliance && byId.has('privacy')) {
+        byId.delete('privacy');
+        byId.set('org_compliance', {
+            ...compliance, labelKey: 'admin_shell.privacy_compliance', labelFallback: 'Privacy & Compliance',
+        });
+    }
     return ORG_HUB_GROUPS.map((group) => ({
         group,
         sections: group.sections.flatMap((id) => {

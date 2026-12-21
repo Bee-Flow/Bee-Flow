@@ -72,6 +72,7 @@ export function normaliseDoc(doc: Record<string, unknown>): ShieldFields {
         monitorIntegrations: doc.monitorIntegrations === true,
         applyToAutomations: doc.applyToAutomations !== false,
         dlpEnabled: doc.dlpEnabled === true,
+        dlpScope: doc.dlpScope === 'all' ? 'all' : 'external',
         dlpMode: DLP_MODES.includes(doc.dlpMode as DlpMode) ? (doc.dlpMode as DlpMode) : 'ask',
         dlpAlwaysReview: doc.dlpAlwaysReview === true,
         customSensitiveTerms: Array.isArray(doc.customSensitiveTerms)
@@ -95,6 +96,11 @@ export function normaliseDoc(doc: Record<string, unknown>): ShieldFields {
 export function buildPayload(doc: Record<string, unknown>, f: ShieldFields): Record<string, unknown> {
     const base: Record<string, unknown> = { ...doc };
     for (const key of ECHOED_KEYS) delete base[key];
+    // The phone edits built-ins and legacy terms only. Sending the web
+    // editor's type list with a built-in selection would disable every
+    // custom category. The server merges their switches when both are omitted.
+    delete base.customDataTypes;
+    delete base.customDataTests;
     return {
         ...base,
         enabled: f.enabled,
@@ -113,6 +119,7 @@ export function buildPayload(doc: Record<string, unknown>, f: ShieldFields): Rec
         // hidden transparency panel must not stay on after switching to Block.
         showRawPayload: f.piiAction === 'tokenize' ? f.showRawPayload : false,
         dlpEnabled: f.dlpEnabled,
+        dlpScope: f.dlpScope,
         dlpMode: f.dlpMode,
         dlpAlwaysReview: f.dlpAlwaysReview,
         customSensitiveTerms: f.customSensitiveTerms,
@@ -152,6 +159,7 @@ export const FIELD_STAGE: Readonly<Record<string, StageId>> = {
     // Not on the web's list (it does not expose the switch); the phone does.
     piiFailureMode: 'processing',
     dlpEnabled: 'outbound',
+    dlpScope: 'outbound',
     dlpMode: 'outbound',
     dlpAlwaysReview: 'outbound',
     webSearchGuardEnabled: 'outbound',
