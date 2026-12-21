@@ -111,3 +111,22 @@ test('the Noble feed discrepancy only covers the patched browser packages for on
     assert.equal(check(patched, '2026-12-25'), 2);
     assert.equal(check(patched, '2026-12-17', false), 2);
 });
+
+test('the two December FTS5 reviews cover only the verified server while Debian has no fix', () => {
+    for (const id of ['CVE-2026-154739', 'CVE-2026-154740']) {
+        const ref = image.replace('/guard@', '/server@');
+        const finding = { Severity: 'HIGH', VulnerabilityID: id, PkgName: 'libsqlite3-0', InstalledVersion: '3.46.1-7+deb13u2' };
+        const check = ({ target = ref, user = 'node', change = {}, runtimeVerified = true, status = noDsa, date = '2026-12-21' } = {}) => {
+            const scan = { ...report, ArtifactName: target, Metadata: { ImageConfig: { config: { User: user } } },
+                Results: [{ Class: 'os-pkgs', Vulnerabilities: [{ ...finding, ...change }] }] };
+            const debianTracker = { sqlite3: { [id]: { releases: { trixie: status } } } };
+            return inspectContainer(scan, target, accepted, date, { runtimeVerified, debianTracker }).unreviewed;
+        };
+        assert.equal(check(), 0, id);
+        for (const mismatch of [{ target: image }, { user: 'root' }, { runtimeVerified: false }, { status: null },
+            { change: { InstalledVersion: 'other' } }, { change: { PkgName: 'other' } }, { date: '2027-01-04' },
+            { status: { ...noDsa, fixed_version: 'fixed' } }, { status: { status: 'open' } }]) {
+            assert.equal(check(mismatch), 1, id);
+        }
+    }
+});
