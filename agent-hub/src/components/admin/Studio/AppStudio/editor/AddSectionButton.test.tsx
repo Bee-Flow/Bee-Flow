@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import AddSectionButton from './AddSectionButton';
+import { EditorChromeContext } from './EditorChromeContext';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
 import { stub } from '@/test/mocks';
@@ -46,6 +47,25 @@ describe('the canvas when there is nothing on it yet', () => {
         expect(screens).toHaveLength(1);
         expect(screens[0].name).toBe('Screen 1');
         expect(seen.screenId).toBe(screens[0].id);
+    });
+
+    it.each([false, true])('prepares an editable AI request even without a drop target (screen present %s)', async present => {
+        const empty = stub<AppScreen>({ id: 'scr_empty', name: 'Orders', sections: [] });
+        const definition = stub<AppDefinition>({ screens: present ? [empty] : [] });
+        const askAi = vi.fn(), focusAiChat = vi.fn(), onCommit = vi.fn();
+        const user = userEvent.setup();
+        render(
+            <EditorChromeContext.Provider value={{ hasAssistant: true, askAi, focusAiChat }}>
+                <AppEditorProvider app={{ id: 'app-1', definition, version: 1 }}>
+                    <AddSectionButton screen={present ? empty : null} definitionRef={{ current: definition }} onCommit={onCommit} disabled={false} />
+                </AppEditorProvider>
+            </EditorChromeContext.Provider>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Overview' }));
+        expect(askAi).toHaveBeenCalledWith(expect.stringContaining('dashboard'));
+        expect(screen.getByRole('button', { name: present ? 'Add section' : 'Add a screen' })).toBeEnabled();
+        expect(screen.queryByText(/drag a component here/i)).toBeNull();
+        expect(onCommit).not.toHaveBeenCalled();
     });
 
     it('a code screen offers no section: its one code component fills it', () => {

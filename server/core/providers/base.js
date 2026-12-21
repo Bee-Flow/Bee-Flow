@@ -17,7 +17,7 @@
 const { stripInternalFields } = require('../../utils/messageUtils');
 const { parseGemmaArgs } = require('../llm/leakedToolCalls');
 const log = require('../../telemetry/log');
-const { normalizeUsage } = require('./usageNormalizer');
+const { normalizeUsage, withLocalCacheRead } = require('./usageNormalizer');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
 
 // Parity with claude.js (`?? DEFAULT_MAX_TOKENS`). Without a default, a
@@ -485,11 +485,11 @@ class BaseProvider {
         // were reused. Forwarded on 'done' when present so the chat route can
         // log them; other runtimes never send the field.
         let streamTimings = null;
-        const donePayload = () => ({
+        const donePayload = () => withLocalCacheRead({
             ...(streamUsage || {}),
             ...(stopReason ? { stop_reason: stopReason } : {}),
             ...(streamTimings ? { timings: streamTimings } : {}),
-        });
+        }, streamUsage, streamTimings?.cache_n);
         const { accumulateToolCalls, flushToolCalls, openThinking, emitThinking, closeThinking } =
             this._createStreamEmitter(onEvent, options, 'mistral-0');
 
@@ -539,12 +539,6 @@ class BaseProvider {
                     }
                     if (parsed.usage) {
                         streamUsage = normalizeUsage(this.name, parsed.usage, { service_tier: parsed.service_tier });
-                        // llama.cpp reports reuse in timings.cache_n, not in
-                        // prompt_tokens_details — read both so a local turn
-                        // does not log every prompt as fully uncached.
-                        if (!streamUsage.cached_tokens && Number.isFinite(streamTimings?.cache_n)) {
-                            streamUsage.cached_tokens = streamTimings.cache_n;
-                        }
                     }
 
                     // Prefill progress (llama-server, `return_progress: true`):

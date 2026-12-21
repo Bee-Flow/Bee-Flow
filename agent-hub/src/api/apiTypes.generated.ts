@@ -5671,6 +5671,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/builder/team/stream': Op<NoParams, UndeclaredQuery, {
         appId: string;
         builderSessionId?: string | null;
+        context?: Record<string, unknown> | null;
         message?: string;
         modelTier?: string;
         start?: {

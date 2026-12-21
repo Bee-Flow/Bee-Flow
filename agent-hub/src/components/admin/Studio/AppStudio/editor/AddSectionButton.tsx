@@ -2,6 +2,8 @@ import { LayoutTemplate, Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { useAppEditor } from '../state/AppEditorContext';
 import { addSection } from '../state/definitionOps';
+import BlankAppStart, { PreparingDraft } from './BlankAppStart';
+import { useEditorChrome } from './EditorChromeContext';
 import { useScreenCreator } from './useScreenCreator';
 import { MAX_SECTIONS_PER_SCREEN } from '../state/structureOps';
 import type { RefObject } from 'react';
@@ -14,6 +16,19 @@ interface AddSectionButtonProps {
     disabled: boolean;
 }
 
+/** A new or imported app may have no drop target yet. Preparing a
+ * request must not insert a screen or section as a side effect. */
+function FirstRequest({ disabled }: { disabled: boolean }) {
+    const chrome = useEditorChrome();
+    const { definition } = useAppEditor();
+    if (!chrome?.hasAssistant || !chrome.focusAiChat || (definition?.screens?.length ?? 0) > 1) return null;
+    return (
+        <div className="mb-6 flex w-full justify-center px-4 pt-5">
+            {disabled ? <PreparingDraft /> : <BlankAppStart onCompose={chrome.focusAiChat} allowDrop={false} />}
+        </div>
+    );
+}
+
 /**
  * An app without a single screen (an import, or a build that stopped half-way) left the canvas
  * blank: nothing said what was missing or how to go on. Says so, and makes the first screen with
@@ -24,6 +39,7 @@ function NoScreens({ onCommit, disabled }: Pick<AddSectionButtonProps, 'onCommit
     const creator = useScreenCreator(onCommit);
     return (
         <div className="flex flex-col items-center gap-3 px-4 py-16 text-center" data-canvas-empty="no-screens">
+            <FirstRequest disabled={disabled} />
             <LayoutTemplate className="h-6 w-6 text-[var(--text-tertiary)]" aria-hidden="true" />
             <p className="max-w-sm text-sm text-[var(--text-secondary)]">
                 {t('studio_editor.canvas.no_screens', 'This app has no screens yet. Add one and fill it from the strip above, or describe it to the AI builder.')}
@@ -69,9 +85,12 @@ export default function AddSectionButton({ screen, definitionRef, onCommit, disa
     return (
         <div className="ase-add-section flex-col items-center">
             {count === 0 ? (
+                <>
+                <FirstRequest disabled={disabled} />
                 <p className="mb-2 text-center text-sm text-[var(--text-secondary)]" data-canvas-empty="no-sections">
                     {t('studio_editor.canvas.empty_screen', 'This screen is empty. Add a section, then drop components into it.')}
                 </p>
+                </>
             ) : null}
             <button
                 type="button"

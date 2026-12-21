@@ -47,28 +47,56 @@ Choose **Import app** in the Apps toolbar and select the JSON file. You can give
 
 ## Build with AI
 
-Open **Studio → Apps → Build with AI**. Describe the people and the task, select a visual
-direction and choose how to build.
+Open **Studio → Apps → Build with AI**. Describe who will use the app, what they need to do
+and how you will know that it works. For example, try “Build a sales pipeline with a column
+for each stage and a detail panel. Let me mark an opportunity as won. Create three fictional
+opportunities and show how the total changes. Show a compact list on a phone.”
 
-- **AI chooses** lets the builder combine visual components and custom screens.
-- **Visual editor** asks for standard components you can edit directly.
-- **Custom with AI** asks the builder to design and write the app, including its own
-  reusable components and logic. Your organisation must allow custom code for this option
-  to work. A custom screen still uses the app's tables, actions and permissions.
+Use **All styles** to see every preset or let the assistant choose the design. **Continue to
+builder** creates an editable draft. Read the extra design and testing instructions in **View
+instructions**. Clear **Include these instructions with my request** to send only your own
+words. Review the text and choose **Send request** when ready.
 
-For example, try “Build a sales pipeline with a column for each stage and a detail panel.
-Let me mark an opportunity as won. Create three fictional opportunities and show how the
-total changes. Show a compact list on a phone.” After the builder finishes, switch to
-**Preview**, change one record and reopen it. Use fictional data for this check as
-actions in Preview can change the app's records.
+You can also open an existing app in **Edit**. Select a part to tell the assistant where to work.
+The message box shows the current screen or selection. Starting layouts and examples add editable
+text to the request. You can use **Insert** to add components by hand. On a phone, use **Back to
+app** to return to the canvas without losing your message or interrupting a build.
 
-Use **All styles** to see every preset, or leave **Let AI design it** selected to give the
-builder a free hand. **Continue to builder** creates a draft app with the selected colours,
-type and navigation. Your own request stays editable. Select **View instructions** to
-read the extra design and testing instructions. Clear **Include these instructions with
-my request** to send only your own words. Select **Send request** when ready. With **Just advise**,
-the assistant answers questions and leaves the draft unchanged. If you ask for a plan, review it before starting
-the build.
+The assistant can combine visual components, [React and TypeScript components](./apps-code.md)
+and custom screens in the same app. The organisation’s permissions still apply. You can extend
+a single screen while keeping the existing tables, actions and navigation.
+
+### Review a plan or work with a team
+
+**One assistant** is the default. Choose **Guide me** to work through questions, **Plan first**
+to review the approach, **Edit app** to make a change or **Just advise** to ask a question
+without editing. Model selection is separate from the choice of who builds.
+
+Choose **Team** for a larger job that can be split into parts. The coordinator can assign
+screens, data, code and tests to different agents. The choice is saved for this app. A team
+can use more tokens than one assistant. With **Guide me** or **Plan first**, review the
+assignments and choose **Start** when ready. **Edit app** can start agents immediately unless
+the server requires approval. **Just advise** and requests with images use one assistant.
+The organisation administrator can disable Team. A self-hosted operator can turn it off
+for everyone with `STUDIO_APP_TEAM_BUILD_ENABLED=0`.
+
+Expand **Team activity** to follow each part and check whether anything still needs attention.
+After a saved change, choose **Try the draft** or **View tests** from the reply. Try changing
+a fictional opportunity and reopening it in **Preview**. Actions in Preview can write to the
+app's records. Check the [saved tests](./apps-tests.md) and review the draft before publishing.
+
+### Understand context and usage
+
+Expand **Context and usage** on a reply to see an estimate for the latest request and token
+counts over the whole reply. For a team, the latest request belongs to the coordinator and
+the totals include all agents. When only some requests report cache reads, the percentage
+uses the input from those requests. **Not reported** means the provider supplied no reading.
+
+The assistant keeps room for an answer. It can leave out older exchanges from a model request
+while keeping them in the conversation, and look up a tool's details when it needs them.
+If a request still exceeds the model limit, select one screen or component and give the
+assistant a smaller task. **Try again** after a temporary error reuses the original selection,
+model choice and collaborators.
 
 When you come back to **Studio → Apps**, search by name or description. Use the
 access filter to separate your apps, apps you co-edit and apps you can run. You can

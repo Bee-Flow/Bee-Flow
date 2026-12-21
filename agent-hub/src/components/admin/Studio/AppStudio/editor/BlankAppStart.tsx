@@ -1,3 +1,5 @@
+import StarterLayouts from './StarterLayouts';
+import { useEditorChrome } from './EditorChromeContext';
 import { componentTypeLabel } from './componentTypeText';
 import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import type { SectionDropZoneProps } from './Canvas.types';
@@ -27,25 +29,26 @@ function AppSketch() {
 }
 
 /** Open the same editable request as the side panel, retaining anything the author already wrote. */
-export default function BlankAppStart({ onCompose }: { onCompose: () => void }) {
+export default function BlankAppStart({ onCompose, allowDrop = true }: { onCompose: () => void; allowDrop?: boolean }) {
     const { t } = useTranslation();
+    const draft = useEditorChrome()?.askAi;
     return (
-        <div className="flex w-full max-w-[410px] flex-col items-center gap-2 text-center">
-            <AppSketch />
-            <span className="text-lg font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
-                {t('studio_workspace.start_app', 'Build the whole app with AI')}
-            </span>
-            <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
-                {t('studio_workspace.start_app_help', 'Describe who will use the app and what they need to do. The assistant can design screens, connect data and write the logic behind each action.')}
-            </span>
+        <div className="studio-layout-picker flex flex-col items-center gap-2 text-center">
+            <h2 className="text-xl font-semibold leading-tight tracking-tight">
+                {t('studio_conversation.layout_start', 'Choose a starting point')}
+            </h2>
+            <p className="max-w-[28rem] text-[13px] leading-5 text-[var(--text-secondary)]">
+                {t('studio_conversation.layout_hint', 'Pick a layout to add it to your request. You can edit the text before sending.')}
+            </p>
+            {draft && <StarterLayouts onDraft={draft} />}
             <button type="button" onClick={onCompose}
-                className="my-2 inline-flex items-center gap-2 rounded-lg bg-[var(--text-primary)] px-4 py-2 text-sm font-medium text-[var(--bg-primary)] hover:opacity-90">
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-[var(--text-primary)] px-4 py-2 text-sm font-medium text-[var(--text-on-ink)] hover:opacity-90">
                 <ArrowUpLeft size={16} aria-hidden />
                 {t('studio_workspace.start_request', 'Go to your request')}
             </button>
-            <span className="mt-1 text-xs text-[var(--text-secondary)]">
+            {allowDrop && <span className="mt-4 text-xs text-[var(--text-secondary)]">
                 {t('studio_workspace.start_by_hand', 'Or drag a component here to start by hand')}
-            </span>
+            </span>}
         </div>
     );
 }

@@ -194,9 +194,9 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         await act(async () => { await result.current.send('Build a shop', { team: true, workMode: 'build', planMode: 'never', modelTier: 'auto', context: { screenId: 'scr_1' } }); });
         const [url, init] = authFetch.mock.calls[0];
         expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
-        // The team route takes the request, how to work and where it belongs, nothing of the assistant's own turn.
-        expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(['appId', 'message', 'modelTier', 'timezone', 'workMode']);
-        expect(JSON.parse(init.body)).toMatchObject({ message: 'Build a shop', appId: 'app-1', modelTier: 'auto', workMode: 'build' });
+        // The coordinator sees the selected screen. Images and solo approval controls stay out.
+        expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(['appId', 'context', 'message', 'modelTier', 'timezone', 'workMode']);
+        expect(JSON.parse(init.body)).toMatchObject({ message: 'Build a shop', appId: 'app-1', modelTier: 'auto', workMode: 'build', context: { screenId: 'scr_1' } });
 
         const reply = result.current.messages.find((m) => m.role === 'assistant');
         expect(reply.content).toBe('Two agents are building it.');
@@ -232,11 +232,12 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
             sse('team_plan', { ...plan, awaiting: false }),
             sse('done', { appId: 'app-1', finalized: true, team: { runId: 'team_2' }, teamPlan: null }),
         ])));
-        await act(async () => { await result.current.send({ team: true, teamStart: { planId: 'plan_7' }, workMode: 'plan', modelTier: 'auto' }); });
+        await act(async () => { await result.current.send({ team: true, teamStart: { planId: 'plan_7' }, workMode: 'plan', modelTier: 'auto', context: { screenId: 'scr_later' } }); });
         const [url, init] = authFetch.mock.calls[1];
         expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
         const body = JSON.parse(init.body);
         expect(body.start).toEqual({ planId: 'plan_7' });
+        expect(body).not.toHaveProperty('context');
         expect(body).not.toHaveProperty('message');
         expect(body).not.toHaveProperty('plan');
         // The server no longer names a waiting plan: nothing is left to start.

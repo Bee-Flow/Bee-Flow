@@ -104,7 +104,8 @@ export function useHeaderView(
         applyView(next, opts);
     }, [applyView]);
 
-    const registerOpenTests = useEditorChrome()?.registerOpenTests;
+    const { registerOpenTests, registerOpenPreview } = useEditorChrome() ?? {};
+    useLayoutEffect(() => registerOpenPreview?.(() => selectView('preview')), [registerOpenPreview, selectView]);
     useLayoutEffect(() => registerOpenTests?.(() => selectView('tests')), [registerOpenTests, selectView]);
 
     const leaveRolesAnyway = () => {

@@ -126,12 +126,18 @@ const ON_NOTE = [
 ].join(' ');
 
 /** The note for this turn: what the builder may do with code components, and how to say it. */
-export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = false): string {
+export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = false, compact = false): string {
     if (builderTurn) return [
         CODE_NOTE_PREFIX,
         OPERATION_NOTE,
         'Only the owner can change code components or save their tests. Preserve existing components and use the permitted tools for this turn.',
         'For a change to an action, read app_get_action and patch the relevant step with app_update_step. Explain the effect without editing if the person just asks what it does.',
+    ].join('\n');
+    if (state.on && compact) return [
+        CODE_NOTE_PREFIX,
+        'Code components are ON. Choose native controls or sandboxed React and TypeScript as needed. Never ask the person to choose a framework or configure a build.',
+        'Before your first code component read app_inspect_catalog {components:["topic:code_components"]}. Inspect the screen, read the current files and types. Use app_code_component or edit against the current version. Preserve existing behavior and accessible names.',
+        'Use local state for local choices, app variables across screens and real bindings for records. Connect events to approved actions. No network, secrets or invented data. Run the tests and verify the result.',
     ].join('\n');
     if (state.on) return `${CODE_NOTE_PREFIX}\n${ON_NOTE}\n${ACTION_NOTE}`;
     return [

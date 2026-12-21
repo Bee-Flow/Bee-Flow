@@ -1,3 +1,4 @@
+import { readModelUsage, type ModelUsage } from './contextUsage';
 import type { BuilderStreamData } from '../builderStream';
 import type { AppBuilderEventCtx } from './types';
 
@@ -11,6 +12,7 @@ type TeamAgentKind = 'coordinator' | 'data' | 'code' | 'build' | 'tests';
 
 /** One agent of the run, as its row shows it. */
 export interface TeamAgentRow {
+    modelUsage?: ModelUsage;
     id: string;
     kind: TeamAgentKind;
     title: string;
@@ -64,6 +66,7 @@ interface TeamResult {
 }
 
 export interface TeamRunView {
+    modelUsage?: ModelUsage;
     runId: string | null;
     /** The coordinator's plan in one or two sentences. */
     plan: string | null;
@@ -110,6 +113,7 @@ function readAgent(raw: unknown, before?: TeamAgentRow): TeamAgentRow | null {
     if (!isObj(raw) || !text(raw.id)) return null;
     return {
         id: text(raw.id),
+        modelUsage: readModelUsage(raw.modelUsage) ?? before?.modelUsage,
         kind: oneOf<TeamAgentKind>(raw.kind, KINDS, before?.kind ?? 'build'),
         state: oneOf<TeamAgentState>(raw.state, STATES, before?.state ?? 'waiting'),
         title: text(raw.title) || before?.title || text(raw.id),
@@ -185,11 +189,19 @@ function withSummary(run: TeamRunView, d: Obj): TeamRunView {
     return { ...run, result, checks: checks.length ? checks : run.checks, tokens: result.tokens || run.tokens };
 }
 
+function withUsage(run: TeamRunView, d: Obj): TeamRunView {
+    const agentUsage = readModelUsage(d.agentUsage);
+    const agents = agentUsage
+        ? run.agents.map(row => row.id === d.agentId ? { ...row, modelUsage: agentUsage } : row)
+        : run.agents;
+    return { ...run, agents, tokens: count(d.tokens) || run.tokens, modelUsage: readModelUsage(d.modelUsage) ?? run.modelUsage };
+}
+
 const REDUCERS: Readonly<Record<string, Reducer>> = {
     team_started: (run, d) => ({ ...run, runId: text(d.runId) || run.runId, agentTierMissing: text(d.agentTierMissing) || null }),
     team_plan: withPlan,
     team_agent: (run, d) => ({ ...run, agents: withAgent(run.agents, d) }),
-    team_usage: (run, d) => ({ ...run, tokens: count(d.tokens) || run.tokens }),
+    team_usage: withUsage,
     team_checks: (run, d) => ({ ...run, checks: readChecks(d.checks) }),
     team_summary: withSummary,
 };
@@ -212,6 +224,7 @@ export function restoreTeamRun(raw: unknown): TeamRunView | null {
     const result = readResult(raw.result);
     return {
         runId: text(raw.runId) || null, plan: text(raw.plan) || null, agents, checks: readChecks(raw.checks), tokens: result?.tokens ?? 0, result,
+        modelUsage: readModelUsage(raw.modelUsage),
         awaiting: text(raw.awaiting) || null, agentTierMissing: text(raw.agentTierMissing) || null,
     };
 }

@@ -88,7 +88,15 @@ function dispatch({ method, url }) {
     });
 }
 
-test.beforeEach(() => { touched.length = 0; });
+const initialTeamSetting = process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+test.beforeEach(() => {
+    touched.length = 0;
+    delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+});
+test.afterEach(() => {
+    if (initialTeamSetting === undefined) delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+    else process.env.STUDIO_APP_TEAM_BUILD_ENABLED = initialTeamSetting;
+});
 
 test('a version the route cannot serve is refused by name, not answered with the latest', async () => {
     const res = await dispatch({ method: 'GET', url: '/session/app1?version=3' });
@@ -101,20 +109,20 @@ test('a version the route cannot serve is refused by name, not answered with the
 test('the plain request the builder sends on mount still rehydrates, scoped to the caller', async () => {
     const res = await dispatch({ method: 'GET', url: '/session/app1' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body, { snapshot: { sessionId: 's1', messages: [] } });
+    assert.deepStrictEqual(res.body, { team: { enabled: true }, snapshot: { sessionId: 's1', messages: [] } });
     assert.deepStrictEqual(touched, [{ appId: 'app1', userId: 'u1' }]);
 });
 
 test('an own app without a builder session yet answers an empty session, not a 404', async () => {
     const res = await dispatch({ method: 'GET', url: '/session/fresh' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body, { snapshot: null });
+    assert.deepStrictEqual(res.body, { team: { enabled: true }, snapshot: null });
 });
 
 test('a builder of the app gets their own conversation, never the owner\'s', async () => {
     const res = await dispatch({ method: 'GET', url: '/session/built' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body, { snapshot: { sessionId: 'own-u1', messages: [] } });
+    assert.deepStrictEqual(res.body, { team: { enabled: true }, snapshot: { sessionId: 'own-u1', messages: [] } });
     assert.deepStrictEqual(touched, [{ appId: 'built', userId: 'u1', of: 'builder' }]);
 });
 
@@ -124,4 +132,12 @@ test('an app of someone else, or one that does not exist, still answers 404 with
         assert.strictEqual(res.statusCode, 404, appId);
     }
     assert.deepStrictEqual(touched, []);
+});
+
+test('a disabled team leaves the individual conversation available without advertising team runs', async () => {
+    process.env.STUDIO_APP_TEAM_BUILD_ENABLED = '0';
+    const res = await dispatch({ method: 'GET', url: '/session/built' });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(res.body, { snapshot: { sessionId: 'own-u1', messages: [] } });
+    assert.deepStrictEqual(touched, [{ appId: 'built', userId: 'u1', of: 'builder' }]);
 });

@@ -117,6 +117,7 @@ interface ErrorCopy {
 // answers in Dutch with the rest of the editor (i18nGuard check 8 hunts the
 // bare-English table this used to be).
 const ERROR_COPY: Record<string, ErrorCopy> = {
+    context_full: { key: 'studio_conversation.context_full', en: 'The current request and your latest result need more space than this assistant has. Choose an assistant with a larger context window, or send a smaller request with fewer attachments.', canRetry: false },
     subscription_limit: { key: 'app_studio.builder.chat.err_subscription_limit', en: "You've reached your plan's AI limit. Upgrade your plan to keep building with AI.", canRetry: false },
     rate_limited: { key: 'app_studio.builder.chat.err_rate_limited', en: "You're sending build requests too quickly. Wait a moment, then try again.", canRetry: true },
     model_unavailable: { key: 'studio_conversation.unavailable', en: 'The assistant is unavailable. Try again in a moment.', canRetry: true },

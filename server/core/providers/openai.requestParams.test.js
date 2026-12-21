@@ -16,6 +16,10 @@ const OpenAIProvider = require('./openai');
 const { capture } = require('../../testUtils/openaiCapture.mts');
 
 const MSGS = [{ role: 'user', content: 'hi' }];
+const STUDIO_MSGS = [
+    { role: 'system', content: 'Stable Studio instructions.' },
+    { role: 'user', content: 'Create a draft.' },
+];
 
 test('temperature is withheld from models that refuse it', async () => {
     const provider = new OpenAIProvider();
@@ -62,6 +66,157 @@ test('the prompt-cache TTL parameter follows the model generation', async () => 
     // Unless a caller asks for one explicitly.
     await provider.chat('k', null, 'gpt-5.2', MSGS, { promptCacheRetention: 'in_memory' });
     assert.strictEqual(captured.responses.prompt_cache_retention, 'in_memory');
+});
+
+test('Studio cache opt-in adds one leading text breakpoint and keeps implicit caching', async () => {
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true });
+    const response = captured.responses;
+    assert.deepStrictEqual(response.input[0], {
+        role: 'developer',
+        content: [{
+            type: 'input_text',
+            text: 'Stable Studio instructions.',
+            prompt_cache_breakpoint: { mode: 'explicit' },
+        }],
+    });
+    assert.deepStrictEqual(response.prompt_cache_options, { ttl: '30m', mode: 'implicit' });
+
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, {
+        studioCachePrefix: true,
+        extraBody: { prompt_cache_options: { mode: 'explicit', ttl: '12h' } },
+    });
+    assert.deepStrictEqual(captured.responses.prompt_cache_options, { mode: 'implicit', ttl: '12h' },
+        'the opt-in keeps implicit multi-turn reuse even if an extra body supplies explicit-only mode');
+});
+
+test('Studio cache opt-in supports Chat Completions and is absent on unsupported routes', async () => {
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, {
+        studioCachePrefix: true, useChatCompletions: true,
+    });
+    assert.deepStrictEqual(captured.completions.messages[0], {
+        role: 'system',
+        content: [{ type: 'text', text: 'Stable Studio instructions.', prompt_cache_breakpoint: { mode: 'explicit' } }],
+    });
+    assert.deepStrictEqual(captured.completions.prompt_cache_options, { ttl: '30m', mode: 'implicit' });
+
+    for (const [model, endpoint] of [
+        ['gpt-5.2', null],
+        ['gpt-5.7', null],
+        ['gpt-5.6-sol', 'https://proxy.example.test/v1'],
+    ]) {
+        await provider.chat('k', endpoint, model, STUDIO_MSGS, { studioCachePrefix: true });
+        assert.ok(!JSON.stringify(captured.responses.input).includes('prompt_cache_breakpoint'), `${model} ${endpoint}`);
+        assert.strictEqual(captured.responses.prompt_cache_options?.mode, undefined, `${model} ${endpoint}`);
+    }
+
+    await provider.chat('k', null, 'gpt-5.6-sol', MSGS, { studioCachePrefix: true });
+    assert.strictEqual(captured.responses.prompt_cache_options?.mode, undefined, 'no stable leading developer text');
+});
+
+test('Studio cache opt-in is gated to mapped Azure GPT-6+ resource routes', async () => {
+    const AzureProvider = require('./azure');
+    const { setAzureDeployments } = require('./azureDeployments');
+    const azure = new AzureProvider();
+    const captured = capture(azure);
+    setAzureDeployments([{ deployment: 'studio-deployment', model: 'gpt-6.3-astra' }]);
+    try {
+        await azure.chat('k', 'https://studio.openai.azure.com', 'studio-deployment', STUDIO_MSGS, { studioCachePrefix: true });
+        assert.deepStrictEqual(captured.responses.input[0].content, [{
+            type: 'input_text', text: 'Stable Studio instructions.', prompt_cache_breakpoint: { mode: 'explicit' },
+        }]);
+        assert.deepStrictEqual(captured.responses.prompt_cache_options, { mode: 'implicit' },
+            'Azure keeps its default TTL without sending OpenAI-only TTL overrides');
+
+        for (const [endpoint, deployment] of [
+            ['https://studio.openai.azure.com', 'unknown-deployment'],
+            ['https://studio.openai.azure.com', 'gpt-5.2'],
+            ['https://studio.openai.azure.com', 'gpt-5.6-terra'],
+            ['https://proxy.example.test', 'studio-deployment'],
+        ]) {
+            await azure.chat('k', endpoint, deployment, STUDIO_MSGS, { studioCachePrefix: true });
+            assert.ok(!JSON.stringify(captured.responses.input).includes('prompt_cache_breakpoint'), `${endpoint} ${deployment}`);
+            assert.strictEqual(captured.responses.prompt_cache_options?.mode, undefined, `${endpoint} ${deployment}`);
+        }
+    } finally {
+        setAzureDeployments([]);
+    }
+});
+
+test('Studio cache opt-in reaches serialized stream requests', async () => {
+    const provider = new OpenAIProvider();
+    const captured = {};
+    provider.createClient = () => ({
+        responses: {
+            create: async (params) => {
+                captured.params = params;
+                return (async function* () {})();
+            },
+        },
+    });
+    await provider.stream('k', null, 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true }, () => {});
+    assert.strictEqual(captured.params.prompt_cache_options.mode, 'implicit');
+    assert.deepStrictEqual(captured.params.input[0].content[0].prompt_cache_breakpoint, { mode: 'explicit' });
+});
+
+test('a rejected Studio breakpoint is retried once without the hint and remembered', async () => {
+    const provider = new OpenAIProvider();
+    const requests = [];
+    provider.createClient = () => ({
+        responses: {
+            create: async params => {
+                requests.push(params);
+                if (requests.length === 1) {
+                    const error = new Error("Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'");
+                    error.status = 400;
+                    error.param = 'input[0].content[0].prompt_cache_breakpoint';
+                    throw error;
+                }
+                return { id: 'r', output: [], output_text: 'ok', usage: {} };
+            },
+        },
+    });
+
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true });
+    assert.strictEqual(requests.length, 2);
+    assert.ok(JSON.stringify(requests[0]).includes('prompt_cache_breakpoint'));
+    assert.ok(!JSON.stringify(requests[1]).includes('prompt_cache_breakpoint'));
+    assert.strictEqual(requests[1].prompt_cache_options?.mode, undefined);
+
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true });
+    assert.strictEqual(requests.length, 3, 'a later call does not repeat the rejected hint');
+    assert.ok(!JSON.stringify(requests[2]).includes('prompt_cache_breakpoint'));
+    await provider.chat('k', 'https://eu.api.openai.com/v1', 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true });
+    assert.ok(JSON.stringify(requests[3]).includes('prompt_cache_breakpoint'), 'a different endpoint retains its own capability');
+});
+
+test('a Studio breakpoint rejection after stream output is never retried', async () => {
+    const provider = new OpenAIProvider();
+    let requests = 0;
+    provider.createClient = () => ({
+        responses: {
+            create: async () => {
+                requests++;
+                return (async function* () {
+                    yield { type: 'response.output_text.delta', delta: 'partial' };
+                    const error = new Error("Unknown parameter: 'prompt_cache_breakpoint'");
+                    error.status = 400;
+                    error.param = 'prompt_cache_breakpoint';
+                    throw error;
+                }());
+            },
+        },
+    });
+    const events = [];
+    await assert.rejects(provider.stream('k', null, 'gpt-5.6-sol', STUDIO_MSGS, { studioCachePrefix: true },
+        (type, data) => events.push({ type, data })));
+    assert.strictEqual(requests, 1);
+    assert.ok(events.some(event => event.type === 'text' && event.data.text === 'partial'));
 });
 
 test('no reasoning param is sent to a model that takes none', async () => {
@@ -323,4 +478,55 @@ test('Astra 6.3 accepts user audio in full and chained Responses input without l
     }
     await provider.chat('k', null, 'gpt-6.2-astra', messages);
     assert.deepStrictEqual(captured.responses.input[0].content, [text]);
+});
+
+test('unrelated cache errors without a sent breakpoint are neither retried nor remembered', async () => {
+    const provider = new OpenAIProvider();
+    const requests = [];
+    const error = Object.assign(new Error('Invalid prompt_cache_options'), { status: 400, param: 'prompt_cache_options' });
+    provider.createClient = () => ({ responses: { create: async params => {
+        requests.push(params);
+        if (requests.length === 1) throw error;
+        return { id: 'r', output: [], output_text: 'ok', usage: {} };
+    } } });
+    const options = Object.freeze({ studioCachePrefix: true });
+    await assert.rejects(provider.chat('k', null, 'gpt-5.6-sol', MSGS, options), error);
+    assert.equal(requests.length, 1);
+    await provider.chat('k', null, 'gpt-5.6-sol', STUDIO_MSGS, options);
+    assert.deepEqual(requests[1].input[0].content[0].prompt_cache_breakpoint, { mode: 'explicit' });
+});
+
+test('applying a cache breakpoint leaves shared messages and text metadata intact', () => {
+    const { applyStudioCacheBreakpoint } = require('./openaiCacheBreakpoint.mts');
+    const part = Object.freeze({ type: 'input_text', text: 'Common instructions', extra: 'keep' });
+    const shared = Object.freeze([Object.freeze({ role: 'developer', content: Object.freeze([part]) })]);
+    const params = { model: 'gpt-5.6-sol', input: shared };
+    applyStudioCacheBreakpoint(params, { studioCachePrefix: true }, 'responses');
+    assert.deepEqual(params.input[0].content[0], { ...part, prompt_cache_breakpoint: { mode: 'explicit' } });
+    assert.equal(shared[0].content[0].prompt_cache_breakpoint, undefined);
+});
+
+test('Studio leaves vendor cache fields off custom OpenAI and Azure endpoints, including brief requests', async () => {
+    const Azure = require('./azure');
+    for (const adapter of [new OpenAIProvider(), new Azure()]) {
+        const captured = capture(adapter);
+        for (const studioCachePrefix of [true, false]) {
+            const options = Object.freeze({ studioCachePrefix, promptCacheKey: 'bs_scoped' });
+            await adapter.chat('k', 'https://proxy.example.test/v1', 'gpt-5.6-sol', STUDIO_MSGS, options);
+            const body = captured.responses ?? captured.completions;
+            assert.ok(body);
+            assert.equal(body.prompt_cache_key, undefined);
+            assert.equal(body.prompt_cache_options, undefined);
+            assert.equal(body.prompt_cache_retention, undefined);
+            assert.ok(!JSON.stringify(body).includes('prompt_cache_breakpoint'));
+        }
+    }
+});
+
+test('older supported OpenAI models can still route on a stable key without a breakpoint', async () => {
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+    await provider.chat('k', null, 'gpt-5.2', STUDIO_MSGS, { studioCachePrefix: true, promptCacheKey: 'bs_studio' });
+    assert.equal(captured.responses.prompt_cache_key, 'bs_studio');
+    assert.ok(!JSON.stringify(captured.responses).includes('prompt_cache_breakpoint'));
 });

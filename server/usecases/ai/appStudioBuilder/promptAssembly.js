@@ -16,7 +16,8 @@
 
 const configStore = require('../../../stores/configStore');
 const { boundPlanArtifact } = require('../../../appStudio/builderTools');
-const { buildSystemPrompt, renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
+const { focusDraft, planForModel, systemForPlan } = require('./contextPlan.mts');
+const { renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
 const { getProfileForModel, selectToolMenu } = require('../../../appStudio/builderModelProfiles');
 const { TOOL_SCHEMAS } = require('../../../appStudio/builderTools');
 const { codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote } = require('../../../appStudio/code/builderMenu.mts');
@@ -177,10 +178,12 @@ function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
  *   imageTools?: Array<{ type: string, function: { name: string, description: string, parameters: object } }>,
  *   personLanguage?: string|null,
  *   proseParts?: string[],
+ *   agentKind?: import('./team/teamPlan.mts').AgentKind,
+ *   assignedScreens?: string[],
  * }} opts
  */
 async function assembleTurnPrompt({
-    send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
+    send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode, agentKind, assignedScreens,
     editorContext, inboundImages, modelSupportsVision, effectiveMessage, designNotes, confirmation = null, imageTools = [], personLanguage = null, proseParts,
 }) {
     // Capability profile for this model — with the admin override map
@@ -194,6 +197,7 @@ async function assembleTurnPrompt({
             : (typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : null);
     } catch (_) { profileOverrides = null; }
     const profile = getProfileForModel(modelId, profileOverrides);
+    const contextPlan = await planForModel({ modelId, orgId: draftWrap.orgId, agentKind });
     log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
 
     // The app's owner (draftWrap.userId): on a builder's turn the caller is the builder, and an
@@ -217,11 +221,8 @@ async function assembleTurnPrompt({
     const automationRows = dataTurn ? [] : await loadOwnerAutomations(draftWrap.userId || userId, draftWrap);
     const documentRows = dataTurn ? [] : await loadOwnerDocuments(draftWrap.userId || userId, draftWrap);
 
-    const sys = dataTurn ? dataTurn.sys : buildSystemPrompt({
-        toolset,
-        catalogMode: profile.catalogMode === 'filtered' ? 'filtered' : 'full',
-        ownerContext: 'note', // the owner's automations/documents ride the per-turn OWNER CONTEXT note below
-    });
+    const sys = dataTurn ? dataTurn.sys : systemForPlan(contextPlan, toolset);
+    const specialist = agentKind && agentKind !== 'coordinator';
 
     // The tool menu (turnToolMenu). The discuss mode is enforced by refusing calls (workMode.mts),
     // not by a smaller menu. Code components on: the note says so; off: it says how to tell the user.
@@ -279,13 +280,18 @@ async function assembleTurnPrompt({
     const designTurnNotes = designNotes && !dataTurn ? await designNotes({ profile, approvedPlan: approvedPlanForTurn }) : [];
     const confirmationNote = confirmation ? `${CONFIRMATION_PREFIX}\n${confirmation}` : null;
 
+    const includeCode = !agentKind || agentKind === 'coordinator' || agentKind === 'code';
+    const codeNote = codeState && includeCode
+        ? renderCodeComponentsNote(codeState, builderTurn, contextPlan.compact || agentKind === 'coordinator') : null;
     const composed = composeAppTurnMessages({
-        profile: dataTurn ? dataComposeProfile(profile) : profile, modelId, sys,
+        profile: dataTurn ? dataComposeProfile(profile) : specialist || contextPlan.compact ? { ...profile, fewShots: 0 } : profile, modelId, sys,
         history: priorSnapshot?.messages,
         notes: dataTurn
             // A data turn: what is in view, the language, the work mode, a held change; no screens, no plan, no owner catalogue.
             ? [dataTurn.focusNote, renderLanguageNote(personLanguage), dataTurn.workModeNote, confirmationNote, imageNote]
-            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState), builderTurn), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
+            : [focusDraft(renderDraftStateNote(draftWrap.def, draftWrap), contextPlan, editorContext, assignedScreens), ...designTurnNotes,
+                builderTurn ? renderBuilderTurnNote() : specialist ? null : renderOwnerContextNote(automationRows, documentRows),
+                codeNote, renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
         userTurnContent,
     });
     const { messages } = composed;
@@ -296,7 +302,7 @@ async function assembleTurnPrompt({
     // the bytes, like the automation builder's line, so two sessions can be
     // compared with grep.
     log.info(`[AppStudioBuilder] prefix sys=${systemPrefixFingerprint(sys)} tools=${toolSetFingerprint(tools)} toolBytes=${toolBytesFingerprint(tools)} fewShots=${systemPrefixFingerprint(JSON.stringify(composed.fewShotMessages))} n=${composed.fewShotMessages.length} history=${composed.windowedHistory.length}`);
-    return { profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, workModeState, composed, messages, dataView: dataTurn ? dataTurn.view : null };
+    return { contextPlan, profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, workModeState, composed, messages, dataView: dataTurn ? dataTurn.view : null };
 }
 
 module.exports = { assembleTurnPrompt };

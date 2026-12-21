@@ -91,10 +91,21 @@ describe('BuilderChatPane', () => {
         expect(streamCalls()).toHaveLength(1);
     });
 
+    it('adds a layout suggestion without removing the design review or sending anything', async () => {
+        const initialBrief = { request: 'Triage requests', direction: 'free', intro: 'Review first.', instructions: ['Keep our colours.'] };
+        const aiDraft = { text: 'Start with a dashboard.', n: 1 };
+        renderPane({ definition: BLANK_APP, initialBrief, chrome: { aiDraft } });
+        expect(screen.getByText('Review your request')).toBeVisible();
+        const box = screen.getByLabelText('Message the AI builder');
+        await waitFor(() => expect(box).toHaveValue('Triage requests\nStart with a dashboard.'));
+        expect(screen.getByRole('checkbox', { name: /Include these instructions/ })).toBeChecked();
+        expect(streamCalls()).toHaveLength(0);
+    });
+
     it('shows the header and the welcome of a blank app before any conversation', () => {
         renderPane({ definition: BLANK_APP });
         expect(screen.getByText('Assistant')).toBeInTheDocument();
-        expect(screen.getByText('What should the app do? Tell me in your own words.')).toBeInTheDocument();
+        expect(screen.getByText('What would you like to build?')).toBeInTheDocument();
         expect(screen.getAllByTestId('app-assistant-example-brief')).toHaveLength(3);
     });
 

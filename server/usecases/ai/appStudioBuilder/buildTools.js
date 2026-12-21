@@ -27,6 +27,7 @@ const { gateWorkModeCall, askQuestions, asksFirst, isDataPreview } = require('./
 const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./heldChanges.mts');
 const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
 const { markHeldForOwner, tellHeldForOwner } = require('./builderSaves.mts');
+const { readToolGuide } = require('./toolGuide.mts');
 const { modelToolContent } = require('./modelToolContent.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
@@ -243,6 +244,11 @@ function trackRefusals(name, ok, toolResult, ls) {
  * @returns {Promise<CallResult>}
  */
 async function dispatchCall(name, args, turn, ctx) {
+    if (name === 'app_inspect_catalog' && ctx.toolNameSet.has(name)) {
+        const help = readToolGuide(args, ctx.tools);
+        if (help?.tool) ctx.openedTool = help.tool;
+        if (help) return help;
+    }
     if (name === APP_IMAGE_TOOL) return runAppImageTool(args, turn, ctx, ctx.generateAppImage);
     if (name === APP_CROP_IMAGE) return runAppImageTool(args, turn, ctx, ctx.cropAppImage);
     if (name === APP_VIEW_IMAGE) return await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };

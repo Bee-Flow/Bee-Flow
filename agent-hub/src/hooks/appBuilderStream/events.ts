@@ -7,6 +7,7 @@ import { proposalFromToolCall, publishColumnProposal } from './columnProposals';
 import { modelProposalFromToolCall, publishModelProposal } from './modelProposals';
 import { receiptOf } from './receipt';
 import { onProposalStatus } from './proposalStatus';
+import { readModelUsage, readContextWindow } from './contextUsage';
 import { checkOutcome } from './checkOutcome';
 import { transcriptImage } from './images';
 
@@ -279,8 +280,10 @@ function onValidationErrors(ctx: AppBuilderEventCtx, data: BuilderStreamData): v
 // payload for the engine line: llama-server timings give the true read and
 // write speeds.
 function onUsage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    const modelUsage = readModelUsage(data.modelUsage);
     ctx.patchAssistant((m) => ({
         ...m,
+        ...(modelUsage && { modelUsage }),
         usage: {
             inputTokens: Number.isFinite(data.inputTokens) ? data.inputTokens : (data.totals && data.totals.prompt) || 0,
             outputTokens: Number.isFinite(data.outputTokens) ? data.outputTokens : (data.totals && data.totals.completion) || 0,
@@ -339,6 +342,10 @@ const HANDLERS: Record<string, Handler> = {
     builder_session: onBuilderSession,
     ping: onPing,
     model_selected: onModelSelected,
+    context_window: (ctx, data) => {
+        const contextWindow = readContextWindow(data);
+        if (contextWindow) ctx.patchAssistant(m => ({ ...m, contextWindow }));
+    },
     round_start: onRoundStart,
     prompt_progress: onPromptProgress,
     tool_draft: onToolDraft,

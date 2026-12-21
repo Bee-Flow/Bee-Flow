@@ -4,12 +4,13 @@
  * open state remembered per user.
  */
 import { PanelLeftClose, PanelRightClose, PanelRightOpen, Sparkles } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, SetStateAction } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import PanelResizerJs from '@/components/shared/PanelResizer';
 import useContainerWidth from '@/components/shared/useContainerWidth';
+import { usePaneEscape } from '../usePaneEscape';
 import type { ActiveDrag } from './useCanvasDrag';
 
 const PanelResizer = PanelResizerJs;
@@ -20,7 +21,7 @@ const INSPECTOR = { widthKey: 'appStudioInspectorWidth', openKey: 'appStudioInsp
 
 // Chat column. 280px keeps the composer usable; past 480px the pane starts
 // costing the canvas more than a chat transcript is worth.
-export const CHAT = { widthKey: 'appStudioChatWidth', openKey: 'appStudioChatOpen', defaultWidth: 340, min: 280, max: 480 };
+export const CHAT = { widthKey: 'appStudioChatWidth', openKey: 'appStudioChatOpen', defaultWidth: 384, min: 280, max: 480 };
 
 /** A side column's remembered width and open state. */
 function useSidePane(pane: { widthKey: string; openKey: string; defaultWidth: number }, initialOpen?: boolean) {
@@ -110,7 +111,9 @@ export function useEditorPanes(hasChat: boolean, inspectorShown: boolean, startW
     const inspectorWidth = inspectorShown ? storedInspector.width : 0;
     const floats = floatingPanes(shellWidth, chatWidth, inspectorWidth, preferChat);
     const { chatPane, inspectorPane } = useShellPanes(storedChat, storedInspector, floats, preferChat);
-    return { shellRef, floats, chatPane, inspectorPane };
+    const cover = floats.chat && shellWidth != null && shellWidth <= 520;
+    const chatCoversEditor = hasChat && cover && chatPane.open;
+    return { shellRef, floats, chatPane, inspectorPane, cover, chatCoversEditor, showInspector: inspectorShown && !chatCoversEditor };
 }
 
 // A floating pane: over the canvas, on an opaque surface (glass themes make
@@ -123,8 +126,31 @@ interface ChatColumnProps {
     chatSlot: ReactNode;
     pane: SidePane;
     streamLock: boolean;
+    cover?: boolean;
     /** Float over the canvas instead of taking a column (a narrow shell). */
     floating?: boolean;
+}
+
+function panelWidth(width: number, floating: boolean, cover: boolean) {
+    if (cover) return '100%';
+    return floating ? `min(${width}px, calc(100% - ${RAIL_WIDTH}px))` : width;
+}
+
+function useChatToggle(pane: SidePane, floating: boolean) {
+    const show = useRef<HTMLButtonElement>(null);
+    const hide = useRef<HTMLButtonElement>(null);
+    const transfer = useRef(false);
+    const toggle = () => {
+        transfer.current = true;
+        pane.toggle();
+    };
+    useEffect(() => {
+        if (!transfer.current) return;
+        transfer.current = false;
+        (pane.open ? hide : show).current?.focus({ preventScroll: true });
+    }, [pane.open]);
+    const panel = usePaneEscape<HTMLElement>(floating && pane.open, toggle);
+    return { panel, show, hide, toggle };
 }
 
 /**
@@ -132,8 +158,10 @@ interface ChatColumnProps {
  * hidden with CSS rather than unmounted so the chat transcript — and a
  * streaming AI turn — survive a collapse.
  */
-export function ChatColumn({ chatSlot, pane, streamLock, floating = false }: ChatColumnProps) {
+export function ChatColumn({ chatSlot, pane, streamLock, floating = false, cover = false }: ChatColumnProps) {
     const { t } = useTranslation();
+    const { panel, show, hide, toggle } = useChatToggle(pane, floating);
+    const hideLabel = cover ? t('studio_conversation.to_app', 'Back to app') : t('app_studio.shell.ai_hide', 'Hide the AI builder');
     if (!chatSlot) {
         return (
             <aside className={`${RAIL} border-r`} aria-label={t('app_studio.shell.ai_soon_aria', 'AI assistant (coming soon)')}>
@@ -147,20 +175,23 @@ export function ChatColumn({ chatSlot, pane, streamLock, floating = false }: Cha
         <>
             <aside
                 aria-label={t('app_studio.shell.ai_builder', 'AI builder')}
-                className={`${floating ? `${FLOATING} left-0` : 'relative'} shrink-0 flex-col border-r min-h-0 ${pane.open ? 'flex' : 'hidden'}`}
+                data-cover={cover ? 'true' : undefined}
+                ref={panel}
+                className={`group/chat ${floating ? `${FLOATING} left-0` : 'relative'} shrink-0 flex-col border-r min-h-0 ${pane.open ? 'flex' : 'hidden'}`}
                 data-surface={floating ? 'opaque' : undefined}
-                style={{ width: floating ? `min(${pane.width}px, calc(100% - ${RAIL_WIDTH * 2}px))` : pane.width, borderColor: 'var(--border-default)' }}
+                style={{ width: panelWidth(pane.width, floating, cover), borderColor: 'var(--border-default)' }}
             >
                 {/* Shell-owned collapse control, overlaid on the pane
                     header's empty right side — the slot stays opaque. */}
                 <button
                     type="button"
-                    onClick={pane.toggle}
-                    aria-label={t('app_studio.shell.ai_hide', 'Hide the AI builder')}
-                    title={t('app_studio.shell.ai_hide', 'Hide the AI builder')}
-                    className="absolute right-1.5 top-1.5 z-10 rounded-md p-1.5 hover:bg-[var(--bg-card-hover)] text-[var(--text-tertiary)]"
+                    ref={hide}
+                    onClick={toggle}
+                    aria-label={hideLabel}
+                    title={hideLabel}
+                    className="absolute right-2 top-2.5 z-10 inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]"
                 >
-                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />{cover && hideLabel}
                 </button>
                 {chatSlot}
             </aside>
@@ -176,10 +207,11 @@ export function ChatColumn({ chatSlot, pane, streamLock, floating = false }: Cha
                     label={t('app_studio.shell.ai_resize', 'Resize the AI builder pane')}
                 />
             ) : (
-                <aside className={`${RAIL} border-r`}>
+                <aside className={`${RAIL} border-r`} inert={pane.open}>
                     <button
                         type="button"
-                        onClick={pane.toggle}
+                        ref={show}
+                        onClick={toggle}
                         aria-label={t('app_studio.shell.ai_show', 'Show the AI builder')}
                         title={streamLock
                             ? t('app_studio.shell.ai_building', 'The AI is building — click to watch')

@@ -44,6 +44,9 @@ describe('TeamRunCard', () => {
         render(<TeamRunCard run={build(AT_WORK)} running />);
         expect(screen.getByTestId('team-plan').textContent).toBe('Two agents build the shop.');
         const disclosure = screen.getByText('Team activity');
+        expect(disclosure.closest('details')).toHaveAttribute('open');
+        expect(screen.getByText('1 of 3 finished')).toBeVisible();
+        await userEvent.click(disclosure);
         expect(disclosure.closest('details')).not.toHaveAttribute('open');
         await userEvent.click(disclosure);
         expect(disclosure.closest('details')).toHaveAttribute('open');
@@ -180,7 +183,7 @@ describe('TeamRunCard', () => {
     });
 });
 
-describe('Team in the picker of the depths', () => {
+describe('Team alongside the model choice', () => {
     const option = (props: Partial<Parameters<typeof useTeamOption>[0]> = {}) => renderHook(() => useTeamOption({ offered: true, chosen: true, workMode: 'build', onChoose: vi.fn(), ...props })).result.current;
 
     it('is offered only where a team can build the app; a turn is a team\'s when it is chosen and the work mode builds', () => {
@@ -222,35 +225,46 @@ describe('Team in the picker of the depths', () => {
         return onTierChange;
     };
 
-    it('sits below the depths, set apart by a divider, as an option like them; choosing it is the caller\'s to remember', async () => {
+    it('can choose a team without opening the model menu or changing models', async () => {
         const user = userEvent.setup();
         const onChoose = vi.fn();
-        composer(option({ chosen: false, onChoose }).option);
-        await user.click(screen.getByTestId('model-tier-trigger'));
-        const options = screen.getAllByRole('menuitemradio');
-        expect(options[options.length - 1]).toBe(screen.getByTestId('model-tier-team'));
-        expect(screen.getByRole('separator').compareDocumentPosition(screen.getByTestId('model-tier-team')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-checked', 'false');
-        expect(screen.getByTestId('model-tier-team')).toHaveTextContent('TeamSeveral agents build at once, led by a coordinator');
-        await user.click(screen.getByTestId('model-tier-team'));
+        const onTierChange = composer(option({ chosen: false, onChoose }).option);
+        const team = screen.getByRole('button', { name: 'Team' });
+        expect(team).toHaveAttribute('aria-pressed', 'false');
+        expect(team).toHaveAccessibleDescription(/more tokens/);
+        await user.click(team);
         expect(onChoose).toHaveBeenCalledWith(true);
+        expect(onTierChange).not.toHaveBeenCalled();
         expect(screen.queryByRole('menu')).toBeNull();
     });
 
-    it('while Team is chosen the trigger shows it and no depth is the chosen one; picking a depth is picking the assistant by itself', async () => {
+    it('changing the model leaves Team selected until the person chooses one assistant', async () => {
         const user = userEvent.setup();
-        const onTierChange = composer(option().option);
-        expect(screen.getByTestId('model-tier-trigger')).toHaveTextContent('Team');
+        const onChoose = vi.fn();
+        const onTierChange = composer(option({ onChoose }).option);
+        const team = screen.getByRole('button', { name: 'Team' });
+        expect(team).toHaveAttribute('aria-pressed', 'true');
         await user.click(screen.getByTestId('model-tier-trigger'));
-        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getByTestId('model-tier-fast')).toHaveAttribute('aria-checked', 'false');
-        await user.click(screen.getByTestId('model-tier-fast'));
-        expect(onTierChange).toHaveBeenCalledWith('fast');
+        expect(screen.queryByTestId('model-tier-team')).toBeNull();
+        expect(screen.getByTestId('model-tier-fast')).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByTestId('model-tier-thinking'));
+        expect(onTierChange).toHaveBeenCalledWith('thinking');
+        expect(onChoose).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'One assistant' }));
+        expect(onChoose).toHaveBeenCalledWith(false);
+    });
+
+    it('explains why a discussion cannot start an agent team', () => {
+        composer(option({ workMode: 'discuss' }).option);
+        const team = screen.getByRole('button', { name: 'Team' });
+        expect(team).toBeDisabled();
+        expect(team).toHaveAccessibleDescription(/Just advise/);
     });
 
     it('without a team on offer the picker has the depths only, and the work modes are the assistant\'s own four', async () => {
         const user = userEvent.setup();
         composer(null);
+        expect(screen.queryByRole('button', { name: 'Team' })).toBeNull();
         await user.click(screen.getByTestId('model-tier-trigger'));
         expect(screen.queryByTestId('model-tier-team')).toBeNull();
         expect(screen.queryByRole('separator')).toBeNull();

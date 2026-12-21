@@ -120,20 +120,53 @@ test('azure usage is stamped as azure (billing then looks for the Azure card and
     assert.strictEqual(require('../llm/modelCosts').resolveBilledModel('prod-chat', result.usage.provider_type), 'gpt-5.6-sol');
 });
 
-test('cache parameters: 24h only where Azure offers it, never prompt_cache_options', async () => {
+test('cache TTL parameters stay unchanged without the Studio breakpoint opt-in', async () => {
     deploymentList = '';
     const azure = new AzureProvider();
     const captured = capture(azure);
 
     await azure.chat('k', EP, 'gpt-5.6-terra', MSGS, { promptCacheKey: 'c' });
     assert.strictEqual(captured.responses.prompt_cache_retention, undefined, 'deprecated on 5.6+');
-    assert.strictEqual(captured.responses.prompt_cache_options, undefined, 'PTU-M rejects it; 30m is the default anyway');
+    assert.strictEqual(captured.responses.prompt_cache_options, undefined, 'the default implicit mode needs no extra parameter');
 
     await azure.chat('k', EP, 'gpt-4.1-mini', MSGS, {});
     assert.strictEqual(captured.responses.prompt_cache_retention, undefined, 'not on the documented list');
 
     await azure.chat('k', EP, 'gpt-5.2', MSGS, {});
     assert.strictEqual(captured.responses.prompt_cache_retention, '24h');
+});
+
+test('Azure retries one documented cache-breakpoint parameter rejection without the optional hint', async () => {
+    deploymentList = 'studio-deployment=gpt-6.3-astra';
+    const azure = new AzureProvider();
+    const requests = [];
+    azure.createClient = () => ({
+        responses: {
+            create: async params => {
+                requests.push(params);
+                if (requests.length === 1) {
+                    const error = new Error("Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'");
+                    error.status = 400;
+                    error.param = 'input[0].content[0].prompt_cache_breakpoint';
+                    throw error;
+                }
+                return { id: 'r', output: [], output_text: 'ok', usage: {} };
+            },
+        },
+    });
+    const studioMessages = [
+        { role: 'system', content: 'Stable Studio instructions.' },
+        { role: 'user', content: 'Create a draft.' },
+    ];
+
+    await azure.chat('k', EP, 'studio-deployment', studioMessages, { studioCachePrefix: true });
+    assert.strictEqual(requests.length, 2);
+    assert.ok(JSON.stringify(requests[0]).includes('prompt_cache_breakpoint'));
+    assert.ok(!JSON.stringify(requests[1]).includes('prompt_cache_breakpoint'));
+
+    await azure.chat('k', EP, 'studio-deployment', studioMessages, { studioCachePrefix: true });
+    assert.strictEqual(requests.length, 3, 'a deployment that rejected the hint does not receive it again');
+    assert.ok(!JSON.stringify(requests[2]).includes('prompt_cache_breakpoint'));
 });
 
 test('tool descriptions are capped at Azure\'s 1,024 characters', async () => {

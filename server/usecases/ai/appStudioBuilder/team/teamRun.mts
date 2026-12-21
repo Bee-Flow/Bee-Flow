@@ -60,7 +60,7 @@ type Obj = Record<string, unknown>;
 
 export type { AgentRow, AgentRowState, LeftItem, TeamDeps, TeamRunInput, TeamRunResult, TeamSnapshot, TeamSummary } from './runTypes.mts';
 
-const STEP_EVENTS = new Set(['message', 'thinking_start', 'thinking', 'thinking_stop', 'thinking_summary', 'round_start', 'prompt_progress', 'tool_draft', 'usage', 'review_questions']);
+const STEP_EVENTS = new Set(['message', 'thinking_start', 'thinking', 'thinking_stop', 'thinking_summary', 'context_window', 'round_start', 'prompt_progress', 'tool_draft', 'review_questions']);
 
 /** One team run: its registry, its rows in the chat, its budget, and how an agent's work is saved. */
 export class TeamRun {
@@ -107,7 +107,7 @@ export class TeamRun {
         const costOf = deps.costOf ?? ((m: string, i: number, o: number) => (nodeRequire('../../../../core/llm/modelCosts') as { computeCost: (m: string, i: number, o: number) => number }).computeCost(m, i, o));
         this.budget = new RunBudget(limits, (m, i, o) => costOf(m, i, o));
         this.host = {
-            appId: input.appId, actorId: input.actorId, role: input.role, sessionId: input.sessionId, request: input.request, locale: input.locale,
+            appId: input.appId, orgId: input.orgId, actorId: input.actorId, role: input.role, sessionId: input.sessionId, request: input.request, locale: input.locale,
             model, deps, partDeps: this.partDeps, abort: input.abort, stopped: () => this.isStopped(),
             gate: {
                 ownership: this.ownership,
@@ -217,6 +217,7 @@ export class TeamRun {
 
     snapshot(result: TeamSummary | null = null): TeamSnapshot {
         return {
+            modelUsage: this.budget.measurements(),
             runId: this.runId, plan: this.plan?.summary ?? null, agents: [...this.rows.values()].map((r) => ({ ...r })), checks: this.checks, result,
             awaiting: this.awaiting?.planId ?? null, agentTierMissing: this.tierMissing(),
         };
@@ -227,7 +228,15 @@ export class TeamRun {
         const loopKey = `${row.id}#${this.loops += 1}`;
         const modelId = opts.modelId ?? this.input.model.modelId;
         return (event, data) => {
-            if (event === 'usage') this.noteUsage(loopKey, data, modelId);
+            if (event === 'usage') {
+                this.noteUsage(loopKey, data, modelId, row);
+                // Only expose the team's aggregate estimate, never internal per-loop prices.
+                if (opts.toChat) {
+                    const { estimatedCost: _cost, ...publicUsage } = data;
+                    this.input.send('usage', publicUsage);
+                }
+                return;
+            }
             if (event === 'review_questions' && opts.toChat) this.questionsOut = true;
             if (event === 'tool_call') this.noteStep(row, data, opts.saved);
             // A draft an agent saved itself (the data model's) is a saved state of the app, like a landing: the editor shows it whole.
@@ -243,10 +252,19 @@ export class TeamRun {
         this.emit(row, { steps: row.steps + 1, activity: typeof data.label === 'string' ? data.label : row.activity });
     }
 
-    private noteUsage(loopKey: string, data: Obj, modelId: string): void {
-        this.budget.note(loopKey, { inputTokens: Number(data.inputTokens) || 0, outputTokens: Number(data.outputTokens) || 0 }, modelId);
+    private noteUsage(loopKey: string, data: Obj, modelId: string, row: AgentRow): void {
+        this.budget.note(loopKey, {
+            inputTokens: Number(data.inputTokens) || 0, outputTokens: Number(data.outputTokens) || 0,
+            modelUsage: data.modelUsage as AgentRow['modelUsage'],
+            // A custom price resolver takes precedence over the catalogue.
+            estimatedCost: this.input.deps.costOf ? undefined : data.estimatedCost as number | undefined,
+        }, modelId, row.id);
         const used = this.budget.used();
-        this.input.send('team_usage', { tokens: used.tokens, costCents: used.costCents });
+        row.modelUsage = this.budget.measurements(row.id);
+        this.input.send('team_usage', {
+            tokens: used.tokens, costCents: used.costCents, modelUsage: this.budget.measurements(),
+            agentId: row.id, agentUsage: row.modelUsage,
+        });
         if (this.stoppedBy || !this.budget.over()) return;
         // The ceiling of the run is reached: no agent starts another round, and the rounds in flight end here too.
         this.stoppedBy = 'budget';
@@ -325,6 +343,7 @@ export async function runTeamBuild(input: TeamRunInput): Promise<TeamRunResult> 
     run.emit(row, { state: 'working' });
     const coordinator = await runAgentLoop(run.host, {
         id: COORDINATOR, kind: 'coordinator', staged: true, history: input.priorSnapshot, message: input.request,
+        editorContext: coordinatorEditorContext(input),
         notes: coordinatorNotes(input),
         send: run.sendOf(row, { toChat: true, staged: true }),
         plan: (args, draft) => acceptPlan(run, args, draft),
@@ -353,6 +372,11 @@ export async function runTeamBuild(input: TeamRunInput): Promise<TeamRunResult> 
     }
     run.dropWaiting();
     return closeRun(run, coordinator, failed);
+}
+
+/** A plan start uses the saved approval and cannot take fresh editor instructions. */
+function coordinatorEditorContext(input: TeamRunInput): TeamRunInput['editorContext'] {
+    return input.startPlan ? null : input.editorContext ?? null;
 }
 
 /** The end of a run that built: the checks of the whole app, the save, and the summary for the person. */

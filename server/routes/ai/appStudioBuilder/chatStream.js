@@ -32,7 +32,7 @@
  *       — the card being TYPED: what the streaming tool arguments already
  *       describe (≤ 1 per 250 ms, plus one at once when an item appears or
  *       closes). A visualisation only; never fed back to the model.
- *   thinking_start { partId } / thinking { delta, partId } / thinking_stop { partId }
+ *   context_window { estimatedInput, inputLimit, window, maxOutput, offered, available, removedHistory, removedRounds, iter }
  *   message           { content }            — assistant prose (streamed deltas)
  *   tool_call         { name, label, ok, summary, added:[{id,type,label}], error?,
  *       hint?, arguments, result, recovered? } — `summary` is the one-line copy the
@@ -51,9 +51,9 @@
  *       draft via app_screenshot (base64 PNG, no data: prefix); shown in the transcript
  *   validation_errors { errors, warnings }
  *   usage             { inputTokens, outputTokens, iter, effort, prompt_tokens,
- *       completion_tokens, cached_tokens?, timings?, totals } — the cumulative
- *       pair the first clients read, plus this round's adapter payload verbatim
- *       (llama.cpp `timings` carry prompt_n/cache_n/predicted_per_second).
+ *       completion_tokens, cached_tokens?, timings?, totals, modelUsage } — the
+ *       cumulative pair the first clients read, numeric throughput counters
+ *       and measured reuse with the number of reporting requests.
  *   review_questions  { questions:[{id,prompt,options,header?}] } — ONE question card (app_ask_questions;
  *       only with a request `workMode`), sent once when the call is accepted. The turn ends there:
  *       the answer comes back as the next message, "Q: …\nA: …" per question.
@@ -244,7 +244,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
     /** @type {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx['sendError']} */
     const sendError = (code, userMessage) => {
         turnFailed = true;
-        send('error', { message: visualDraft(draftWrap) ? interrupted : userMessage, code });
+        send('error', { message: visualDraft(draftWrap) && code !== 'context_full' ? interrupted : userMessage, code });
         log.error(`[AppStudioBuilder] code=${code} appId=${draftWrap.appId || '-'} session=${draftWrap.builderSessionId || '-'} model=${modelId || '-'}`);
     };
 
@@ -316,7 +316,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         const viewTool = imageReviews && prepareAppViewTool(draftWrap, inboundImages, imageReviews);
         const imageTool = workMode === 'discuss' ? null : await prepareAppImageTool({ userId, session: req.session, draftWrap, reviews: imageReviews });
         const cropTool = workMode === 'discuss' ? null : prepareAppCropTool(draftWrap, inboundImages, imageReviews);
-        const { profile, tools, toolNameSet, storedHistory, approvedPlanForTurn, workModeState, messages, dataView } = await assembleTurnPrompt({
+        const { contextPlan, profile, tools, toolNameSet, storedHistory, approvedPlanForTurn, workModeState, messages, dataView } = await assembleTurnPrompt({
             send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
             editorContext, inboundImages, modelSupportsVision, effectiveMessage, confirmation, imageTools: [imageTool?.schema, cropTool?.schema, viewTool?.schema].filter((schema) => schema !== undefined),
             personLanguage, proseParts,
@@ -350,7 +350,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
 
         const compactAnswer = !dataView && workModeState?.mode !== 'discuss';
         await runBuildLoop(turn, {
-            res, send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, toolNameSet,
+            res, send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, toolNameSet, contextPlan,
             iterationBudget, draftWrap, userId, modelSupportsVision, approvedPlanForTurn, writeCheckpoint, workMode: workModeState, generateAppImage: imageTool?.execute, cropAppImage: cropTool?.execute, viewAppImage: viewTool?.execute, imageReviews,
             usageTotals, proseParts, clientAbort, locale: personLanguage, dataView, compactAnswer,
         });

@@ -3124,6 +3124,7 @@ No request schema.
 | `builderSessionId` | string or null |  |  |
 | `modelTier` | string |  | max length 80 |
 | `workMode` | one of `"describe"`, `"plan"`, `"build"` |  |  |
+| `context` | object or null |  |  |
 | `timezone` | string |  | max length 80 |
 | `start` | object |  | no other keys |
 | `start.planId` | string | yes | min length 1; max length 120 |

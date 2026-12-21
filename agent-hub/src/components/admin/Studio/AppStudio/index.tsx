@@ -161,6 +161,7 @@ export default function AppStudioSection({
     if (openApp) {
         return (
             <AppPlaceContext.Provider value={placeValue}><AppEditorShell
+                key={openApp.id}
                 app={openApp}
                 initialView={openWith.view}
                 startWithChat={Boolean(openWith.prompt || openWith.brief)}
