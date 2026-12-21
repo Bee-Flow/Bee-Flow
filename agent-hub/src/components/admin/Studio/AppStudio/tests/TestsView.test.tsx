@@ -155,9 +155,11 @@ describe('<TestsView>', () => {
         await waitFor(() => expect(api.run).toHaveBeenCalledWith('app1', ['t_new']));
         await waitFor(() => expect(within(detail).getByTestId('test-last-run').textContent).toContain('Passed'));
 
-        await user.type(within(detail).getByLabelText('What it protects'), 'The offer reaches the customer');
+        // The text wraps for readability. A pasted line break must still produce a one-line intent.
+        await user.click(within(detail).getByLabelText('What it protects'));
+        await user.paste('The offer reaches\nthe customer');
         await user.click(within(detail).getByRole('button', { name: 'Confirm' }));
-        await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('app1', 't_new', 'The offer reaches the customer'));
+        await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('app1', 't_new', 'The offer reaches the customer', 1));
         expect(await within(detail).findByTestId('test-confirmed')).toBeTruthy();
         expect(api.revise).not.toHaveBeenCalled();
     });
@@ -194,7 +196,7 @@ describe('<TestsView>', () => {
         await user.clear(spec);
         await user.paste('{"expect":[{"path":"ok","op":"is","value":true}],"scope":{"x":1}}');
         await user.click(screen.getByRole('button', { name: 'Run' }));
-        await waitFor(() => expect(api.revise).toHaveBeenCalledWith('app1', 't1', { spec: { expect: [{ path: 'ok', op: 'is', value: true }], scope: { x: 1 } }, intent: null }));
+        await waitFor(() => expect(api.revise).toHaveBeenCalledWith('app1', 't1', { expectRevision: 1, spec: { expect: [{ path: 'ok', op: 'is', value: true }], scope: { x: 1 } }, intent: null }));
         await waitFor(() => expect(api.run).toHaveBeenLastCalledWith('app1', ['t1']));
     });
 
@@ -242,7 +244,7 @@ describe('<TestsView>', () => {
         await user.click(await screen.findByRole('button', { name: 'Open the run' }));
         const above = await screen.findByTestId('run-of-test');
         expect(above).toHaveTextContent('The test “sends the offer” failed on this run');
-        expect(above).toHaveTextContent('Rows it would write (count) is 1; the test expects: equals 2.');
+        expect(above).toHaveTextContent('Simulated data changes · expected 2, got 1.');
         expect(screen.getByTestId('run-detail')).toBeTruthy();
     });
 
@@ -257,7 +259,7 @@ describe('<TestsView>', () => {
         expect(screen.getByText('Remove this test and its history?')).toBeTruthy();
         expect(api.remove).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Remove test' }));
-        await waitFor(() => expect(api.remove).toHaveBeenCalledWith('app1', 't1'));
+        await waitFor(() => expect(api.remove).toHaveBeenCalledWith('app1', 't1', 1));
     });
 
     it('a removed test says so, and the removed test is not asked for again', async () => {

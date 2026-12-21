@@ -185,9 +185,9 @@ describe('AppList', () => {
         expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
         expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
         expect(onOpen.mock.calls[0][1].prompt).toContain('Start on the blank home screen');
-        expect(onOpen.mock.calls[0][1].prompt).toContain('standard or custom parts');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('standard and custom parts');
         expect(onOpen.mock.calls[0][1].prompt).toContain('Keep each part editable');
-        expect(onOpen.mock.calls[0][1].brief).toMatchObject({ direction: 'midnight', method: 'auto', request: expect.stringContaining('CRM') });
+        expect(onOpen.mock.calls[0][1].brief).toMatchObject({ direction: 'midnight', request: expect.stringContaining('CRM') });
     });
 
     it('can ask AI to author an entire app from scratch and review the brief before sending it', async () => {
@@ -196,18 +196,16 @@ describe('AppList', () => {
         render(<AppList onOpen={onOpen} />);
         const modal = await openNewApp(user, 'Build with AI');
         await user.click(modal.getByRole('button', { name: 'Service desk' }));
-        const preferences = modal.getByText('Component preferences');
-        expect(preferences.closest('details')).not.toHaveAttribute('open');
-        await user.click(preferences);
-        expect(modal.getByRole('radio', { name: 'Automatic' })).toBeChecked();
-        await user.click(modal.getByRole('radio', { name: 'Custom controls' }));
+        expect(modal.queryByText('Component preferences')).toBeNull();
+        expect(modal.queryByRole('radio', { name: 'Standard only' })).toBeNull();
+        expect(modal.queryByRole('radio', { name: 'Custom controls' })).toBeNull();
         expect(onOpen).not.toHaveBeenCalled();
         await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
         await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
         const prompt = onOpen.mock.calls[0][1].prompt;
-        expect(onOpen.mock.calls[0][1].brief.method).toBe('code');
+        expect(onOpen.mock.calls[0][1].brief).not.toHaveProperty('method');
         expect(prompt).not.toMatch(/React|TypeScript|JSX|Vite/);
-        for (const piece of ['service desk', 'Build the app', 'reusable custom controls', 'edit each part separately',
+        for (const piece of ['service desk', 'standard and custom parts', 'Keep each part editable',
             'temporary choices', 'Respect access permissions', 'Check the controls, phone layout and empty states']) {
             expect(prompt).toContain(piece);
         }
@@ -540,7 +538,8 @@ describe('AppList', () => {
         expect(screen.getByText(/AI can build it for you/i)).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Start with a request' }));
         expect(await screen.findByRole('dialog')).toBeVisible();
-        expect(screen.getByText('Component preferences')).toBeVisible();
+        expect(screen.getByLabelText('Who will use this app and what do they need to do?')).toBeVisible();
+        expect(screen.queryByText('Component preferences')).toBeNull();
     });
 
     // Importing a file (a template or an app archive) and exporting a gallery

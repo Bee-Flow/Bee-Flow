@@ -61,6 +61,7 @@ export function metaLine(test: TestSummary, t: TranslateFn, about: string = test
 
 /** What "Run all" says when it is done: all pass, or how many of how many. */
 export function runAllSentence(summary: { total: number; passed: number }, t: TranslateFn): string {
+    if (!summary.total) return t('studio_tests.run_empty', 'No tests ran.');
     return summary.passed === summary.total
         ? t('studio_tests.run_all_passed', 'Every test passes ({total}).', { total: summary.total })
         : t('studio_tests.run_all_result', '{passed} of {total} tests pass.', { passed: summary.passed, total: summary.total });
@@ -100,9 +101,9 @@ export function askAiText(test: Pick<TestSummary, 'name' | 'label'>, t: Translat
 }
 
 /** The outcomes of a round by test id, so each row and the open panel find their own. */
-export function indexOutcomes(tests: readonly TestOutcome[] | null | undefined, releaseId?: string): Record<string, TestOutcome> {
+export function indexOutcomes(tests: readonly TestOutcome[] | null | undefined, releaseId?: string, roundId?: string): Record<string, TestOutcome> {
     const out: Record<string, TestOutcome> = {};
-    for (const x of tests ?? []) if (x?.id) out[x.id] = releaseId ? { ...x, releaseId } : x;
+    for (const x of tests ?? []) if (x?.id) out[x.id] = releaseId ? { ...x, releaseId, ...(roundId ? { roundId } : {}) } : x;
     return out;
 }
 
@@ -113,6 +114,7 @@ export function currentOutcomes(list: TestsList | undefined, cache: Record<strin
         const run = cache[test.id];
         if (!run || test.stale || run.releaseId !== list?.releaseId) continue;
         if (run.revision !== undefined && run.revision !== test.revision) continue;
+        if (test.lastResult && test.lastResult.roundId !== run.roundId) continue;
         if (test.lastRunId && run.runId && test.lastRunId !== run.runId) continue;
         out[test.id] = run;
     }
@@ -124,16 +126,31 @@ export function shownStatus(test: Pick<TestSummary, 'id' | 'status'>, outcomes: 
     return outcomes[test.id]?.status ?? test.status;
 }
 
-/**
- * One failed check in words: what it reads, what the run gave and what the test expects ("Rows it
- * would write (count) is 1; the test expects: equals 2"), never the path and operator as code.
- */
+function countedEffect(path: string, t: TranslateFn) {
+    if (path === 'sent.count') return t('studio_tests.count_emails', 'Simulated emails');
+    if (path === 'wouldWrite.count') return t('studio_tests.count_writes', 'Simulated data changes');
+    if (path === 'effects.count') return t('studio_tests.count_effects', 'Other simulated actions');
+    return pathLabel(t, path);
+}
+
+function comparisonValue(value: unknown, t: TranslateFn): string {
+    if (typeof value !== 'boolean') return shownValue(value);
+    return value ? t('studio_tests.sample_true', 'Yes') : t('studio_tests.sample_false', 'No');
+}
+
+/** Describe the check in words and keep expected and observed values in the same order. */
 function failureLine(f: TestOutcome['failures'][number], t: TranslateFn): string {
     const what = pathLabel(t, f.path);
     // A line that already says what it is about (the buttons, a step of a journey, the look) is shown as it is.
     if (f.reason && /^(reach\.|journey\[|snapshot$|layout$)/.test(f.path)) return sayMsg(t, f.reasonMsg, f.reason);
     if (f.reason) return t('studio_tests.failure_reason', '{what}: {reason}', { what, reason: sayMsg(t, f.reasonMsg, f.reason) });
     const op = f.op ?? 'is';
+    const simple = (typeof f.actual === 'number' || typeof f.actual === 'boolean') && typeof f.expected === typeof f.actual;
+    if ((op === 'eq' || op === 'is') && simple) {
+        return t('studio_tests.failure_number', '{what} · expected {expected}, got {actual}.', {
+            what: countedEffect(f.path, t), expected: comparisonValue(f.expected, t), actual: comparisonValue(f.actual, t),
+        });
+    }
     const actual = f.actual === undefined ? t('studio_tests.failure_nothing', 'nothing') : shownValue(f.actual);
     return isUnary(op)
         ? t('studio_tests.failure_unary', '{what} is {actual}; the test expects: {op}.', { what, actual, op: opWord(t, op) })
@@ -154,6 +171,29 @@ export function outcomeLines(outcome: TestOutcome | null | undefined, t: Transla
     if (outcome._fixHint) lines.push(outcome._fixHint);
     for (const f of outcome.failures ?? []) lines.push(failureLine(f, t));
     return lines.slice(0, 20);
+}
+
+const DIAGNOSTIC_WORD: Record<string, [string, string]> = {
+    needs_mock: ['studio_tests.issue_mock', 'An external step needs a mock response.'],
+    test_data: ['studio_tests.issue_data', 'Check the test rows and references to them.'],
+    stale: ['studio_tests.issue_spec', 'This test no longer matches the app. Check its target and steps.'],
+    no_renderer: ['studio_tests.issue_renderer', 'The screen renderer was unavailable.'],
+    no_baseline: ['studio_tests.issue_baseline', 'This screen needs an approved baseline.'],
+};
+
+export function issueText(code: string | undefined, t: TranslateFn): string | null {
+    if (!code) return null;
+    const wording = Object.hasOwn(DIAGNOSTIC_WORD, code) ? DIAGNOSTIC_WORD[code] : undefined;
+    return wording ? t(...wording) : t('studio_tests.issue_code', 'Run error · {code}', { code });
+}
+
+/** The list carries only safe, short check locations and codes. */
+export function storedIssue(test: TestSummary, t: TranslateFn): string | null {
+    if (test.stale || !test.lastResult || test.status === 'passed') return null;
+    const { paths, code } = test.lastResult;
+    if (code && Object.hasOwn(DIAGNOSTIC_WORD, code)) return issueText(code, t);
+    if (paths.length) return t('studio_tests.issue_checks', 'Failed checks · {checks}', { checks: paths.map(path => pathLabel(t, path)).join(', ') });
+    return issueText(code, t);
 }
 
 /** Why a builder has no Run (collab/buildRights.ts `tests_run`): the owner runs the tests. */

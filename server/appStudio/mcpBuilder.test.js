@@ -161,8 +161,9 @@ test('the guide appends the MCP-only sections; the in-product prompt does not ca
     assert.match(result.guide, /app_run_tests/);
     assert.match(result.guide, /app_upsert_test/);
     assert.match(result.guide, /app_list_tests/);
-    assert.doesNotMatch(result.guide, /remove: true/, 'a tool never removes a test');
-    assert.match(result.guide, /A person removes a test in the Tests tab of the editor\./);
+    assert.match(result.guide, /app_delete_test \{ testId, expectRevision \}/);
+    assert.match(result.guide, /app_get_test_run \{ roundId, testId\? \}/);
+    assert.match(result.guide, /Never delete a failing test/);
 });
 
 test('the saved-test tools are advertised as writes with appId required', () => {

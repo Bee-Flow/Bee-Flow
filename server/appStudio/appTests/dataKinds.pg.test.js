@@ -25,6 +25,7 @@ process.env.STUDIO_APP_ENGINE = 'pg';
 process.env.STUDIO_WH_ENABLED = '1';
 
 const { test, before, after } = require('node:test');
+const { historyRows, checkHistory } = require('../../testUtils/studioRoundWrites');
 const assert = require('node:assert/strict');
 
 const { close } = require('../../testUtils/pglitePool').usePglitePool();
@@ -446,13 +447,14 @@ async function outsideState() {
     for (const { name } of tables) counts[name] = (await db().run(`SELECT COUNT(*)::int AS n FROM "${name.replace(/"/g, '""')}"`)).rows[0].n;
     const appSchema = (await db().run(`SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname = $1 ORDER BY 1`, [`app_${appId}`])).rows.map((r) => r.name);
     return {
+        history: await historyRows(db()),
         counts, appSchema,
         appRows: (await dbStore.query(OWNER, appId, 'SELECT (SELECT COUNT(*)::int FROM "orders") AS orders, (SELECT COUNT(*)::int FROM "staff") AS staff, (SELECT COUNT(*)::int FROM "sales_raw") AS raw, (SELECT COUNT(*)::int FROM "sales") AS model')).rows,
         app: (await db().run('SELECT definition_version, is_published, organization_id FROM studio_apps WHERE id = $1', [appId])).rows,
     };
 }
 
-const WRITTEN_BY_A_ROUND = new Set(['access_audit_log', 'studio_app_action_runs', 'studio_app_action_run_steps']);
+const WRITTEN_BY_A_ROUND = new Set(['studio_app_test_runs', 'access_audit_log', 'studio_app_action_runs', 'studio_app_action_run_steps']);
 
 test('escape matrix: every data kind has a sample that runs, and nothing outside the copy changes', async () => {
     const net = require('node:net');
@@ -489,6 +491,7 @@ test('escape matrix: every data kind has a sample that runs, and nothing outside
     assert.deepEqual(seen, [], 'no socket, no DNS question and no fetch: no source is contacted');
     assert.deepEqual(out.tests.map((t) => `${t.kind}: ${t.status} ${JSON.stringify(t.failures ?? []).slice(0, 200)} ${t.error ?? ''}`).sort(), names.map((k) => `${k}: passed [] `).sort());
     const after = await outsideState();
+    checkHistory(before, after, appId, out.tests);
     const names2 = new Set([...Object.keys(before.counts), ...Object.keys(after.counts)]);
     const changed = [...names2].filter((t) => before.counts[t] !== after.counts[t] && !WRITTEN_BY_A_ROUND.has(t)).map((t) => `${t}: ${before.counts[t]} -> ${after.counts[t]}`);
     assert.deepEqual(changed, [], 'no table of the core database gained or lost a row, for any app');

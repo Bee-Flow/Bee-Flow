@@ -291,6 +291,26 @@ function affectedTests(tests: ImpactTest[], actions: Set<string>, tables: Set<st
     return out;
 }
 
+/** These checks can change without an action or a screen being edited. Include deleted
+ * targets too, so the runner can flag a saved test that no longer fits the app. */
+function affectedBySettings(tests: ImpactTest[], changes: Change[]): Impact['affected']['tests'] {
+    const changed = new Set(changes.map(c => `${c.area}:${c.id}`));
+    const roles = changes.some(c => c.area === 'role' || c.area === 'table' || c.area === 'field' || c.id === 'roleMapping' || c.id === 'roles');
+    const styling = changes.some(c => c.area === 'definition' && ['theme', 'design', 'nav'].includes(c.id));
+    const removed = new Set(changes.filter(c => c.change === 'removed').map(c => `${c.area}:${c.id}`));
+    const out: Impact['affected']['tests'] = [];
+    for (const t of tests) {
+        const { actionId, screenId, triggerId } = t.target;
+        const add = (reason: string) => out.push({ id: t.id, name: t.name, reason });
+        if (triggerId && changed.has(`trigger:${triggerId}`)) add('its record trigger changed');
+        else if (t.kind === 'access' && roles) add('roles or table access changed');
+        else if (t.kind === 'public' && changed.has('publicAccess:public')) add('the public page changed');
+        else if (screenId && styling) add('the appearance of its screen changed');
+        else if (removed.has(`screen:${screenId}`) || removed.has(`action:${actionId}`)) add('its target was removed');
+    }
+    return out;
+}
+
 /** The tests of a recipe, a measure or a source this publication changes: they run in the fast round. */
 function affectedDataTests(tests: ImpactTest[], input: ImpactInput): Impact['affected']['tests'] {
     const changed = changedDataTargets(input.publishedModel, input.model);
@@ -334,7 +354,9 @@ export function computeImpact(input: ImpactInput): Impact {
     const tests = input.tests ?? [];
     return {
         changes, sections, typeChanges: typeChangesOf(changes, refs, input.def, book),
-        affected: { actions: [...actions].sort(), screens: [...screens].sort(), tests: onceEach([...affectedTests(tests, actions, changedTables, screens), ...affectedDataTests(tests, input)]) },
+        affected: { actions: [...actions].sort(), screens: [...screens].sort(), tests: onceEach([
+            ...affectedTests(tests, actions, changedTables, screens), ...affectedBySettings(tests, changes), ...affectedDataTests(tests, input),
+        ]) },
         dataCoverage: dataCoverageRows(input.publishedModel, input.model, tests),
     };
 }

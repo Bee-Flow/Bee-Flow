@@ -323,10 +323,11 @@ export function runSmokeTests(app: RollbackApp, def: Obj, model: unknown, deps: 
         // The app as the runner reads it, with the live definition in place of the draft.
         const live = { ...base, getApp: async (id: string) => { const a = id === app.id ? await base.getApp(id) : null; return a ? { ...a, definition: def } : null; } };
         const store = t.defaultStore();
-        const out = await t.runTests({ appId: app.id, tier: 'full', only: list.map((x) => x.id) }, app.userId, {
-            ...t.defaultTestDeps(), run: live, store: () => ({ ...store, recordTestStatuses: async () => 0 }),
-        });
         const revisions = new Map(list.map((x) => [x.id, x.revision] as const));
+        const out = await t.runTests({ appId: app.id, tier: 'full' }, app.userId, {
+            ...t.defaultTestDeps(), run: live, history: undefined,
+            store: () => ({ ...store, recordTestStatuses: async (_id, statuses) => statuses.length }),
+        }, { revisions });
         const verdict = (typeof out.error === 'string' ? 'infra' : out.verdict) as RoundResult['verdict'];
         const round: RoundResult = { verdict, tests: reportTests(Array.isArray(out.tests) ? out.tests as Obj[] : [], revisions, new Set()), retried: false };
         const { fingerprint, parts } = fingerprintOf({ def, model, tests: list });

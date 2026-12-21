@@ -31,6 +31,7 @@
  * A screen the role may not open is a result (`screen.shown` is false), not an error.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { emptyCapture } from '../../mcpRunHost.mts';
@@ -110,15 +111,16 @@ type Prepared = { r: ScreenRun; shownDef: Obj; defHash: string };
 async function prepare(c: RunCtx, t: TestRow, mode: Mode): Promise<Prepared | TestReport> {
     const started = c.deps.run.now();
     const def = c.target.def as Obj;
-    const base: ScreenRun['base'] = (x) => ({ ...reportBase(t, false), failures: [], ms: Math.max(0, c.deps.run.now() - started), ...x });
+    const smoke = screenTestKind.isSmoke(t.spec);
+    const base: ScreenRun['base'] = (x) => ({ ...reportBase(t, smoke), failures: [], ms: Math.max(0, c.deps.run.now() - started), ...x });
     const checked = checkScreenSpec(def, t.target, { name: t.name, ...t.spec }, mode);
-    if ('error' in checked) return staleReport(t, false, checked);
+    if ('error' in checked) return staleReport(t, smoke, checked);
     if (!c.twin) return base({ status: 'error', code: 'needs_twin', error: NO_TWIN });
     const who = await whoOf(c.twin, t.spec, mode);
     if ('missing' in who) return base({ status: 'error', code: 'persona_missing', error: who.missing ? `The test looks as the persona "${who.missing}", which the test data does not have.` : 'The test data has no persona to look as.' });
     const screenId = screenIdOf(t.target);
     const shownDef = shownDefOf(def, screenId, mode);
-    if (!shownDef) return staleReport(t, false, { error: 'This screen is not a page of the public surface of the app.' });
+    if (!shownDef) return staleReport(t, smoke, { error: 'This screen is not a page of the public surface of the app.' });
     const defHash = sourceHashOf(def, await testDataHashOfApp(String((c.target.app as { id: string }).id)));
     return { r: { c, t, mode, spec: t.spec, def, screenId, who, journey: newJourney(), base }, shownDef, defHash };
 }
@@ -184,7 +186,7 @@ export async function personasForForm(appId: string): Promise<Obj[]> {
     try {
         const { fixtureStore } = nodeRequire('../../goLive/twinDeps.mts') as typeof import('../../goLive/twinDeps.mts');
         const parts = await fixtureStore().listFixtures(appId);
-        return parts.filter((p) => p.part === 'personas').flatMap((p) => p.data.filter(isObject)).slice(0, 50)
+        return parts.filter((p) => p.part === 'personas' && p.setKey === 'default').flatMap((p) => p.data.filter(isObject)).slice(0, 50)
             .map((p) => ({ key: String(p.key ?? ''), label: typeof p.label === 'string' && p.label ? p.label : String(p.key ?? ''), role: typeof p.role === 'string' ? p.role : null }));
     } catch {
         return [];
@@ -211,7 +213,7 @@ export const screenTestKind: TestKind = {
     isSmoke: (spec) => (Array.isArray(spec.expect) ? spec.expect : []).every((e) => isObject(e) && e.path === 'ok') && spec.baseline !== true,
     expectations: (spec) => (Array.isArray(spec.expect) ? spec.expect.filter(isObject).map((e) => ({ path: String(e.path), op: String(e.op), ...(Object.hasOwn(e, 'value') ? { value: e.value } : {}) })) : []),
     changedParts(_def, _target, saved, next) {
-        const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(a ?? null, b ?? null);
         return ['as', 'viewport', 'journey', 'given', 'mock', 'reach', 'baseline'].filter((k) => !same(saved[k], next[k]));
     },
     run: (c, t) => runScreenTest(c, t, 'persona'),

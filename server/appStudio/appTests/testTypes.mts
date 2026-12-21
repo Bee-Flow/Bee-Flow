@@ -16,6 +16,7 @@ export type Obj = Record<string, unknown>;
  * reach outside Bee Flow, or a step it needs has no mocked answer.
  */
 export type TestStatus = 'passed' | 'failed' | 'error' | 'infra' | 'not_run';
+export const MAX_FILTER = 50;
 export const TEST_STATUSES: readonly TestStatus[] = Object.freeze(['passed', 'failed', 'error', 'infra', 'not_run']);
 
 /** How much a test says: only a confirmed intent counts as coverage (./coverage.mts). */
@@ -24,7 +25,7 @@ export type Coverage = 'confirmed' | 'unconfirmed' | 'characterisation' | 'smoke
 export type TestReport = {
     id: string; kind: string; target: Obj; name: string; status: TestStatus; wasStatus: string | null;
     revision: number; coverage: Coverage; free: boolean; ms: number;
-    failures: ExpectationResult[]; steps?: StepReport[]; stopped?: string; notes?: string[];
+    failures: ExpectationResult[]; steps?: StepReport[]; stepsTruncated?: boolean; stopped?: string; notes?: string[];
     error?: string; code?: string; _fixHint?: string;
     /** The run-log row of this test run (app_get_run, the run detail). */
     runId?: string;
@@ -42,6 +43,7 @@ export type TestDeps = {
     /** A pending publication checks its requested audience, never an audience from the test request body. */
     checkScope?: import('../goLive/release.mts').Scope;
     store: () => TestStore;
+    history?: () => import('../../stores/studioApp/testRuns.mts').TestRunStore;
     /** Local to a single builder proposal, never a request option or a stored test property. */
     recordProposalResult?: (report: TestReport) => void;
     failedDraftControl?: (row: TestRow) => { index: number; release: string } | undefined;

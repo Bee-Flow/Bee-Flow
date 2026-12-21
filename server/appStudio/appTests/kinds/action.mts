@@ -30,6 +30,7 @@ import { TEST_MOCK_KINDS, isObject, limitText, trimValue } from '../../mcpRunAct
 import { SPEC_KEYS, normaliseTestSpec } from '../testSpec.mts';
 import { mockablePaths } from '../mockStep.mts';
 import type { CheckedTest } from '../testSpec.mts';
+import { stepMetadata } from '../reportFields.mts';
 import { evaluateTest } from '../expectations.mts';
 import { coverageOf, onlyChecksOk } from '../coverage.mts';
 import { pinTestSpec, resolveTestSpec } from '../../stepRefs.mts';
@@ -38,10 +39,11 @@ import type { Refusal } from '../../../utils/testWorld.mts';
 import { isOwnEndpoint } from '../../../utils/socketFence.mts';
 import type { TestRow } from '../../../stores/studioApp/tests.mts';
 import type { Obj, RunCtx, TestKind, TestReport, TestStatus } from '../testTypes.mts';
-import { rowTablesOf } from '../expectations.mts';
+import { needsTestRows, rowTablesOf } from '../expectations.mts';
+import { hasRowRef, scopeWithRows } from './scopeRows.mts';
 import { resolveDeep } from '../../goLive/fixtures.mts';
 import { TestDataError } from '../../goLive/twin.mts';
-import type { TestScene, TwinSession } from '../../goLive/twin.mts';
+import type { TwinSession } from '../../goLive/twin.mts';
 import { writesRows } from '../../mcpRunHost.mts';
 import { formStartValues, nameOf } from '../actionForm.mts';
 
@@ -84,8 +86,7 @@ const same = (a: unknown, b: unknown): boolean => canonicalJson(a ?? null) === c
  * answer, approved). A new mock of another step only fills what ended in needs_mock before.
  */
 function changedParts(def: Obj, target: Obj, saved: Obj, next: Obj): string[] {
-    const out: string[] = [];
-    if (!same(saved.scope, next.scope)) out.push('scope');
+    const out = ['scope', 'as', 'given'].filter(k => !same(saved[k], next[k]));
     const was = isObject(saved.mock) ? saved.mock : {};
     const now = isObject(next.mock) ? next.mock : {};
     for (const path of Object.keys(was)) {
@@ -182,23 +183,6 @@ export function mayRun(plan: RunPlan, role: unknown): boolean {
 
 const whoOf = (as: RunPlan['as']): string => (as && 'persona' in as ? `persona "${as.persona}"` : (as ? 'a visitor of a public page' : 'this test'));
 
-/** A `{ "$ref": "<table>.<key>" }` anywhere in the scope, read as the named row of the twin. */
-async function scopeWithRows(scope: CheckedTest['spec']['scope'], scene: TestScene): Promise<CheckedTest['spec']['scope']> {
-    const read = async (v: unknown, depth: number): Promise<unknown> => {
-        if (depth > 6) return v;
-        if (Array.isArray(v)) return Promise.all(v.map((x) => read(x, depth + 1)));
-        if (!isObject(v)) return v;
-        if (typeof v.$ref === 'string' && Object.keys(v).length === 1) {
-            const at = v.$ref.lastIndexOf('.');
-            return at > 0 ? (await scene.row(v.$ref.slice(0, at), v.$ref.slice(at + 1))) ?? null : null;
-        }
-        const out: Obj = {};
-        for (const [k, x] of Object.entries(v)) out[k] = await read(x, depth + 1);
-        return out;
-    };
-    return await read(scope, 0) as CheckedTest['spec']['scope'];
-}
-
 /** A step that wrote, or may have written, rows of the twin: the run counts it (its step report stops at a cap). */
 export const wroteRows = (report: RunReport): boolean => report.wroteRows === true || report.steps.some((s) => writesRows(s.kind) && s.status !== 'skipped' && s.status !== 'refused');
 
@@ -231,7 +215,9 @@ async function runInTwin(c: RunCtx, session: TwinSession, plan: RunPlan, spec: C
 async function runOnceInWorld(c: RunCtx, plan: RunPlan, spec: CheckedTest['spec'], budgetMs: number): Promise<Ran> {
     if (c.twin) return runInTwin(c, c.twin, plan, spec, budgetMs);
     // Without a twin: a visitor's or a persona's run is the twin's; the draft runs as the owner, writing nothing.
-    if (plan.as) return problemRan(plan.actionId, { code: 'needs_twin', error: 'A test that acts as a persona or a visitor runs in the test copy of the app, which this server does not have.', key: 'studio_tests.err_needs_twin' });
+    if (plan.as || spec.given || hasRowRef(spec.scope) || spec.expect.some(e => needsTestRows(e.path))) {
+        return problemRan(plan.actionId, { code: 'needs_twin', error: 'This test needs a test copy for its persona, rows or trigger checks. No test copy is available.', key: 'studio_tests.err_needs_twin' });
+    }
     return walkInWorld(c, plan, spec, budgetMs, { target: { ...c.target, def: plan.def } });
 }
 
@@ -345,7 +331,8 @@ export async function runPlanned(c: RunCtx, t: TestRow, spec: CheckedTest['spec'
     return {
         ...base, ...verdict, free: report.free,
         ms: Math.max(0, c.deps.run.now() - started),
-        ...(status !== 'passed' ? { steps: report.steps.slice(0, MAX_REPORTED_STEPS) } : {}),
+        steps: status === 'passed' ? report.steps.slice(0, MAX_REPORTED_STEPS).map(stepMetadata) : report.steps.slice(0, MAX_REPORTED_STEPS),
+        ...(report.truncated || report.steps.length > MAX_REPORTED_STEPS ? { stepsTruncated: true } : {}),
         ...(report.stopped ? { stopped: report.stopped } : {}),
         ...(report.notes.length ? { notes: report.notes } : {}),
         ...(report.runId ? { runId: report.runId } : {}),

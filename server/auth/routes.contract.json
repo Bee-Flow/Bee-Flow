@@ -3459,6 +3459,13 @@
         "manage_apps"
       ]
     },
+    "GET /api/studio-apps/:id/tests/:testId/runs": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/tests/data": {
       "gate": "permission",
       "anyOf": [

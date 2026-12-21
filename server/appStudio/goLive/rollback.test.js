@@ -154,8 +154,8 @@ test('the smoke tests run against the live definition, keep their own report and
         tests: () => ({
             defaultStore: () => store,
             defaultTestDeps: () => ({ audit: async () => {} }),
-            runTests: async (args, userId, d) => {
-                seen.ran = { args, userId, def: (await d.run.getApp('app_1')).definition };
+            runTests: async (args, userId, d, pinned) => {
+                seen.ran = { args, pinned, userId, def: (await d.run.getApp('app_1')).definition };
                 await d.store().recordTestStatuses('app_1', []);
                 return { verdict: 'passed', tests: [{ id: 't_smoke', name: 'Smoke', status: 'passed' }] };
             },
@@ -168,7 +168,8 @@ test('the smoke tests run against the live definition, keep their own report and
     const run = runSmokeTests(APP, live, sampleModel(), deps);
     assert.equal(await run.tests, 1, 'only the smoke test runs');
     assert.deepEqual(await run.done, { tests: 1, verdict: 'passed', reportId: 'glr_smoke' });
-    assert.deepEqual(seen.ran.args, { appId: 'app_1', tier: 'full', only: ['t_smoke'] });
+    assert.deepEqual(seen.ran.args, { appId: 'app_1', tier: 'full' });
+    assert.deepEqual([...seen.ran.pinned.revisions], [['t_smoke', 2]]);
     assert.equal(seen.ran.def.meta.name, 'Live', 'the live definition, not the draft');
     assert.equal(seen.recorded, 0);
     assert.equal(seen.saved.tier, 'smoke');

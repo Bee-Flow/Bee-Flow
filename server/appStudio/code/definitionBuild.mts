@@ -13,7 +13,7 @@
 import { createRequire } from 'node:module';
 import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
 import { buildReactBlocks } from './reactBlockBuild.mts';
-import { expectedBuildId } from './buildWorker.mts';
+import { buildMatches } from './buildWorker.mts';
 import { isObject } from './codeComponents.mts';
 import { buildAndPin, defaultCodeStore, hasEditableProject, pinnedTree } from './codeTree.mts';
 import { refreshVendorSettings } from './vendorPackage.mts';
@@ -35,9 +35,11 @@ export interface DefinitionBuildCtx { appId: string; userId: string; dataModel?:
  */
 async function pinIsCurrent(def: Record<string, unknown>, ctx: DefinitionBuildCtx): Promise<boolean> {
     const pin = isObject(def.code) ? def.code : {};
-    if (typeof pin.build !== 'string' || pin.build !== expectedBuildId(def, ctx.dataModel ?? null)) return false;
-    const build = await defaultCodeStore().getBuild(ctx.appId, pin.build);
+    if (typeof pin.build !== 'string') return false;
+    const store = defaultCodeStore();
+    const build = await store.getBuild(ctx.appId, pin.build);
     if (!build || build.treeHash !== pin.tree) return false;
+    if (!await buildMatches({ store, appId: ctx.appId, def, dataModel: ctx.dataModel ?? null }, build)) return false;
     const bundle = build.status === 'ok' ? build.artifacts.bundle : undefined;
     const next: Record<string, unknown> = { ...pin };
     delete next.bundle;

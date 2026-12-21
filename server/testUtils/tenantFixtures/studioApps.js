@@ -217,6 +217,7 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/tests',
             'POST /api/studio-apps/:id/tests/run',
             'GET /api/studio-apps/:id/tests/:testId',
+            'GET /api/studio-apps/:id/tests/:testId/runs',
             'PUT /api/studio-apps/:id/tests/:testId',
             'POST /api/studio-apps/:id/tests/:testId/confirm',
             'GET /api/studio-apps/:id/tests/:testId/baseline',

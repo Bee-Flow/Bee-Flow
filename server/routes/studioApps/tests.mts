@@ -4,6 +4,7 @@
  *
  *   GET    /:id/tests                    the tests with status, revision and coverage (?kind, ?status)
  *   GET    /:id/tests/:testId            one test with its spec and revisions
+ *   GET    /:id/tests/:testId/runs       retained rounds for one test, or its result in a round (owner)
  *   POST   /:id/tests                    write a test (insert, or a new revision of the same kind + target + name)
  *   PUT    /:id/tests/:testId            a new revision of one test (its spec, its intent)
  *   POST   /:id/tests/run                run the tests (the fast round, or `only` these); a run of
@@ -27,6 +28,9 @@
  */
 
 import { createRequire } from 'node:module';
+import { getTestRun, listTestRuns } from '../../appStudio/appTests/roundHistory.mts';
+import { TEST_KIND_NAMES } from '../../appStudio/appTests/kinds.mts';
+import { MAX_FILTER, TEST_STATUSES } from '../../appStudio/appTests/testTypes.mts';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import type { TestDeps } from '../../appStudio/appTests/runTests.mts';
 
@@ -52,21 +56,26 @@ type Baselines = typeof import('../../appStudio/appTests/baselineApproval.mts');
 
 const ID_TEXT = 'id is the app id.';
 const TEST_ID_TEXT = 'testId is the id of a test of the app.';
-const KINDS = ['action', 'trigger', 'public', 'access', 'screen', 'component', 'load', 'recipe', 'measure'];
-const STATUSES = ['passed', 'failed', 'error', 'infra', 'not_run'];
+const KINDS = [...TEST_KIND_NAMES];
+const STATUSES = [...TEST_STATUSES, 'issues'];
 
 const AppParams = closedObject({ id: worded(ID_TEXT).min(1, ID_TEXT).max(200, ID_TEXT) }, 'An app address');
 const TestParams = closedObject({
     id: worded(ID_TEXT).min(1, ID_TEXT).max(200, ID_TEXT),
     testId: worded(TEST_ID_TEXT).min(1, TEST_ID_TEXT).max(80, TEST_ID_TEXT),
 }, 'A test address');
-const ListQuery = queryOf({
+const TestFilters = {
     kind: choice(KINDS, `kind is one of ${KINDS.join(', ')}.`).optional(),
     status: choice(STATUSES, `status is one of ${STATUSES.join(', ')}.`).optional(),
-}, 'A test list');
+};
+const ListQuery = queryOf(TestFilters, 'A test list');
 const INTENT_TEXT = 'intent is one sentence of at most 300 characters.';
 const SPEC_TEXT = 'spec is the test: { scope?, mock?, expect } of an action test, { values, mocks?, expect } of a component test, { input, expect } of a load test, { given, expect } of a recipe test, { as?, given?, query?, expect } of a measure test.';
+const Revision = z.number().int().positive().max(2147483647).optional();
+const RemoveQuery = queryOf({ expectRevision: worded('Use the current revision.').regex(/^[1-9][0-9]{0,9}$/).optional() }, 'Removing a test');
+const HistoryQuery = queryOf({ roundId: worded('Use a saved test round id.').min(1).max(80).optional() }, 'Test history');
 const WriteBody = bodyOf({
+    expectRevision: z.number().int().nonnegative().max(2147483647).optional(),
     kind: choice(KINDS, `kind is one of ${KINDS.join(', ')}.`),
     // An action test names its action, a trigger test its trigger, a component test its code component.
     target: z.object({
@@ -84,15 +93,19 @@ const WriteBody = bodyOf({
     confirm: z.boolean({ error: 'confirm is true or false.' }).optional(),
 }, 'A test');
 const ReviseBody = bodyOf({
+    expectRevision: Revision,
     spec: z.record(z.string(), z.unknown(), { error: SPEC_TEXT }),
     intent: worded(INTENT_TEXT).max(300, INTENT_TEXT).nullish(),
 }, 'A test revision');
 const RunBody = bodyOf({
     tier: choice(['fast', 'full'], 'tier is fast or full.').optional(),
-    only: idList('only lists test ids or names.', 50).optional(),
+    ...TestFilters,
+    only: idList('only lists test ids or names.', MAX_FILTER).refine(ids => Array.isArray(ids) && ids.length > 0, 'Choose at least one test.').optional(),
+    expectVersion: z.number().int().nonnegative().optional(),
+    expectReleaseId: worded('expectReleaseId is the releaseId of the test list.').trim().min(1).max(200).optional(),
 }, 'A test run');
 const BaselineBody = bodyOf({ revision: z.number({ error: 'revision is the revision of the baseline you looked at.' }).int().min(0).max(1_000_000).optional() }, 'Approving a baseline');
-const ConfirmBody = bodyOf({ intent: worded(INTENT_TEXT).min(1, INTENT_TEXT).max(300, INTENT_TEXT) }, 'Confirming a test');
+const ConfirmBody = bodyOf({ expectRevision: Revision, intent: worded(INTENT_TEXT).min(1, INTENT_TEXT).max(300, INTENT_TEXT) }, 'Confirming a test');
 const SET_TEXT = 'set is the name of a set of test data (letters, digits, - and _).';
 const DataQuery = queryOf({ set: worded(SET_TEXT).min(1).max(40).optional() }, 'A set of test data');
 const DataBody = bodyOf({
@@ -175,9 +188,10 @@ export function makeTestsRouter(deps: TestsRouteDeps = {}): Router {
     router.post('/:id/tests/run', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams, body: RunBody }), async (req: Request, res: Response) => {
         const d = testDepsFor(res);
         const body = (req.body ?? {}) as Obj;
-        const run = () => tests().runTests({ appId: req.params.id, ...(body.tier ? { tier: body.tier } : {}), ...(body.only ? { only: body.only } : {}) }, userOf(req), d);
+        const run = () => tests().runTests({ ...body, appId: req.params.id }, userOf(req), d);
+        const entireDraft = body.tier === 'full' && !body.only && !body.kind && !body.status;
         // Every test of the app on the draft is the check's round: publishing then shows and reuses its result.
-        answer(res, body.tier === 'full' && !body.only ? await asRound(String(req.params.id), userOf(req), run) : await run());
+        answer(res, entireDraft ? await asRound(String(req.params.id), userOf(req), run) : await run());
     });
 
     // Before /:id/tests/:testId: `data` is no test id.
@@ -193,6 +207,13 @@ export function makeTestsRouter(deps: TestsRouteDeps = {}): Router {
         answer(res, await testData().proposeTestData(String(req.params.id), userOf(req), req.body as Obj, testDepsFor(res)));
     });
 
+    router.get('/:id/tests/:testId/runs', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams, query: HistoryQuery }), async (req: Request, res: Response) => {
+        const ids = { appId: req.params.id, testId: req.params.testId };
+        const target = testDepsFor(res);
+        const roundId = req.query.roundId;
+        answer(res, roundId ? await getTestRun({ ...ids, roundId }, userOf(req), target) : await listTestRuns({ ...ids, limit: 50 }, userOf(req), target));
+    });
+
     router.get('/:id/tests/:testId', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams }), async (req: Request, res: Response) => {
         answer(res, await tests().readTest(String(req.params.id), String(req.params.testId), userOf(req), testDepsFor(res)));
     });
@@ -204,17 +225,18 @@ export function makeTestsRouter(deps: TestsRouteDeps = {}): Router {
 
     router.put('/:id/tests/:testId', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams, body: ReviseBody }), async (req: Request, res: Response) => {
         const d = testDepsFor(res);
-        const current = await tests().readTest(String(req.params.id), String(req.params.testId), userOf(req), d);
+        const current = await tests().readTest(String(req.params.id), String(req.params.testId), userOf(req), d, false);
         if (typeof current.error === 'string') return answer(res, current);
         const t = current.test as Obj;
         const body = req.body as Obj;
         answer(res, await tests().upsertTest({
-            appId: req.params.id, kind: t.kind, target: t.target, name: t.name, spec: body.spec, ...(body.intent !== undefined ? { intent: body.intent } : {}),
-        }, userOf(req), d, 'person'));
+            appId: req.params.id, expectRevision: body.expectRevision ?? t.revision, kind: t.kind, target: t.target, name: t.name, spec: body.spec, ...(body.intent !== undefined ? { intent: body.intent } : {}),
+        }, userOf(req), d, 'person', String(req.params.testId)));
     });
 
     router.post('/:id/tests/:testId/confirm', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams, body: ConfirmBody }), async (req: Request, res: Response) => {
-        answer(res, await tests().confirmTest(String(req.params.id), String(req.params.testId), (req.body as Obj).intent, userOf(req), testDepsFor(res)));
+        const body = req.body as Obj;
+        answer(res, await tests().confirmTest(String(req.params.id), String(req.params.testId), body.expectRevision ? body : body.intent, userOf(req), testDepsFor(res)));
     });
 
     router.get('/:id/tests/:testId/baseline', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams }), async (req: Request, res: Response) => {
@@ -230,8 +252,9 @@ export function makeTestsRouter(deps: TestsRouteDeps = {}): Router {
         answer(res, await baselines().dropBaselineProposal(String(req.params.id), String(req.params.testId), userOf(req), testDepsFor(res)));
     });
 
-    router.delete('/:id/tests/:testId', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams }), async (req: Request, res: Response) => {
-        answer(res, await tests().removeTest(String(req.params.id), String(req.params.testId), userOf(req), testDepsFor(res)));
+    router.delete('/:id/tests/:testId', requireAuth, requireManageApps, gateOwnedApp, validate({ params: TestParams, query: RemoveQuery }), async (req: Request, res: Response) => {
+        const expected = req.query.expectRevision ? Number(req.query.expectRevision) : undefined;
+        answer(res, await tests().removeTest(String(req.params.id), String(req.params.testId), userOf(req), testDepsFor(res), expected));
     });
 
     return router;

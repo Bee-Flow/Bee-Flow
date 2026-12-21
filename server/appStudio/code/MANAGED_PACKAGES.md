@@ -2,13 +2,13 @@
 
 ## Enable projects
 
-Set `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` on the **server** to opt in to Studio projects, the visual editor and their typed components. The default is off. Keep `STUDIO_APP_CODE_ENABLED=1` (the default). An organisation can further restrict `app_code` and `app_code_components`. A package approval cannot override either switch.
+Studio projects, the visual editor and typed custom components are enabled by default. Set `STUDIO_APP_CODE_COMPONENTS_ENABLED=0` on the **server** to turn them off for every organisation. `STUDIO_APP_CODE_ENABLED=0` turns off both code components and React blocks. An organisation can further restrict the `app_code` and `app_code_components` features; those settings can only turn them off. A package approval cannot override either switch. Custom components can share a canvas with native controls. App and screen creation do not ask for a mode, and existing apps are not converted. Custom components are available in signed-in web apps.
 
-With the supplied Compose files, set the variables in the installation environment and recreate the server through your normal deployment procedure. Apply the same settings and image to every replica. On a direct install, the commented examples are in `server/.env.example`. Existing single React blocks follow `STUDIO_APP_CODE_ENABLED` independently of the project opt-in. Studio project code targets the web runtime.
+With the supplied Compose files, set the variables in the installation environment and recreate the server through your normal deployment procedure. Apply the same settings and image to every replica. On a direct install, the commented examples are in `server/.env.example`. Existing single React blocks follow `STUDIO_APP_CODE_ENABLED`. Studio project code targets the web runtime.
 
 ## Review and admit a release
 
-Only a **platform administrator** can change package policy. Decisions apply to every organisation on the installation. Open **Organisation → Automations → Libraries for app code**. The server-wide section also works without a selected organisation.
+Only a **platform administrator** can change package policy. Decisions apply to every organisation on the installation. Open **Administration → Modules → App libraries**; this page is server-wide and does not depend on an organisation being selected.
 
 1. Expand **Review package details**. Check the version, licence, release fingerprint, lockfile integrity, dependency list and delivery mode against your reviewed release. Check the package's licence and advisories under your normal supply-chain policy. The compiler trial is a compatibility check.
 2. Select **Test release**. The server checks a fixed example with TypeScript 7, builds it with Vite and renders the generated component with React in a separate restricted process. It saves the compiler identity, bundle digest, stage and time. The test alone grants no permission.
@@ -16,16 +16,17 @@ Only a **platform administrator** can change package policy. Decisions apply to 
 4. Ask the builder for `app_code_types` to inspect available imports. Import a package by the exact entry name. Rebuild the app, run the app's own tests and publish through the ordinary gates. A package smoke test cannot qualify an app for release.
 5. Clear **Allowed** to revoke access. For a server-level block, set `STUDIO_APP_CODE_VENDORS_OFF` to a comma-separated list such as `date-fns,zod` on every replica. The UI cannot override this setting. Remove the environment block and restart the server to return to the stored decision.
 
-The catalogue is part of the installed Bee Flow image. No package name, registry URL, script, source file, Vite plugin or path can be supplied to the trial. A new or updated package must first ship in a reviewed installation. Only one revision per package is installed at a time.
+The catalogue is part of the installed Bee Flow image. No package name, registry URL, script, source file, Vite plugin or path can be supplied to the trial. A new or updated package must first ship in a reviewed installation. Only one revision per package is installed at a time. These imports run in the isolated app build and browser frame; the catalogue does not add packages or Node.js APIs to Bee Flow's server-side application code.
 
 | Package in this release | Initial behaviour | Delivery |
 |---|---|---|
-| `date-fns` 4.4.0 | Requires review, test and explicit approval | Vite includes the imported code only in projects that use it. |
-| `zod` 4.6.7 | Existing reviewed revision stays available unless revoked. | Bundled into importing projects. |
-| `@tanstack/react-virtual` 3.14.31 | Existing reviewed revision stays available unless revoked. | Provided by the shared React runtime. |
+| `decimal.js` 10.6.0 | Disabled until the exact supplied release passes its test and a platform administrator allows it. | Business decimal arithmetic. Bundled from `decimal.mjs` into projects that import it; `decimal.d.ts` supplies types. No dependencies. |
+| `date-fns` 4.4.0 | Disabled until the exact supplied release passes its test and a platform administrator allows it. | Vite includes the imported code only in projects that use it. |
+| `zod` 4.6.7 | The previously shipped exact revision remains available unless revoked. | Bundled into importing projects. |
+| `@tanstack/react-virtual` 3.14.31 | The previously shipped exact revision remains available unless revoked. | Provided by the shared React runtime. |
 | `recharts` | Unavailable. There is no reviewed entry and fixture in this image. | None. |
 
-Previous administrator block lists are honoured. The compatibility allowance covers only the original fingerprints for Zod and TanStack. A changed package, dependency, reviewed entry point or fixture needs a new check and approval. The previous version appears in the review screen. A compiler change invalidates pending checks. Existing approvals for unchanged package revisions remain in force. An approval does not grant data, network, navigation or other app permissions. Organisation libraries are separate and have their own organisation-scoped, immutable release pins.
+Previous administrator block lists are honoured. The compatibility allowance covers only the original fingerprints for Zod and TanStack. A changed package, dependency, reviewed entry point or fixture needs a new check and approval. The previous version appears in the review screen. A compiler change invalidates pending checks. Existing approvals for unchanged package revisions remain in force. An approval does not grant data, network, navigation or other app permissions. The catalogue is fixed: administrators cannot add arbitrary npm packages. Organisation libraries are separate and have their own organisation-scoped, immutable release pins.
 
 ### Effect on running apps and recovery
 
@@ -54,6 +55,12 @@ For this revision the compiler uses TypeScript 7.0.2, Vite 8.4.0, `@vitejs/plugi
 
 Compare the build ID and the digests of the bundle, source map and manifest in the app's build record. The manifest includes the source tree, toolchain fingerprint, exact dependency versions, managed package revisions, library pins, checked files and imports. The fingerprint includes the managed build sources and lockfile integrity values. The listed packages are compiler inputs. A package in this list only contributes JavaScript to a bundled project when imported. Keep the release's original artifact and manifest for recovery.
 
+### Upgrading an existing server
+
+A new Bee Flow image can change the compiler fingerprint even when a project's files remain identical. Published apps retain their saved bundles. Opening a draft does not convert it. On the next save, the server checks the draft against the installed compiler and rebuilds outdated code. If a release still carries an outdated build, use **Build** in the project and run its tests again before publishing. Keep the existing release live until the replacement passes.
+
+Granting another library on the same compiler keeps an unchanged green build usable when the server can verify its manifest and every original dependency. A historical manifest that lacks exact package revisions requires a new build for a new publication. Restoring a saved release has separate checks for the original bundle, tree, versions and permitted imports.
+
 ### Adding or updating a catalogue entry
 
 A release maintainer reviews the candidate's provenance, licence, entry points, scripts, transitive dependencies and peer compatibility. Pin the version and integrity in the server manifest and lockfile. Maintain the fixed descriptor and trusted TSX fixture in `vendorCatalog.mts`. Do not copy a new revision into the legacy `shipped` allowance. The installation refuses unknown dependencies and install scripts for managed packages. The current bundler accepts self-contained ESM packages with internal relative JavaScript imports. A new external dependency requires an explicitly reviewed resolver change.
@@ -62,7 +69,7 @@ For a frame-provided library, update the matching Agent Hub dependency, frame en
 
 ## Isolation and limits
 
-Use Linux x86-64 or ARM64 with Landlock ABI 1 or later and seccomp enabled for production. The launcher limits reads to compiler inputs, required system libraries and a private project workspace. It restricts writes and blocks sockets for the compilers and the review runtime. A missing launcher, disabled kernel facilities or another Linux architecture prevents managed compilation. Other operating systems lack this Linux isolation. Use a compatible Linux container for untrusted projects.
+Use Linux x86-64 or ARM64 with Landlock ABI 1 or later and seccomp enabled for managed builds. The launcher limits reads to compiler inputs, required system libraries and a private project workspace. It restricts writes and blocks sockets for the compilers and the review runtime. A missing launcher, disabled kernel facilities or another Linux architecture prevents managed compilation. Managed builds require Linux isolation even when NODE_ENV is unset. Use a compatible Linux host or VM for development. If Studio reports BF3004, check the installed launcher and the kernel and container policies. The compiler does not retry without its sandbox.
 
 Workers receive a fixed environment without installation secrets. Default server limits are 30 seconds (`STUDIO_APP_CODE_BUILD_MS=30000`) and 1024 MB (`STUDIO_APP_CODE_BUILD_MEMORY_MB`) per compiler process, two concurrent checks per server process (`STUDIO_APP_CODE_BUILD_CONCURRENCY`), 32 MiB for the combined artifact, map and manifest (`STUDIO_APP_CODE_BUILD_OUTPUT_BYTES=33554432`) and 30 build requests per person per minute (`STUDIO_APP_CODE_BUILDS_PER_MINUTE`). Keep finite limits.
 

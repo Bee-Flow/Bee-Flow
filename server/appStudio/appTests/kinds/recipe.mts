@@ -18,6 +18,7 @@
  *   failed / passed the expectations against the rows the recipe gave
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
@@ -246,7 +247,7 @@ export const recipeTestKind: TestKind = {
         const e = isObject(spec.expect) ? spec.expect : {};
         return ['rows', 'count', 'totals'].filter((k) => e[k] !== undefined).map((k) => ({ path: `table.${k}`, op: 'eq', value: e[k] }));
     },
-    changedParts: (_def, _target, saved, next) => (JSON.stringify(saved.given ?? null) === JSON.stringify(next.given ?? null) ? [] : ['given']),
+    changedParts: (_def, _target, saved, next) => (isDeepStrictEqual(saved.given ?? null, next.given ?? null) ? [] : ['given']),
     refusal: (orgId) => warehouseRefusal(orgId),
     run: runTest,
 };

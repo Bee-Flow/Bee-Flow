@@ -62,11 +62,13 @@ A check that is stopped is not retried in another way: there is no older compile
 ## Code components
 
 Describe what the app should do in **Build with AI**. The assistant can mix
-standard and custom controls. To specify a preference, expand **Component
-preferences**. Select **Custom controls** for a bespoke interaction.
+standard controls and custom React components on the same canvas. App and
+screen creation do not have a mode picker. Existing apps keep their current
+screens and controls; enabling code components does not convert them. Add a
+custom component when you need one, and use it alongside native controls.
 The same component can fill a screen or appear in several places with different settings.
-To add it to an existing app, ask for a new screen and name the tables, roles and actions
-the screen needs. A blank home page can become the first custom screen.
+To add one to an existing app, ask for a new screen and name the tables, roles
+and actions the screen needs. A blank home page can become the first custom screen.
 
 If a page contains just one custom component in a single section, choose **Fill screen**.
 **Use in a page** brings back the component bar so you can put content above or below it.
@@ -75,11 +77,26 @@ create a separate screen or move the other controls first. Choose **Change with 
 prepare an edit for that component. On a component created in the visual
 editor, select any exposed part to [edit it directly](./apps-visual.md).
 
-The server setting `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` enables this option when
-`STUDIO_APP_CODE_ENABLED` and the organisation's policy allow it. Code components
-require schema version 4 or later. Individually editable parts and typed action
-inputs use schema version 9. A code screen requires sign-in. It can run in a
-desktop or phone browser. Open it on the web when using the native mobile client.
+Custom components are enabled by default. Building a new version requires the Linux
+compiler sandbox shipped with Bee Flow, with Landlock and seccomp enabled. If the
+server reports `BF3004`, the administrator needs to check the launcher and host
+kernel. Studio keeps the sandbox in place and leaves the published app unchanged.
+
+After a server upgrade, Studio may need to rebuild a draft with the new
+compiler when you save it. A published version keeps its saved code. If
+Studio asks for a rebuild, build the draft and run its tests before publishing.
+
+To restrict access, set
+`STUDIO_APP_CODE_COMPONENTS_ENABLED=0` on the server to disable them for every
+organisation, or set the organisation's `app_code_components` switch to false
+to disable them for that organisation. Both switches are opt-outs and the
+organisation cannot turn the feature on when the server has disabled it.
+`STUDIO_APP_CODE_ENABLED` is a separate server and organisation opt-out for
+React blocks and code components together. Code components require schema
+version 4 or later. Individually editable parts and typed action inputs use
+schema version 9. Custom components and code screens are available to signed-in
+users in a web browser, including desktop and phone browsers; use the web app
+when using the native mobile client.
 
 ### Connect a custom screen
 
@@ -197,6 +214,14 @@ and images still count towards the project storage budget.
   `@beeflow/app`, `@beeflow/ui`, the enabled vendor libraries and the app's own files.
   App variables, navigation and actions use declared names. Bee Flow resolves them for
   the particular instance and viewer.
+- The platform administrator manages the fixed package catalogue in
+  **Administration → Modules → App libraries**. New releases such as
+  `decimal.js` 10.6.0 for business decimal arithmetic and `date-fns` 4.4.0
+  start disabled; each exact supplied
+  release must pass its test before the administrator allows it. Existing
+  shipped package permissions remain in force. App code can import only
+  catalogue entries the installation allows; it cannot install arbitrary npm
+  packages or access server-side Node.js APIs.
 - Use **Logic** to see events and
   their actions without reading source. Ask the builder to test components with
   fictional inputs and mocked actions. Try both a wide and narrow screen in **Preview**.

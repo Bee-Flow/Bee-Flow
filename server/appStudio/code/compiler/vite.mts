@@ -35,7 +35,7 @@ function entrySource(input: ViteInput): string {
 
 /** A reviewed package can import only its own ESM files. It never names a server module. */
 function vendorId(graph: Graph, name: string, file: string | null): string {
-    if (!file?.endsWith('.js') || file.includes('\\') || file.includes(':')) throw new ProjectError(problem('', `Invalid module in ${name}.`));
+    if (!file || !/\.m?js$/.test(file) || file.includes('\\') || file.includes(':')) throw new ProjectError(problem('', `Invalid module in ${name}.`));
     const id = `${BASE}/vendor/${name}/${file}`;
     graph.packages.set(id, { name, file });
     return id;

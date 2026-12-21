@@ -113,7 +113,7 @@ export default {
     "admin_nav.compliance_desc": "The organisation's privacy and security checks, records and reports.",
     "admin_nav.support_desc": "Questions and requests from customers, in one inbox.",
     "admin_nav.subscriptions_desc": "The plans organisations can subscribe to, and their subscriptions.",
-    "admin_nav.modules_desc": "Optional modules for this server, and the marketplace to add more.",
+    "admin_nav.modules_desc": "Manage server modules, the marketplace and App Studio libraries.",
     "admin_nav.languages_desc": "The languages of the interface, and their texts.",
     "admin_nav.organisations_desc": "Every organisation on this server.",
     "admin_nav.roles_desc": "The roles of this server, and the permissions they grant.",

@@ -44,7 +44,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { envInt } from '../../utils/envNumber.mts';
-import { inPool, OUTPUT_MAX, runCompiler, type RunLimits } from './compilerProcess.mts';
+import { inPool, ISOLATION_MESSAGE, OUTPUT_MAX, runCompiler, type RunLimits } from './compilerProcess.mts';
 import { reactBlockEnvTypes, type ReactBlockTypesInput } from './envTypes.mts';
 import { IMPORT_REFUSED, refusedImports, unresolvedOutside } from './importGate.mts';
 
@@ -61,7 +61,7 @@ export interface TypeDiagnostic {
     message: string;
 }
 
-export type TypecheckErrorCode = 'timeout' | 'memory' | 'unavailable' | 'outside_read' | 'refused' | 'failed';
+export type TypecheckErrorCode = 'isolation' | 'timeout' | 'memory' | 'unavailable' | 'outside_read' | 'refused' | 'failed';
 
 export interface TypecheckOutcome {
     ok: boolean;
@@ -287,6 +287,11 @@ function checkedEveryEntry(list: string[], entries: string[], dir: string): bool
     return entries.every((name) => read.has(name));
 }
 
+// A diagnostic exit without a matching error is also a crash. Never cache its output.
+function completedCheck(exitCode: number | null, errors: number): boolean {
+    return exitCode === 0 || ((exitCode === 1 || exitCode === 2) && errors > 0);
+}
+
 /**
  * Type-check a set of files (relative path -> text) with the fixed config.
  * `entries` lists the files tsc is given, in order; every one is a key of `files`.
@@ -319,6 +324,7 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
             }
             await writeNew(path.join(dir, 'tsconfig.json'), tsconfig(entries, tc, project));
             const run = await runCompiler(tc.exe, dir, ['-p', 'tsconfig.json', '--pretty', 'false', '--listFiles'], limits);
+            if (run.isolationFailed) return failed('isolation', ISOLATION_MESSAGE, elapsed());
             if (run.stopped) return failed(run.stopped, stoppedSentence(run.stopped, limits), elapsed());
             // tsc prints its diagnostics first and the files it read last: an output cut short has
             // no complete list, so nothing of it can be shown.
@@ -336,9 +342,7 @@ export async function typecheckFiles(files: Record<string, string>, entries: str
             if (!checkedEveryEntry(parsed.files, entries, dir)) {
                 return failed('failed', `The type check did not finish (exit ${run.exitCode}); its output was dropped.`, elapsed());
             }
-            // An exit other than "no errors" (0) or "errors" (1, 2) is a crash; so is an error exit
-            // without a single error line (a panic, an out-of-memory stop). Neither is cached.
-            if ((run.exitCode !== 0 && run.exitCode !== 1 && run.exitCode !== 2) || (run.exitCode !== 0 && parsed.total === 0)) {
+            if (!completedCheck(run.exitCode, parsed.total)) {
                 return failed('failed', `The type check did not finish (exit ${run.exitCode}).`, elapsed());
             }
             // The caller's files in the order it gave them: the block's own errors before those of the check file.

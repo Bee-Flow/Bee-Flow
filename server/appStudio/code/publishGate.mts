@@ -17,7 +17,7 @@
 import { createRequire } from 'node:module';
 import type { BuildRow, CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 import { verifiedManifest } from '../../stores/studioAppCode/treeContent.mts';
-import { expectedBuildId, retainedBuildId } from './buildWorker.mts';
+import { buildMatches, retainedBuildId } from './buildWorker.mts';
 import { intactProject } from './projectArtifacts.mts';
 import { refreshVendorSettings, VENDORS } from './vendorPackage.mts';
 import { installedRelease } from './vendorCatalog.mts';
@@ -149,7 +149,7 @@ async function refusalOf(input: GateInput, packages?: string[]): Promise<GateRef
     if (!build) return refusal('code.not_built', 'The build this app pins is not there any more. Build the code again, then publish.');
     if (build.status !== 'ok') return refusal('code.build_failed', 'The code of this app does not build. Fix the errors the build shows, then publish.');
     const model = await dataModelOf(input);
-    if (pin.schema !== schemaHash(def.codeComponents) || expectedBuildId(def, model, packages) !== pin.build) {
+    if (pin.schema !== schemaHash(def.codeComponents) || !await buildMatches({ appId: input.appId, store, def, dataModel: model, packages }, build)) {
         return refusal('code.build_stale', 'The code was built for an older version of its components or data model. Build it again, then publish.');
     }
     if (!await librariesAvailable(input)) {

@@ -12,8 +12,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { makeTestRunStore } = require('./testRuns.mts');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
-const { makeTestStore } = require('./tests.mts');
+const { makeTestStore, TestEditConflict } = require('./tests.mts');
 
 const { pg, db } = pgliteDb();
 let max = 50;
@@ -160,4 +161,54 @@ test('the store is its read side, write side and import, each usable on its own'
     assert.deepEqual(Object.keys(store).sort(), [
         ...Object.keys(reads), ...Object.keys(writes), 'importTests',
     ].sort());
+});
+
+test('guarded edits cannot discard an extension, overwrite a fresh confirmation or recreate a deleted test', async () => {
+    const input = { ...action('act_race'), name: 'race', spec: spec(1), origin: 'ai', userId: 'editor', intent: 'Check the price.' };
+    const { test: first } = await store.upsertTest('app_a', input, null);
+    await assert.rejects(() => store.upsertTest('app_a', input, null), TestEditConflict);
+    const confirmed = await store.confirmTest('app_a', first.id, 'owner', input.intent, first.revision);
+    assert.equal(first.revision, confirmed.revision);
+    assert.equal(await store.deleteTest('app_a', first.id, first), false, 'a concurrent confirmation protects the test');
+    await assert.rejects(() => store.upsertTest('app_a', { ...input, intent: 'Replace it' }, first), TestEditConflict);
+    const { test: next } = await store.upsertTest('app_a', { ...input, spec: spec(2) }, confirmed);
+    assert.equal(next.confirmedBy, 'owner');
+    assert.equal(await store.deleteTest('app_a', next.id, confirmed), false, 'a concurrent revision protects the test');
+    await assert.rejects(() => store.upsertTest('app_a', input, confirmed), TestEditConflict);
+    assert.equal(await store.confirmTest('app_a', next.id, 'owner', 'Wrong version', first.revision), null);
+    assert.deepEqual((await store.getTest('app_a', next.id)).spec, spec(2));
+    await store.deleteTest('app_a', next.id);
+    await assert.rejects(() => store.upsertTest('app_a', input, next), TestEditConflict);
+    assert.equal((await store.listTests('app_a', { names: ['race'] })).length, 0);
+});
+
+test('round history is bounded, app scoped, revision guarded and subject to time-based erasure', async () => {
+    const id = 'app_history';
+    await pg.query('INSERT INTO studio_apps (id, user_id) VALUES ($1, $2)', [id, 'owner']);
+    const { test: t } = await store.upsertTest(id, { ...action('orders'), name: 'History', spec: spec(1), origin: 'person', userId: 'owner' });
+    let days = 1;
+    const history = makeTestRunStore(db, async () => {}, () => days);
+    const outcome = { id: t.id, revision: 1, status: 'passed', detail: { id: t.id, revision: 1, status: 'passed' } };
+    const q = { limit: 50, offset: 0 };
+    assert.equal(await history.record(id, 'empty', {}, []), false);
+    assert.equal(await history.record(id, 'stale', {}, [outcome, { ...outcome, id: 'foreign' }]), false);
+    assert.equal((await history.list(id, q)).total, 0);
+    for (let i = 0; i <= 50; i++) {
+        assert.equal(await history.record(id, 'round_' + i, { verdict: 'passed' }, [outcome]), true);
+    }
+    const shown = await history.list(id, q);
+    assert.equal(shown.total, 50);
+    assert.equal(shown.runs[0].roundId, 'round_50');
+    assert.equal(await history.get(id, { ...q, roundId: 'round_0' }), null);
+    assert.equal(await history.get('app_a', { ...q, roundId: 'round_50' }), null);
+    await pg.query("UPDATE studio_app_test_runs SET created_at = NOW() - INTERVAL '2 days' WHERE app_id = $1", [id]);
+    assert.equal((await history.list(id, q)).total, 0, 'old rows are hidden before the sweep');
+    days = 0;
+    assert.equal((await history.list(id, q)).total, 50);
+    assert.equal(await history.prune(), 0);
+    days = 1;
+    assert.equal(await history.prune(), 50);
+    assert.equal(await history.record(id, 'last', {}, [outcome]), true);
+    await pg.query('DELETE FROM studio_apps WHERE id = $1', [id]);
+    assert.equal((await pg.query('SELECT * FROM studio_app_test_runs WHERE app_id = $1', [id])).rows.length, 0);
 });

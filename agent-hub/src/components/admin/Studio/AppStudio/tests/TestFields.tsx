@@ -9,9 +9,9 @@ import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { StatusPill } from '@/ui/StatusPill';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
-import { Select, TextField } from '@/ui/fields';
+import { FIELD, Select, TextField } from '@/ui/fields';
 import type { TestOutcome, TestSummary } from './testsApi';
-import { lookWaits, outcomeLines, pillOf, statusWord } from './testsModel';
+import { storedIssue, lookWaits, outcomeLines, pillOf, statusWord } from './testsModel';
 
 const LABEL = 'text-xs font-medium text-[var(--ui-text-muted)]';
 const HELP = 'text-xs text-[var(--ui-text-subtle)]';
@@ -65,13 +65,14 @@ export function IntentField({ value, onChange, disabled, confirmed = false, onCo
     return (
         <div className="flex flex-col gap-1">
             <label htmlFor={id} className={LABEL}>{t('studio_tests.field_intent', 'What it protects')}</label>
-            <div className="flex items-center gap-2">
-                <TextField id={id} className="flex-1" value={value} maxLength={300} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+            <div className="flex items-start gap-2">
+                <textarea id={id} rows={2} className={cx(FIELD, '!h-auto min-h-[var(--ui-height-control)] flex-1 resize-y py-2 field-sizing-content')}
+                    value={value} maxLength={300} disabled={disabled} onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, ' '))} />
                 {onConfirm && !confirmed ? (
                     <Button size="sm" onClick={onConfirm} busy={confirming} disabled={disabled || !value.trim()}>{t('studio_tests.confirm', 'Confirm')}</Button>
                 ) : null}
                 {confirmed ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--ui-text-muted)]" data-testid="test-confirmed">
+                    <span className="inline-flex shrink-0 items-center gap-1 pt-2 text-xs text-[var(--ui-text-muted)]" data-testid="test-confirmed">
                         <Check className="size-3.5" aria-hidden="true" />
                         {t('studio_tests.confirmed', 'Confirmed')}
                     </span>
@@ -90,7 +91,7 @@ export function IntentField({ value, onChange, disabled, confirmed = false, onCo
     );
 }
 
-export function SpecField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+export function SpecField({ value, onChange, disabled, help }: { value: string; onChange: (v: string) => void; disabled?: boolean; help?: string }) {
     const { t } = useTranslation();
     const id = useId();
     const helpId = useId();
@@ -99,7 +100,7 @@ export function SpecField({ value, onChange, disabled }: { value: string; onChan
             <label htmlFor={id} className={LABEL}>{t('studio_tests.field_spec', 'Test (JSON)')}</label>
             <textarea id={id} className={AREA} rows={14} spellCheck={false} value={value} disabled={disabled} aria-describedby={helpId} onChange={(e) => onChange(e.target.value)} />
             <p id={helpId} className={HELP}>
-                {t('studio_tests.expect_help', 'scope is what the run starts with, mock answers a step that would reach outside Bee Flow, and expect is a list of { path, op, value }. A path starts at ok, stopped, vars, result, sent, wouldWrite or effects, or at a step (steps[0].result).')}
+                {help ?? t('studio_tests.expect_help', 'scope is what the run starts with, mock answers a step that would reach outside Bee Flow, and expect is a list of { path, op, value }. A path starts at ok, stopped, vars, result, sent, wouldWrite or effects, or at a step (steps[0].result).')}
             </p>
         </div>
     );
@@ -114,7 +115,10 @@ export function FormError({ message }: { message: string | null }) {
 /** What the last run says: a look that waits for approval (a waiting state), else what went wrong. */
 function lastRunLines(test: TestSummary, outcome: TestOutcome | null, status: string, lookWaiting: boolean, t: TranslateFn): { waits: boolean; lines: string[] } {
     const waits = lookWaits(outcome) || (status === 'error' && lookWaiting && !outcome);
-    return { waits, lines: outcomeLines(waits ? { id: test.id, name: test.name, status: 'error', code: 'no_baseline', failures: [] } : outcome, t) };
+    const lines = outcomeLines(waits ? { id: test.id, name: test.name, status: 'error', code: 'no_baseline', failures: [] } : outcome, t);
+    const issue = !lines.length && storedIssue(test, t);
+    if (issue) lines.push(issue);
+    return { waits, lines };
 }
 
 /** The last run of a saved test: its status, when, the way to its steps, and what went wrong. */
@@ -137,6 +141,7 @@ export function LastRun({ test, outcome, onOpenRun, lookWaiting = false }: {
                 <span className="text-xs text-[var(--ui-text-muted)]">
                     {test.lastRunAt ? new Date(test.lastRunAt).toLocaleString(locale) : t('studio_tests.never_run', 'Not run yet')}
                 </span>
+                {test.lastResult ? <span className={HELP}>{t('studio_tests.elapsed', '{ms} ms', { ms: test.lastResult.ms })}</span> : null}
                 {runId && onOpenRun ? (
                     <button type="button" className="text-xs text-[var(--accent-primary)]" onClick={() => onOpenRun(runId)}>{t('studio_tests.open_run', 'Open the run')}</button>
                 ) : null}

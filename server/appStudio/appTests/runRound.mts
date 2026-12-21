@@ -6,6 +6,7 @@
  */
 
 import { coverageOf } from './coverage.mts';
+import { TestDataError } from '../goLive/twinRows.mts';
 import { testKindOf } from './kinds.mts';
 import { FULL_BUDGET_ENV } from './roundTier.mts';
 import { limitText } from '../mcpRunActionPolicy.mts';
@@ -17,7 +18,7 @@ import type { TestRow } from '../../stores/studioApp/tests.mts';
 export function notRun(t: TestRow, reason: string): TestReport {
     return {
         id: t.id, kind: t.kind, target: t.target, name: t.name, status: 'not_run', wasStatus: t.lastStatus, revision: t.revision,
-        coverage: coverageOf({ origin: t.origin, intent: t.intent, confirmedBy: t.confirmedBy, smoke: false }), free: true, ms: 0, failures: [], error: reason,
+        coverage: coverageOf({ origin: t.origin, intent: t.intent, confirmedBy: t.confirmedBy, smoke: testKindOf(t.kind)?.isSmoke(t.spec) ?? false }), free: true, ms: 0, failures: [], error: reason,
     };
 }
 
@@ -41,7 +42,15 @@ export async function runEach(c: RunCtx, list: TestRow[]): Promise<TestReport[]>
         else if (kind?.ownerOnly && c.userId !== c.target.app.userId) tests.push(notRun(list[i], 'not run: this test works on the raw data of the warehouse, which only the owner of the app reads.'))
         else if (kind && !kind.outsideTwin && c.twinUnavailable?.code === 'test_data') tests.push(testDataError(list[i], c.twinUnavailable.error));
         else if (!kind) tests.push({ ...notRun(list[i], `This server does not know the test kind "${list[i].kind}".`), status: 'error', code: 'unknown_kind' });
-        else tests.push(await kind.run(c, list[i]));
+        else {
+            try {
+                tests.push(await kind.run(c, list[i]));
+            } catch (err) {
+                // A rejected fixture is local to this test. Never continue on a failed restore or a lost lock.
+                if (!(err instanceof TestDataError)) throw err;
+                tests.push(testDataError(list[i], err.message));
+            }
+        }
         c.deps.onProgress?.(tests.length, list.length);
     }
     return tests;

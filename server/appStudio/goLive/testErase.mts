@@ -98,6 +98,7 @@ const RUN_OF_TEST = `app_id = $1 AND origin = 'test'`;
 const PLACES: readonly Place[] = [
     { table: 'studio_app_tests', keys: ['id'], columns: ['spec'], where: 'app_id = $1' },
     { table: 'studio_app_test_revisions', keys: ['id'], columns: ['spec'], where: 'app_id = $1' },
+    { table: 'studio_app_test_runs', keys: ['app_id', 'round_id', 'test_id'], columns: ['detail'], where: 'app_id = $1' },
     { table: 'studio_app_golive_reports', keys: ['id'], columns: ['report'], where: 'app_id = $1' },
     { table: 'studio_app_action_runs', keys: ['id'], columns: ['result', 'vars', 'effects', 'error_step', 'progress', 'error'], text: ['error'], where: RUN_OF_TEST },
     { table: 'studio_app_action_run_steps', keys: ['run_id', 'seq'], columns: ['trace', 'error'], text: ['error'], where: `run_id IN (SELECT id FROM studio_app_action_runs WHERE ${RUN_OF_TEST})` },

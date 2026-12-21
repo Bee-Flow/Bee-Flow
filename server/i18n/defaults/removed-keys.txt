@@ -4226,3 +4226,14 @@ studio_warehouse.steps.intro
 studio_warehouse.access.intro
 studio_warehouse.access.confirm_body
 studio_split.unknown_default
+
+# App and screen briefs share one workflow for standard and custom components.
+studio_visual.auto_hint
+studio_visual.brief_custom
+studio_visual.brief_custom_screen
+studio_visual.brief_standard
+studio_visual.custom_controls
+studio_visual.custom_hint
+studio_visual.preferences
+studio_visual.standard
+studio_visual.standard_hint

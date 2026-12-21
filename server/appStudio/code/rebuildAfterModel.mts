@@ -22,7 +22,7 @@
 import { createRequire } from 'node:module';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 import { buildRefusal } from './buildBudget.mts';
-import { buildAppCode, expectedBuildId } from './buildWorker.mts';
+import { buildAppCode, expectedBuildId, matchingPin } from './buildWorker.mts';
 import { defaultCodeStore, pinnedTree } from './codeTree.mts';
 import { usesCode } from './publishGate.mts';
 
@@ -67,6 +67,7 @@ export async function rebuildForModel(appId: string, deps: RebuildDeps = default
     const expected = expectedBuildId(def, dataModel);
     const store = deps.store();
     if (!expected || (await store.getBuild(appId, expected))) return 'current';
+    if (await matchingPin({ store, appId, def, dataModel })) return 'current';
     if (await deps.overBudget(app.userId)) return 'over_budget';
     await buildAppCode({ appId, orgId: app.organizationId ?? null, def, dataModel, userId: app.userId, store, tree });
     return 'built';

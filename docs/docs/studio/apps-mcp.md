@@ -223,6 +223,64 @@ completed ranges by file fingerprint, page and extraction settings. Process
 only the remaining ranges after interruption. Keep unreadable pages visible
 and verify the extracted records before accepting changes.
 
+### Editing an existing app with React and TypeScript
+
+Keep the existing screens, roles, actions and data. For an interactive control on a signed-in
+page, use `app_code_component` with its TSX source and place it with `app_add_components` in
+an existing section. Studio manages the TypeScript checks and Vite build. `app_code_types`
+lists the approved libraries.
+
+After `app_code_component` reports a successful build, pass the section ID as
+`parentId` and the placements as an array. This example adds the existing
+`TeamCounter` component without replacing other controls in the section.
+
+```json
+{
+  "appId": "APP",
+  "parentId": "SECTION",
+  "components": [{ "type": "code_component", "props": { "component": "TeamCounter" } }]
+}
+```
+
+Check which screens are public before choosing the section. Keep internal
+controls on a signed-in screen. If the app only has a public form and you
+need a staff view, add a separate screen with `app_add_screen` and use its
+`sectionId` as `parentId`. Leave the public form and its permissions intact.
+
+Read a project file with `app_code_read` before editing. Pass the returned `version` (also
+called `fileVersion`) to `app_code_edit` or `app_code_write`. The separate `definitionVersion`
+belongs to the app. A screen edit can advance it while the file stays unchanged. If a
+file changed, read it again before reapplying your edits.
+
+### App tests
+
+MCP clients discover the saved-test tools in the App Studio tool list:
+`app_list_tests`, `app_get_test`, `app_upsert_test`, `app_run_tests` and
+`app_delete_test`. Every call needs `appId`. Use the list and read tools before
+editing, and set `verify: true` on an upsert when you want to check the saved
+revision right away. For example, `expectRevision: 0` on an upsert means
+create-only. The practical workflow, filters, partial-run behavior and test
+examples are in [Tests of an app](./apps-tests.md#use-the-tests-through-mcp).
+
+Deleting a test is a destructive write. `app_delete_test` removes exactly one
+test by its `testId`, with optional `expectRevision` to guard against a change
+since it was read. It has no bulk operation and read-level tokens cannot call
+it. The in-product AI builder does not have this tool.
+
+The app owner can use `app_list_test_runs` with `appId` and an optional `testId`
+to find earlier rounds. Call `app_get_test_run` with `appId` and `roundId` to see
+a round, or add `testId` for one outcome. With `testId` alone you get its
+latest run. Pass `nextOffset` as `offset` with the same round ID for more results.
+A logged action also has a `runId` for `app_get_run`. Test history includes
+status, duration, available steps and failed checks. It keeps counters, boolean
+values and known outcome statuses. It masks free text, other numbers and complex
+values. Use the test ID with `app_get_test` for the current name and target.
+An offset past the last available result returns an empty page with the current
+total. Up to 50 non-empty rounds per app are kept within
+`STUDIO_APP_RUN_RETENTION_DAYS`. A deleted test loses its detailed results.
+A round's original summary can still include that test. If `historyAvailable`
+is false, keep the immediate response.
+
 ## Access control
 
 Four independent gates, all of which must pass:

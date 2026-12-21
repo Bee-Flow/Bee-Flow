@@ -8,7 +8,7 @@ import type { Obj, TestDeps } from './testTypes.mts';
 import { testSummary } from './testSummary.mts';
 
 type Refusal = { error: string; status?: number; key?: string };
-type TestTarget = RunTarget & { releaseId: string };
+export type TestTarget = RunTarget & { releaseId: string; release?: import('../goLive/release.mts').Release };
 
 export const defOf = (app: App): Obj => (isObject(app.definition) ? app.definition : {});
 
@@ -33,7 +33,7 @@ export async function testTarget(deps: TestDeps, app: App): Promise<TestTarget |
         ]);
         const model = (meta as { model?: unknown } | null)?.model ?? null;
         const releaseId = releaseOf(def, model, inputs?.release).fingerprint;
-        return { app, def, model, releaseId };
+        return { app, def, model, releaseId, release: inputs?.release };
     } catch {
         return { error: 'Could not verify the current app version and test inputs. Please try again.', status: 503, key: 'studio_release.unavailable' };
     }

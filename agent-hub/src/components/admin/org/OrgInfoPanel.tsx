@@ -4,8 +4,6 @@ import OrgAiContextEditor from './OrgAiContextEditor';
 import OrgAiParticipationEditor from './OrgAiParticipationEditor';
 import OrgAutomationImageAiEditor from './OrgAutomationImageAiEditor';
 import OrgAppGoLiveEditor from './OrgAppGoLiveEditor';
-import StudioCodeVendorsEditor from './StudioCodeVendorsEditor';
-import { ServerWideDivider } from '../dashboard/serverWideNav';
 import OrgCollabEditor from './OrgCollabEditor';
 import useOrgSubscription from './orgInfo/license/useOrgSubscription';
 import type { OrgSubscriptionState } from './orgInfo/license/useOrgSubscription';
@@ -147,7 +145,6 @@ const PARTS: Readonly<Record<string, (c: PartContext) => ReactNode>> = {
             <OrgIntegrationCacheEditor orgId={c.form.orgData.id} />
             <OrgAutomationImageAiEditor orgId={c.form.orgData.id} />
             <OrgAppGoLiveEditor orgId={c.form.orgData.id} />
-            {c.isPlatformAdmin ? <><ServerWideDivider /><StudioCodeVendorsEditor /></> : null}
         </div>
     ),
     // The organisation's Cowork policy: its own row, not a part of the Privacy Shield, whose steps are closed while the
@@ -178,10 +175,6 @@ const OrgInfoPanel = ({ user, orgId, activeSection, onSave: parentOnSave, onStat
 
     if (form.loading) return <Skeleton />;
     const { orgData } = form;
-    // Installation-wide package reviews require no organisation context.
-    if (!orgData && isPlatformAdmin && activeSection === 'integration_cache') {
-        return <><ServerWideDivider /><StudioCodeVendorsEditor /></>;
-    }
     if (!orgData) return <NoOrganisation />;
 
     const part = activeSection && Object.hasOwn(PARTS, activeSection) ? PARTS[activeSection] : null;

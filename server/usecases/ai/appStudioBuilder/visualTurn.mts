@@ -49,17 +49,20 @@ function menuEdit(name: string, args: Obj) {
     return name === 'app_update_screen' && ['menuLabel', 'icon', 'showInNav', 'description'].some(key => args?.[key] !== undefined);
 }
 
-function canStart(ctx: GateContext, name: string, args: Obj) {
+function canStart(ctx: GateContext, name: string, args: Obj, firstChange: boolean) {
     if (!canStage(ctx)) return false;
     const d = ctx.draftWrap;
     if (menuEdit(name, args) || hasEditableProject(d.def) || (name === 'app_code_component' && args?.source !== undefined)) return true;
-    return name !== 'app_apply_template' && ctx.toolNameSet?.has('app_code_component') && freshCanvas(d);
+    // A native first save can itself create a one-screen v1 app. It has already
+    // been sent to the editor and cannot be part of a fresh-canvas proposal.
+    return (firstChange || name.startsWith('app_code_')) && name !== 'app_apply_template'
+        && ctx.toolNameSet?.has('app_code_component') && freshCanvas(d);
 }
 
-export function prepareVisualCall(ctx: GateContext, name: string, args: Obj, definitionWrite: boolean) {
+export function prepareVisualCall(ctx: GateContext, name: string, args: Obj, definitionWrite: boolean, firstChange: boolean) {
     const wrap = ctx.draftWrap;
     let draft = visualDraft(wrap);
-    if (!draft && definitionWrite && canStart(ctx, name, args)) {
+    if (!draft && definitionWrite && canStart(ctx, name, args, firstChange)) {
         draft = startVisualDraft(wrap, wrap.def, Number(wrap.version), wrap._todos);
     }
     if (!draft) return null;
@@ -253,9 +256,17 @@ function settleActivity(turn: BuilderTurn, ctx: TurnContext, indices: Set<number
     if ((edits.length || clearReply) && !turn.clientGone && !ctx.failed) ctx.send('proposal_status', { edits, reason, clearReply });
 }
 
+function rejectedNativeCall(draft: VisualDraft, wrap: TurnDraft) {
+    if (draft.visual || draft.steps.size || draft.probes.size || draft.tests.size || draft.checked.size) return false;
+    return draft.errors.size > 0 && [...draft.errors.values()].every(issue => issue === 'refused') && freshCanvas(wrap);
+}
+
 export async function finishVisualTurn(turn: BuilderTurn, ctx: TurnContext): Promise<boolean> {
     const draft = visualDraft(ctx.draftWrap);
     if (!draft) return false;
+    // A rejected native call on an untouched canvas has its own tool error.
+    // There is no proposal to save or to report as a failed project.
+    if (rejectedNativeCall(draft, ctx.draftWrap)) return discardVisualTurn(turn, ctx.draftWrap);
     const issue = incomplete(turn, ctx, draft) ?? await commitProposal(turn, ctx, draft);
     if (turn.testRun && (draft.tests.size || draft.checked.size)) {
         turn.testRun.proposal = issue ? 'discarded' : 'saved';

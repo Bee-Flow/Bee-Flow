@@ -6,7 +6,7 @@ import { envInt } from '../../utils/envNumber.mts';
 import { homeOf } from '../../shared/appCode/build.mjs';
 import { assetMedia } from './projectFiles.mts';
 import { buildMemoryMb, buildMs, isRelativeFilePath } from './typecheck.mts';
-import { inPool, runCompiler, type RunResult } from './compilerProcess.mts';
+import { inPool, ISOLATION_CODE, ISOLATION_MESSAGE, runCompiler, type RunResult } from './compilerProcess.mts';
 import { projectToolchain } from './compilerToolchain.mts';
 import { problem, type Files, type Project, type Styles, type StyleInput, type StyleOutput, type ViteInput, type ViteOutput } from './compiler/project.mts';
 
@@ -48,6 +48,7 @@ const failure = (message: string, code: string): Failure => ({ diagnostics: [pro
 const unavailable = () => failure('The Studio compiler is unavailable. Check its installation and retry.', 'BF2000');
 
 function decode(result: RunResult): Result | Failure {
+    if (result.isolationFailed) return failure(ISOLATION_MESSAGE, ISOLATION_CODE);
     if (result.stopped === 'timeout') return failure(`The compiler was stopped after ${buildMs()} ms (STUDIO_APP_CODE_BUILD_MS).`, 'BF2003');
     if (result.stopped === 'memory') return failure(`The compiler exceeded ${buildMemoryMb()} MB (STUDIO_APP_CODE_BUILD_MEMORY_MB).`, 'BF2004');
     if (result.truncated) return failure('The compiler produced too much output. Reduce the size of the project.', 'BF2007');

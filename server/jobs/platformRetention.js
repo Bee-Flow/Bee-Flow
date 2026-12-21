@@ -72,6 +72,7 @@ let _running = false;
  *   pruneDocumentSuggestions: () => ReturnType<typeof import('../stores/documentSuggestionStore').purgeResolved>,
  *   pruneStudioActionRuns?: (opts: { resultTtlHours: number, retentionDays: number, batch?: number, onEndedWait?: (wait: { appId: string, waitKind: string | null, waitRef: string | null }) => Promise<unknown> }) => Promise<{ nulled: number, deleted: number, expired?: number }>,
  *   releaseStudioWait?: (appId: string, waitKind: string | null, waitRef: string | null, reason: string) => Promise<unknown>,
+ *   pruneStudioTestRuns?: () => Promise<number>,
  *   pruneStudioRunLog?: (opts: { maxPerApp: number, idleMs: number, staleMs: number, batch?: number }) => Promise<{ closed: number, overflow: number }>,
  *   pruneStudioWebhookDeliveries?: () => Promise<number>,
  *   pruneWebhookNonces?: () => Promise<number>,
@@ -100,6 +101,7 @@ function deps() {
             pruneSuggestionFeedback: () => require('../stores/suggestionFeedbackStore').pruneExpired(),
             pruneDocumentSuggestions: () => require('../stores/documentSuggestionStore').purgeResolved(DOCUMENT_SUGGESTION_RETENTION_DAYS),
             pruneStudioActionRuns: (opts) => require('../stores/studioAppData/actionRuns.mts').actionRunStore().pruneRuns(opts),
+            pruneStudioTestRuns: () => require('../stores/studioApp/testRuns.mts').testRunStore().prune(),
             pruneStudioRunLog: async (opts) => {
                 const store = require('../stores/studioAppData/runLogStore.mts').runLogStore();
                 const closed = await store.closeIdleRuns({ idleMs: opts.idleMs, staleMs: opts.staleMs, limit: opts.batch });
@@ -222,6 +224,10 @@ async function _actionRunPasses(d, knobs, runLog, policy) {
         if (nulled || deleted || expired) d.log.info(`[platformRetention] action runs: ${nulled} payload(s) cleared, ${deleted} row(s) deleted, ${expired} run(s) on hold ended`);
     }
     if (runLog) await _pruneRunLog(d, runLog, policy);
+    if (d.pruneStudioTestRuns && knobs.retentionDays) {
+        const gone = await d.pruneStudioTestRuns();
+        if (gone) d.log.info(`[platformRetention] pruned ${gone} expired test results`);
+    }
     if (d.pruneStudioWebhookDeliveries) {
         const gone = await d.pruneStudioWebhookDeliveries();
         if (gone) d.log.info(`[platformRetention] webhook triggers: ${gone} delivery log row(s) deleted`);

@@ -16,9 +16,9 @@ const configStore = require('../stores/configStore');
 const audit = require('../appStudio/publicationAudit.js');
 const { makeVendorAdminRouter } = require('./studioCodeAdmin.mts');
 const vendors = require('../appStudio/code/vendorPackage.mts');
-const { buildAppCode } = require('../appStudio/code/buildWorker.mts');
+const { buildAppCode, pinOf, trialTypecheck } = require('../appStudio/code/buildWorker.mts');
 const { readProjectBundle } = require('../stores/studioAppCode/treeContent.mts');
-const { retainedCodeMatches } = require('../appStudio/code/publishGate.mts');
+const { codeBuildRefusal, retainedCodeMatches } = require('../appStudio/code/publishGate.mts');
 const { projectPolicyOf } = require('../appStudio/goLive/release.mts');
 const { timelineApp, ORDERS_MODEL, TIMELINE_FILES, pgliteCodeStore } = require('../appStudio/code/code.testkit.mts');
 
@@ -56,8 +56,8 @@ beforeEach(() => {
 const get = async name => (await call('u_root', 'GET', '/vendors')).body.vendors.find(v => v.name === name);
 const put = body => call('u_root', 'PUT', '/vendors', body);
 const probe = body => call('u_root', 'POST', '/vendors/test', body);
-const build = () => buildAppCode({
-    appId: 'app_a', orgId: 'org_a', def: timelineApp(), dataModel: ORDERS_MODEL,
+const build = (def = timelineApp()) => buildAppCode({
+    appId: 'app_a', orgId: 'org_a', def, dataModel: ORDERS_MODEL,
     userId: 'u', store: kit.store, libraryStore: kit.libraries,
 });
 async function check(name) {
@@ -84,7 +84,7 @@ test('only the administrator of the installation reads or changes the switches',
     assert.equal((await probe({ name: 'recharts', revision: OLD })).statusCode, 409);
     const list = await call('u_root', 'GET', '/vendors');
     assert.equal(list.statusCode, 200);
-    assert.deepEqual(list.body.vendors.map((v) => v.name), ['zod', 'date-fns', RV, 'recharts'], 'the fixed package: no library beyond these');
+    assert.deepEqual(list.body.vendors.map((v) => v.name), ['zod', 'date-fns', 'decimal.js', RV, 'recharts'], 'the fixed package: no library beyond these');
     assert.equal((await call('u_root', 'PUT', '/vendors', { name: 'lodash', off: true })).statusCode, 400, 'there is no free npm');
     assert.equal((await call('u_root', 'PUT', '/vendors', { name: RV, off: 'yes' })).statusCode, 400);
 });
@@ -198,6 +198,36 @@ test('an installed candidate stays unavailable through testing, is bundled on ap
     assert.ok(vendors.frameModules().includes(name));
 });
 
+test('decimal.js works for typed business calculations only after the administrator tests and approves it', async () => {
+    const name = 'decimal.js';
+    const candidate = await get(name);
+    assert.equal(candidate.offered, false);
+    assert.equal(candidate.release.version, require('../package.json').dependencies[name]);
+    assert.deepEqual(candidate.release.dependencies, []);
+    assert.equal((await put({ name, off: false, revision: candidate.release.revision })).statusCode, 409);
+    await kit.writeAll('app_a', {
+        ...TIMELINE_FILES,
+        'lib/sum.ts': `import Decimal from 'decimal.js';
+            export const total = (xs: number[]) => xs.reduce((sum, n) => sum.plus(n), new Decimal(0)).toFixed(2);`,
+    });
+    const grant = await check(name);
+    const blocked = await build();
+    assert.equal(blocked.status, 'failed');
+    assert.match(JSON.stringify(blocked.diagnostics), /needs administrator approval/);
+    assert.equal((await put(grant)).statusCode, 200);
+    const built = await build();
+    assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+    assert.ok(built.imports['lib/sum.ts'].includes(name));
+    const input = {
+        appId: 'app_a', ownerId: 'u', store: kit.store, localeOf: async () => 'en',
+        def: timelineApp([], { code: pinOf(built) }), dataModel: ORDERS_MODEL,
+    };
+    assert.equal(await codeBuildRefusal(input), null);
+    assert.equal((await put({ name, off: true, revision: grant.revision })).statusCode, 200);
+    assert.equal((await codeBuildRefusal(input)).body.code, 'code.build_stale');
+    assert.equal((await build()).status, 'failed');
+});
+
 test('legacy decisions survive upgrades, and a previous package or compiler cannot supply the evidence for an update', async () => {
     const name = 'zod';
     config.set(KEY, JSON.stringify([RV]));
@@ -240,10 +270,20 @@ test('a failed compiler check records the stage and grants no permission', async
 
 test('approving a bundled package adds no code to a project without that import', async () => {
     await kit.writeAll('app_a', TIMELINE_FILES);
-    const before = await build();
-    assert.equal(before.status, 'ok');
+    const def = timelineApp();
+    // This project's types depend on the table, unlike the default fixed fields in the fixture.
+    def.codeComponents.OrderTimeline.props.orders.shape = { table: 'tbl_orders' };
+    const before = await build(def);
+    assert.equal(before.status, 'ok', JSON.stringify(before.diagnostics));
+    def.code = pinOf(before);
+    const input = { appId: 'app_a', ownerId: 'u', store: kit.store, def, dataModel: ORDERS_MODEL, localeOf: async () => 'en' };
     assert.equal((await put(await check('date-fns'))).statusCode, 200);
-    const after = await build();
+    assert.equal(await codeBuildRefusal(input), null, 'the existing project remains eligible for publication');
+    assert.equal((await trialTypecheck(input)).changed, false);
+    assert.equal((await codeBuildRefusal({ ...input, dataModel: {} })).body.code, 'code.build_stale');
+    const invalid = { ...input, store: { ...kit.store, getBlob: async () => null } };
+    assert.equal((await codeBuildRefusal(invalid)).body.code, 'code.build_stale');
+    const after = await build(def);
     assert.equal(after.status, 'ok');
     assert.notEqual(after.buildId, before.buildId, 'the allowed compiler inputs changed');
     assert.equal(after.bundle, before.bundle, 'the shipped JavaScript and CSS remain byte identical');

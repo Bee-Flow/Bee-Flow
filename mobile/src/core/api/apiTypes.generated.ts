@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2265 operations. */
+/** 2266 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -6289,10 +6289,11 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/template-upgrade': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/tests': Op<{ id: string | number }, {
         kind?: 'action' | 'trigger' | 'public' | 'access' | 'screen' | 'component' | 'load' | 'recipe' | 'measure';
-        status?: 'passed' | 'failed' | 'error' | 'infra' | 'not_run';
+        status?: 'passed' | 'failed' | 'error' | 'infra' | 'not_run' | 'issues';
     }>;
     'POST /api/studio-apps/{id}/tests': Op<{ id: string | number }, UndeclaredQuery, {
         confirm?: boolean;
+        expectRevision?: number;
         intent?: string | null;
         kind: 'action' | 'trigger' | 'public' | 'access' | 'screen' | 'component' | 'load' | 'recipe' | 'measure';
         name: string;
@@ -6320,22 +6321,33 @@ export interface ApiOperations {
         tables?: Array<string>;
     }>;
     'POST /api/studio-apps/{id}/tests/run': Op<{ id: string | number }, UndeclaredQuery, {
+        expectReleaseId?: string;
+        expectVersion?: number;
+        kind?: 'action' | 'trigger' | 'public' | 'access' | 'screen' | 'component' | 'load' | 'recipe' | 'measure';
         only?: Array<string>;
+        status?: 'passed' | 'failed' | 'error' | 'infra' | 'not_run' | 'issues';
         tier?: 'fast' | 'full';
     }>;
     'GET /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }>;
     'PUT /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
+        expectRevision?: number;
         intent?: string | null;
         spec: Record<string, unknown>;
     }>;
-    'DELETE /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }>;
+    'DELETE /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }, {
+        expectRevision?: string;
+    }>;
     'GET /api/studio-apps/{id}/tests/{testId}/baseline': Op<{ id: string | number; testId: string | number }>;
     'POST /api/studio-apps/{id}/tests/{testId}/baseline/approve': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
         revision?: number;
     }>;
     'DELETE /api/studio-apps/{id}/tests/{testId}/baseline/proposal': Op<{ id: string | number; testId: string | number }>;
     'POST /api/studio-apps/{id}/tests/{testId}/confirm': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
+        expectRevision?: number;
         intent: string;
+    }>;
+    'GET /api/studio-apps/{id}/tests/{testId}/runs': Op<{ id: string | number; testId: string | number }, {
+        roundId?: string;
     }>;
     'GET /api/studio-apps/{id}/triggers': Op<{ id: string | number }>;
     'PUT /api/studio-apps/{id}/triggers/{triggerId}': Op<{ id: string | number; triggerId: string | number }, UndeclaredQuery, {

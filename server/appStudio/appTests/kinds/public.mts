@@ -15,7 +15,7 @@
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { onlyChecksOk } from '../coverage.mts';
 import { actionTestKind, reportBase, runPlanned, staleReport } from './action.mts';
-import { normaliseTestSpec } from '../testSpec.mts';
+import { normaliseTestSpec, unknownKeyProblem } from '../testSpec.mts';
 import { PAGE_SPEC_KEYS, checkScreenSpec } from './screenSpec.mts';
 import { runScreenTest, screenTestKind } from './screen.mts';
 import { walkSteps } from '../../goLive/defWalk.mts';
@@ -33,12 +33,29 @@ const ownAction = (def: Obj, id: string): Obj | null => {
     return Object.hasOwn(actions, id) && isObject(actions[id]) ? actions[id] as Obj : null;
 };
 
+function publicSurface(def: Obj) {
+    const { resolvePublicSurface } = nodeRequire('../../publicAccess') as typeof import('../../publicAccess.js');
+    return resolvePublicSurface(def);
+}
+
+/** Only actions wired to a public page and permitted for its visitors can be test targets. */
+export function publicTargets(def: Obj) {
+    const s = publicSurface(def);
+    if (!s.ok) return { screenIds: [], actionIds: [] };
+    const actionIds = [...s.actionIds].filter(id => ownAction(def, id) && !refusedSteps(def, id));
+    return { screenIds: [...s.screenIds], actionIds };
+}
+
 /** Why the action is no action of the public page, or null when it is one. */
 export function publicProblem(def: Obj, actionId: string): SpecProblem | null {
-    const surface = (nodeRequire('../../publicAccess') as { resolvePublicSurface: (d: unknown) => { ok: boolean; actionIds?: Set<string> } }).resolvePublicSurface(def);
+    const surface = publicSurface(def);
     if (!surface.ok || !surface.actionIds?.has(actionId)) {
         return { error: 'This action is not on a public page of the app.', _fixHint: 'Wire it on a public screen, or test it as a persona with kind "action".', key: 'studio_tests.err_not_public' };
     }
+    return refusedSteps(def, actionId);
+}
+
+function refusedSteps(def: Obj, actionId: string): SpecProblem | null {
     const policy = (nodeRequire('../../componentSpecs/stepRegistry.js') as { stepPolicy: (k: unknown, f: string) => string }).stepPolicy;
     const refused: string[] = [];
     walkSteps(ownAction(def, actionId), (step, path) => { if (policy(step.kind, 'public') === 'refuse') refused.push(`${path} (${String(step.kind)})`); });
@@ -49,6 +66,8 @@ function check(def: Obj, target: Obj, args: Obj) {
     if (screenIdOf(target)) return checkScreenSpec(def, target, args, 'visitor');
     const id = actionIdOf(target);
     if (args.as !== undefined && args.as !== null) return { error: 'A public test acts as a visitor of the page: it has no as.', key: 'studio_tests.err_public_as' };
+    const extra = unknownKeyProblem(args, ['name', 'scope', 'mock', 'given', 'expect'], 'spec');
+    if (extra) return extra;
     const checked = actionTestKind.check(def, target, args);
     if ('error' in checked) return checked;
     return publicProblem(def, id) ?? checked;
@@ -72,9 +91,11 @@ export const publicTestKind: TestKind = {
     ...actionTestKind,
     kind: 'public',
     specKeys: PUBLIC_SPEC_KEYS,
+    isSmoke: spec => spec.baseline !== true && onlyChecksOk(spec.expect),
     readTarget(args) {
         const target = isObject(args.target) ? args.target : {};
         if (typeof target.screenId === 'string' || typeof args.screenId === 'string') {
+            if (target.actionId !== undefined || args.actionId !== undefined) return { error: 'Choose one public page or one public action.' };
             const read = screenTestKind.readTarget(args);
             return 'error' in read ? read : { target: read.target, targetKey: `screen:${read.targetKey}` };
         }

@@ -47,10 +47,10 @@
     "studio_libraries.vendor_env": "Uitgezet in de serverinstellingen.",
     "studio_libraries.vendor_failed": "De bibliotheek kon niet worden aangepast.",
     "studio_libraries.vendor_missing": "Nog niet beschikbaar op deze server.",
-    "studio_libraries.vendor_off": "Uit: een build die haar importeert wordt geweigerd.",
-    "studio_libraries.vendor_on": "Aan: appcode mag haar importeren.",
+    "studio_libraries.vendor_off": "Toestemming ingetrokken. Apps kunnen deze bibliotheek niet meer importeren.",
+    "studio_libraries.vendor_on": "Apps mogen deze versie importeren.",
     "studio_libraries.vendors_desc": "De bibliotheken die de code van een app mag importeren, voor elke organisatie op deze server. Zet er een uit en een build die haar importeert wordt geweigerd; apps moeten dan opnieuw worden gebouwd.",
-    "studio_libraries.vendors_title": "Bibliotheken voor appcode"
+    "studio_libraries.vendors_title": "Bibliotheken voor App Studio"
   },
   "sameAsEnglish": [
     "studio_libraries.file_placeholder",
