@@ -27,6 +27,7 @@ const { cleanFormatOptions } = require('../../shared/format/formatClean.mjs');
 const { cleanCellStyle } = require('./styleRuleShape');
 const { cleanCustomBlock } = require('../customBlock/blockShape.mts');
 const { cleanReactBlock } = require('../customBlock/reactBlockShape.mts');
+const { cleanDesign } = require('../../shared/appDefinition/visualDesign.mts');
 const { cleanCodeValues } = require('../code/codeComponents.mts');
 
 /**
@@ -40,6 +41,7 @@ const OBJECT_SHAPES = Object.freeze({
     cellStyle: Object.freeze({ clean: cleanCellStyle }),
     customBlock: Object.freeze({ clean: cleanCustomBlock }),
     reactBlock: Object.freeze({ clean: cleanReactBlock }),
+    visualDesign: Object.freeze({ clean: cleanDesign }),
     codeValues: Object.freeze({ clean: cleanCodeValues }),
 });
 

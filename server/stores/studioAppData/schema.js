@@ -162,6 +162,9 @@ async function _initDB() {
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS scanned BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS uploaded_by_visitor TEXT`,
+        `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS uploaded_by_user TEXT`,
+        `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS bind_revision INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS active_binds INTEGER NOT NULL DEFAULT 0`,
         // The sync state's later columns: the error streak, the claim token, truncated, the error code.
         ...CONNECTOR_SYNC_COLUMNS,
         ...PAUSED_RUN_DDL,

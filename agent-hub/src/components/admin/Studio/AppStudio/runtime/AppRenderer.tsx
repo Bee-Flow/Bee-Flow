@@ -1,4 +1,5 @@
 import { tryEvaluate } from '@shared/expr/engine.mjs';
+import { hasFixedFrameProps } from '@shared/appDefinition/codeOps.mjs';
 import { roleAllows } from './roleGate';
 import { EyeOff, FileQuestion, TriangleAlert } from 'lucide-react';
 import { useMemo, type JSX } from 'react';
@@ -15,6 +16,7 @@ import { FieldDisabledContext } from './formContext';
 import NodeErrorBoundary, { nodeSignature } from './nodeError';
 import { evalBoolFlag, evalVisibility } from './nodeVisibility';
 import { resolveBinding } from './resolveBinding';
+import { isVisualScreen } from './code/visualScreen';
 import { RuntimeProvider, ScopeProvider, DEFAULT_RUNTIME, buildScope, rowKey, useRuntime, type ExpressionScope, type RuntimeValue } from './RuntimeContext';
 import { isFill, resolveNodeStyle } from './styleResolver';
 import { applyStyleWhen } from './conditionalStyle';
@@ -47,8 +49,7 @@ import type { BindingInput } from './resolveBinding.types';
  *   - enablement — node.enabledWhen / node.readOnly, same two shapes, disable
  *     the node
  *     via an inert wrapper (no per-component wiring; works for any node).
- *   - computed   — node.computed[propKey] (formula string or binding) overrides
- *     props[propKey] at render.
+ *   - computed   — formulas override regular node props only. Frame settings stay fixed.
  *   - repetition — node.repeat / node.forEach (a binding → array) renders the
  *     node's children once per item with a per-row scope carrying item/index.
  *
@@ -119,7 +120,7 @@ function evalEnabled(node: AppNode, scope: ExpressionScope) {
  * (with the edit-mode badge), because a typo must not blank the component.
  */
 function evalComputed(node: AppNode, scope: ExpressionScope, bag: { actionState: ActionState; dataState: DataState; }) {
-    const computed = node.computed;
+    const computed = hasFixedFrameProps(node.type) ? null : node.computed;
     if (!computed || typeof computed !== 'object') return { props: null, error: null };
     const overrides: Record<string, unknown> = {};
     let count = 0;
@@ -322,6 +323,23 @@ function RenderNode({ node, scope, NodeWrapper, mode, visibility }: RenderNodePr
     if (nodeScope === runtime.scope) return cell;
     return <ScopeProvider scope={nodeScope}>{cell}</ScopeProvider>;
 }
+
+export function ScreenHiddenNotice({ preview = false }: { preview?: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <div
+            className="flex items-center gap-2 border border-dashed px-4 py-6 text-sm [border-color:var(--border-default)]! [color:var(--text-muted)]! [border-radius:var(--app-radius)]"
+            data-app-screen-role-hidden="true"
+            role="status"
+        >
+            <EyeOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+                {preview ? t('studio_apps_runtime.screen_hidden_preview', 'This screen isn’t visible to the previewed role.') : t('studio_apps_runtime.screen_hidden_live', 'You don’t have access to this page. Ask whoever shared this app if you need it.')}
+            </span>
+        </div>
+    );
+}
+
 export default function AppRenderer({
     definition,
     screenId,
@@ -343,7 +361,6 @@ export default function AppRenderer({
     screenParams,
     initialUi = null,
 }: AppRendererProps) {
-    const { t } = useTranslation();
     const screen = useMemo(() => {
         const screens = definition?.screens || [];
         return screens.find((s) => s.id === screenId)
@@ -386,6 +403,7 @@ export default function AppRenderer({
     const appFormat = definition?.format ?? null;
     const linkHosts = Array.isArray(definition?.allowedLinkHosts) ? (definition.allowedLinkHosts as string[]) : null;
     const [appCode, appCodeComponents] = [definition?.code ?? null, definition?.codeComponents ?? null]; // schema 4: code pin, declared components
+    const projectScreen = isVisualScreen(screen, appCodeComponents);
     const results = useMemo(() => appCodeComponents ? actionResults(definition?.actions) : undefined, [appCodeComponents, definition?.actions]);
     const runtimeValue = useMemo<RuntimeValue>(() => ({
         mode: mode === 'edit' ? 'edit' : 'run',
@@ -415,9 +433,9 @@ export default function AppRenderer({
         initialUi: initialUi && typeof initialUi === 'object' ? initialUi : null,
         appFormat,
         linkHosts,
-        appCode, appCodeComponents, actionResults: results, navigate: typeof navigate === 'function' ? navigate : null,
+        appCode, appCodeComponents, projectScreen, actionResults: results, navigate: typeof navigate === 'function' ? navigate : null,
         scope: baseScope,
-    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, appCode, appCodeComponents, results, navigate, baseScope]);
+    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, appCode, appCodeComponents, projectScreen, results, navigate, baseScope]);
 
     // The item templates of list rows and kanban cards (./itemTemplate.tsx, schema 3) render
     // their nodes through this renderer, so they are ordinary cells with the per-row scope.
@@ -456,15 +474,16 @@ export default function AppRenderer({
     // A screen change fades the new screen in. The animation reads
     // --app-motion-med, which is 0ms under design.motion 'none' AND under the
     // OS reduced-motion setting — so this is free for anyone who opted out.
-    // Keyed on the screen id so React remounts the wrapper and the animation
-    // actually re-runs instead of only playing on first paint.
+    // Full project screens retain their one frame and context when the route changes.
+    // The active leaf remounts so React disposes its own subscriptions and effects.
+    const projectKey = projectScreen ? 'studio:project' : undefined;
     const runtimeClass = `app-runtime app-screen-enter w-full${hasFillSection ? ' h-full min-h-0 flex-1 flex flex-col' : ''}${design.className ? ` ${design.className}` : ''}${scoped.className}`;
 
     return (
         <RuntimeProvider value={runtimeValue || DEFAULT_RUNTIME}>
             <ItemTemplateContext.Provider value={renderTemplate}>
             <div
-                key={screen.id}
+                key={projectKey ?? screen.id}
                 className={runtimeClass}
                 data-app-screen={screen.id}
                 data-app-screen-kind={(screen.kind as string | undefined) || 'page'}
@@ -480,25 +499,12 @@ export default function AppRenderer({
                     className={`w-full flex flex-col${hasFillSection ? ' flex-1 min-h-0' : ''}`}
                     style={{ maxWidth: MAX_WIDTHS[screen.maxWidth as string] || MAX_WIDTHS.medium, margin: '0 auto' }}
                 >
-                    {screenHidden ? (
-                        <div
-                            className="flex items-center gap-2 border border-dashed px-4 py-6 text-sm [border-color:var(--border-default)]! [color:var(--text-muted)]! [border-radius:var(--app-radius)]"
-                            data-app-screen-role-hidden="true"
-                        >
-                            <EyeOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            {/* A real viewer reaches this too (a screen gated away
-                                from their role), and to them nothing is being
-                                "previewed" — say what it means for them instead. */}
-                            <span>
-                                {mode === 'edit' ? t('studio_apps_runtime.screen_hidden_preview', 'This screen isn’t visible to the previewed role.') : t('studio_apps_runtime.screen_hidden_live', 'You don’t have access to this page. Ask whoever shared this app if you need it.')}
-                            </span>
-                        </div>
-                    ) : null}
+                    {screenHidden ? <ScreenHiddenNotice preview={mode === 'edit'} /> : null}
                     {!screenHidden && (screen.sections || []).map((section) => (
-                        <AppSection key={section.id} section={section} theme={scoped.theme}>
+                        <AppSection key={projectKey ?? section.id} section={section} theme={scoped.theme}>
                             {(section.children || []).map((node) => (
                                 <RenderNode
-                                    key={node.id}
+                                    key={projectKey ?? node.id}
                                     node={node}
                                     scope={baseScope}
                                     NodeWrapper={NodeWrapper}

@@ -4,6 +4,8 @@ import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { errorBodyRecord, errorCode, errorStatus } from '@/utils/caughtError';
 import { useMayDo } from '../collab/buildRights';
 import { useRunCodeBuild } from './useCodeBuildState';
+import { updateIssue, useVisualDefinition } from '../editor/componentUpdates';
+import { useEditorChrome } from '../editor/EditorChromeContext';
 
 /**
  * A publication the server refused because of the app's code (appStudio/code/publishGate.mts: a
@@ -83,30 +85,37 @@ interface Props {
 export default function CodePublishRefusal({ appId, messageKey, canBuild = true, onPublishAgain }: Props) {
     const { t } = useTranslation();
     const mayBuild = useMayDo('code_write');
-    const runBuild = useRunCodeBuild(appId, undefined);
+    const visual = !!useVisualDefinition();
+    const chrome = useEditorChrome();
+    const runBuild = useRunCodeBuild(appId, undefined, visual);
+    const failed = t('studio_component_ui.update_failed', 'Could not update the components.');
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const again = async () => {
         setProblem(null);
         setBusy(true);
         try {
+            if (visual && (await chrome?.flush?.())?.ok === false) {
+                setProblem(t('studio_component_ui.save_first', 'Save the latest changes before updating.'));
+                return;
+            }
             const out = await runBuild();
             if (out.status !== 'ok') {
-                setProblem(t('studio_code.rebuild_failed', 'The code was built again but has problems. Open the code to see them.'));
+                setProblem(visual ? failed : t('studio_code.rebuild_failed', 'The code was built again but has problems. Open the code to see them.'));
                 return;
             }
             // The build put its pin in the draft; the save reads the draft as last drawn, so let it draw first.
             await new Promise((resolve) => { setTimeout(resolve, 0); });
             await onPublishAgain();
         } catch (err) {
-            setProblem(err instanceof Error ? err.message : String(err));
+            setProblem(visual ? failed : err instanceof Error ? err.message : String(err));
         } finally {
             setBusy(false);
         }
     };
     return (
         <div className="flex flex-col gap-2 rounded-md border border-[var(--border-default)] p-3" role="alert" data-code-publish-refusal={messageKey}>
-            <p className="text-sm text-[var(--text-primary)]">{sentence(t, messageKey)}</p>
+            <p className="text-sm text-[var(--text-primary)]">{visual ? updateIssue(messageKey, t) : sentence(t, messageKey)}</p>
             {canBuild && mayBuild ? (
                 <button
                     type="button"
@@ -115,7 +124,9 @@ export default function CodePublishRefusal({ appId, messageKey, canBuild = true,
                     onClick={() => { void again(); }}
                 >
                     <RefreshCw className={`h-3.5 w-3.5${busy ? ' animate-spin' : ''}`} aria-hidden="true" />
-                    {busy ? t('studio_code.building', 'Building…') : t('studio_code.publish_rebuild', 'Build the code and publish again')}
+                    {visual
+                        ? busy ? t('studio_component_ui.updating', 'Updating…') : t('studio_component_ui.publish', 'Update components and publish')
+                        : busy ? t('studio_code.building', 'Building…') : t('studio_code.publish_rebuild', 'Build the code and publish again')}
                 </button>
             ) : null}
             {problem ? <p className="text-xs text-[var(--error-ink)]">{problem}</p> : null}

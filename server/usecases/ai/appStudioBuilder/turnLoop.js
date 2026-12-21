@@ -53,7 +53,7 @@ const MACHINE_PREFIXES = [
  * copy of it, never this one. A reply of a team run keeps the run as the chat showed it (`teamRun`,
  * ./team/teamRun.mts TeamSnapshot).
  * @param {unknown} history
- * @returns {Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown }>}
+ * @returns {Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown, canCorrect?: true }>}
  */
 function keptHistory(history) {
     if (!Array.isArray(history)) return [];
@@ -61,7 +61,7 @@ function keptHistory(history) {
         .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
         .filter((m) => !MACHINE_PREFIXES.some((p) => m.content.startsWith(p)))
         .map((m) => {
-            /** @type {{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown }} */
+            /** @type {{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown, canCorrect?: true }} */
             const out = { role: m.role, content: m.content };
             if (m.role !== 'assistant') return out;
             if (Array.isArray(m.toolCalls) && m.toolCalls.length) out.toolCalls = m.toolCalls;
@@ -69,6 +69,7 @@ function keptHistory(history) {
             if (m.teamRun && typeof m.teamRun === 'object') out.teamRun = m.teamRun;
             // The receipt under an answer in the Data area (./turnReceipt.mts).
             if (m.receipt && typeof m.receipt === 'object') out.receipt = m.receipt;
+            if (m.canCorrect === true) out.canCorrect = true;
             if (m.testOutcome && typeof m.testOutcome === 'object') out.testOutcome = m.testOutcome;
             return out;
         });

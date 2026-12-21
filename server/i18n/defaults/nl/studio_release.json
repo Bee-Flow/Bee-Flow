@@ -1,0 +1,16 @@
+{
+    "translations": {
+        "studio_release.changed": "De app of de controles zijn gewijzigd vóór publicatie. Controleer de huidige versie en publiceer opnieuw.",
+        "studio_release.code_disabled": "Codecomponenten zijn uitgeschakeld. Vraag een beheerder om ze in te schakelen voordat je deze app publiceert.",
+        "studio_release.incompatible_build": "Deze versie past niet meer bij het huidige datamodel, de beschikbare bibliotheken of de opgeslagen bestanden. De liveversie is ongewijzigd.",
+        "studio_release.release_changed": "De liveversie, doelgroep, het model of het beleid is gewijzigd. Controleer de huidige app voordat je herstelt.",
+        "studio_release.rerun": "Opnieuw uitvoeren",
+        "studio_release.restore_changed": "Het concept is gewijzigd. Laad de nieuwste versie voordat je herstelt.",
+        "studio_release.restore_files": "Het project is gewijzigd of een opgeslagen bestand ontbreekt. Het concept is ongewijzigd.",
+        "studio_release.run_changed": "De app of de testgegevens zijn tijdens de test gewijzigd. Voer de tests opnieuw uit.",
+        "studio_release.stale": "Verouderd",
+        "studio_release.stale_hint": "Dit resultaat geldt niet voor de huidige appversie. Voer de test opnieuw uit om deze versie te controleren.",
+        "studio_release.unavailable": "De huidige appversie en testgegevens konden niet worden gecontroleerd. Probeer het opnieuw."
+    },
+    "sameAsEnglish": []
+}

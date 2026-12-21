@@ -1,151 +1,140 @@
-/**
- * The fixed package app code may import besides its own files: the modules the frame runtime of
- * App Studio provides (agent-hub src/appCode/runtime), each pinned to one major version, and the
- * declaration files the type check reads for them. Nothing else exists for app code: there is no
- * free choice of npm packages and no package host.
- *
- *   frameModules()        every module name app code may import on this server
- *   vendorTypes()         module name -> declaration file, for the type check's `paths`
- *   vendorReadRoots()     the directories those declarations live in (the check may read them)
- *
- * A vendor library is offered only when its declarations are installed on this server, and the
- * administrator of the installation can turn any of them off: with the switch of each library in
- * the administration (the instance setting, vendorSettings below) or with STUDIO_APP_CODE_VENDORS_OFF
- * (a comma list of names; this one cannot be turned back on in the screen). An import of one that is
- * off or missing fails the build with a sentence that says so. There is no library beyond these
- * and no free choice of npm packages.
- */
-
+/** A single installation-level policy for import resolution, typed declarations and publication. */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { CORE_MODULES, VENDORS, installedRelease, type VendorEntry } from './vendorCatalog.mts';
 
+export { CORE_MODULES, VENDORS, type VendorEntry };
 const nodeRequire = createRequire(import.meta.url);
+const packageDir = (name: string) => path.resolve(import.meta.dirname, '../../node_modules', name);
 
-export interface VendorEntry {
-    /** The import name. */
-    name: string;
-    /** The major version the frame runtime pins. */
-    major: number;
-    /** The package whose declarations type it, and the file inside it. */
-    typesPackage: string;
-    typesFile: string;
-    /** Whether the frame runtime (agent-hub src/appCode/runtime/entry.ts) bundles it in this version. */
-    inFrame: boolean;
-}
+export type VendorCheck = {
+    id: string; revision: string; toolchain: string; at: string; ok: boolean;
+    stage: 'compiler' | 'runtime' | 'passed'; bundle?: string;
+};
 
-/** The modules every build has: React 19 and the two modules of Bee Flow (declared by envTypes.mts). */
-export const CORE_MODULES: readonly string[] = Object.freeze(['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@beeflow/app', '@beeflow/ui']);
+export type VendorDecision = {
+    off: boolean; epoch?: string; approved?: { version: string; revision: string }; check?: VendorCheck;
+};
+export type VendorSettings = { version: 1; entries: Record<string, VendorDecision> };
 
-/** The vendor libraries, each pinned and each one an operator can turn off. */
-export const VENDORS: readonly VendorEntry[] = Object.freeze([
-    { name: 'zod', major: 4, typesPackage: 'zod', typesFile: 'index.d.cts', inFrame: false },
-    { name: 'date-fns', major: 4, typesPackage: 'date-fns', typesFile: 'index.d.ts', inFrame: false },
-    { name: '@tanstack/react-virtual', major: 3, typesPackage: '@tanstack/react-virtual', typesFile: 'dist/esm/index.d.ts', inFrame: true },
-    { name: 'recharts', major: 3, typesPackage: 'recharts', typesFile: 'types/index.d.ts', inFrame: false },
-]);
-
-function packageDir(name: string): string | null {
-    try {
-        return path.dirname(nodeRequire.resolve(`${name}/package.json`));
-    } catch {
-        return null;
-    }
-}
-
-function majorOf(dir: string): number {
-    try {
-        const version = String((nodeRequire(path.join(dir, 'package.json')) as { version?: unknown }).version || '');
-        return Number.parseInt(version, 10);
-    } catch {
-        return Number.NaN;
-    }
-}
-
-/** The vendor names the env value turned off. */
 export function vendorsOffByEnv(): Set<string> {
-    return new Set(String(process.env.STUDIO_APP_CODE_VENDORS_OFF || '').split(',').map((s) => s.trim()).filter(Boolean));
+    return new Set(String(process.env.STUDIO_APP_CODE_VENDORS_OFF || '').split(',').map(s => s.trim()).filter(Boolean));
 }
 
-// The names the administrator turned off in the screen: the instance setting, read from the config store
-// (refreshVendorSettings) and kept here so the sync questions of the build can ask it.
-let offByInstance: Set<string> = new Set();
-const CONFIG_KEY = 'studio_code_vendors_off';
+export const VENDOR_CONFIG_KEY = 'studio_code_vendors_off';
 const REFRESH_MS = 5000;
 let refreshedAt = 0;
+let configured = false;
+let settings: VendorSettings = { version: 1, entries: {} };
 
-type ConfigStore = { getConfig: (k: string) => Promise<unknown>; setConfig: (k: string, v: unknown) => Promise<void> };
+type ConfigStore = {
+    getConfigFresh(key: string): Promise<unknown>;
+    mutateConfig(key: string, change: (current: unknown) => VendorSettings): Promise<unknown>;
+};
 const configStore = (): ConfigStore => nodeRequire('../../stores/configStore') as ConfigStore;
 
-/** The vendor names an operator turned off: by env or by the instance setting. */
-export function vendorsOff(): Set<string> {
-    return new Set([...vendorsOffByEnv(), ...offByInstance]);
+/** Older installations stored a list of revoked package names. Keep those decisions. */
+export function vendorSettings(value: unknown): VendorSettings {
+    const raw = typeof value === 'string' ? JSON.parse(value) as unknown : value;
+    if (raw === null || raw === undefined) return { version: 1, entries: {} };
+    if (Array.isArray(raw)) {
+        const entries: VendorSettings['entries'] = {};
+        for (const v of VENDORS) if (raw.includes(v.name)) entries[v.name] = { off: true };
+        return { version: 1, entries };
+    }
+    const saved = raw as VendorSettings;
+    if (saved.version !== 1 || !saved.entries || typeof saved.entries !== 'object') throw Error('Unsupported managed package settings');
+    return saved;
 }
 
-/** Read the instance setting (at most every few seconds, so a change on another replica arrives soon). A store that cannot be read leaves what was known. */
-export async function refreshVendorSettings(force = false): Promise<void> {
+function allowed(v: VendorEntry, entry?: VendorDecision) {
+    const release = installedRelease(v);
+    return !!release && !entry?.off && (entry?.approved ?? v.shipped)?.revision === release.revision;
+}
+
+export function disabledVendors(raw: unknown) {
+    const { entries } = vendorSettings(raw);
+    return new Set(VENDORS.filter(v => !allowed(v, entries[v.name])).map(v => v.name));
+}
+
+/** The permission generation belongs to test evidence. A review alone changes no permission. */
+export function vendorPermissions(raw: unknown, packages: string[]) {
+    const { entries } = vendorSettings(raw);
+    return Object.fromEntries(VENDORS.filter(v => packages.includes(v.name)).map(v => [v.name, entries[v.name]?.epoch ?? 'shipped']));
+}
+
+export function vendorsOff(): Set<string> {
+    return new Set([...vendorsOffByEnv(), ...disabledVendors(settings)]);
+}
+
+/** Authoring hints can use the cache. Administration and publication use fresh reads. */
+export async function refreshVendorSettings(force = false, required = false): Promise<void> {
     if (!force && Date.now() - refreshedAt < REFRESH_MS) return;
     refreshedAt = Date.now();
     try {
-        const raw = await configStore().getConfig(CONFIG_KEY);
-        const list = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        offByInstance = new Set(Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string' && VENDORS.some((v) => v.name === n)) : []);
-    } catch {
-        // keep the last known setting: an unreadable store must not change what is offered
+        const value = await configStore().getConfigFresh(VENDOR_CONFIG_KEY);
+        configured = true;
+        settings = vendorSettings(value);
+    } catch (error) {
+        // A disconnected development compiler can use the two shipped revisions only.
+        // Never keep a cached grant when a configured server loses access to policy.
+        if (configured || required || process.env.NODE_ENV === 'production') {
+            settings = vendorSettings(VENDORS.map(v => v.name));
+        }
+        if (required) throw error;
     }
 }
 
-/** Turn one vendor library off or on for the whole installation. Returns the names that are off now. */
-export async function setVendorOff(name: string, off: boolean): Promise<string[]> {
-    if (!VENDORS.some((v) => v.name === name)) throw new Error(`${name} is not a library of the fixed package.`);
-    await refreshVendorSettings(true);
-    const next = new Set(offByInstance);
-    if (off) next.add(name); else next.delete(name);
-    await configStore().setConfig(CONFIG_KEY, JSON.stringify([...next].sort()));
-    offByInstance = next;
+/** Every mutation is based on the row read under the configuration store's advisory lock. */
+export async function mutateVendor(name: string, change: (entry: VendorDecision) => VendorDecision) {
+    const next = await configStore().mutateConfig(VENDOR_CONFIG_KEY, current => {
+        const state = vendorSettings(current);
+        const entry = change(state.entries[name] ?? { off: false });
+        return { ...state, entries: { ...state.entries, [name]: entry } };
+    });
+    settings = vendorSettings(next);
+    configured = true;
     refreshedAt = Date.now();
-    return [...next].sort();
 }
 
-/** For tests: forget the instance setting. */
 export function _resetVendorSettings(): void {
-    offByInstance = new Set();
+    configured = false;
+    settings = { version: 1, entries: {} };
     refreshedAt = 0;
 }
 
-export interface VendorStatus { name: string; major: number; offered: boolean; off: 'instance' | 'env' | null; problem: string | null }
-
-/** Every library of the fixed package with whether it is offered and, when not, why. */
-export function vendorStatuses(): VendorStatus[] {
-    const env = vendorsOffByEnv();
-    return VENDORS.map((v) => ({
-        name: v.name, major: v.major,
-        offered: vendorProblem(v) === null,
-        off: env.has(v.name) ? 'env' : offByInstance.has(v.name) ? 'instance' : null,
-        problem: vendorProblem(v),
-    }));
+export function vendorStatus(v: VendorEntry) {
+    const entry = settings.entries[v.name];
+    const release = installedRelease(v);
+    const off = vendorsOffByEnv().has(v.name) ? 'env' : entry?.off ? 'instance' : null;
+    const check = entry?.check;
+    return {
+        name: v.name, major: v.major, release, off, epoch: entry?.epoch ?? null,
+        offered: !off && allowed(v, entry), problem: vendorProblem(v),
+        previous: entry?.approved ?? v.shipped ?? null,
+        check: check && check.revision === release?.revision ? check : null,
+    };
 }
+export const vendorStatuses = () => VENDORS.map(vendorStatus);
 
-/** Why a vendor library cannot be used here, or null when it can. */
-export function vendorProblem(entry: VendorEntry): string | null {
+export function vendorProblem(entry: VendorEntry, disabled = disabledVendors(settings)): string | null {
     if (vendorsOffByEnv().has(entry.name)) return `${entry.name} is turned off on this server (STUDIO_APP_CODE_VENDORS_OFF).`;
-    if (offByInstance.has(entry.name)) return `${entry.name} is turned off on this server by its administrator.`;
-    if (!entry.inFrame) return `${entry.name} is not in the frame that draws code components yet.`;
-    const dir = packageDir(entry.typesPackage);
-    if (!dir) return `${entry.name} is not installed on this server.`;
-    if (majorOf(dir) !== entry.major) return `${entry.name} ${entry.major} is not installed on this server.`;
-    return null;
+    if (!installedRelease(entry)) return `${entry.name} has no verified installation on this server.`;
+    if (!disabled.has(entry.name)) return null;
+    if (settings.entries[entry.name]?.off) return `${entry.name} is turned off on this server by its administrator.`;
+    return `${entry.name} needs administrator approval for this exact release before it can be imported.`;
 }
 
-/** Every module name app code may import here. */
-export function frameModules(): string[] {
-    return [...CORE_MODULES, ...VENDORS.filter((v) => vendorProblem(v) === null).map((v) => v.name)];
+/** Every import name approved on this server. */
+export function frameModules(disabled = disabledVendors(settings)): string[] {
+    return [...CORE_MODULES, ...VENDORS.filter(v => vendorProblem(v, disabled) === null).map(v => v.name)];
 }
 
 /** The vendor libraries that are offered: name -> declaration file. */
-export function vendorTypes(): Record<string, string> {
+export function vendorTypes(packages: readonly string[] = frameModules()): Record<string, string> {
     const out: Record<string, string> = {};
     for (const v of VENDORS) {
-        if (vendorProblem(v) !== null) continue;
+        if (!packages.includes(v.name)) continue;
         const dir = packageDir(v.typesPackage);
         if (dir) out[v.name] = path.join(dir, v.typesFile);
     }
@@ -153,8 +142,15 @@ export function vendorTypes(): Record<string, string> {
 }
 
 /** The directories of the offered vendors' declarations. */
-export function vendorReadRoots(): string[] {
-    return VENDORS.filter((v) => vendorProblem(v) === null).map((v) => packageDir(v.typesPackage)).filter((d): d is string => typeof d === 'string');
+export function vendorReadRoots(packages: readonly string[] = frameModules()): string[] {
+    return VENDORS.filter((v) => packages.includes(v.name))
+        .flatMap((v) => [v.typesPackage, ...(v.typeDependencies ?? [])]).map(packageDir).filter((d): d is string => typeof d === 'string');
+}
+
+export function bundledVendors(packages: readonly string[]): Record<string, string> {
+    const entries: Record<string, string> = {};
+    for (const v of VENDORS) if (v.bundleEntry && packages.includes(v.name)) entries[v.name] = v.bundleEntry;
+    return entries;
 }
 
 /** A sentence for an import of a vendor that is not offered, or null when `spec` is no vendor. */

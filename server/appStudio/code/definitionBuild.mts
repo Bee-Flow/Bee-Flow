@@ -15,7 +15,7 @@ import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
 import { buildReactBlocks } from './reactBlockBuild.mts';
 import { expectedBuildId } from './buildWorker.mts';
 import { isObject } from './codeComponents.mts';
-import { buildAndPin, defaultCodeStore } from './codeTree.mts';
+import { buildAndPin, defaultCodeStore, hasEditableProject, pinnedTree } from './codeTree.mts';
 import { refreshVendorSettings } from './vendorPackage.mts';
 import { usesCode } from './publishGate.mts';
 import { buildRefusal } from './buildBudget.mts';
@@ -37,7 +37,7 @@ async function pinIsCurrent(def: Record<string, unknown>, ctx: DefinitionBuildCt
     const pin = isObject(def.code) ? def.code : {};
     if (typeof pin.build !== 'string' || pin.build !== expectedBuildId(def, ctx.dataModel ?? null)) return false;
     const build = await defaultCodeStore().getBuild(ctx.appId, pin.build);
-    if (!build) return false;
+    if (!build || build.treeHash !== pin.tree) return false;
     const bundle = build.status === 'ok' ? build.artifacts.bundle : undefined;
     const next: Record<string, unknown> = { ...pin };
     delete next.bundle;
@@ -58,7 +58,8 @@ export async function buildDefinitionCode(def: Record<string, unknown>, ctx: Def
             log().warn(`[app-code] build on save skipped for ${ctx.appId}: over the build budget`);
             return;
         }
-        await buildAndPin({ appId: ctx.appId, orgId, userId: ctx.userId, def, dataModel: ctx.dataModel ?? null });
+        const tree = hasEditableProject(def) ? pinnedTree(def) ?? undefined : undefined;
+        await buildAndPin({ appId: ctx.appId, orgId, userId: ctx.userId, def, dataModel: ctx.dataModel ?? null }, tree);
     } catch (e) {
         log().warn(`[app-code] build on save skipped for ${ctx.appId}: ${(e as Error)?.message ?? String(e)}`);
     }

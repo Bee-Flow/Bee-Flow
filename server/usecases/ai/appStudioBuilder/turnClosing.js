@@ -28,12 +28,16 @@ const { assistantEntry } = require('./turnRecord.mts');
 const { sendTurnLine } = require('./turnLine.mts');
 const { isBuilderTurn } = require('../../../appStudio/builderTools/builderTurnRights.mts');
 const { reportHeldForOwner } = require('./builderSaves.mts');
+const { allowsBuild } = require('./workMode.mts');
 
 /**
  * The loop's live state object (built in ./chatStream.js, written by ./buildLoop.js).
  * @typedef {{
  *   iter: number,
  *   lastFinalized: boolean,
+ *   answer?: string,
+ *   summary?: string,
+ *   draftResult?: import('./turnLine.mts').TurnLine,
  *   toolCallCount: number,
  *   mutatingToolCalls: number,
  *   validationErrorCount: number,
@@ -42,6 +46,7 @@ const { reportHeldForOwner } = require('./builderSaves.mts');
  *   proposedPlan: { planId?: string, plan?: unknown }|null,
  *   reviewQuestions: Array<{ id: string, prompt: string, options: string[], header?: string }>|null,
  *   heldChange: import('./heldChanges.mts').HeldChange|null,
+ *   canCorrect?: true,
  *   testRun?: import('./testReport.mts').TurnTestRun|null,
  *   lastPhaseIndex: number|null,
  *   lastValidation: { ok?: boolean, errors?: unknown[], warnings?: unknown[] }|null,
@@ -80,10 +85,18 @@ async function handleProposedPlan(turn, { draftWrap, send }) {
 /**
  * The auto-finalize net — see the note inside for the two exits it runs on.
  * @param {BuilderTurn} turn
- * @param {{ draftWrap: TurnDraft, iterationBudget: number, approvedPlanForTurn: ApprovedPlan|null, send: import('../builderShared').BuilderSend, sendError: (code: string, userMessage: string) => void, workMode?: string|null, locale?: string|null, proseParts?: string[] }} opts
+ * @param {{ draftWrap: TurnDraft, iterationBudget: number, approvedPlanForTurn: ApprovedPlan|null, send: import('../builderShared').BuilderSend, sendError: (code: string, userMessage: string) => void, workMode?: string|null, locale?: string|null, proseParts?: string[], failed?: boolean, compactAnswer?: boolean }} opts
  * @returns {Promise<{ continuation: Continuation|null, budgetExhausted: boolean }>}
  */
-async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode = null, locale = null, proseParts }) {
+async function runAutoFinalizeNet(turn, opts) {
+    const { draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode = null, locale = null, proseParts } = opts;
+    const { discardVisualTurn, finishVisualTurn } = require('./visualTurn.mts');
+    // Neither a staged edit nor exhausting the round budget can replace approval.
+    if (!allowsBuild(workMode, !!approvedPlanForTurn)) {
+        discardVisualTurn(turn, draftWrap);
+        return { continuation: null, budgetExhausted: false };
+    }
+    if (await finishVisualTurn(turn, opts)) return { continuation: null, budgetExhausted: false };
     // The auto-finalize net. It runs on exactly two exits:
     //  • the BUDGET ran out (iter reached iterationBudget) — the original
     //    net: a small model that produced a valid app and never got to
@@ -114,9 +127,7 @@ async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPl
     let budgetExhausted = false;
     const budgetOut = turn.iter >= iterationBudget;
     const builtAndEnded = turn.modelEndedTurn && turn.builtThisTurn && !approvedPlanForTurn;
-    // Never in Just advise (the app must stay as it is) or while a question
-    // card waits for the user's answer.
-    const netAllowed = workMode !== 'discuss' && !turn.reviewQuestions && !turn.heldChange;
+    const netAllowed = !turn.reviewQuestions && !turn.heldChange;
     if (netAllowed && !turn.lastFinalized && !turn.persistBroken && !turn.proposedPlan && draftWrap.appId && (budgetOut || builtAndEnded)) {
         const finalCheck = validateAppDefinition(draftWrap.def, {
             dataModel: draftWrap.dataModel,
@@ -205,13 +216,14 @@ async function persistTurnSnapshot(turn, {
                 brief: briefForSnapshot(draftWrap._turnMessage), // survives the HEAD trim of `messages`; undefined = no key
             };
             if (!turn.lastFinalized) {
-                if (approvedPlanForTurn) snapshotBody.approvedPlan = approvedPlanForTurn;
                 // Keep the pending plan around (proposed this turn, or still
-                // under review from a prior turn) until it is approved.
+                // under review from a prior turn) until it is approved. A
+                // previous plan's approval cannot carry over to a new card.
                 const pendingPlan = turn.proposedPlan
                     || (isApproval ? null : priorSnapshot?.pendingPlan)
                     || null;
                 if (pendingPlan) snapshotBody.pendingPlan = pendingPlan;
+                else if (approvedPlanForTurn) snapshotBody.approvedPlan = approvedPlanForTurn;
                 if (continuation) snapshotBody.continueToken = continuation.token;
                 // The design brief of this build (./designBrief.mts): written once, read again every turn.
                 if (draftWrap._designBrief) snapshotBody.designBrief = draftWrap._designBrief;

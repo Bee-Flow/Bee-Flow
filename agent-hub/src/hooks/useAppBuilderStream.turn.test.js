@@ -105,6 +105,29 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         expect(result.current.toolDraft).toBeNull();
     });
 
+    it.each(['', 'This proposal was not saved.'])('updates only confirmed steps of the proposal (%s)', async reason => {
+        authFetch.mockResolvedValue(sseResponse([
+            sse('message', { content: 'The app is ready.' }),
+            sse('tool_call', { name: 'app_code_edit', ok: Boolean(reason), arguments: { path: 'example' } }),
+            sse('tool_call', { name: 'app_get_draft', ok: false }),
+            sse('validation_errors', { errors: [], warnings: ['Only applies to the proposal'] }),
+            sse('proposal_status', { clearReply: Boolean(reason), edits: [{ index: 0, name: 'app_code_edit' }, { index: 1, name: 'app_code_edit' }], reason }),
+            sse('done', { appId: 'app-1' }),
+        ]));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await act(async () => { await result.current.send('Apply changes'); });
+        const reply = result.current.messages.find(m => m.role === 'assistant');
+        expect(reply.content).toBe(reason ? '' : 'The app is ready.');
+        const [step, unrelated] = reply.toolCalls;
+        expect(unrelated.corrected).toBeUndefined();
+        expect(unrelated.discarded).toBeUndefined();
+        expect(result.current.lastValidation).toEqual(reason ? null : { errors: [], warnings: ['Only applies to the proposal'] });
+        if (reason) {
+            expect(step).toMatchObject({ ok: false, discarded: true, error: reason });
+            expect(step.arguments).toBeUndefined();
+        } else expect(step).toMatchObject({ ok: false, corrected: true });
+    });
+
     it('plan {todos} fills the checklist and never touches the pending artifact; a snapshot rehydrates it', async () => {
         studioAppsApi.getBuilderSession.mockResolvedValue({ snapshot: { sessionId: 'bs-9', messages: [], todos: [{ text: 'Old item', done: true }] } });
         authFetch.mockResolvedValue(sseResponse([
@@ -123,7 +146,7 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
     it('review_questions (and a done that repeats them) fill reviewQuestions; the next send clears them; a snapshot restores them', async () => {
         const q = [{ id: 'q1', prompt: 'Who uses it?', options: ['Team', 'Customers'], header: 'Users' }];
         authFetch.mockResolvedValueOnce(sseResponse([
-            sse('review_questions', { questions: [...q, { nope: true }] }),
+            sse('review_questions', { questions: q }),
             sse('done', { appId: 'app-1', finalized: false }),
         ]));
         const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));

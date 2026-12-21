@@ -1,7 +1,7 @@
 /**
  * The code libraries of an organisation, as the build and the routes use them.
  *
- * A library is a set of .ts/.tsx files an organisation keeps once and its apps import by name:
+ * A library is a set of project files an organisation keeps once and its apps import by name:
  * `import { vat } from '@org/finance'` (a file of it: '@org/finance/rates'). An app does not follow
  * a library: it pins a RELEASE, `code.libraries = { finance: "sha256:<hex>" }`, the hash of the
  * release's content. A new release changes nothing in an app until its owner upgrades the pin,
@@ -24,19 +24,16 @@
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { OrgLibraryStore } from '../../stores/studioAppCode/orgLibraries.mts';
-import { isObject, isTreePath } from './codeComponents.mts';
+import { isObject } from './codeComponents.mts';
+import { codeFileRefusal, LIBRARY_DIR } from './projectFiles.mts';
+import { isLibraryName } from './libraryPins.mts';
+export { LIBRARY_DIR, GENERATED_NAMES } from './projectFiles.mts';
 
 export { canonLibraryPins, isLibraryName, libraryIdPart, libraryPinsOf, librariesPerApp, LIBRARY_PREFIX } from './libraryPins.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
-
-/** The folder a library's files take in a build; no tree path of an app may use it. */
-export const LIBRARY_DIR = '__lib';
-/** The names the build writes itself (buildWorker.mts ENV_FILE and CHECK_FILE, build.mjs ENTRY, the compiler config). */
-export const GENERATED_NAMES: readonly string[] = Object.freeze(['beeflow-env.d.ts', '__check.ts', '__bf_entry.ts', 'tsconfig.json']);
-const EXTENSIONS: readonly string[] = Object.freeze(['.ts', '.tsx']);
 
 export interface LibraryDiagnostic { file: string; line: number; col: number; code: string; source: string; message: string }
 
@@ -54,13 +51,7 @@ export function librariesPerOrg(): number {
 
 /** Why `path` with `text` cannot be a file of a library, or null. The rules of a file of an app's tree. */
 export function libraryFileRefusal(path: unknown, text: unknown): string | null {
-    if (!isTreePath(path)) return 'A path is relative and "/"-separated, without "." or ".." segments, such as rates.ts.';
-    if (!EXTENSIONS.some((ext) => path.endsWith(ext))) return `A library file ends in one of ${EXTENSIONS.join(', ')}.`;
-    if ([...path].some((c) => c.trim() === '')) return 'A path has no spaces.';
-    const reserved = path.split('/').find((seg) => GENERATED_NAMES.includes(seg) || seg === LIBRARY_DIR);
-    if (reserved) return `${reserved} is a name the build writes itself; pick another name.`;
-    if (typeof text !== 'string') return 'The text of a file is a string.';
-    return null;
+    return codeFileRefusal(path, text)?.error ?? null;
 }
 
 /** The files of a library as sent by a client: a list of { path, text } to a map; the first problem as a sentence. */
@@ -102,13 +93,22 @@ export async function resolveLibraries(input: { orgId: string | null; pins: Reco
     }
     const store = input.store ?? defaultStore();
     for (const name of names) {
+        if (!isLibraryName(name)) {
+            problems.push(problem('BF4003', 'A pinned library has an invalid name. Remove it and pin a release from this organisation.'));
+            continue;
+        }
         const release = await store.releaseFiles(input.orgId, name, input.pins[name]);
         if (!release) {
             problems.push(problem('BF4002', `The library "${name}" has no release ${input.pins[name].slice(0, 19)}… in this organisation. Pin a release that exists, or remove the library from this app.`));
             continue;
         }
         for (const [path, text] of Object.entries(release.files)) {
-            if (libraryFileRefusal(path, text) === null) files[`${libraryDir(name)}${path}`] = text;
+            const refusal = libraryFileRefusal(path, text);
+            if (refusal) {
+                problems.push(problem('BF4003', `The library "${name}" contains an invalid project file. ${refusal}`));
+                break;
+            }
+            files[`${libraryDir(name)}${path}`] = text;
         }
     }
     return { files, names, problems };

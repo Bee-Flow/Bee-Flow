@@ -1,0 +1,168 @@
+/* Only the app's navigation. These selectors never reach the canvas, custom
+   components or the viewer's account popup. The drawer inherits the same
+   properties through AppPortalScope. */
+.app-menu-right > .app-nav-sidebar {
+    order: 1;
+    border-right-width: 0;
+    border-left-width: 1px;
+}
+.app-nav-sidebar:not([data-collapsed]) { max-width: 46%; }
+.app-nav-sidebar:not([data-collapsed]) nav .app-nav-item-label { min-width: 0; }
+.app-nav-sidebar[data-collapsed] [data-app-brand] .truncate { display: none; }
+.app-nav-sidebar[data-collapsed] [data-app-brand] img { max-width: 32px; }
+.app-nav-sidebar .bfw-group[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.app-nav-sidebar .bfw-group[aria-expanded=false] svg:not(:last-child) { transform: none; }
+.app-menu-header [data-app-menu-trigger] button { max-width: 100%; }
+.app-menu-mobile :is(.app-nav-sidebar, .app-menu-header nav, .app-menu-header [data-app-nav-links]) { display: none; }
+.app-menu-mobile :is(.app-menu-corner, [data-app-menu-trigger]) { display: block; min-width: 0; }
+.app-menu-mobile .app-menu-bar { display: flex; justify-content: space-between; }
+.app-menu-mobile .app-menu-header { gap: 8px; padding-inline: 12px; }
+.app-menu-mobile .app-menu-header [data-app-brand] { max-width: 50%; }
+.app-menu-mobile .app-menu-header [data-app-brand] img { max-width: min(120px, 30vw); }
+.app-menu-has-bottom .bfw-bar .bfw-search { margin-right: auto; }
+.app-menu-bottom {
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    padding: 5px 6px max(5px, env(safe-area-inset-bottom, 0px));
+    gap: 3px;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-default);
+}
+.app-menu-bottom .app-nav-item {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 2px;
+    font-weight: 500;
+    font-size: 12px;
+}
+.app-menu-bottom .app-nav-item[aria-current] {
+    color: var(--app-primary-text);
+    background-color: var(--app-primary-soft);
+}
+.app-menu-painted :is(.app-nav-sidebar, .app-menu-header, .app-menu-bottom, .app-nav-drawer, .app-menu-header nav .app-nav-popup) {
+    background: var(--app-menu-bg, var(--bg-card));
+    color: var(--app-menu-text, var(--text-primary));
+}
+.app-menu-painted :is(.app-nav-sidebar, .app-menu-header, .app-nav-drawer, .app-menu-bottom)
+    :is(.app-nav-item, .app-menu-tab, .app-nav-group-label, .app-nav-mega-item, nav .app-nav-hover) {
+    color: var(--app-menu-text, var(--text-primary)) !important;
+}
+.app-menu-painted :is(.app-menu-tab, .app-menu-header nav .app-nav-hover, .app-nav-mega-item) {
+    box-shadow: none !important;
+}
+.app-menu-painted .app-nav-mega-item span[style],
+.app-menu-painted .app-menu-description { color: inherit !important; }
+.app-menu-painted .app-menu-description { opacity: .8; }
+.app-menu-painted :is(.app-nav-sidebar nav, .app-menu-header, .app-nav-drawer, .app-menu-bottom)
+    :is(.app-nav-item, .app-menu-tab, .app-nav-mega-item, nav .app-nav-hover, button.app-nav-group-label):hover {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.app-menu-painted :is(.app-nav-sidebar, .app-menu-header, .app-menu-bottom, .app-nav-drawer) :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+.app-menu-toolbar .bfw-bar {
+    background-color: var(--app-menu-bar-bg, var(--bg-card));
+    color: var(--app-menu-bar-text, var(--text-primary));
+}
+.app-menu-toolbar .bfw-path, .app-menu-toolbar .bfw-path strong { color: inherit; }
+.app-menu-groups :is(.app-nav-sidebar nav, .app-nav-drawer) .app-nav-group-label {
+    color: var(--app-menu-groups) !important;
+}
+.app-menu-case :is(.app-nav-sidebar, .app-nav-drawer) .app-nav-group-label {
+    text-transform: var(--app-menu-case);
+    letter-spacing: normal;
+}
+/* Treat measure nodes and live tabs identically to keep overflow accurate. */
+.app-menu-font :is(.app-nav-sidebar nav, .app-menu-header, .app-menu-bottom, .app-nav-drawer)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item span[style]) {
+    font-size: var(--app-menu-font);
+    line-height: 1.4;
+}
+.app-menu-font .app-menu-bottom .app-nav-item { font-size: min(var(--app-menu-font), 15px); }
+.app-menu-weight :is(.app-nav-sidebar nav, .app-menu-header, .app-menu-bottom, .app-nav-drawer)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item span[style]) {
+    font-weight: var(--app-menu-weight);
+}
+.app-menu-radius :is(.app-nav-sidebar nav, .app-menu-header, .app-menu-bottom, .app-nav-drawer)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item) { border-radius: var(--app-menu-radius); }
+.app-menu-density :is(.app-nav-sidebar nav, .app-menu-header, .app-nav-drawer)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item) {
+    padding-block: var(--app-menu-padding);
+    min-height: 30px;
+}
+.app-menu-density .app-nav-drawer .app-nav-item { min-height: 44px; }
+.app-menu-icon-size :is(.app-nav-sidebar nav, .app-menu-header nav, .app-nav-drawer, .app-menu-bottom, .app-menu-header [data-app-nav-links])
+    :is(.app-nav-item, .app-menu-tab, nav .app-nav-hover, .app-nav-mega-icon) > svg:first-child {
+    width: var(--app-menu-icon-size);
+    height: var(--app-menu-icon-size);
+}
+.app-menu-icons :is(.app-nav-sidebar nav, .app-menu-header, .app-nav-drawer, .app-menu-bottom)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item):not([aria-current], [data-active]) svg:first-child {
+    color: var(--app-menu-icons);
+}
+/* Collapsed controls and external-link warnings always retain an icon. */
+.app-menu-no-icons :is(.app-nav-sidebar:not([data-collapsed]) nav, .app-menu-header, .app-nav-drawer, .app-menu-bottom)
+    :is(.app-nav-item, .app-menu-tab, nav .app-nav-hover, .app-nav-group-label) > :is(svg, span[aria-hidden]):first-child:not([aria-label]),
+.app-menu-no-icons .app-nav-mega-icon,
+.app-menu-no-description .app-menu-description { display: none; }
+:is(.app-menu-mark-fill, .app-menu-mark-line, .app-menu-mark-outline) {
+    --app-menu-active-bg: transparent;
+    --app-menu-shadow: none;
+}
+.app-menu-mark-fill { --app-menu-active-bg: var(--app-menu-marker); }
+.app-menu-mark-line { --app-menu-shadow: inset 0 -3px 0 var(--app-menu-marker); }
+.app-menu-mark-outline { --app-menu-shadow: inset 0 0 0 2px var(--app-menu-marker); }
+.app-menu-mark-line .app-nav-sidebar { --app-menu-shadow: inset 3px 0 0 var(--app-menu-marker); }
+.app-menu-mark-line.app-menu-right .app-nav-sidebar { --app-menu-shadow: inset -3px 0 0 var(--app-menu-marker); }
+:is(.app-menu-mark-fill, .app-menu-mark-line, .app-menu-mark-outline)
+    :is(.app-nav-sidebar nav, .app-menu-header, .app-menu-bottom, .app-nav-drawer)
+    :is(.app-menu-tab, .app-nav-item, nav .app-nav-hover, .app-nav-mega-item):is([aria-current], [data-active]) {
+    background: var(--app-menu-active-bg) !important;
+    color: var(--app-menu-active, var(--app-menu-text, var(--text-primary))) !important;
+    box-shadow: var(--app-menu-shadow) !important;
+}
+.app-shell .app-nav-mega-item[aria-current] span[style] { color: inherit !important; }
+@media (forced-colors: active) {
+    .app-shell :is(.app-menu-tab, .app-nav-item, .app-nav-mega-item):is([aria-current], [data-active]) {
+        outline: 2px solid Highlight;
+        outline-offset: -3px;
+    }
+}
+
+.app-nav-sidebar .bfw-search {
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 6px;
+}
+.app-nav-sidebar .bfw-search, .app-menu-painted .app-menu-header .bfw-search {
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    color: inherit;
+    border-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+.app-nav-sidebar .bfw-search span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-nav-sidebar .bfw-search kbd {
+    color: inherit;
+    border-color: color-mix(in srgb, currentColor 32%, transparent);
+    background: transparent;
+}
+.app-menu-header .bfw-search, .app-nav-sidebar[data-collapsed] .bfw-search {
+    width: auto;
+    min-width: 32px;
+    padding: 6px 8px;
+    justify-content: center;
+}
+.app-menu-header .bfw-search :is(span,kbd),
+.app-nav-sidebar[data-collapsed] .bfw-search :is(span,kbd) { display: none; }
+.bfw-bar:not(:has(.bfw-search)) .bfw-path { margin-inline-end: auto; }
+.app-menu-painted :is(.app-nav-sidebar, .app-menu-header, .app-nav-drawer), .app-menu-toolbar .bfw-bar {
+    --app-nav-identity: currentColor;
+    --app-nav-badge: color-mix(in srgb, currentColor 12%, transparent);
+}

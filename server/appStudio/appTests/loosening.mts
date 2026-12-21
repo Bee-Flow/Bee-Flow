@@ -7,6 +7,7 @@
  * confirmed sentence of what the test is for, which would clear the confirmation. Pure.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import type { Obj, TestKind } from './testTypes.mts';
 import type { TestRow } from '../../stores/studioApp/tests.mts';
 
@@ -25,8 +26,23 @@ export function loosenedBy(kind: TestKind, saved: Obj, next: Obj): string[] | nu
 /** The AI's write of a saved test: the def it is checked against, and what it would store. */
 export type AiWrite = { def: Obj; target: Obj; name: string; spec: Obj; intent: string | null };
 
+/** A new, private proposal may fix just the accessible name of the one
+ * control the renderer could not use. Match the rest of the spec exactly,
+ * including all input values, placement, waits, expectations and step order. */
+function repairedLabel(saved: Obj, next: Obj, index: number): boolean {
+    const before = saved.journey;
+    if (!Array.isArray(before) || !Array.isArray(next.journey)) return false;
+    const step = before[index];
+    const replacement = next.journey[index];
+    const key = typeof step?.click === 'string' ? 'click' : 'fill';
+    if (typeof step?.[key] !== 'string' || typeof replacement?.[key] !== 'string') return false;
+    const journey = before.slice();
+    journey[index] = { ...step, [key]: replacement[key] };
+    return isDeepStrictEqual({ ...saved, journey }, next);
+}
+
 /** The refusal of an AI write that loosens the saved test `existing`, or null when it only adds. */
-export function loosenRefusal(kind: TestKind, existing: TestRow, write: AiWrite): Obj | null {
+export function loosenRefusal(kind: TestKind, existing: TestRow, write: AiWrite, failedDraftControl?: number): Obj | null {
     // Both specs as they run now: a step pinned by its stable id compares by the step's path.
     const read = (spec: Obj): Obj => (kind.asRun ? kind.asRun(write.def, write.target, spec) : spec);
     const saved = read(existing.spec);
@@ -41,6 +57,8 @@ export function loosenRefusal(kind: TestKind, existing: TestRow, write: AiWrite)
     const intentChanged = !!existing.confirmedBy && w.intent !== null && w.intent !== existing.intent;
     const changed = [...kind.changedParts(w.def, w.target, saved, w.spec), ...(intentChanged ? ['the confirmed intent'] : [])];
     if (!changed.length) return null;
+    if (failedDraftControl !== undefined && existing.kind === 'component' && !existing.confirmedBy
+        && (w.intent === null || w.intent === existing.intent) && repairedLabel(saved, w.spec, failedDraftControl)) return null;
     return {
         error: `This would change what the saved test "${w.name}" runs with (${changed.slice(0, 5).join(', ')}).`,
         _fixHint: 'Keep the scope, every saved mock answer and a confirmed intent as they are; you may add expectations and mocks of steps that had none. A person changes the rest in the Tests tab of the editor.',

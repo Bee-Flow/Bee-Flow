@@ -1,3 +1,4 @@
+import type { NewComponent } from '../code/appCodeApi';
 import { useCallback } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
@@ -5,6 +6,7 @@ import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { useAppEditor } from '../state/AppEditorContext';
 import { findNode, findScreen, insertNode } from '../state/definitionOps';
 import { buildNode } from './dnd';
+import { withNewComponent } from './componentPlacement';
 
 /**
  * Click-to-add, shared by the full ribbon and the compact bar. After the
@@ -43,17 +45,20 @@ export function addTarget(definition: AppDefinition | null, screenId: string | n
 export function useAddByClick(onCommit: ((def: AppDefinition) => void) | undefined) {
     const { t } = useTranslation();
     const { definition, screenId, selectedNodeId, streamLock, dispatch } = useAppEditor();
-    return useCallback((type: string, component?: string) => {
-        if (streamLock) return;
+    return useCallback((type: string, component?: string, created?: NewComponent) => {
+        if (streamLock || !onCommit) return false;
         const node = buildNode(type, component, t);
-        if (!node) return;
+        if (!node) return false;
         const { parentId, index } = addTarget(definition, screenId, selectedNodeId, type);
-        if (!parentId) return;
+        if (!parentId) return false;
 
-        const { def, nodeId } = insertNode(definition, { parentId, index, node });
-        if (!nodeId) return;
-        onCommit?.(def);
+        const project = withNewComponent(definition, created);
+        if (!project) return false;
+        const { def, nodeId } = insertNode(project, { parentId, index, node });
+        if (!nodeId) return false;
+        onCommit(def);
         dispatch({ type: 'select_node', nodeId });
         dispatch({ type: 'set_recent_ids', ids: [nodeId] });
+        return true;
     }, [t, definition, screenId, selectedNodeId, streamLock, dispatch, onCommit]);
 }

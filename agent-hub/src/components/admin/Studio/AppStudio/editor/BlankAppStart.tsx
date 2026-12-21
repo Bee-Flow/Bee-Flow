@@ -1,3 +1,6 @@
+import { componentTypeLabel } from './componentTypeText';
+import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
+import type { SectionDropZoneProps } from './Canvas.types';
 import { ArrowUpLeft, Database, Sparkles } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 
@@ -44,5 +47,47 @@ export default function BlankAppStart({ onCompose }: { onCompose: () => void }) 
                 {t('studio_workspace.start_by_hand', 'Or drag a component here to start by hand')}
             </span>
         </div>
+    );
+}
+
+/** While composing a new draft the controls are locked. The plan on the
+ * canvas and the live status in the conversation carry actual progress. */
+export function PreparingDraft() {
+    const { t } = useTranslation();
+    return (
+        <div className="flex w-full max-w-[410px] flex-col items-center gap-2 py-4 text-center">
+            <AppSketch />
+            <span className="text-lg font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
+                {t('studio_conversation.preparing_draft', 'Preparing your draft')}
+            </span>
+            <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
+                {t('studio_conversation.preparing_help', 'Your first screen will appear here. You can try it in Preview or select any part to adjust it in Edit.')}
+            </span>
+        </div>
+    );
+}
+
+// The quickest way out of a blank page, straight on the placeholder. They add
+// through exactly the same path as click-to-add in the ribbon.
+const STARTER_CHIPS = ['heading', 'text', 'button'];
+
+type Starters = Pick<SectionDropZoneProps, 'sectionId' | 'onAddStarter' | 'disabled'>;
+
+export function StarterChips({ sectionId, onAddStarter, disabled }: Starters) {
+    const { t } = useTranslation();
+    return (
+        <span className="flex flex-wrap items-center justify-center gap-1.5">
+            {STARTER_CHIPS.filter((type) => APP_COMPONENT_TYPES[type]).map((type) => (
+                <button
+                    key={type}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onAddStarter(sectionId, type)}
+                    className="rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-secondary)]"
+                >
+                    {t('studio_apps_edit.canvas.add_type', 'Add {type}', { type: componentTypeLabel(type, t).toLowerCase() })}
+                </button>
+            ))}
+        </span>
     );
 }

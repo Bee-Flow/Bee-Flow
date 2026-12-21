@@ -17,6 +17,7 @@
  */
 
 import { createRequire } from 'node:module';
+import type { Scope } from './release.mts';
 import type { AccessContract } from './accessContract.mts';
 import type { AppName } from './removedNames.mts';
 import type { Judgement } from './judge.mts';
@@ -30,7 +31,7 @@ export const ROUND_KIND = 'golive';
 /** `code`: only `no_renderer`, a test that cannot run on this server at all (a code, never free text). */
 export type ReportTest = { id: string; name: string; kind: string; revision: number; status: string; part: 'changed' | 'unchanged'; code?: 'no_renderer' };
 /** `definitionVersion`: the version of the draft the tests ran on, when the run says it. */
-export type RoundResult = { verdict: 'passed' | 'failed' | 'error' | 'infra' | 'not_run'; tests: ReportTest[]; retried: boolean; definitionVersion?: number };
+export type RoundResult = { verdict: 'passed' | 'failed' | 'error' | 'infra' | 'not_run'; tests: ReportTest[]; retried: boolean; definitionVersion?: number; releaseId?: string };
 
 type Obj = Record<string, unknown>;
 
@@ -98,7 +99,7 @@ export type RoundDeps = {
     /** The queue: a round is queued in the go-live lane and the worker runs it (./goLiveJob.mts). Absent: in place. */
     queue?: () => QueuePort;
     /** `onProgress` is told after each test, so the job row says how far the round is. */
-    runTests: (args: Obj, userId: string, onProgress?: (done: number, total: number) => void) => Promise<Obj>;
+    runTests: (args: Obj, userId: string, onProgress?: (done: number, total: number) => void, scope?: Scope) => Promise<Obj>;
     log: { warn(msg: string): void };
     /** How often the running round writes its job row (the store marks a silent job interrupted). */
     heartbeatMs?: number;
@@ -107,7 +108,7 @@ export type RoundDeps = {
 export type RoundRequest = {
     appId: string; ownerId: string; fingerprint: string; testCount: number;
     /** Who asked for the round, and the app's organisation: what the queued job carries to rebuild it. */
-    actorId?: string; orgId?: string | null;
+    actorId?: string; orgId?: string | null; scope?: Scope;
     revisions: Map<string, number>; affected: Set<string>;
     /** Saves the report; answers what the continuation needs. */
     onResult: (round: RoundResult) => Promise<void>;
@@ -121,13 +122,14 @@ export type RoundRequest = {
 const VERDICTS = new Set(['passed', 'failed', 'error', 'infra', 'not_run']);
 
 async function runOnce(req: RoundRequest, deps: RoundDeps, progress?: Progress): Promise<Omit<RoundResult, 'retried'>> {
-    const out = await deps.runTests({ appId: req.appId, tier: 'full' }, req.ownerId, progress?.told);
+    const out = await deps.runTests({ appId: req.appId, tier: 'full' }, req.ownerId, progress?.told, req.scope);
     if (typeof out.error === 'string') return { verdict: 'infra', tests: [] };
     const verdict = VERDICTS.has(String(out.verdict)) ? out.verdict as RoundResult['verdict'] : 'error';
     const tests = Array.isArray(out.tests) ? out.tests as Obj[] : [];
     return {
         verdict: tests.length ? verdict : 'passed', tests: reportTests(tests, req.revisions, req.affected),
         ...(typeof out.definitionVersion === 'number' ? { definitionVersion: out.definitionVersion } : {}),
+        ...(typeof out.releaseId === 'string' ? { releaseId: out.releaseId } : {}),
     };
 }
 
@@ -200,7 +202,7 @@ async function runRound(jobId: string, req: RoundRequest, deps: Pick<RoundDeps, 
  */
 export async function startFullRound(req: RoundRequest, deps: RoundDeps = defaultRoundDeps()): Promise<{ started: boolean; jobId: string | null; done: Promise<void> }> {
     if (deps.queue) {
-        const payload = { actorId: req.actorId ?? req.ownerId, fingerprint: req.fingerprint, testCount: req.testCount };
+        const payload = { actorId: req.actorId ?? req.ownerId, fingerprint: req.fingerprint, testCount: req.testCount, ...(req.scope ? { scope: req.scope } : {}) };
         const queued = await deps.queue().enqueue({ appId: req.appId, orgId: req.orgId ?? null, tableId: ROUND_TABLE, kind: ROUND_KIND, lane: 'golive', trigger: 'check', payload });
         return { started: !queued.existing, jobId: queued.jobId, done: Promise.resolve() };
     }
@@ -261,9 +263,9 @@ export function defaultRoundDeps(): RoundDeps {
     return {
         jobs: () => tableJobs.tableJobStore(),
         queue: () => (nodeRequire('../../stores/studioAppData/dataJobQueue.mts') as typeof import('../../stores/studioAppData/dataJobQueue.mts')).dataJobQueue(),
-        runTests: (args, userId, onProgress) => {
+        runTests: (args, userId, onProgress, checkScope) => {
             const tests = nodeRequire('../appTests/runTests.mts') as typeof import('../appTests/runTests.mts');
-            return tests.runTests(args, userId, { ...tests.defaultTestDeps(), ...(onProgress ? { onProgress } : {}) });
+            return tests.runTests(args, userId, { ...tests.defaultTestDeps(), checkScope, ...(onProgress ? { onProgress } : {}) });
         },
         log: nodeRequire('../../telemetry/log') as { warn(msg: string): void },
         heartbeatMs: tableJobs.HEARTBEAT_SECONDS * 1000,

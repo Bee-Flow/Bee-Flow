@@ -2,8 +2,8 @@
 'use strict';
 
 /**
- * Additions to the SERVER side of actions (schema version 3): the `guard` a server step may carry and the
- * `formula` kind of a run_automation input mapping. Each is optional, marked `since: 3`, appended at the END
+ * Additions to the SERVER side of actions: a step's guard and run_automation input formulas (version 3),
+ * and a transaction's retry key (version 9). Each is optional, marked with its version, appended at the END
  * of its kind's fields in actionSpecs.js and never written into a definition that does not use it.
  *
  * `guard` sits on every server kind the way `retry` and `onError` do (stepEnvelope.js): one field object,
@@ -17,8 +17,7 @@ const GUARD_FIELD = Object.freeze({
     envelope: true,
     description: 'Skip on false. '
         + 'The server evaluates this formula before the step. If false, empty or invalid, the step writes and sends nothing, returns null and the sequence continues. '
-        + 'Use it for a rule the browser must not be able to switch off, for example currentUser.roleKey == "manager" or form.amount <= 500. '
-        + 'A condition step decides in the browser, a guard decides on the server. '
+        + 'A browser condition can be skipped. Use a server guard such as currentUser.roleKey == "manager" or form.amount <= 500. '
         + 'It reads the roots a server step has (form, vars, item, index, value, params, currentUser, now, today), '
         + 'and screen, forms and actions only when the app sets serverScope to "wide". '
         + 'Only currentUser comes from the server: every other root is sent by the browser, so decide who may do something with currentUser, never with vars, form or actions. '
@@ -44,6 +43,14 @@ function extend(steps) {
         // A kind that came after version 3 brings its guard with it: the word is as new as the kind.
         if (spec.mutatesData) spec.fields = { ...spec.fields, guard: typeof spec.since === 'number' && spec.since > GUARD_FIELD.since ? { ...GUARD_FIELD, since: spec.since } : GUARD_FIELD };
     }
+    steps.transaction.fields = {
+        ...steps.transaction.fields,
+        idempotencyKey: {
+            type: 'binding', since: 9,
+            description: 'Retry key. Use a unique value per submission and transaction (1–200 characters). Keep it on retries. '
+                + 'After commit, reuse by the same app, viewer and action stops with transaction_duplicate before any writes or triggers.',
+        },
+    };
     // The mapping is a map of entries, not an enum: `values` names the kinds of an entry so the mark has
     // something to point at, and the base copy of the field keeps the two base kinds. The STEP only: a
     // bare run_automation action has no server scope to work a formula out in.

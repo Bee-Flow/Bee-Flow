@@ -91,11 +91,22 @@ describe('VersionHistoryModal', () => {
     it('saves the edits still waiting in this tab before it restores, so the entry kept first holds them', async () => {
         const user = userEvent.setup();
         const order: string[] = [];
-        const onFlush = vi.fn(async () => { order.push('flush'); return { ok: true }; });
+        const onFlush = vi.fn(async () => { order.push('flush'); return { ok: true, version: 4 }; });
         api.restoreVersion.mockImplementation(async () => { order.push('restore'); return { success: true, version: 5 }; });
         renderModal(onFlush);
         await restorePublication(user);
         await waitFor(() => expect(order).toEqual(['flush', 'restore']));
+        expect(api.restoreVersion).toHaveBeenCalledWith('app1', PUBLISHED.id, 4);
+    });
+
+    it('keeps the editor intact when another tab saved a newer revision', async () => {
+        const toastError = vi.spyOn(toast, 'error').mockReturnValue(0);
+        api.restoreVersion.mockRejectedValueOnce({ code: 'definition_changed' });
+        const { onServerDefinition } = renderModal();
+        await restorePublication(userEvent.setup());
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith('The draft changed. Reload the latest version before restoring.'));
+        expect(onServerDefinition).not.toHaveBeenCalled();
+        toastError.mockRestore();
     });
 
     it('restores nothing when those edits could not be saved, and says why in plain words', async () => {

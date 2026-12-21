@@ -11,8 +11,11 @@ and actions together. You can also start with your own data or a template and wo
 Bee Flow handles sign-in, data access, AI calls and publishing. When your organisation
 allows [code components](./apps-code.md#code-components), the builder can write
 complete React screens and place them in the app. You can use the app and refine it
-in plain language without opening the source. [Logic](./apps-logic.md) shows what
-happens when someone uses each control.
+in plain language without opening the source. [Design and reuse interactive
+parts](./apps-visual.md) explains how to select a part and change one placement
+or all of them. [Logic](./apps-logic.md) shows what happens when someone uses
+each control. [Business rules](./apps-rules.md) let you test and activate the
+conditions for saving data.
 
 URL: `/app/studio/apps` · end-users open a published app at `/app/apps/:id`.
 

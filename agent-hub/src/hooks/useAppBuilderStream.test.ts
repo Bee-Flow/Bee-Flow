@@ -205,8 +205,13 @@ describe('useAppBuilderStream — plan-first UX', () => {
         let resolveSnapshot: (...args: unknown[]) => unknown;
         asMock(studioAppsApi.getBuilderSession).mockReturnValue(new Promise((r) => { resolveSnapshot = r; }));
         asMock(authFetch).mockResolvedValue(sseResponse([
+            sse('builder_session', { sessionId: 'live', appId: 'app-1' }),
+            sse('plan', { planId: 'current', plan: { title: 'Current plan' } }),
+            sse('plan', { todos: [{ text: 'Current task' }] }),
+            sse('checkpoint', { versionId: 7 }),
+            sse('validation_errors', { errors: ['Current issue'] }),
             sse('message', { content: 'On it.' }),
-            sse('done', { appId: 'app-1', finalized: true }),
+            sse('done', { appId: 'app-1', awaitingPlan: true }),
         ]));
         const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
 
@@ -214,13 +219,53 @@ describe('useAppBuilderStream — plan-first UX', () => {
         expect(result.current.messages[0]).toEqual(expect.objectContaining({ role: 'user', content: 'Add a button' }));
 
         await act(async () => {
-            resolveSnapshot({ snapshot: { sessionId: 'bs-old', messages: [{ role: 'user', content: 'Make me a tracker' }] } });
+            resolveSnapshot({ snapshot: {
+                sessionId: 'bs-old', messages: [{ role: 'user', content: 'Make me a tracker' }],
+                pendingPlan: { planId: 'old', plan: { title: 'Old plan' } }, teamPlan: { planId: 'old' },
+                reviewQuestions: [{ id: 'old', prompt: 'Earlier question', options: ['A', 'B'] }],
+                checkpoints: [{ versionId: 2 }], todos: [{ text: 'Old task' }], lastValidation: { errors: ['Old issue'] },
+            } });
         });
 
         // The restored history lands IN FRONT of the live turn, never over it.
         expect(result.current.messages.map((m) => m.content)).toEqual([
             'Make me a tracker', 'Add a button', 'On it.',
         ]);
+        expect(result.current).toMatchObject({
+            sessionId: 'live', pendingPlan: { planId: 'current' }, waitingTeamPlan: null, reviewQuestions: null,
+            checkpoints: [{ versionId: 7 }], todos: [{ text: 'Current task' }], lastValidation: { errors: ['Current issue'] },
+        });
+    });
+
+    it('keeps supported screenshots from the session and the live reply, including the default PNG format', async () => {
+        const saved = { kind: 'image', dataUrl: 'data:image/jpeg;base64,QQ' };
+        asMock(studioAppsApi.getBuilderSession).mockResolvedValue({
+            snapshot: { messages: [saved, { kind: 'image', dataUrl: 'other.png' }] },
+        });
+        asMock(authFetch).mockResolvedValue(sseResponse([
+            sse('image', { data: 'AAAA', caption: 'Latest' }),
+            sse('image', { data: 'AAAA', mimeType: 'text/plain' }),
+            sse('done', { appId: 'app-1' }),
+        ]));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await waitFor(() => expect(result.current.messages).toEqual([saved]));
+        await act(async () => { await result.current.send('Show the screen'); });
+        expect(result.current.messages.filter(m => m.kind === 'image')).toEqual([
+            saved, { kind: 'image', dataUrl: 'data:image/png;base64,AAAA', caption: 'Latest' },
+        ]);
+    });
+
+    it('never counts a draft of another app as a landed edit', async () => {
+        const onDraft = vi.fn();
+        const plan = { planId: 'current', plan: { title: 'Orders' } };
+        asMock(authFetch).mockResolvedValue(sseResponse([
+            sse('draft', { appId: 'another-app', version: 5, definition: { screens: [] } }),
+            sse('error', { message: 'Please retry.' }),
+        ]));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1', onDraft }));
+        await act(async () => { await result.current.send({ plan: { ...plan, action: 'approve' } }); });
+        expect(onDraft).not.toHaveBeenCalled();
+        expect(result.current.pendingPlan).toEqual(plan);
     });
 
     it('rehydrates a pending plan and checkpoints from the session snapshot', async () => {

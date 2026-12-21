@@ -78,7 +78,11 @@ export function checkAppPolicyChange(current: unknown, next: unknown, actor: 'pe
 
 export type ConfigPort = { getConfig(key: string): Promise<unknown>; setConfig(key: string, value: unknown): Promise<unknown> };
 
-const configStore = (): ConfigPort => nodeRequire('../../stores/configStore') as ConfigPort;
+// Take the same per-key transaction lock as publication, including the first time a minimum is set.
+const configStore = (): ConfigPort => {
+    const config = nodeRequire('../../stores/configStore') as typeof import('../../stores/configStore.js');
+    return { getConfig: config.getConfigFresh, setConfig: (key, value) => config.mutateConfig(key, () => value) };
+};
 
 // The prefix lives with the other per-organisation keys, so a deleted organisation takes its minimum along.
 const { APP_GOLIVE_CONFIG_KEY_PREFIX: CONFIG_KEY_PREFIX } = nodeRequire('../../stores/lib/orgConfigKeyPrefixes') as { APP_GOLIVE_CONFIG_KEY_PREFIX: string };

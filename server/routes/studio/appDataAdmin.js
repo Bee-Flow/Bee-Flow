@@ -8,8 +8,10 @@
 
 const log = require('../../telemetry/log');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
+const { isAssignableRole } = require('../../stores/studioAppData/roleAssignment.mts');
 const rlsGateway = require('../../appStudio/rlsGateway');
-const { validateDataModel, canonicalizeIndexRefs } = require('../../appStudio/dataModel');
+const { previewRuleChanges } = require('../../stores/studioAppData/rulePreview.mts');
+const { validateDataModel, canonicalizeIndexRefs, withNeededVersion } = require('../../appStudio/dataModel');
 const { loadOwnedApp, handleErr } = require('./appDataContext');
 const { sessionUser } = require('../../core/http/sessionUser');
 const { bestEffort } = require('../../utils/bestEffort');
@@ -192,14 +194,18 @@ async function putSchema(req, res) {
         if (isDataModelNewer(body.model)) return res.status(422).json(dataModelNewerBody(body.model));
         // An index that still names a removed field must not refuse the save of that removal.
         // A measure or calendar made by hand is stored as the builder stores it (measureSave.mts).
-        const model = canonicalMeasureSave(canonicalizeIndexRefs(body.model).model);
+        const canonical = canonicalMeasureSave(canonicalizeIndexRefs(body.model).model);
+        const model = body.model.businessRules ? withNeededVersion(canonical) : canonical;
 
         // Shape validation first, then every declared rowFilter must translate to
         // the bounded SQL subset (the ONLY free-form input a data model carries).
         const { errors } = validateDataModel(model);
         const { errors: rowFilterErrors, warnings: rowFilterWarnings } = rowFilterCheck(model);
         const allErrors = [...errors, ...rowFilterErrors];
-        if (allErrors.length) return res.status(422).json({ error: 'Data model failed validation', errors: allErrors });
+        if (allErrors.length) return res.status(422).json({
+            error: 'Data model failed validation', errors: allErrors,
+            ...(body.model.businessRules ? { code: 'business_rule_invalid' } : {}),
+        });
         // A new or changed link to a Studio table needs the saver's own grade on that table.
         const linkRefused = await require('../../appStudio/linkedTables').linkRefusal({ model, appId: app.id, ownerId: app.userId, saverId: sessionUser(req).id });
         if (linkRefused) return res.status(linkRefused.status).json(linkRefused.body);
@@ -218,13 +224,18 @@ async function putSchema(req, res) {
                 migrationRefusal(res, { conversionUnsupported: true, conversions: preview.report.unsupported });
                 return;
             }
-            return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report });
+            const rulePreview = body.model.businessRules && sessionUser(req).id === app.userId
+                ? await previewRuleChanges(app, model, studioAppDataStore.getDataModel)
+                : undefined;
+            return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report, rulePreview });
         }
         const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion : null;
         const goLive = { acks: body.goLiveAcks || [], reasons: body.removedNameReasons || [], actorId: sessionUser(req).id };
-        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible, goLive });
+        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, {
+            expectedVersion, convertTypes: true, onUnconvertible, goLive, activateBusinessRules: body.activateBusinessRules === true,
+        });
         if (migrationRefusal(res, result)) return;
-        if (result.invalid) return res.status(422).json({ error: 'Data model failed validation', errors: result.errors });
+        if (result.invalid) return res.status(422).json({ error: 'Data model failed validation', code: result.code, errors: result.errors });
         if (result.notFound) return res.status(404).json({ error: 'App not found' });
         if (result.conflict) {
             return res.status(409).json({
@@ -253,6 +264,7 @@ async function putSchema(req, res) {
 
         res.json({
             success: true, version: result.version, report: result.report,
+            ...(body.activateBusinessRules && result.model ? { model: result.model } : {}),
             // The save rewrote the definition (what it refers to changed): the editor adopts and
             // draws it, so it goes through the code switch of the app's organisation.
             ...('definitionVersion' in result && typeof result.definitionVersion === 'number'
@@ -339,7 +351,7 @@ async function addMember(req, res) {
         const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
         const modelRoles = (meta && meta.model && Array.isArray(meta.model.roles)) ? meta.model.roles : [];
         const validRoles = [...new Set([
-            ...modelRoles.map(/** @param {{ key?: string } | null} r */ (r) => r && r.key).filter(/** @param {string} k */ (k) => typeof k === 'string' && k),
+            ...modelRoles.map(/** @param {{ key?: string } | null} r */ (r) => r && r.key).filter(isAssignableRole),
             'member',
         ])];
         if (!validRoles.includes(roleKey)) {

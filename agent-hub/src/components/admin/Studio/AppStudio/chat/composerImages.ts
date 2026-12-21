@@ -2,6 +2,8 @@ import type { StagedImage } from './TranscriptItems';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { readAsDataUrl, resizeImageForUpload } from '@/utils/imageResize';
 import { logger } from '@/utils/logger';
+import { IMAGE_MIME_ALLOWLIST, MAX_IMAGES_PER_TURN, MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_TURN, dataUrlBytes } from '@/hooks/appBuilderStream/images';
+export { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_TURN, dataUrlBytes } from '@/hooks/appBuilderStream/images';
 
 /** A staged image with what the size and type checks measured. */
 interface PreparedImage extends StagedImage {
@@ -20,32 +22,6 @@ type StageResult = { error: string; image?: undefined } | { error?: undefined; i
 interface ImageTransfer {
     items?: ArrayLike<{ kind?: unknown; type?: unknown; getAsFile?: () => File | null }> | null;
     files?: ArrayLike<File> | null;
-}
-
-/**
- * Staging images for the AI builder composer — paste (Ctrl+V of a screenshot,
- * the primary path) and the attach button share this one code path.
- *
- * These limits MIRROR the server's (routes/ai/appStudioBuilder.js). They exist
- * so the user finds out in the composer instead of after a 5MB upload — the
- * server is the control, this is the courtesy.
- */
-const IMAGE_MIME_ALLOWLIST = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-export const IMAGE_ACCEPT_ATTR = IMAGE_MIME_ALLOWLIST.join(',');
-export const MAX_IMAGES_PER_TURN = 4;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-// All images of one turn together, decoded. The server refuses a turn above
-// this with a 400 — after the composer has already cleared them — so it is
-// checked while staging. composerImages.test.ts pins it to the server's value.
-export const MAX_IMAGE_BYTES_PER_TURN = 12 * 1024 * 1024;
-
-/** Decoded byte length of a base64 data URL's payload (no buffer allocated). */
-export function dataUrlBytes(dataUrl: string): number {
-    const comma = typeof dataUrl === 'string' ? dataUrl.indexOf(',') : -1;
-    if (comma < 0) return 0;
-    const b64 = dataUrl.slice(comma + 1);
-    const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
-    return Math.floor((b64.length * 3) / 4) - pad;
 }
 
 const isImageFile = (f: { type?: unknown } | null | undefined): boolean => !!f && typeof f.type === 'string' && f.type.startsWith('image/');

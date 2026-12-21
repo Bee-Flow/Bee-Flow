@@ -149,7 +149,7 @@ const TOOL_SCHEMAS_PART_2 = [
                     },
                     roleMapping: {
                         type: 'object',
-                        description: 'How viewers get a role: default = the role every org member gets when not mapped explicitly (a role key); byGroup = { [groupName]: roleKey }.',
+                        description: 'Set byGroup to { [groupName]: roleKey } and default to the role key for other viewers, or "" for no access. The "owner" label can describe the app owner. Never assign it to a group or use it as the default.',
                         properties: {
                             default: { type: 'string' },
                             byGroup: { type: 'object' },

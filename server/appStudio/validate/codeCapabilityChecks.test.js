@@ -143,3 +143,18 @@ test('the reach policy: outbound steps through calls, wirings, and what a change
     assert.deepEqual(publicComponents(pub), ['OrderTimeline']);
     assert.match(codeWidening(local, pub)[0], /public/);
 });
+
+test('a variable read only through a screen counts as used and still checks its declared type', () => {
+    const def = appWith({
+        decl: { vars: { filter: { type: 'string' } } },
+        placement: { vars: { filter: 'saved' } },
+        extra: { variables: [{ name: 'saved', type: 'text' }, { name: 'other', type: 'number' }] },
+    });
+    const check = validateAppDefinition(def, { dataModel: ORDERS_MODEL });
+    assert.deepEqual(check.errors, []);
+    const unused = check.warnings.filter(item => item.code === 'variable.unused');
+    assert.equal(unused.length, 1);
+    assert.match(unused[0].message, /"other"/);
+    def.variables[0].type = 'number';
+    assert.ok(errorsOf(def).includes('code_component.var_mismatch'));
+});

@@ -1,7 +1,10 @@
+import { menuAppearance } from '@shared/appDefinition/menuAppearance.mts';
 import useContainerWidth from '@/components/shared/useContainerWidth';
 import { appDesignProps, NAV_STYLES, NAV_DEFAULT_STYLE, type AppDesign } from './appDesign';
 import './app-tokens.css';
-import WorkspaceBar from './shell/WorkspaceBar';
+import WorkspaceBar, { MenuSearch } from './shell/WorkspaceBar';
+import { menuDesign } from './shell/menuAppearance';
+import './shell/menuAppearance.css';
 import { roleAllows } from './roleGate';
 import Brand from './shell/Brand';
 import MobileNav from './shell/MobileNav';
@@ -49,7 +52,7 @@ import type React from 'react';
  */
 
 interface ShellDefinition extends NavDefinition {
-    nav?: { groups?: NonNullable<NavDefinition['nav']>['groups']; style?: string; };
+    nav?: { groups?: NonNullable<NavDefinition['nav']>['groups']; style?: string; appearance?: unknown };
     design?: AppDesign;
     meta?: AppDefinition['meta'];
     theme?: Record<string, string>;
@@ -79,146 +82,118 @@ function secondaryItems(items: ReturnType<typeof shellOptions>['items']) {
     return items.filter(item => !top.has(item));
 }
 
-export default function AppShell({
-    definition,
-    screenId,
-    onNavigate,
-    viewer = null,
-    appId = null,
-    onExit = null,
-    previewRole = null,
-    editorSidebar,
-    children,
-}: AppShellProps) {
-    const screens = definition?.screens || [];
-    const activeScreen = screens.find((s) => s.id === screenId && roleAllows(s, previewRole)) || null;
+function shellState({ definition, previewRole, screenId }: AppShellProps) {
     const model = navModel(definition, previewRole);
-    const showNav = model.flat.length > 1;
-    const navStyle = NAV_STYLES.includes(definition?.nav?.style)
-        ? ((definition as ShellDefinition).nav as { style?: string; }).style
-        : NAV_DEFAULT_STYLE;
-    // Measure the shell, which can be much narrower than the window when embedded.
-    // Automatic folding never replaces the viewer's saved preference for larger screens.
-    const workspace = navStyle === 'workspace';
-    const [shellRef, width] = useContainerWidth(navStyle === 'sidebar' || workspace);
-    const narrow = width !== null && width < 880;
-    // Design layer (App Design v2) — identity in, nothing out.
-    const design = appDesignProps(definition);
-
-    const rootClass = (layout: string) =>
-        `app-shell flex ${layout} w-full h-full min-h-0${design.className ? ` ${design.className}` : ''}`;
-    const rootStyle = {
-        ...themeVars(definition?.theme),
-        ...design.style,
-        background: CANVAS_GROUND,
-        color: 'var(--text-primary)',
-    };
-    const appearance = definition?.theme?.appearance || 'auto';
-
-    /*
-     * `flex flex-col` on <main> so a full-height renderer and a sibling banner
-     * (ConnectionsPreflight) share the box instead of the banner pushing
-     * 100%-of-main past the bottom. Harmless for a normal screen.
-     */
-    const main = <main className="flex flex-col flex-1 min-h-0 overflow-auto"><AppCustomCss definition={definition} appId={appId} /><AppKbNotice definition={definition} />{children}</main>;
-
-    // The shell options (schema 3, shell/shellOptions.ts); an app without them gets none of these parts.
     const opts = shellOptions(definition, previewRole);
-    const footer = <ShellFooter text={opts.footerText} />;
-    const corner = (withNav: boolean) => (
-        <ShellCorner model={withNav ? model : null} activeScreen={activeScreen} onNavigate={onNavigate} viewer={viewer} onExit={onExit} items={withNav ? opts.items : []} />
-    );
+    const look = menuAppearance(definition?.nav?.appearance);
+    const showNav = model.flat.length > (look.showSingle ? 0 : 1);
+    const style = definition?.nav?.style;
+    const navStyle = NAV_STYLES.includes(style) ? style : NAV_DEFAULT_STYLE;
+    const workspace = navStyle === 'workspace';
+    const sidebar = workspace || navStyle === 'sidebar' || navStyle === 'rail';
+    const activeScreen = model.flat.find(s => s.id === screenId)
+        || definition?.screens?.find(s => s.id === screenId && roleAllows(s, previewRole)) || null;
+    return { model, opts, look, navStyle, workspace, sidebar, activeScreen, showNav };
+}
 
-    // nav.style 'none': no navigation chrome, only the corner with the viewer's menu.
-    if (opts.none) {
-        return (
-            <div className={rootClass('flex-col relative')} data-app-appearance={appearance} style={rootStyle} data-app-shell-none="true">
-                {corner(false)}
-                {main}
-                {footer}
-            </div>
-        );
+function useShellState(props: AppShellProps) {
+    const state = shellState(props);
+    const { workspace, opts, look, showNav } = state;
+    const { editorSidebar } = props;
+    const [shellRef, width] = useContainerWidth();
+    const mobile = width !== null && (width < 640 || (workspace && !opts.headerHidden && width <= 740));
+    const narrow = width !== null && width < 880 && look.initialState !== 'expanded';
+    const collapsedDefault = narrow || editorSidebar ? narrow || look.initialState === 'collapsed' : undefined;
+    const bottom = mobile && !opts.none && !opts.headerHidden && look.mobile === 'bottom'
+        && (showNav || opts.items.length > 0);
+    return { ...state, shellRef, mobile, bottom, collapsedDefault };
+}
+
+type ShellState = ReturnType<typeof useShellState>;
+
+function shellProps(definition: ShellDefinition | null, state: ShellState) {
+    const design = appDesignProps(definition);
+    const theme = themeVars(definition?.theme);
+    const menu = menuDesign(state.look, theme['--app-primary']!, state.mobile, state.bottom);
+    const className = [
+        'app-shell flex w-full h-full min-h-0', state.sidebar ? 'flex-row' : 'flex-col',
+        state.workspace && 'app-workspace', design.className, menu.className,
+    ].filter(Boolean).join(' ');
+    return {
+        className,
+        'data-app-appearance': definition?.theme?.appearance || 'auto',
+        'data-app-shell-none': state.opts.none || undefined,
+        style: { ...theme, ...design.style, ...menu.style, background: CANVAS_GROUND, color: 'var(--text-primary)' },
+    };
+}
+
+type HeaderProps = AppShellProps & { state: ShellState; search?: React.ReactNode };
+
+function ShellHeader({ state, search, definition, viewer = null, onExit = null, onNavigate, screenId, editorSidebar }: HeaderProps) {
+    const { workspace, opts, sidebar, model, activeScreen, bottom } = state;
+    const mobileProps = { model, activeScreen, onNavigate, items: opts.items };
+    if (opts.none || opts.headerHidden) {
+        const corner = <ShellCorner {...mobileProps} viewer={viewer} onExit={onExit}
+            model={opts.none ? null : model} items={opts.none ? [] : opts.items} />;
+        return sidebar ? <div className="app-menu-corner sm:hidden">{corner}</div> : corner;
     }
-
-    if (workspace || navStyle === 'sidebar' || navStyle === 'rail') {
-        return (
-            <div ref={shellRef} className={rootClass(workspace ? 'flex-row app-workspace' : 'flex-row')} data-app-appearance={appearance} style={rootStyle}>
-                <NavSidebar
-                    definition={definition}
-                    model={model}
-                    screenId={screenId}
-                    onNavigate={onNavigate}
-                    viewer={workspace && !opts.headerHidden ? null : viewer}
-                    workspace={workspace}
-                    appId={appId}
-                    onExit={onExit}
-                    railed={navStyle === 'rail'}
-                    items={workspace && !opts.headerHidden ? secondaryItems(opts.items) : opts.items}
-                    collapsedDefault={editorSidebar || narrow ? narrow : undefined}
-                />
-                <div className={`flex flex-col flex-1 min-w-0 min-h-0${opts.headerHidden ? ' relative' : ''}`}>
-                    {opts.headerHidden ? <div className="sm:hidden">{corner(true)}</div> : workspace ? (
-                        <WorkspaceBar model={model} screen={activeScreen} items={opts.items} viewer={viewer}
-                            onNavigate={onNavigate} onExit={onExit} editor={editorSidebar} />
-                    ) : (
-                        <MobileNav
-                            variant="bar"
-                            model={model}
-                            activeScreen={activeScreen}
-                            onNavigate={onNavigate}
-                            brand={<Brand definition={definition} />}
-                            items={opts.items}
-                        />
-                    )}
-                    {main}
-                    {footer}
-                </div>
-            </div>
-        );
+    if (workspace) {
+        return <WorkspaceBar model={model} screen={activeScreen} items={opts.items} viewer={viewer}
+            onNavigate={onNavigate} onExit={onExit} editor={editorSidebar} bottom={bottom} search={search} />;
     }
-
-    // nav.header 'hidden': no top bar; the corner carries the screen menu and the viewer's menu.
-    if (opts.headerHidden) {
-        return (
-            <div className={rootClass('flex-col relative')} data-app-appearance={appearance} style={rootStyle}>
-                {corner(true)}
-                {main}
-                {footer}
-            </div>
-        );
+    if (sidebar) {
+        return <MobileNav {...mobileProps} variant="bar" brand={<Brand definition={definition} />}
+            search={search} hideTrigger={bottom} showSingle={state.look.showSingle} viewer={state.mobile ? viewer : null} onExit={onExit} />;
     }
+    return <TopNav state={state} search={search} definition={definition} onNavigate={onNavigate} screenId={screenId} viewer={viewer} onExit={onExit} />;
+}
 
+function TopNav({ state, definition, search, onNavigate, screenId, viewer = null, onExit }: HeaderProps) {
+    const { model, activeScreen, opts, showNav, navStyle, bottom } = state;
     return (
-        <div className={rootClass('flex-col')} data-app-appearance={appearance} style={rootStyle}>
-            <header
-                className="flex items-center gap-4 border-b px-4 shrink-0 [border-color:var(--border-default)]! [background:var(--bg-card)]"
-            >
-                <Brand definition={definition} />
-                {showNav ? (
-                    // 'mega' without groups has nothing to open, so it renders
-                    // as the tab row it would otherwise be hiding.
-                    navStyle === 'mega' && model.groups.length ? (
-                        <NavMega model={model} screenId={screenId} onNavigate={onNavigate} />
-                    ) : (
-                        <NavTabs screens={model.flat} screenId={screenId} onNavigate={onNavigate} />
-                    )
-                ) : null}
-                <NavLinks variant="bar" items={opts.items} screenId={screenId} onNavigate={onNavigate} />
-                <div className="ml-auto flex items-center gap-2 shrink-0">
-                    {showNav || opts.items.length ? (
-                        <MobileNav
-                            variant="inline"
-                            model={model}
-                            activeScreen={activeScreen}
-                            onNavigate={onNavigate}
-                            items={opts.items}
-                        />
-                    ) : null}
-                    <UserMenu viewer={viewer} onExit={onExit} direction="down" />
-                </div>
-            </header>
-            {main}
-            {footer}
+        <header className="app-menu-header flex items-center gap-4 border-b px-4 shrink-0 [border-color:var(--border-default)]! [background:var(--bg-card)]">
+            <Brand definition={definition} />
+            {showNav && (navStyle === 'mega' && model.groups.length ? (
+                <NavMega model={model} screenId={screenId} onNavigate={onNavigate} />
+            ) : <NavTabs screens={model.flat} screenId={screenId} onNavigate={onNavigate} />)}
+            {search}
+            <NavLinks variant="bar" items={opts.items} screenId={screenId} onNavigate={onNavigate} />
+            <div className="ml-auto flex items-center gap-2 min-w-0">
+                {!bottom && (showNav || opts.items.length > 0) && <MobileNav model={model} activeScreen={activeScreen} onNavigate={onNavigate} items={opts.items} />}
+                <UserMenu viewer={viewer} onExit={onExit} direction="down" />
+            </div>
+        </header>
+    );
+}
+
+export default function AppShell(props: AppShellProps) {
+    const { definition, screenId, onNavigate, viewer = null, appId, onExit, children } = props;
+    const state = useShellState(props);
+    const { shellRef, model, opts, look, navStyle, workspace, sidebar, activeScreen, bottom, collapsedDefault } = state;
+    const search = !opts.none && !opts.headerHidden && (look.showSearch ?? workspace)
+        ? <MenuSearch model={model} items={opts.items} onNavigate={onNavigate} editor={props.editorSidebar} /> : null;
+    const searchInSide = sidebar && !workspace && !state.mobile;
+    // Keep the content column and main at the same place in the React tree. Switching
+    // menu layout in Studio must not recreate the running project or discard form input.
+    return (
+        <div ref={shellRef} {...shellProps(definition, state)}>
+            {sidebar && <NavSidebar
+                definition={definition} model={model} screenId={screenId} onNavigate={onNavigate}
+                viewer={workspace && !opts.headerHidden ? null : viewer}
+                workspace={workspace} appId={appId} onExit={onExit} railed={navStyle === 'rail'}
+                items={workspace && !opts.headerHidden ? secondaryItems(opts.items) : opts.items}
+                collapsedDefault={collapsedDefault} look={look} search={searchInSide ? search : null}
+            />}
+            <div className={`flex flex-col flex-1 min-w-0 min-h-0${opts.headerHidden || opts.none ? ' relative' : ''}`}>
+                <ShellHeader {...props} state={state} search={searchInSide ? null : search} />
+                <main className="flex flex-col flex-1 min-h-0 overflow-auto">
+                    <AppCustomCss definition={definition} appId={appId} />
+                    <AppKbNotice definition={definition} />
+                    {children}
+                </main>
+                <ShellFooter text={opts.footerText} />
+                {bottom && <MobileNav variant="bottom" model={model} activeScreen={activeScreen} onNavigate={onNavigate} items={opts.items} />}
+            </div>
         </div>
     );
 }

@@ -32,6 +32,7 @@ export type TestRow = {
     spec: Record<string, unknown>; revision: number; origin: TestOrigin; intent: string | null;
     confirmedBy: string | null; confirmedAt: string | null; touch: Record<string, unknown> | null;
     lastStatus: string | null; lastRunAt: string | null; lastRunId: string | null;
+    lastRelease?: { fingerprint: string; revision: number } | null;
     createdBy: string | null; updatedBy: string | null; createdAt: string | null; updatedAt: string | null;
 };
 
@@ -61,12 +62,14 @@ const json = (v: unknown): Record<string, unknown> | null => {
 const originOf = (v: unknown): TestOrigin => (TEST_ORIGINS.includes(v as TestOrigin) ? v as TestOrigin : 'person');
 
 function toTest(row: Record<string, unknown>): TestRow {
+    const last = json(row.last_release);
     return {
         id: String(row.id), appId: String(row.app_id), kind: String(row.kind), target: json(row.target) ?? {},
         targetKey: String(row.target_key), name: String(row.name), spec: json(row.spec) ?? {},
         revision: Number(row.revision ?? 1), origin: originOf(row.origin), intent: text(row.intent),
         confirmedBy: text(row.confirmed_by), confirmedAt: iso(row.confirmed_at), touch: json(row.touch),
         lastStatus: text(row.last_status), lastRunAt: iso(row.last_run_at), lastRunId: text(row.last_run_id),
+        lastRelease: typeof last?.fingerprint === 'string' ? { fingerprint: last.fingerprint, revision: Number(last.revision) } : null,
         createdBy: text(row.created_by), updatedBy: text(row.updated_by), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
     };
 }
@@ -92,12 +95,13 @@ const UPSERT_SQL = `
     WITH up AS (
         INSERT INTO studio_app_tests (id, app_id, kind, target, target_key, name, spec, revision, origin, intent, created_by, updated_by)
         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, 1, $8, $9, $10, $10)
-        ON CONFLICT (app_id, kind, target_key, name) DO UPDATE SET
+        ON CONFLICT (app_id, kind, target_key, name) WHERE undone_at IS NULL DO UPDATE SET
+            draft_change = NULL,
             spec = EXCLUDED.spec,
             target = EXCLUDED.target,
             intent = COALESCE(EXCLUDED.intent, studio_app_tests.intent),
             revision = studio_app_tests.revision + CASE
-                WHEN studio_app_tests.spec IS DISTINCT FROM EXCLUDED.spec
+                WHEN studio_app_tests.spec IS DISTINCT FROM EXCLUDED.spec OR studio_app_tests.target IS DISTINCT FROM EXCLUDED.target
                   OR (EXCLUDED.intent IS NOT NULL AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent) THEN 1 ELSE 0 END,
             confirmed_by = CASE WHEN EXCLUDED.intent IS NOT NULL AND studio_app_tests.intent IS DISTINCT FROM EXCLUDED.intent
                 THEN NULL ELSE studio_app_tests.confirmed_by END,
@@ -125,8 +129,8 @@ const CONFIRM_SQL = `
     WITH up AS (
         UPDATE studio_app_tests
            SET revision = revision + CASE WHEN intent IS DISTINCT FROM $3 THEN 1 ELSE 0 END,
-               intent = $3, confirmed_by = $4, confirmed_at = NOW(), updated_by = $4, updated_at = NOW()
-         WHERE app_id = $1 AND id = $2
+               intent = $3, confirmed_by = $4, confirmed_at = NOW(), updated_by = $4, updated_at = NOW(), draft_change = NULL
+         WHERE app_id = $1 AND id = $2 AND undone_at IS NULL
         RETURNING *
     ),
     rev AS (
@@ -151,7 +155,7 @@ export function makeTestReads(db: Queryable, ready: Ready) {
         await ready();
         const { rows } = await db.query(
             `SELECT * FROM studio_app_tests
-              WHERE app_id = $1
+              WHERE app_id = $1 AND undone_at IS NULL
                 AND ($2::text[] IS NULL OR kind = ANY($2::text[]))
                 AND ($3::text[] IS NULL OR target_key = ANY($3::text[]))
                 AND ($4::text[] IS NULL OR name = ANY($4::text[]))
@@ -165,20 +169,22 @@ export function makeTestReads(db: Queryable, ready: Ready) {
 
     async function getTest(appId: string, id: string): Promise<TestRow | null> {
         await ready();
-        const { rows } = await db.query('SELECT * FROM studio_app_tests WHERE app_id = $1 AND id = $2', [appId, id]);
+        const { rows } = await db.query('SELECT * FROM studio_app_tests WHERE app_id = $1 AND id = $2 AND undone_at IS NULL', [appId, id]);
         return rows[0] ? toTest(rows[0]) : null;
     }
 
     async function countTests(appId: string): Promise<number> {
         await ready();
-        const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM studio_app_tests WHERE app_id = $1', [appId]);
+        const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM studio_app_tests WHERE app_id = $1 AND undone_at IS NULL', [appId]);
         return Number(rows[0]?.n ?? 0);
     }
 
     async function listRevisions(appId: string, testId: string): Promise<RevisionRow[]> {
         await ready();
         const { rows } = await db.query(
-            'SELECT * FROM studio_app_test_revisions WHERE app_id = $1 AND test_id = $2 ORDER BY revision DESC',
+            `SELECT r.* FROM studio_app_test_revisions r
+              JOIN studio_app_tests t ON t.id = r.test_id AND t.app_id = r.app_id
+              WHERE r.app_id = $1 AND r.test_id = $2 AND t.undone_at IS NULL ORDER BY r.revision DESC`,
             [appId, testId],
         );
         return rows.map(toRevision);
@@ -188,13 +194,13 @@ export function makeTestReads(db: Queryable, ready: Ready) {
 }
 
 /** The write side: save, confirm and delete a test, and write the outcome of a run back. */
-export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => number) {
+export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => number, nextId = () => newId('sat')) {
     /** Insert, or replace the same kind + target + name. `created` and `revisionAdded` tell what happened. */
     async function upsertTest(appId: string, t: TestInput): Promise<{ test: TestRow; created: boolean; revisionAdded: boolean }> {
         await ready();
         const max = Math.max(0, Math.floor(Number(revisionsMax()) || 0));
         const { rows } = await db.query(UPSERT_SQL, [
-            newId('sat'), appId, t.kind, JSON.stringify(t.target ?? {}), t.targetKey, t.name, JSON.stringify(t.spec ?? {}),
+            nextId(), appId, t.kind, JSON.stringify(t.target ?? {}), t.targetKey, t.name, JSON.stringify(t.spec ?? {}),
             originOf(t.origin), t.intent ?? null, t.userId, newId('str'), max,
         ]);
         const row = rows[0] as Record<string, unknown>;
@@ -211,22 +217,24 @@ export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => 
 
     async function deleteTest(appId: string, id: string): Promise<boolean> {
         await ready();
-        return changed(await db.query('DELETE FROM studio_app_tests WHERE app_id = $1 AND id = $2', [appId, id])) > 0;
+        return changed(await db.query('DELETE FROM studio_app_tests WHERE app_id = $1 AND id = $2 AND undone_at IS NULL', [appId, id])) > 0;
     }
 
-    /** Write the outcome of a run back; a test id of another app is ignored. */
-    async function recordTestStatuses(appId: string, statuses: Array<{ id: string; status: string; runId?: string | null; touch?: unknown }>): Promise<number> {
+    /** A run that finishes after an edit cannot replace the outcome of the new test revision. */
+    async function recordTestStatuses(appId: string, statuses: Array<{ id: string; status: string; revision?: number; release?: string; runId?: string | null; touch?: unknown }>): Promise<number> {
         if (!statuses.length) return 0;
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_tests t
                 SET last_status = u.status, last_run_at = NOW(), last_run_id = u.run_id,
+                    last_release = CASE WHEN u.fingerprint IS NOT NULL THEN jsonb_build_object('fingerprint', u.fingerprint, 'revision', t.revision) END,
                     touch = COALESCE(u.touch::jsonb, t.touch)
-               FROM (SELECT unnest($2::text[]) AS id, unnest($3::text[]) AS status, unnest($4::text[]) AS run_id, unnest($5::text[]) AS touch) u
-              WHERE t.app_id = $1 AND t.id = u.id`,
+               FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[]) AS u(id, status, run_id, touch, revision, fingerprint)
+              WHERE t.app_id = $1 AND t.id = u.id AND t.undone_at IS NULL AND (u.revision IS NULL OR t.revision = u.revision)`,
             [
                 appId, statuses.map((s) => s.id), statuses.map((s) => s.status), statuses.map((s) => s.runId ?? null),
                 statuses.map((s) => (s.touch === undefined || s.touch === null ? null : JSON.stringify(s.touch))),
+                statuses.map((s) => s.revision ?? null), statuses.map((s) => s.release ?? null),
             ],
         ));
     }
@@ -251,7 +259,7 @@ export function makeTestImport(db: Queryable, ready: Ready) {
                 `WITH up AS (
                     INSERT INTO studio_app_tests (id, app_id, kind, target, target_key, name, spec, revision, origin, intent, created_by, updated_by)
                     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, $9, $10, $11, $11)
-                    ON CONFLICT (app_id, kind, target_key, name) DO NOTHING
+                    ON CONFLICT (app_id, kind, target_key, name) WHERE undone_at IS NULL DO NOTHING
                     RETURNING id, app_id
                 ),
                 rev AS (

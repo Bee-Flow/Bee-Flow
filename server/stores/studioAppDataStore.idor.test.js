@@ -75,6 +75,17 @@ test('saveDataModel: a meta row owned by another user is refused (no clobber)', 
     assert.deepStrictEqual(await meta('app-alice'), before);
 });
 
+test('saveDataModel: a reserved role mapping cannot change the stored model or version', async () => {
+    const before = await meta('app-alice');
+    const model = { ...incoming(), roles: [{ key: 'owner', label: 'Owner' }] };
+    for (const roleMapping of [{ default: 'owner' }, { byGroup: { staff: 'owner' } }]) {
+        const result = await saveDataModel('app-alice', 'alice', { ...model, roleMapping });
+        assert.ok(!result.ok && result.invalid);
+    }
+    assert.deepStrictEqual(await meta('app-alice'), before);
+    assert.deepStrictEqual((await one("SELECT model FROM studio_app_data_meta WHERE app_id = 'app-alice'")).model, VALID_MODEL);
+});
+
 test('saveDataModel: the owner saves; the meta row and the studio_apps mirror move', async () => {
     const res = await saveDataModel('app-alice', 'alice', incoming());
     assert.strictEqual(res.ok, true);
@@ -133,6 +144,26 @@ test('member mutations by someone who does not own the app change nothing', asyn
     assert.strictEqual(await store.removeMember('app-alice', 'bob', 'm1'), false);
     const members = (await pg.query("SELECT user_id, role_key FROM studio_app_members WHERE app_id = 'app-alice' ORDER BY user_id")).rows;
     assert.deepStrictEqual(members, [{ user_id: 'm1', role_key: 'editor' }]);
+});
+
+test('membership writes cannot grant ownership to a new or existing member', async () => {
+    for (const id of ['newuser', 'm1']) {
+        assert.strictEqual(await store.addMember('app-alice', 'alice', id, 'owner'), null);
+    }
+    assert.strictEqual(await store.getMemberRole('app-alice', 'newuser'), null);
+    assert.strictEqual(await store.getMemberRole('app-alice', 'm1'), 'editor');
+});
+
+test('the owner can correct a legacy membership without ever granting it ownership', async () => {
+    const app = { id: 'app-alice', userId: 'alice' };
+    const { resolveViewerRole } = require('../appStudio/rlsGateway');
+    await pg.query("INSERT INTO studio_app_members (app_id, user_id, role_key) VALUES ('app-alice', 'legacy', 'owner')");
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), null);
+    assert.strictEqual(await resolveViewerRole(app, 'alice', VALID_MODEL), 'owner');
+    await store.addMember(app.id, app.userId, 'legacy', 'editor');
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), 'editor');
+    await store.removeMember(app.id, app.userId, 'legacy');
+    assert.strictEqual(await resolveViewerRole(app, 'legacy', VALID_MODEL), 'app');
 });
 
 test('the owner adds and removes members', async () => {

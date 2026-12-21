@@ -1,9 +1,9 @@
 import type { AppDefinition, AppScreen } from './appDefinition';
 
 /** The screen members this panel reads and writes. */
-export type ScreenView = AppScreen & { maxWidth?: string; refreshInterval?: number; icon?: string; description?: string; showInNav?: boolean };
+export type ScreenView = AppScreen & { maxWidth?: string; refreshInterval?: number; icon?: string; menuLabel?: string; description?: string; showInNav?: boolean };
 
-export type ScreenPatch = { maxWidth?: string; refreshInterval?: number; icon?: string | null; description?: string | null; showInNav?: boolean };
+export type ScreenPatch = { maxWidth?: string; refreshInterval?: number; icon?: string | null; menuLabel?: string | null; description?: string | null; showInNav?: boolean };
 
 export type ThemeValues = Record<string, string | undefined>;
 

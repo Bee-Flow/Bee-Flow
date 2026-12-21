@@ -6,6 +6,7 @@
  */
 
 export default {
+    "studio_spec_props.design": "Component design",
     "studio_spec_props.workspace": "File queue name",
     "studio_spec_props.maxFiles": "Maximum files",
     "studio_spec_props.maxFileMB": "Maximum MB per file",

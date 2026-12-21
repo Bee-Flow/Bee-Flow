@@ -39,7 +39,7 @@ const specs = nodeRequire('../componentSpecs.js') as {
 };
 
 /** A gloss in the index is at most this long: the index budget counts on it. */
-export const GLOSS_MAX_CHARS = 72;
+export const GLOSS_MAX_CHARS = 68;
 
 const HEADING = '### Extensions';
 const RULE = 'BEFORE you use one, call app_inspect_catalog {extensions:["<name>"]} or {family:"<family>"} for its full entry.';

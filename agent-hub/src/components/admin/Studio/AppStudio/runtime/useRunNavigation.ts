@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-    formatScreenHash, hasScreen, routeFromLocation, screenHistoryState, urlWithoutHash,
+    clearScreenRoute, formatScreenHash, parseScreenHash, reachable, routeFromLocation, screenHistoryState, urlWithoutHash,
     type ScreenParams,
 } from './screenRoute';
 
@@ -15,6 +15,7 @@ interface UseScreenRouteOptions {
     /** Where an empty or refused fragment lands (the public page: its entry screen). */
     homeScreenId: string | null;
     previewRole: string;
+    historyScope?: string;
     /** Show a screen without touching history: the host's screen and params setters. */
     show: (screenId: string, params: ScreenParams) => void;
 }
@@ -31,7 +32,7 @@ interface UseScreenRouteOptions {
  * so a deep link renders its own screen on the first paint instead of
  * flashing the home screen and fetching its data first.
  */
-function useScreenRoute({ enabled, definition, homeScreenId, previewRole, show }: UseScreenRouteOptions) {
+function useScreenRoute({ enabled, definition, homeScreenId, previewRole, historyScope, show }: UseScreenRouteOptions) {
     const live = useRef({ definition, homeScreenId, previewRole, show });
     useEffect(() => { live.current = { definition, homeScreenId, previewRole, show }; });
 
@@ -40,22 +41,29 @@ function useScreenRoute({ enabled, definition, homeScreenId, previewRole, show }
         // Entries of another page (an app→app switch, leaving the app) are
         // the shell's to handle; this listener only answers its own path.
         const base = urlWithoutHash();
-        const opened = routeFromLocation(live.current.definition, live.current.homeScreenId, live.current.previewRole);
-        if (opened?.refused) window.history.replaceState(window.history.state, '', base);
+        const read = () => {
+            const now = live.current;
+            const route = routeFromLocation(now.definition, now.homeScreenId, now.previewRole, historyScope);
+            if (route?.refused) clearScreenRoute();
+            else if (historyScope && route && parseScreenHash(window.location.hash)) {
+                // A cold link belongs to the viewer who opened it from now on, too.
+                const { screenId, params } = route;
+                window.history.replaceState(screenHistoryState({ screenId, params }, historyScope), '');
+            }
+            return route;
+        };
+        read();
         const onPop = () => {
             if (urlWithoutHash() !== base) return;
-            const now = live.current;
-            const route = routeFromLocation(now.definition, now.homeScreenId, now.previewRole);
-            if (!route) return;
-            if (route.refused) window.history.replaceState(window.history.state, '', base);
-            now.show(route.screenId, route.params);
+            const route = read();
+            if (route) live.current.show(route.screenId, route.params);
         };
         window.addEventListener('popstate', onPop);
         return () => window.removeEventListener('popstate', onPop);
-    }, [enabled]);
+    }, [enabled, historyScope]);
 
     return useCallback((screenId: string, params: ScreenParams) => {
-        if (!enabled || !hasScreen(live.current.definition, screenId)) return;
+        if (!enabled) return;
         const hash = formatScreenHash(screenId, params);
         const url = `${urlWithoutHash()}${hash}`;
         // The same address again (a nav click on the current screen) is not
@@ -66,8 +74,9 @@ function useScreenRoute({ enabled, definition, homeScreenId, previewRole, show }
         const route = { screenId, params };
         // A param the browser cannot store (structured clone) only loses its
         // exact form; the entry itself is still written.
-        try { write(screenHistoryState(route, true)); } catch { write(screenHistoryState(route, false)); }
-    }, [enabled]);
+        try { write(screenHistoryState(route, historyScope)); }
+        catch { write(screenHistoryState(parseScreenHash(hash), historyScope)); }
+    }, [enabled, historyScope]);
 }
 
 interface UseRunNavigationOptions {
@@ -75,6 +84,7 @@ interface UseRunNavigationOptions {
     definition: ScreenRouteDefinition | null | undefined;
     homeScreenId: string | null;
     previewRole: string;
+    historyScope?: string;
     /** The host's screen setter. */
     onNavigate: (screenId: string) => void;
     /** The params of the screen the host opened first (from a screen link). */
@@ -88,7 +98,7 @@ interface UseRunNavigationOptions {
  * Forward; without it, it is exactly the callback the run view always had.
  */
 export default function useRunNavigation({
-    urlRoute, definition, homeScreenId, previewRole, onNavigate, initialScreenParams,
+    urlRoute, definition, homeScreenId, previewRole, historyScope, onNavigate, initialScreenParams,
 }: UseRunNavigationOptions) {
     const [screenParams, setScreenParams] = useState<ScreenParams>(() => initialScreenParams || {});
 
@@ -97,13 +107,21 @@ export default function useRunNavigation({
         onNavigate(screenId);
     }, [onNavigate]);
 
-    const pushRoute = useScreenRoute({ enabled: urlRoute, definition, homeScreenId, previewRole, show });
+    const pushRoute = useScreenRoute({ enabled: urlRoute, definition, homeScreenId, previewRole, historyScope, show });
+    // An async action can settle after the viewer has left this app.
+    const active = useRef(true);
+    useLayoutEffect(() => {
+        active.current = true;
+        return () => { active.current = false; };
+    }, []);
 
     const handleNavigate = useCallback((screenId: string, params?: unknown) => {
+        if (!active.current || !reachable(definition, screenId, previewRole)) return false;
         const next: ScreenParams = params && typeof params === 'object' ? params as ScreenParams : {};
         show(screenId, next);
         pushRoute(screenId, next);
-    }, [show, pushRoute]);
+        return true;
+    }, [definition, previewRole, show, pushRoute]);
 
     return { screenParams, handleNavigate };
 }

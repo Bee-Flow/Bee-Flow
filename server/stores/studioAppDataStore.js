@@ -117,6 +117,9 @@ module.exports = {
     getAttachment: attachments.getAttachment,
     setAttachmentScan: attachments.setAttachmentScan,
     deleteAttachment: attachments.deleteAttachment,
+    discardPendingUpload: attachments.discardPendingUpload,
+    reserveUploads: attachments.reserveUploads,
+    releaseUploads: attachments.releaseUploads,
     countAttachments: attachments.countAttachments,
     countAttachmentsBySha: attachments.countAttachmentsBySha,
 };

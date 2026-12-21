@@ -7,11 +7,12 @@ import type { Msg, MsgValue } from '../tests/sayMsg';
 import { fieldTypeWord } from './fieldTypeWords';
 import { answersOf } from '../tests/goLiveApi';
 import type { GoLiveAnswers, GoLiveLine, GoLivePolicy } from '../tests/goLiveApi';
-import type { CodeDiagnostic } from '../code/appCodeApi';
 import Modal from '@/components/shared/Modal';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { useMayDo } from '../collab/buildRights';
+
+export { CodeCheckDialog } from './CodeCheckDialog';
 
 /**
  * A save changed a field's type, and some rows hold values the new type cannot
@@ -330,49 +331,6 @@ export function GoLiveSaveDialog({ refusal, saving, onCancel, onSave, onAskSecon
                 ) : null}
                 <ul className="flex flex-col gap-1">
                     {(refusal?.goLive.changeRoute ?? []).map((r) => <RouteRow key={`${r.kind}.${r.table}.${r.field}`} route={r} onChangeSafely={safeRoute ? onChangeSafely : undefined} kept={kept} />)}
-                </ul>
-            </div>
-        </Modal>
-    );
-}
-
-export interface CodeCheckDialogProps {
-    errors: CodeDiagnostic[] | null;
-    saving: boolean;
-    onCancel: () => void;
-    onSaveAnyway: () => void;
-}
-
-/**
- * A save would change the types the app's code was built with, and the code no longer type-checks
- * against them (a used field renamed or removed). Nothing was sent; this says which errors, and
- * saves only when the owner says so. The builder then fixes the code.
- */
-export function CodeCheckDialog({ errors, saving, onCancel, onSaveAnyway }: CodeCheckDialogProps) {
-    const { t } = useTranslation();
-    const open = !!errors && errors.length > 0;
-    const close = () => { if (!saving) onCancel(); };
-    const footer = (
-        <div className="flex justify-end gap-2">
-            <button type="button" onClick={close} disabled={saving}
-                className="rounded-md border px-3 py-1.5 text-sm border-[var(--border-default)] text-[var(--text-secondary)] disabled:opacity-50">
-                {t('studio_apps_tables.migration.cancel', 'Back to editing')}
-            </button>
-            <button type="button" onClick={onSaveAnyway} disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-50">
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
-                {t('studio_code.save_anyway', 'Save anyway')}
-            </button>
-        </div>
-    );
-    return (
-        <Modal open={open} onClose={close} size="md" footer={footer}
-            title={t('studio_code.migration_errors', 'This change breaks the code of the app')}
-            disableBackdropClose={saving} disableEscapeClose={saving}>
-            <div className="flex flex-col gap-3 text-sm text-[var(--text-secondary)]">
-                <p>{t('studio_code.migration_errors_hint', 'The code is checked against the new data model. Save anyway and let the builder fix the code, or keep the field.')}</p>
-                <ul className="rounded-lg border border-[var(--border-default)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]" data-testid="code-check-errors">
-                    {(errors || []).map((d) => <li key={`${d.file}:${d.line}:${d.col}:${d.code}`}>{`${d.file}:${d.line}:${d.col} ${d.code} ${d.message}`}</li>)}
                 </ul>
             </div>
         </Modal>

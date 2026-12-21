@@ -21,6 +21,7 @@
  * once the screens have their final ids, the way resolveNavScreens does for groups.
  */
 
+import { menuAppearance } from '../shared/appDefinition/menuAppearance.mts';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { sameJsonValue } from '../shared/format/sameJsonValue.mjs';
@@ -47,7 +48,7 @@ export const NAV_SHELL_LIMITS = Object.freeze({
 
 export const NAV_HEADERS: readonly string[] = Object.freeze(['bar', 'hidden']);
 /** The shell keys of nav, in the order the stored object writes them (after style and groups). */
-export const NAV_SHELL_KEYS: readonly string[] = Object.freeze(['header', 'items', 'footerText', 'brand']);
+export const NAV_SHELL_KEYS: readonly string[] = Object.freeze(['header', 'items', 'footerText', 'brand', 'appearance']);
 
 const ITEM_ID_PREFIX = 'nvi_';
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -134,7 +135,8 @@ function cleanItems(raw: unknown, push: Push): NavItem[] | null {
 
 function cleanBrandLogo(value: unknown): string | null {
     if (isAssetRef(value)) return value;
-    return typeof value === 'string' && value.startsWith('https://') && value.length <= NAV_SHELL_LIMITS.MAX_URL && !hasControlOrSpace(value) ? value : null;
+    const logo = cleanNavUrl(value);
+    return logo?.startsWith('https://') ? logo : null;
 }
 
 function cleanBrand(raw: unknown, push: Push): NavBrand | null {
@@ -170,6 +172,9 @@ export function canonNavShell(src: Bag, out: Bag, push: Push): void {
         const brand = cleanBrand(src.brand, push);
         if (brand) out.brand = brand;
     }
+    const look = menuAppearance(src.appearance, key => push('nav.appearance_invalid',
+        key ? 'nav.appearance.' + key : 'nav.appearance', 'Unsupported menu setting or value. Use the built-in appearance options.'));
+    if (Object.keys(look).length) out.appearance = look;
 }
 
 /** Pass 2: item screen ids through the rename map; an item whose screen does not exist is dropped. */
@@ -193,14 +198,21 @@ export function hasNavShell(nav: unknown): boolean {
 
 function itemProblem(item: unknown, screenIds: Set<string>): string | null {
     if (!isObject(item) || !isNavItemId(item.id) || typeof item.label !== 'string' || !item.label || item.label.length > NAV_SHELL_LIMITS.MAX_ITEM_LABEL) return 'must be { id, label (≤40 chars), icon, screenId | url }';
+    if (Object.hasOwn(item, 'screenId') === Object.hasOwn(item, 'url')) return 'needs exactly one screenId or url';
     if (typeof item.screenId === 'string') return screenIds.has(item.screenId) ? null : `names unknown screen ${JSON.stringify(item.screenId)}`;
-    return cleanNavUrl(item.url) === item.url ? null : 'needs a screenId or an http(s) url';
+    return typeof item.url === 'string' && cleanNavUrl(item.url) === item.url ? null : 'needs a screenId or an http(s) url';
 }
 
 /** The validator: stored bytes a canonicalizer would have changed are an error. */
 export function checkNavShell(nav: unknown, screens: unknown[], pushE: PushFinding): void {
     if (!isObject(nav)) return;
     const err = (code: string, path: string, message: string, hint: string) => pushE({ code, severity: 'error', path, message, hint });
+    if (nav.appearance !== undefined) {
+        const look = menuAppearance(nav.appearance);
+        if (!Object.keys(look).length || !sameJsonValue(look, nav.appearance)) {
+            err('nav.appearance_invalid', 'nav.appearance', 'Invalid menu appearance.', 'Use the menu controls or remove the setting.');
+        }
+    }
     if (nav.header !== undefined && !NAV_HEADERS.includes(nav.header as string)) err('nav.value_invalid', 'nav.header', `nav.header must be one of ${NAV_HEADERS.join(', ')}.`, `Got ${JSON.stringify(nav.header)}.`);
     if (nav.items !== undefined) {
         if (!Array.isArray(nav.items) || nav.items.length > NAV_SHELL_LIMITS.MAX_ITEMS) {

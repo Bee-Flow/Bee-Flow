@@ -52,7 +52,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
     'app_get_draft', 'app_get_node', 'app_get_action', 'app_find_nodes', 'app_inspect_catalog',
     'app_get_data_model', 'app_query_data', 'app_query_measures', 'app_preview_analysis', 'app_list_connectors', 'app_list_documents',
     'app_search_documents', 'app_read_document', 'app_list_assets', 'app_list_automations', 'app_inspect_automation',
-    'app_inspect_impact', 'app_dry_run', 'app_code_list', 'app_code_read', 'app_code_types', 'app_list_tests',
+    'app_inspect_impact', 'app_dry_run', 'app_code_list', 'app_code_read', 'app_code_types', 'app_list_tests', 'app_list_business_rules',
     // The agent's own checklist: it changes nothing in the app.
     'app_set_plan',
 ]);
@@ -73,7 +73,7 @@ export const APP_TOOLS: ReadonlySet<string> = new Set([
 /** Tools that write the data model, its rows or datasets: for the holder of `model:*`. */
 export const MODEL_TOOLS: ReadonlySet<string> = new Set([
     'app_upsert_table', 'app_link_datatable', 'app_remove_table', 'app_set_roles', 'app_seed_records', 'app_update_records',
-    'app_upsert_dataset', 'app_remove_dataset', 'app_upsert_measure', 'app_remove_measure', 'app_upsert_measure_dataset', 'app_set_calendar',
+    'app_upsert_dataset', 'app_remove_dataset', 'app_upsert_measure', 'app_remove_measure', 'app_upsert_measure_dataset', 'app_set_calendar', 'app_business_rules',
 ]);
 
 /** Tools that write code files, declare a code component or build: for the holder of `code:*`. */

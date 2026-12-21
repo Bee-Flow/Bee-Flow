@@ -60,12 +60,14 @@ const removedNameReasons = z.array(closedObject({
 }), { error: typeError({ invalid: REASON_TEXT }) }).max(500, REASON_TEXT).optional();
 const PublishBody = bodyOf({
     isPublished: z.boolean({ error: 'isPublished is true or false.' }),
+    expectedFingerprint: z.string().length(64).optional(),
     sharedGroups: z.array(appText(GROUPS_TEXT, 200), { error: typeError({ invalid: GROUPS_TEXT }) }).optional(),
     goLiveAcks,
     removedNameReasons,
 }, 'Publishing an app');
 // Making an older publication live again: the access lines of the check acknowledged (appStudio/goLive/rollback.mts).
 const RepublishBody = bodyOf({ goLiveAcks }, 'Making an older version live');
+const RestoreBody = bodyOf({ expectedVersion: z.number().int().nonnegative().optional() }, 'Restoring a version');
 const NextcloudMenuBody = bodyOf({
     enabled: z.boolean({ error: 'enabled is true or false.' }),
 }, 'The Nextcloud menu');
@@ -123,6 +125,7 @@ module.exports = {
     DefinitionBody,
     PublishBody,
     RepublishBody,
+    RestoreBody,
     goLiveAcks,
     removedNameReasons,
     NextcloudMenuBody,

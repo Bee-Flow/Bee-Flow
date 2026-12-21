@@ -92,6 +92,7 @@ const DatasetBody = bodyOf(datasetShape, 'A dataset');
 const SchemaBody = bodyOf({
     model: z.record(z.string(), z.unknown(), { error: typeError({ required: 'model (object) is required', invalid: 'model (object) is required' }) }),
     expectedVersion: wholeNumber('expectedVersion is the version you loaded.').nullish(),
+    activateBusinessRules: flag('activateBusinessRules is true or false.').optional(),
     // true: save nothing, answer what the change would do to the rows.
     dryRun: flag('dryRun is true or false.').optional(),
     // A type conversion meets values that cannot convert: refuse (default) or clear them.

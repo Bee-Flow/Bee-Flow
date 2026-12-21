@@ -1,148 +1,13 @@
-import { Crosshair } from 'lucide-react';
+import { CircleAlert, CircleCheck, Crosshair, LoaderCircle, MessageCircle, Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useBuildCue } from './BuildCueContext';
-import type { BuildCueValue, BuildPhaseInfo } from './BuildCueContext';
-import useTranslation from '@/hooks/useTranslation';
-import { enginePill, engineSegments, showsRates } from '@/components/shared/builder/engineLine';
 import { formatElapsed } from '@/components/shared/builder/formatElapsed';
+import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-
-/**
- * The build banner on the App Studio canvas — the sibling of the automation
- * builder's BuildBanner (automation/Builder/flow/CanvasSouthBar.jsx).
- *
- * It REPLACES the amber "AI is editing…" pill on a 55 % dimming overlay: that
- * chip hid the very cards the film is about, and it said nothing. This says
- * the four things a person watching wants: that it is live (the dot), how
- * long (the clock), what just happened (the last activity row's exact words)
- * and how far along (the plan strip) — and, on the right, where the model
- * runs and how fast (the engine line, every word a measurement). After the
- * build, a frozen farewell for a few seconds. Nothing amber, nothing dimmed,
- * 12 px, bottom-centre.
- *
- * `--editor-accent` marks the live thing on this canvas (the automation canvas
- * uses `--accent`; here that is grey by product decision).
- */
-const FAREWELL_MS = 4000;
-const TODO_MAX = 48;
-const REASON_MAX = 72;
-
-function elapsedSince(startedAt: number | null | undefined, now: number): string | null {
-    return startedAt ? formatElapsed(new Date(startedAt).toISOString(), now) : null;
-}
-
-function shortReason(reason: unknown): string {
-    const s = String(reason || '').replace(/\s+/g, ' ').trim();
-    return s.length > REASON_MAX ? `${s.slice(0, REASON_MAX - 1).trimEnd()}…` : s;
-}
-
-/** One plan item as the strip reads it: defensively, so an entry may be missing or half-filled. */
-interface PlanTodo {
-    text?: unknown;
-    done?: unknown;
-}
-
-/** The plan progress: how many items are done, and the next open one (null when it repeats the verb). */
-interface PlanProgress {
-    done: number;
-    total: number;
-    next: string | null;
-}
-
-/** "Plan 2/5 · Koppel de tabel" — only when the model published a plan. */
-function planStrip(todos: readonly (PlanTodo | null | undefined)[] | null | undefined, verb: string | null | undefined): PlanProgress | null {
-    const list = Array.isArray(todos) ? todos : [];
-    const total = list.length;
-    if (!total) return null;
-    const done = list.filter((x) => x && x.done).length;
-    const next = list.find((x) => x && !x.done);
-    const text = String((next && next.text) || '').replace(/\s+/g, ' ').trim();
-    const head = text.length > TODO_MAX ? text.slice(0, TODO_MAX - 1).trimEnd() : text;
-    const shown = head && head.length < text.length ? `${head}…` : head;
-    const duplicate = !!(head && verb && String(verb).includes(head));
-    return { done, total, next: shown && !duplicate ? shown : null };
-}
-
-interface PlanStripProps {
-    todos: readonly (PlanTodo | null | undefined)[] | null | undefined;
-    phaseInfo: BuildPhaseInfo | null | undefined;
-    verb: string | null;
-    t: TranslateFn;
-}
-
-function PlanStrip({ todos, phaseInfo, verb, t }: PlanStripProps) {
-    const plan = planStrip(todos, verb);
-    if (plan) {
-        return (
-            <span className="tabular-nums text-[var(--text-tertiary)]" data-testid="app-build-plan">
-                {' · '}{t('app_studio.builder.banner.plan_progress', 'Plan {done}/{total}', { done: plan.done, total: plan.total })}
-                {plan.next && <span className="text-[var(--text-secondary)]" data-testid="app-build-plan-next"> · {plan.next}</span>}
-            </span>
-        );
-    }
-    if (phaseInfo && Number.isFinite(phaseInfo.index)) {
-        return (
-            <span className="tabular-nums text-[var(--text-tertiary)]" data-testid="app-build-phase">
-                {' · '}{t('app_studio.builder.banner.phase', 'Phase {i}/{n}', { i: phaseInfo.index, n: phaseInfo.total || '?' })}
-                {phaseInfo.label && <span className="text-[var(--text-secondary)]"> · {phaseInfo.label}</span>}
-            </span>
-        );
-    }
-    return null;
-}
-
-interface EngineLineProps {
-    engine: BuildCueValue['engine'];
-    turn: BuildCueValue['turn'];
-    t: TranslateFn;
-}
-
-function EngineLine({ engine, turn, t }: EngineLineProps) {
-    const pill = enginePill({ engine, t });
-    const segments = engineSegments({ engine, turn, t });
-    if (!pill && !segments.length) return null;
-    const title = [
-        engine && engine.modelId ? String(engine.modelId) : null,
-        showsRates({ engine, turn }) ? t('studio_apps_edit.build_banner.measured', 'measured on the last model call') : null,
-    ].filter(Boolean).join(' · ') || undefined;
-    return (
-        <span className="hidden min-w-0 truncate text-[11px] tabular-nums text-[var(--text-tertiary)] lg:block" title={title} data-testid="app-build-engine" data-local={engine && engine.local === true ? '' : undefined}>
-            {pill && (
-                <span className="mr-1.5 inline-flex items-center rounded-full border border-[var(--border-default)] px-1.5 py-px align-middle text-[10px] font-medium text-[var(--text-secondary)]" data-testid="app-build-engine-local">{pill}</span>
-            )}
-            {segments.map((seg, i) => <span key={seg}>{i > 0 ? ' · ' : ''}{seg}</span>)}
-        </span>
-    );
-}
-
-/** What the frozen farewell remembers of the build that just ended. */
-interface Farewell {
-    startedAt: number | null;
-    finalized: boolean;
-    stopped: boolean;
-    componentCount: number;
-    screenCount: number;
-}
-
-/** The banner's state: the live cue, the frozen farewell, or nothing. */
-export type BannerState =
-    | { kind: 'live'; cue: BuildCueValue; endedAt: null; farewell: null }
-    | { kind: 'farewell'; cue: null; endedAt: number; farewell: Farewell }
-    | { kind: 'none'; cue: null; endedAt: null; farewell: null };
-
-/**
- * Whether to show, and what: the live cue while running, then the frozen
- * farewell for FAREWELL_MS after it ends. Pure over (cue, now).
- */
-function bannerState(cue: BuildCueValue | null | undefined, prev: BannerState | null, now: number): BannerState {
-    if (cue && cue.running) return { kind: 'live', cue, endedAt: null, farewell: null };
-    if (prev && prev.kind === 'live') {
-        // The build just ended: freeze what it was into the farewell.
-        return { kind: 'farewell', cue: null, endedAt: now, farewell: { startedAt: prev.cue.startedAt, finalized: !!(cue && cue.finalized), stopped: !!(cue && cue.stopped), componentCount: cue ? cue.componentCount : prev.cue.componentCount, screenCount: cue ? cue.screenCount : prev.cue.screenCount } };
-    }
-    if (prev && prev.kind === 'farewell' && now - prev.endedAt < FAREWELL_MS) return prev;
-    return { kind: 'none', cue: null, endedAt: null, farewell: null };
-}
+import { plainLine } from '../chat/conversationCopy';
+import { progressLabel } from '../chat/activitySummary';
+import { useBuildCue } from './BuildCueContext';
+import type { BuildCueValue } from './BuildCueContext';
+import { useEditorChrome } from './EditorChromeContext';
 
 interface BuildBannerProps {
     following?: boolean;
@@ -150,86 +15,163 @@ interface BuildBannerProps {
     screen?: { id?: string; name?: string } | null;
 }
 
-/**
- * `screen` — the chapter the camera resolved (useBuildFollow), shown after
- * the verb as "on Suppliers" so the banner and the canvas agree by
- * construction; skipped when the verb already names it.
- */
+const FRAME = 'flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-xs leading-5 text-[var(--text-primary)] shadow-[var(--shadow-popover)]';
+const ACTION = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-2 font-medium hover:bg-[var(--bg-tertiary)] focus-visible:ring-2 focus-visible:ring-[var(--type-ai)]';
+const FAREWELL_MS = 4000;
+
+/** The timer is outside the live region so it never interrupts a screen reader. */
+function Elapsed({ startedAt }: { startedAt: number }) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(id);
+    }, []);
+    return (
+        <span role="timer" aria-live="off" className="shrink-0 tabular-nums text-[var(--text-secondary)]" data-testid="app-build-elapsed">
+            {formatElapsed(new Date(startedAt).toISOString(), now)}
+        </span>
+    );
+}
+
+/** Only actual milestones count. The full checklist is already on the canvas. */
+function Progress({ cue }: { cue: BuildCueValue }) {
+    const { t } = useTranslation();
+    if (cue.todos?.length) {
+        const done = cue.todos.filter(item => item.done).length;
+        return (
+            <span className="tabular-nums text-[var(--text-secondary)]" data-testid="app-build-plan">
+                {' · '}{t('studio_conversation.canvas_progress', '{done} of {total} done', { done, total: cue.todos.length })}
+            </span>
+        );
+    }
+    const step = cue.phaseInfo?.index;
+    const total = cue.phaseInfo?.total;
+    if (!step || !total || step <= 0 || step > total) return null;
+    return (
+        <span className="tabular-nums text-[var(--text-secondary)]" data-testid="app-build-phase">
+            {' · '}{t('studio_conversation.part', '{step} of {total}', { step, total })}
+        </span>
+    );
+}
+
+/** A stage or the latest completed action. The service and runtime that
+ * performed it do not belong on the canvas. */
+function stage(cue: BuildCueValue, t: TranslateFn) {
+    if (cue.skipped) return plainLine(cue.skipped) || t('studio_conversation.skipped', 'The assistant couldn’t apply part of your request.');
+    if (cue.phase === 'checking') return t('studio_conversation.canvas_checking', 'Checking your app…');
+    if (cue.phase === 'finishing') return t('studio_conversation.finish', 'Finishing up…');
+    if (cue.toolDraft?.name) return progressLabel(cue.toolDraft.name, t);
+    return latestAction(cue, t);
+}
+
+function latestAction(cue: BuildCueValue, t: TranslateFn) {
+    const call = cue.lastCall;
+    if (call?.name?.startsWith('app_code_')) return t('studio_conversation.canvas_updating', 'Updating the app…');
+    const title = plainLine(call?.title);
+    const detail = plainLine(call?.detail);
+    if (title) return detail ? title + ' · ' + detail : title;
+    return plainLine(cue.phaseInfo?.label) || t('studio_conversation.canvas_active', 'Assistant at work');
+}
+
+function LiveStatus({ cue, screen }: { cue: BuildCueValue; screen: BuildBannerProps['screen'] }) {
+    const { t } = useTranslation();
+    const verb = stage(cue, t);
+    const name = plainLine(screen?.name);
+    const location = name && !verb.includes(name) ? t('app_studio.builder.banner.on_screen', 'on {screen}', { screen: name }) : '';
+    return (
+        <div role="status" aria-atomic="true" className="flex min-w-0 items-center gap-2">
+            {cue.skipped
+                ? <CircleAlert aria-hidden size={15} className="shrink-0 text-[var(--ui-warning)]" />
+                : <LoaderCircle aria-hidden size={15} className="shrink-0 text-[var(--type-ai)] motion-safe:animate-spin" />}
+            <div className="min-w-0 max-w-[48ch] line-clamp-2 wrap-anywhere">
+                <span className="font-medium" data-testid="app-build-verb">{verb}</span>
+                {location && <span className="text-[var(--text-secondary)]" data-testid="app-build-screen"> · {location}</span>}
+                <Progress cue={cue} />
+            </div>
+        </div>
+    );
+}
+
+/** Saving a draft, finishing a request and waiting for approval are separate
+ * outcomes. A request can end without having modified the app at all. */
+function outcomeText(cue: BuildCueValue, t: TranslateFn) {
+    const result = cue.outcome;
+    if (result?.failed) return result.saved
+        ? t('studio_conversation.canvas_failed_saved', 'The assistant couldn’t finish. Your latest draft is saved.')
+        : t('studio_conversation.canvas_failed', 'The assistant couldn’t finish this request.');
+    if (cue.stopped) return result?.saved
+        ? t('studio_conversation.canvas_stopped_saved', 'Stopped · draft saved')
+        : t('studio_conversation.canvas_stopped', 'Stopped');
+    if (result?.awaitingInput) return t('studio_conversation.canvas_waiting', 'The assistant needs your input.');
+    if (result?.needsAttention) return t('studio_conversation.canvas_attention', 'Some changes need your attention.');
+    if (result?.saved) return t('studio_conversation.canvas_saved', 'Draft saved');
+    if (cue.finalized) return t('studio_conversation.canvas_done', 'Request complete');
+    return t('studio_conversation.canvas_result', 'See the assistant for the result.');
+}
+
+function ClosingIcon({ warning, decision, stopped }: { warning: boolean; decision: boolean; stopped: boolean }) {
+    const Icon = warning ? CircleAlert : decision ? MessageCircle : stopped ? Square : CircleCheck;
+    const tone = warning ? 'text-[var(--ui-warning)]' : stopped || decision ? 'text-[var(--text-secondary)]' : 'text-[var(--ui-success)]';
+    return <Icon aria-hidden size={15} className={'shrink-0 ' + tone} />;
+}
+
+function useShowClosingStatus(at: number | undefined, persistent: boolean) {
+    const delay = persistent ? FAREWELL_MS * 2 : FAREWELL_MS;
+    const [until] = useState(() => (at ?? Date.now()) + delay);
+    const [visible, setVisible] = useState(() => Date.now() < until);
+    // Expiring a notification should never remove the focused control.
+    const [focused, setFocused] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setVisible(false), Math.max(0, until - Date.now()));
+        return () => clearTimeout(timer);
+    }, [until]);
+    return { visible: visible || focused, setFocused };
+}
+
+function ClosingStatus({ cue }: { cue: BuildCueValue }) {
+    const { t } = useTranslation();
+    const chrome = useEditorChrome();
+    const result = cue.outcome;
+    const warning = result?.failed || result?.needsAttention;
+    const decision = !cue.stopped && result?.awaitingInput;
+    const { visible, setFocused } = useShowClosingStatus(result?.at, !!(warning || decision));
+    if (!visible) return null;
+    const open = (warning || decision) && chrome?.hasAssistant !== false ? chrome?.focusAiChat : null;
+    return (
+        <div className={FRAME} data-testid="app-build-banner" data-phase="ended">
+            <div role="status" aria-atomic="true" className="flex min-w-0 items-center gap-2">
+                <ClosingIcon warning={!!warning} decision={!!decision} stopped={cue.stopped} />
+                <span data-testid="app-build-farewell">{outcomeText(cue, t)}</span>
+            </div>
+            {open && <button className={ACTION} type="button" onClick={open}
+                onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+                {t('studio_conversation.canvas_chat', 'Open assistant')}
+            </button>}
+        </div>
+    );
+}
+
+/** Studio's canvas follows the screen resolved by the camera. Navigating away
+ * leaves the person in control until they explicitly resume following. */
+function canResume(cue: BuildCueValue, following: boolean, onFollow: BuildBannerProps['onFollow']) {
+    return cue.running && !following && !!onFollow;
+}
+
 export default function BuildBanner({ following = true, onFollow = null, screen = null }: BuildBannerProps) {
     const { t } = useTranslation();
     const cue = useBuildCue();
-    const [now, setNow] = useState(() => Date.now());
-    const [state, setState] = useState<BannerState>(() => bannerState(cue, null, Date.now()));
-    useEffect(() => { setState((prev) => bannerState(cue, prev, Date.now())); }, [cue]);
-    const live = state.kind === 'live';
-    useEffect(() => {
-        if (state.kind === 'none') return undefined;
-        const id = setInterval(() => {
-            const at = Date.now();
-            setNow(at);
-            setState((prev) => bannerState(cue, prev, at));
-        }, 1000);
-        return () => clearInterval(id);
-    }, [state.kind, cue]);
-    if (state.kind === 'none') return null;
-
-    const c = state.cue;
-    const lastCall = live && c ? c.lastCall : null;
-    const elapsed = live ? elapsedSince((c as BuildCueValue).startedAt, now) : elapsedSince(state.farewell && state.farewell.startedAt, state.endedAt);
-    let verb: string | null = null;
-    let verbTone: string | null = null;
-    if (live && (c as BuildCueValue).skipped) {
-        verb = t('app_studio.builder.banner.build_skipped', 'Skipped: {reason}', { reason: shortReason((c as BuildCueValue).skipped) });
-        verbTone = 'var(--warning)';
-    } else if (live && (c as BuildCueValue).phase === 'checking') {
-        verb = t('app_studio.builder.banner.checking', 'Checking the app…');
-    } else if (live && lastCall && lastCall.title) {
-        verb = lastCall.detail ? `${lastCall.title} · ${lastCall.detail}` : lastCall.title;
-    }
-    const screenName = live && screen && typeof screen.name === 'string' && screen.name.trim() ? screen.name.trim() : '';
-    const onScreen = screenName && !(verb && verb.includes(screenName))
-        ? t('app_studio.builder.banner.on_screen', 'on {screen}', { screen: screenName })
-        : '';
-    const accent = 'var(--editor-accent, var(--accent))';
-    const dotTone = live ? accent : (state.farewell && state.farewell.finalized ? 'var(--success, #10b981)' : 'var(--text-tertiary)');
+    const assistantVisible = useEditorChrome()?.assistantVisible;
+    // The conversation already owns the live region when it is on screen.
+    // Keep an explicit way back if the viewer stopped following the build.
+    if (!cue || (assistantVisible && !canResume(cue, following, onFollow))) return null;
+    if (!cue.running) return <ClosingStatus key={cue.outcome?.at} cue={cue} />;
     return (
-        <div
-            className="flex items-center gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card,var(--bg-secondary))] py-2 pl-3.5 pr-2 text-[12px] text-[var(--text-primary)] [box-shadow:var(--shadow-popover,0_4px_16px_rgba(0,0,0,.12))]"
-            data-testid="app-build-banner"
-            data-phase={live ? (c as BuildCueValue).phase : 'ended'}
-        >
-            <span className="relative flex h-2 w-2 shrink-0">
-                {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none" style={{ background: dotTone }} />}
-                <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: dotTone, boxShadow: `0 0 0 3px color-mix(in srgb, ${dotTone} 30%, transparent)` }} />
-            </span>
-            <span className="whitespace-nowrap">
-                {live ? (
-                    <>
-                        <b>{t('app_studio.builder.banner.build_live', 'Building')}</b>
-                        {elapsed && <span className="tabular-nums text-[var(--text-tertiary)]" data-testid="app-build-elapsed"> · {elapsed}</span>}
-                        {verb && <span className="text-[var(--text-secondary)]" style={verbTone ? { color: verbTone } : undefined} data-testid="app-build-verb"> · {verb}</span>}
-                        {onScreen && <span className="text-[var(--text-secondary)]" data-testid="app-build-screen"> · {onScreen}</span>}
-                        <PlanStrip todos={(c as BuildCueValue).todos} phaseInfo={(c as BuildCueValue).phaseInfo} verb={verb} t={t} />
-                    </>
-                ) : (
-                    <span data-testid="app-build-farewell">
-                        {state.farewell.stopped
-                            ? t('app_studio.builder.banner.build_stopped', 'Stopped — draft saved')
-                            : state.farewell.finalized
-                                ? t('app_studio.builder.banner.build_done', 'Built · {n} components · {s} screens · {t}', { n: state.farewell.componentCount ?? 0, s: state.farewell.screenCount ?? 0, t: elapsed || '0s' })
-                                : t('app_studio.builder.banner.build_saved', 'Saved · {n} components', { n: state.farewell.componentCount ?? 0 })}
-                    </span>
-                )}
-            </span>
-            {live && <EngineLine engine={(c as BuildCueValue).engine || null} turn={(c as BuildCueValue).turn || null} t={t} />}
-            {live && following === false && onFollow && (
-                <button
-                    type="button"
-                    onClick={onFollow}
-                    data-testid="app-build-follow"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-default)] px-2.5 py-1 font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-tertiary)]"
-                >
-                    <Crosshair size={12} /> {t('app_studio.builder.banner.follow', 'Follow the build')}
+        <div className={FRAME} data-testid="app-build-banner" data-phase={cue.phase}>
+            <LiveStatus cue={cue} screen={screen} />
+            {cue.startedAt && Number.isFinite(cue.startedAt) ? <Elapsed startedAt={cue.startedAt} /> : null}
+            {!following && onFollow && (
+                <button type="button" onClick={onFollow} data-testid="app-build-follow" className={ACTION}>
+                    <Crosshair size={13} aria-hidden />{t('app_studio.builder.banner.follow', 'Follow the build')}
                 </button>
             )}
         </div>

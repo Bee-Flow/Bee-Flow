@@ -15,6 +15,7 @@ const { canReadStudioApp } = require('./access');
 const { guardOf, inTx, serializeDefinition } = require('./shared');
 const { META_COLS, mapAppMetaRow, mapAppRow } = require('./rowMappers');
 const { rollback } = require('../../utils/txRollback');
+const { currentProposal, syncVisualDraft } = require('../studioAppCode/visualRevision.mts');
 const { newAppStorage, templateProvenance } = require('./newApp.mts');
 
 const { run, getOne, getAll } = dep('db');
@@ -274,7 +275,7 @@ async function setTemplateProvenance(id, ownerId, { templateId, templateVersion,
  * On success: { ok:true, version } (the new definition_version).
  * Oversize definitions throw with .code='definition_too_large'.
  */
-async function saveDefinition(io, id, ownerId, definition, { expectedVersion = null, managedWrite = null } = {}) {
+async function saveDefinition(io, id, ownerId, definition, { expectedVersion = null, managedWrite = null, origin = /** @type {import('../studioAppCode/codeStore.mts').FileOrigin} */ ('person'), proposal = /** @type {import('../studioAppCode/visualRevision.mts').ProposalGuard | null} */ (null) } = {}) {
     await io.ready();
     const payload = serializeDefinition(definition);
     return io.db.withTransaction(async (client) => {
@@ -292,12 +293,19 @@ async function saveDefinition(io, id, ownerId, definition, { expectedVersion = n
         if (expectedVersion != null && currentVersion !== expectedVersion) {
             return rollback({ ok: false, conflict: true, currentVersion, definition: parseJSON(cur.rows[0].definition, {}) });
         }
+        const previous = parseJSON(cur.rows[0].definition, {});
+        if (proposal && !await currentProposal(client, id, proposal)) return rollback({ ok: false, conflict: true, currentVersion, definition: previous });
+        const inSync = await syncVisualDraft(client, {
+            appId: id, userId: ownerId, origin, proposal, previous, definition, version: currentVersion, expectedVersion,
+        });
+        if (!inSync) return rollback({ ok: false, conflict: true, currentVersion, definition: previous });
         const nextVersion = currentVersion + 1;
         await client.query(
             `UPDATE studio_apps SET definition = $1::jsonb, definition_version = $2, updated_at = NOW()
              WHERE id = $3 AND user_id = $4`,
             [payload, nextVersion, id, ownerId]
         );
+        if (proposal?.cancelled()) return rollback({ ok: false, conflict: true, currentVersion, definition: previous });
         return { ok: true, version: nextVersion };
     });
 }

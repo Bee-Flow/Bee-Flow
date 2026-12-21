@@ -1,3 +1,6 @@
+import { Button } from '@/components/shared/Button';
+import { useOptionalAppEditor } from '@/components/admin/Studio/AppStudio/state/AppEditorContext';
+import { isObject } from '@/components/admin/Studio/AppStudio/state/actionSteps';
 import { useQuery } from '@tanstack/react-query';
 import { Code2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +19,8 @@ import type { NodeProps } from '../appNode.types';
 import { isBoxed, useBlockScope, useBlockTheme } from '../customBlock/blockHost';
 import { appFrameTheme } from '../reactBlock/AppReactBlock';
 import { useFrameFontCss } from '../reactBlock/frameFonts';
-import { instanceModule, loadAppCodeRuntime, valuesWithDefaults } from './appCodeFrame';
+import { useVisualBundle, useVisualPlacement } from './visualPlacement';
+import { instanceModule, loadAppCodeRuntime, projectModule, valuesWithDefaults } from './appCodeFrame';
 
 /**
  * App Studio runtime: 'code_component'. Spec: server/appStudio/componentSpecs/types/code_component.js.
@@ -52,6 +56,7 @@ interface CodeComponentProps {
     /** Per declared target, the screen it opens. */
     targets?: unknown;
     enabled?: unknown;
+    design?: unknown;
 }
 
 const NOTICE = 'flex min-h-24 w-full items-center justify-center gap-2 border border-dashed border-[var(--border-default)] px-3 py-4 text-center text-sm text-[var(--text-muted)] rounded-[var(--app-radius,8px)] bfa-code_component__notice';
@@ -89,26 +94,98 @@ function useDrawError(appId: string, name: string, compiled: string, values: unk
 
 interface FrameProps { node: NodeProps<CodeComponentProps>['node']; appId: string; name: string; bundleRef: string; instance: CodeComponentProps }
 
-/** The sealed frame of one live instance: its runtime, its bundle, its props, theme, events and calls. */
-function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
-    const { values } = instance;
-    const { t, locale } = useTranslation();
+type UpdateState = 'pending' | 'failed' | null;
+function useRefreshState(frameKey: string) {
+    const [paused, setPaused] = useState<UpdateState>(null);
+    const [retry, setRetry] = useState(0);
+    useAdjustOnChange([frameKey], () => { setPaused(null); setRetry(0); });
+    return { paused, setPaused, retry, retryUpdate: () => setRetry(v => v + 1) };
+}
+
+function RefreshNotice({ paused, retry }: { paused: UpdateState; retry: () => void }) {
+    const { t } = useTranslation();
+    if (!paused) return null;
+    return (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-2 text-sm">
+            {paused === 'pending' ? t('studio_visual.keep_input', 'This update could clear your input. Keep working here or discard the input to apply it.')
+                : t('studio_visual.failed', 'The update could not be displayed. Undo the change or ask the assistant to repair it.')}
+            {paused === 'pending' && <Button size="sm" variant="secondary" onClick={retry}>
+                {t('studio_visual.discard', 'Discard input and update')}
+            </Button>}
+        </div>
+    );
+}
+
+function viewerBoundary(user: unknown) {
+    if (!isObject(user)) return null;
+    return [user.id, user.orgId, user.organizationId, user.role, user.roles, user.permissions];
+}
+
+function useFrameSource({ name, appId, bundleRef, node, instance }: FrameProps) {
     const runtime = useRuntime();
     const editing = runtime.mode === 'edit';
-    const hostRef = useRef<HTMLDivElement | null>(null);
+    const editor = useOptionalAppEditor();
+    const decls = runtime.appCodeComponents;
+    const declaration = isObject(decls) ? decls[name] : null;
+    const hot = !!editor && isObject(declaration) && declaration.visual === true;
+    const key = runtime.projectScreen ? 'project' : [node.id, name];
+    const frameKey = JSON.stringify([appId, key, viewerBoundary(runtime.currentUser), runtime.previewRole, editor?.previewRole, viewerBoundary(editor?.previewUser), hot]);
     // A failure on a live page is counted for the watch after going live, as a class only.
     const buildId = pinnedBuild(runtime.appCode);
     const failed = useCallback((kind: 'load' | 'render') => { if (!editing) reportCodeError(appId, { component: name, buildId, kind }); }, [editing, appId, name, buildId]);
     const loading = <T,>(load: () => Promise<T>) => () => load().catch((e: unknown) => { failed('load'); throw e; });
-    const frameRuntime = useQuery({ queryKey: ['app-code-runtime'], queryFn: loading(loadAppCodeRuntime), staleTime: Infinity, gcTime: Infinity });
-    const bundle = useQuery({ queryKey: ['app-code-artifact', appId, bundleRef], queryFn: loading(() => fetchCodeArtifact(appId, bundleRef)), staleTime: Infinity });
+    const frameRuntime = useQuery({
+        queryKey: [hot ? 'app-code-editor-runtime' : 'app-code-runtime'],
+        queryFn: loading(hot ? async () => (await import('virtual:app-code-editor-runtime')).default : loadAppCodeRuntime),
+        staleTime: Infinity, gcTime: Infinity,
+    });
+    const bundle = useQuery<string>({
+        queryKey: ['app-code-artifact', appId, bundleRef], queryFn: loading(() => fetchCodeArtifact(appId, bundleRef)), staleTime: Infinity,
+        placeholderData: (data, old) => hot && old?.queryKey[1] === appId ? data : undefined,
+    });
     const onFrameLog = useCallback((line: { level: 'error' | 'warn' }) => { if (line.level === 'error') failed('render'); }, [failed]);
-    const inputs = useMemo(() => valuesWithDefaults(runtime.appCodeComponents, name, values), [runtime.appCodeComponents, name, values]);
+    const inputs = useMemo(() => valuesWithDefaults(runtime.appCodeComponents, name, instance.values), [runtime.appCodeComponents, name, instance.values]);
+    return { hot, frameRuntime, bundle, onFrameLog, inputs, frameKey };
+}
+
+function useProjectScreen(name: string, instance: string) {
+    const { projectScreen, scope } = useRuntime();
+    const { t } = useTranslation();
+    const placement = projectScreen ? instance : undefined;
+    const title = projectScreen ? t('studio_visual.screen', 'App screen') : name;
+    const screenId = isObject(scope.screen) ? scope.screen.id : '';
+    const routing = (state: unknown) => projectScreen ? { __bfScreen: { name, instance, screenId, state } } : {};
+    return { placement, title, routing };
+}
+
+/** The sealed frame of one live instance: its runtime, its bundle, its props, theme, events and calls. */
+function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
+    const { t, locale } = useTranslation();
+    const runtime = useRuntime();
+    const editing = runtime.mode === 'edit';
+    const hostRef = useRef<HTMLDivElement | null>(null);
+    const { hot, frameRuntime, bundle, onFrameLog, inputs, frameKey } = useFrameSource({ name, appId, bundleRef, node, instance });
+    const { paused, setPaused, retry, retryUpdate } = useRefreshState(frameKey);
     const scope = useBlockScope({ inputs }, runtime);
     const theme = useBlockTheme(hostRef, !!bundle.data);
     const fontCss = useFrameFontCss(useMemo(() => [theme.font, theme.fontHeading], [theme.font, theme.fontHeading]), useAssetTransport());
-    const { onFrameCall, frameState } = useCodeBroker({ appId, name, props: instance, runtime });
-    const compiled = useMemo(() => (bundle.data ? instanceModule(bundle.data, name) : ''), [bundle.data, name]);
+    const { placement, title, routing } = useProjectScreen(name, node.id);
+    const { onFrameCall, frameState } = useCodeBroker({ appId, name, props: instance, runtime, placement });
+    const { js, css, parts } = useVisualBundle(bundle.data, name, !!runtime.projectScreen);
+    const { visual, studio, select } = useVisualPlacement({
+        id: node.id, declarations: runtime.appCodeComponents, design: instance.design, name, editing, bundleRef, parts, css,
+    });
+    const compiled = useMemo(() => {
+        if (!js) return '';
+        return runtime.projectScreen ? projectModule(js) : instanceModule(js, name);
+    }, [js, name, runtime.projectScreen]);
+    const receive = (data: Record<string, unknown>) => {
+        if (hot && data.event === 'studio.refresh' && isObject(data.value)) {
+            const status = data.value.state;
+            if (status === 'applied') setPaused(null);
+            if (status === 'pending' || status === 'failed') setPaused(status);
+        } else select(data);
+    };
     const boxed = isBoxed(node);
     const [drawError, onFrameDraw] = useDrawError(appId, name, compiled, scope.values);
     // The maker looks at the canvas or the preview (no navigation there); a live reader gets no technical message.
@@ -116,32 +193,38 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
     return (
         <div ref={hostRef} className={`relative w-full min-w-0 bfa-code_component__root${boxed ? ' h-full min-h-0' : ''}`} data-app-code-component="drawn">
             {drawError !== null ? (
-                <Notice status="draw-failed" text={maker
+                <Notice status="draw-failed" text={maker && !visual
                     ? t('studio_code.placeholder_draw_failed', 'This code component could not be drawn: {message}', { message: drawError })
                     : t('studio_code.placeholder_draw_failed_live', 'This part could not be drawn.')} />
             ) : null}
+            <RefreshNotice paused={paused} retry={retryUpdate} />
             {compiled ? (
                 <ReactFrame
+                    key={frameKey}
+                    refresh={hot ? { retry, loading: bundle.isPlaceholderData } : undefined}
                     runtime={frameRuntime.data ?? null}
                     compiled={compiled}
                     css=""
                     theme={appFrameTheme(theme)}
                     fontCss={fontCss}
-                    props={scope.values}
+                    props={{ ...scope.values, ...studio, ...routing(frameState) }}
+                    placement={placement}
+                    onFrameEvent={receive}
                     // The frame never shows a stack: a failed draw is the sentence above (`onFrameDraw`).
                     mode="public"
                     minHeight={24}
-                    title={name}
+                    title={title}
                     lang={locale}
                     policy="sealed"
-                    onFrameCall={onFrameCall}
+                    onFrameCall={paused || bundle.isPlaceholderData ? undefined : onFrameCall}
                     onFrameLog={editing ? undefined : onFrameLog}
                     onFrameDraw={onFrameDraw}
-                    frameState={frameState}
+                    frameState={placement ? null : frameState}
                     fill={boxed}
+                    limitToViewport={visual}
                 />
             ) : null}
-            {editing ? <div className="absolute inset-0" data-code-component-shield="true" aria-hidden="true" /> : null}
+            {editing && !visual ? <div className="absolute inset-0" data-code-component-shield="true" aria-hidden="true" /> : null}
         </div>
     );
 }

@@ -14,7 +14,7 @@
 process.env.STUDIO_APP_ENGINE = 'pg';
 process.env.STUDIO_APP_DESIGN_BRIEF = 'off';
 
-/** @typedef {(onEvent: (type: string, data: unknown) => void) => void} ScriptStep */
+/** @typedef {(onEvent: (type: string, data: unknown) => void) => void | Promise<void>} ScriptStep */
 
 /**
  * @param {{ usage?: { prompt_tokens: number, completion_tokens: number } }} [opts]
@@ -34,7 +34,7 @@ function scriptBuilderModel({ usage = { prompt_tokens: 10, completion_tokens: 5 
         /** @param {unknown} _key @param {unknown} _url @param {unknown} _model @param {Array<{ role: string }>} messages @param {{ tools?: Array<{ function: { name: string } }> }} options @param {(type: string, data: unknown) => void} onEvent */
         async stream(_key, _url, _model, messages, options, onEvent) {
             seen.push({ text: JSON.stringify(messages), roles: messages.filter((m) => m.role !== 'system').map((m) => m.role), tools: (options.tools || []).map((t) => t.function.name) });
-            (script.shift() ?? say('Done.'))(onEvent);
+            await (script.shift() ?? say('Done.'))(onEvent);
         },
     });
     /** @type {{ resolveBuilderModel: unknown }} */ (require('../usecases/ai/appStudioBuilder/modelSelection')).resolveBuilderModel = async () => ({

@@ -21,6 +21,7 @@
  * `viewer.organizationId` is not touched here: every path keeps the value it always put there.
  */
 
+import { ANON_VIEWER_PREFIX } from './visitorIdentity.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -28,8 +29,6 @@ const { VIEWER_ATTRIBUTES } = nodeRequire('../core/dataEngine/dataModel/vocabula
     VIEWER_ATTRIBUTES: ReadonlyArray<{ key: string; resolved?: boolean }>;
 };
 const { fallback } = nodeRequire('../utils/bestEffort') as { fallback<T>(label: string, err: unknown, value: T): T };
-// The prefix of a public page's server-minted visitor id: never a user id.
-const { ANON_VIEWER_PREFIX } = nodeRequire('./publicAccess') as { ANON_VIEWER_PREFIX: string };
 
 type Obj = Record<string, unknown>;
 type UserRow = { email?: unknown; groups?: unknown; organizationId?: unknown } | null | undefined;

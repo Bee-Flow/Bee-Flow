@@ -114,7 +114,7 @@ async function runStepKind(app, model, step, ctx) {
             case 'delete_record': return step.filter != null
                 ? await require(BULK_RECORDS).bulkDeleteRecordStep(app, model, step, ctx)
                 : await deleteRecord(app, model, step, ctx);
-            case 'run_automation': return await runAutomationStep(app, step, ctx);
+            case 'run_automation': return await runAutomationStep(app, step, ctx, model);
             case 'request_approval': return await requestApprovalStep(app, model, step, ctx);
             case 'ai_extract': return await aiExtractStep(app, model, step, ctx);
             case 'ai_generate': return await aiGenerateStep(app, model, step, ctx);

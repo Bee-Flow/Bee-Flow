@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { dep } = require('./deps');
 const { initDB } = require('./schema');
 const { guardOf } = require('./shared');
+const { syncVisualFiles } = require('../studioAppCode/visualRevision.mts');
 const { mapAppRow, mapVersionMetaRow, mapVersionRow } = require('./rowMappers');
 
 const { getOne, getAll, withTransaction } = dep('db');
@@ -63,7 +64,12 @@ async function createVersionSnapshot(appId, ownerId, definition, summary = 'Chec
     const row = { appId, ownerId, definition, summary, skipIfSameAsNewest, lane };
     if (client) return writeVersionSnapshot(client, row);
     await initDB();
-    return withTransaction((own) => writeVersionSnapshot(own, row));
+    return withTransaction(async own => {
+        // An assistant checkpoint must retain its sources before cleanup
+        // computes the next set of unreferenced revisions.
+        await own.query('SELECT id FROM studio_apps WHERE id = $1 FOR UPDATE', [appId]);
+        return writeVersionSnapshot(own, row);
+    });
 }
 
 /**
@@ -172,30 +178,36 @@ async function getVersion(appId, versionId, ownerId) {
  * skipped when the newest row already holds it) and the result (`Restored from <id>`), which
  * the history lists at the top straight away.
  */
-async function restoreVersion(io, appId, versionId, ownerId, { managedWrite = null } = {}) {
+async function restoreVersion(io, appId, versionId, ownerId, { managedWrite = null, expectedVersion = undefined } = {}) {
     await io.ready();
     return io.db.withTransaction(async (client) => {
-        const v = await client.query(
-            `SELECT definition FROM studio_app_versions WHERE id = $1 AND app_id = $2 AND user_id = $3`,
-            [versionId, appId, ownerId]
-        );
-        if (v.rows.length === 0) {
-            return rollback(null);
-        }
         const app = await client.query(
-            `SELECT project_id, definition FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+            `SELECT project_id, definition, definition_version FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`,
             [appId, ownerId]
         );
         if (app.rows.length === 0) {
             return rollback(null);
         }
+        if (expectedVersion !== undefined && expectedVersion !== Number(app.rows[0].definition_version)) {
+            return rollback({ refused: 'definition_changed' });
+        }
+        const v = await client.query(
+            `SELECT definition FROM studio_app_versions WHERE id = $1 AND app_id = $2 AND user_id = $3 FOR SHARE`,
+            [versionId, appId, ownerId]
+        );
+        if (v.rows.length === 0) return rollback(null);
         await guardOf(io).assertManagedWrite({
             kind: 'app', projectId: app.rows[0].project_id ?? null, changedKeys: ['definition'], managedWrite, client,
         });
         const payload = jsonPayload(v.rows[0].definition);
+        const previous = jsonPayload(app.rows[0].definition);
+        const revision = { appId, userId: ownerId, origin: /** @type {const} */ ('person'), restore: true };
+        if (!await syncVisualFiles(client, revision, JSON.parse(previous), JSON.parse(payload))) {
+            return rollback({ refused: 'project_changed' });
+        }
         const lane = 'checkpoint';
         await writeVersionSnapshot(client, {
-            appId, ownerId, definition: jsonPayload(app.rows[0].definition), summary: `${BEFORE_RESTORE_PREFIX}${versionId}`, skipIfSameAsNewest: true, lane,
+            appId, ownerId, definition: previous, summary: `${BEFORE_RESTORE_PREFIX}${versionId}`, skipIfSameAsNewest: true, lane,
         });
         const upd = await client.query(
             `UPDATE studio_apps SET definition = $1::jsonb, definition_version = definition_version + 1, updated_at = NOW()

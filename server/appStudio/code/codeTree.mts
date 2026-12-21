@@ -16,24 +16,18 @@
 
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
+import { moduleProblem } from './projectStructure.mts';
 import type { CodeStore, FileOrigin, WriteOutcome } from '../../stores/studioAppCode/codeStore.mts';
-import { ENTRY } from '../../shared/appCode/build.mjs';
-import { buildAppCode, CHECK_FILE, ENV_FILE, pinOf, type BuildOutcome, type Diagnostic } from './buildWorker.mts';
-import { isObject, isTreePath } from './codeComponents.mts';
-import { LIBRARY_DIR, libraryPinsOf, resolveLibraries } from './orgLibraries.mts';
+import { codeFileRefusal, type CodeFileReason } from './projectFiles.mts';
+export { codeFileRefusal, CODE_EXTENSIONS, RESERVED_NAMES, type CodeFileReason } from './projectFiles.mts';
+import { buildAppCode, pinOf, type BuildOutcome, type Diagnostic } from './buildWorker.mts';
+import { isObject } from './codeComponents.mts';
+import { libraryPinsOf, resolveLibraries } from './orgLibraries.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
 
-/** The files a tree holds: what the build compiles (a stylesheet or data file would be imported, and the build has no loader for either). */
-export const CODE_EXTENSIONS: readonly string[] = Object.freeze(['.ts', '.tsx']);
-/**
- * The names the build writes next to the tree (the generated types, the schema check, the bundle's
- * entry, the compiler config): no segment of a tree path may be one, or the tree's file would
- * stand in for the generated one.
- */
-export const RESERVED_NAMES: readonly string[] = Object.freeze([ENV_FILE, CHECK_FILE, ENTRY, 'tsconfig.json', LIBRARY_DIR]);
 const DIAGNOSTICS_SHOWN = 20;
 
 export interface CodeCtx {
@@ -64,27 +58,12 @@ export function codeBytesBudget(): number {
     return envInt('STUDIO_APP_CODE_BYTES', 16 * 1024 * 1024, { min: 0 });
 }
 
-/** Which rule a refused code file broke: the screen says it in the person's language. */
-export type CodeFileReason = 'path' | 'extension' | 'spaces' | 'reserved' | 'text' | 'budget';
-
-/** Why `path` with `text` cannot be a file of a code tree (the rule and its sentence), or null. */
-export function codeFileRefusal(path: unknown, text: unknown): { reason: CodeFileReason; error: string } | null {
-    if (!isTreePath(path)) return { reason: 'path', error: 'A path is relative and "/"-separated, without "." or ".." segments, such as components/OrderTimeline/index.tsx.' };
-    if (!CODE_EXTENSIONS.some((ext) => path.endsWith(ext))) return { reason: 'extension', error: `A code file ends in one of ${CODE_EXTENSIONS.join(', ')}.` };
-    // An import names a file by its path: a space in it is a typing slip, not a name to keep.
-    if ([...path].some((c) => c.trim() === '')) return { reason: 'spaces', error: 'A path has no spaces, such as components/OrderTimeline/index.tsx.' };
-    const reserved = path.split('/').find((seg) => RESERVED_NAMES.includes(seg));
-    if (reserved) return { reason: 'reserved', error: `${reserved} is a name the build writes itself; pick another name.` };
-    if (typeof text !== 'string') return { reason: 'text', error: 'The text of a file is a string.' };
-    return null;
-}
-
 /** Why `path` with `text` cannot be a file of a code tree, or null. */
 export function codeFileProblem(path: unknown, text: unknown): string | null {
     return codeFileRefusal(path, text)?.error ?? null;
 }
 
-export type WriteResult = WriteOutcome | { ok: false; conflict: false; error: string; reason?: CodeFileReason };
+export type WriteResult = WriteOutcome | { ok: false; conflict: false; error: string; reason?: CodeFileReason | 'structure' };
 
 /** Write one file within the budget. `expectedVersion`: undefined any, 0 create only, n replace version n only. */
 export async function writeCodeFile(ctx: CodeCtx, path: string, text: string, opts: { expectedVersion?: number; origin: FileOrigin }): Promise<WriteResult> {
@@ -92,8 +71,12 @@ export async function writeCodeFile(ctx: CodeCtx, path: string, text: string, op
     if (refused) return { ok: false, conflict: false, ...refused };
     const store = storeOf(ctx);
     const budget = codeBytesBudget();
+    const before = budget > 0 || opts.origin === 'ai' ? await store.readFile(ctx.appId, path) : null;
+    if (opts.origin === 'ai') {
+        const problem = await moduleProblem(path, text, before ? async () => before.text : undefined);
+        if (problem) return { ok: false, conflict: false, error: problem, reason: 'structure' };
+    }
     if (budget > 0) {
-        const before = await store.readFile(ctx.appId, path);
         const total = (await store.totalBytes(ctx.appId)) - (before ? before.size : 0) + Buffer.byteLength(text, 'utf8');
         if (total > budget) return { ok: false, conflict: false, reason: 'budget', error: `The code of one app holds at most ${budget} bytes (STUDIO_APP_CODE_BYTES); this write would make it ${total}.` };
     }
@@ -107,22 +90,35 @@ export function buildReport(out: BuildOutcome): BuildReport {
     };
 }
 
+export function hasEditableProject(def: Obj): boolean {
+    return isObject(def.codeComponents) && Object.values(def.codeComponents).some(d => isObject(d) && d.visual === true);
+}
+
+/** A failing automatic rebuild can keep displaying a previous verified artifact.
+ * Publication still requires a successful build matching the current definition. */
+async function canKeepLastBuild(store: CodeStore, appId: string, previous: Obj) {
+    if (typeof previous.build !== 'string' || typeof previous.bundle !== 'string') return false;
+    const row = await store.getBuild(appId, previous.build);
+    return row?.status === 'ok' && row.treeHash === previous.tree && row.artifacts.bundle === previous.bundle;
+}
+
 /** Build the working tree against the definition, pin it in `ctx.def.code`, and prune the rest. */
-export async function buildAndPin(ctx: CodeCtx): Promise<BuildReport> {
+export async function buildAndPin(ctx: CodeCtx, requestedTree?: string): Promise<BuildReport> {
     const store = storeOf(ctx);
-    const out = await buildAppCode({ appId: ctx.appId, orgId: ctx.orgId, def: ctx.def, dataModel: ctx.dataModel, userId: ctx.userId, store, libraryStore: ctx.libraryStore });
+    const history = hasEditableProject(ctx.def);
+    const out = await buildAppCode({ ...ctx, store, tree: requestedTree });
     const pin = pinOf(out);
     const before = isObject(ctx.def.code) ? ctx.def.code : {};
     // What a build does not decide stays: the reason code is off, and the library pins of the app.
-    ctx.def.code = { ...(typeof before.off === 'string' ? { off: before.off } : {}), ...(isObject(before.libraries) ? { libraries: before.libraries } : {}), ...pin };
-    await pruneAppCode(ctx.appId, { builds: [pin.build], trees: [pin.tree] }, store).catch(() => null);
+    const keep = history && out.status === 'failed' && await canKeepLastBuild(store, ctx.appId, before);
+    if (!keep) ctx.def.code = { ...(typeof before.off === 'string' ? { off: before.off } : {}), ...(isObject(before.libraries) ? { libraries: before.libraries } : {}), ...pin };
+    await pruneAppCode(ctx.appId, { builds: [pin.build], trees: [pin.tree], history }, store).catch(() => null);
     return buildReport(out);
 }
 
 /** Drop every build and tree that no stored definition pins (and that `extra` does not name). */
-export async function pruneAppCode(appId: string, extra: { builds: string[]; trees: string[] } = { builds: [], trees: [] }, store: CodeStore = defaultCodeStore()) {
-    const pinned = await store.pinnedRefs(appId);
-    return store.prune(appId, { builds: [...pinned.builds, ...extra.builds], trees: [...pinned.trees, ...extra.trees] });
+export async function pruneAppCode(appId: string, extra: { builds: string[]; trees: string[]; history?: boolean } = { builds: [], trees: [] }, store: CodeStore = defaultCodeStore()) {
+    return store.prune(appId, { ...extra, grace: extra.builds.length > 0 });
 }
 
 /** The tree a definition pins. */
@@ -246,7 +242,7 @@ export async function installCodePart(appId: string, items: CodePartFile[], user
     const missing = await missingLibraries(app.organizationId ?? null, def, given.libraryStore);
     if (missing.length) return { added: items.length, warnings: [`The code was installed but not built: it uses the libraries ${missing.join(', ')}, and this organisation has no such release. Add the library here or remove it from the code, then build.`] };
     const dataModel = await modelOf(data, appId, app.userId);
-    const report = await buildAndPin({ appId, orgId: app.organizationId ?? null, userId, def, dataModel, store });
+    const report = await buildAndPin({ appId, orgId: app.organizationId ?? null, userId, def, dataModel, store, libraryStore: given.libraryStore });
     const warnings: string[] = [];
     if (report.status !== 'ok') warnings.push(`The code was installed but does not build (${report.diagnostics.length} problem(s)); open the code of the app to see them.`);
     if (!samePin(app.definition?.code, def.code)) {

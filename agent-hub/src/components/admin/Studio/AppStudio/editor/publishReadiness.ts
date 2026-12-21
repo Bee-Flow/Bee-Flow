@@ -8,7 +8,7 @@
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { GoLiveView } from '../tests/goLiveApi';
-import { PRIVATE } from './publishAccessSummary';
+import { ORG, PRIVATE } from './publishAccessSummary';
 
 export interface ReadinessInput {
     /** The audience chosen in the dialog, and the one the app has now. */
@@ -16,6 +16,8 @@ export interface ReadinessInput {
     currentAudience: string;
     /** "Specific groups" with no group ticked. */
     groupsIncomplete: boolean;
+    /** A first publication to chosen groups can use their own organisation. */
+    organizationMissing?: boolean;
     /** A Solution stage manages the app: only its audience moves, there is no check. */
     managed: boolean;
     /** The check: a refused publication's view wins over the preview. */
@@ -45,6 +47,9 @@ function audienceReadiness(input: ReadinessInput, t: TranslateFn): Readiness | n
         return input.currentAudience === PRIVATE ? off(t('studio_golive.reason_already_private', 'The app is a private draft already.')) : ON;
     }
     if (input.groupsIncomplete) return off(t('studio_golive.reason_groups', 'Choose at least one group.'));
+    if (input.audience === ORG && (input.organizationMissing || input.view?.hasPublishingOrganization === false)) {
+        return off(t('studio_publish_audience.missing', 'Publishing to everyone requires an organization.'));
+    }
     if (input.managed) return ON;
     return null;
 }
@@ -65,7 +70,11 @@ export function publishReadiness(input: ReadinessInput, t: TranslateFn): Readine
 /** What the check still asks. */
 function checkReadiness(view: GoLiveView, input: ReadinessInput, t: TranslateFn): Readiness {
     const lines = view.lines ?? [];
-    if (lines.some((l) => l.need === 'fix')) return off(t('studio_golive.reason_fix', 'Fix what the check names first.'));
+    const fixes = lines.filter(l => l.need === 'fix');
+    if (fixes.length && fixes.every(l => ['build_stale', 'build_missing', 'build_red'].includes(l.code))) {
+        return off(t('studio_visual.review_update', 'Review the component update above before publishing.'));
+    }
+    if (fixes.length) return off(t('studio_golive.reason_fix', 'Fix what the check names first.'));
     if (view.policy?.policy === 'block' && (view.missingAcks ?? []).length) {
         return off(t('studio_golive.reason_second', 'A second person acknowledges the lines of the check first (still open: {count}): ask with “Publish anyway…”.', { count: view.missingAcks.length }), true);
     }

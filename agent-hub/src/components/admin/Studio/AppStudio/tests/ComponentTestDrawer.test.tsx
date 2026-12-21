@@ -2,6 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
+import { AppEditorProvider } from '../state/AppEditorContext';
+import { codeApp } from '../code/codeEditor.testkit';
 import { sampleGrid, typedRows } from './componentRows';
 import { formOf, withForm } from './componentSpec';
 import TestsView from './TestsView';
@@ -20,14 +22,41 @@ const SAVED: TestSummary = {
 };
 
 function fakeApi(tests: TestSummary[]) {
+    const saved = new Map(tests.map(test => [test.id, { ...test, spec: {} as TestWrite['spec'] }]));
     return {
-        list: vi.fn(async () => ({ tests, coverage: { actions: { covered: 0, total: 1, uncovered: [] } }, components: [PLANNER] })),
-        create: vi.fn(async (_app: string, body: TestWrite) => ({ test: { ...SAVED, id: 't_new', name: body.name }, saved: 'created' as const, hints: [] })),
-        get: vi.fn(), revise: vi.fn(), run: vi.fn(), confirm: vi.fn(), remove: vi.fn(),
-    } as unknown as TestsApi & { create: ReturnType<typeof vi.fn> };
+        list: vi.fn(async () => ({ tests: [...saved.values()], coverage: { actions: { covered: 0, total: 1, uncovered: [] } }, components: [PLANNER] })),
+        create: vi.fn(async (_app: string, body: TestWrite) => {
+            const test = { ...SAVED, id: 't_new', target: body.target, name: body.name };
+            saved.set(test.id, { ...test, spec: body.spec });
+            return { test, saved: 'created' as const, hints: [] };
+        }),
+        get: vi.fn(async (_app: string, id: string) => ({ test: saved.get(id)!, revisions: [] })),
+        revise: vi.fn<TestsApi['revise']>(), run: vi.fn<TestsApi['run']>(), confirm: vi.fn<TestsApi['confirm']>(),
+        remove: vi.fn<TestsApi['remove']>(), baseline: vi.fn<TestsApi['baseline']>(),
+        approveBaseline: vi.fn<TestsApi['approveBaseline']>(), dropBaselineProposal: vi.fn<TestsApi['dropBaselineProposal']>(),
+    } satisfies TestsApi;
 }
 
 describe('component tests in the Tests view', () => {
+    it('uses the visual name for a reusable component on the existing test and new test drawer', async () => {
+        const user = userEvent.setup();
+        const definition = codeApp({ codeComponents: { Planner: { visual: true, label: 'Weekly overview' } } });
+        renderWithClient(
+            <AppEditorProvider app={{ definition, version: 1 }}>
+                <TestsView appId="app1" actionIds={['act_send']} api={fakeApi([SAVED])} />
+            </AppEditorProvider>,
+        );
+        const row = await screen.findByTestId('test-row');
+        expect(row).toHaveTextContent('Weekly overview');
+        expect(row).toHaveTextContent('Reusable component');
+        expect(row).not.toHaveTextContent('Code component');
+        await user.click(screen.getByRole('button', { name: 'New test' }));
+        await user.click(await screen.findByRole('radio', { name: 'Component' }));
+        const form = await screen.findByTestId('test-detail-new-component');
+        expect(within(form).getByRole('combobox', { name: 'Component' })).toHaveDisplayValue('Weekly overview');
+        expect(form).not.toHaveTextContent(/code component/i);
+    });
+
     it('lists a component test with the kind "Code component"', async () => {
         renderWithClient(<TestsView appId="app1" actionIds={['act_send']} api={fakeApi([SAVED])} />);
         const row = await screen.findByTestId('test-row');
@@ -56,6 +85,8 @@ describe('component tests in the Tests view', () => {
             kind: 'component', target: { component: 'Planner' }, name: 'shows the week',
             spec: { values: { title: 'Week 12', count: 3 }, expect: [{ path: 'text', op: 'contains', value: 'Week 12' }] },
         })));
+        const reopened = within(await screen.findByTestId('test-detail'));
+        expect(await reopened.findByLabelText('title (required)')).toHaveValue('Week 12');
     });
 });
 
@@ -84,6 +115,8 @@ it('saves an isolated phone interaction with an expected event and simulated ans
             expect: [{ path: 'text', op: 'contains', value: 'Plan tomorrow' }, { path: 'calls', op: 'contains', value: 'emit:advice' }, { path: 'layout', op: 'fits' }],
         },
     })));
+    const reopened = within(await screen.findByTestId('test-detail'));
+    expect(await reopened.findByLabelText('Sample answer for Advice')).toHaveValue('Plan tomorrow');
 });
 
 it('preserves typed answers and other assertions when editing a saved component test', () => {

@@ -112,6 +112,12 @@ async function featureLetsDecide(approval, deciderId) {
     return (await refusedByFeature(approval, deciderId)) === null;
 }
 
+/** A closed request can still change a row in its app. Finish that before triggering subscribers. */
+async function afterClose(approval) {
+    const hook = await require('./approvalHooks').runOnDecidedHook(approval);
+    require('./approvalEvents').dispatchApprovalDecided(approval, { updateFailed: !!hook?.error });
+}
+
 /**
  * The decision. `approval` is the pending row (already authz-checked by the
  * caller via canDecide); `run` is the actionable leg (resolveActionableRun).
@@ -138,8 +144,7 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
             decidedBy: null, decision: 'expired', source,
         }).catch((e) => bestEffort('automation/approvalService:decide', e));
         if (flipped) {
-            require('./approvalEvents').dispatchApprovalDecided(flipped);
-            await require('./approvalHooks').runOnDecidedHook(flipped);
+            await afterClose(flipped);
             await recordDeploymentOutcome(flipped);
         }
         return outcome(410, { error: 'Approval window expired.', error_class: 'ApprovalExpired' });
@@ -226,8 +231,7 @@ async function withdraw({ approval, deciderId, reason = null, source = 'studio' 
     }
     const { cancelled, closedRun } = result;
     if (closedRun) require('../core/runEventBus').emitRunClosed(closedRun, { status: 'cancelled', summary: WITHDRAWN_SUMMARY });
-    require('./approvalEvents').dispatchApprovalDecided(cancelled);
-    await require('./approvalHooks').runOnDecidedHook(cancelled);
+    await afterClose(cancelled);
     // A withdrawn deployment gate cancels the deployment it guarded.
     await recordDeploymentOutcome(cancelled);
 

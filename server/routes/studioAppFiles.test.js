@@ -57,16 +57,21 @@ stub('../stores/studioAppDataStore', {
     addAttachment: async (appId, ownerId, rec) => {
         if (state.addAttachmentThrows) throw state.addAttachmentThrows;
         const id = `att-${attachments.size + 1}`;
-        const row = { id, appId, ownerUserId: ownerId, recordId: rec.recordId || null, fieldKey: rec.fieldKey || null, mimeType: rec.mimeType, sha256: rec.sha256, size: rec.size, scanned: false, quarantined: false };
+        const row = { id, appId, ownerUserId: ownerId, uploadedByUser: rec.uploadedByUser, recordId: rec.recordId || null, fieldKey: rec.fieldKey || null, mimeType: rec.mimeType, sha256: rec.sha256, size: rec.size, scanned: false, quarantined: false };
         attachments.set(id, row);
         return row;
     },
-    getAttachment: async (id, appId, ownerId) => {
+    getAttachment: async (id, appId, ownerId, visitor, userId) => {
         const row = attachments.get(id);
         if (!row || row.appId !== appId || row.ownerUserId !== ownerId) return null; // owner-scoped
-        return row;
+        return { ...row, isOwnUpload: !!userId && userId === row.uploadedByUser, uploadRevision: row.uploadRevision ?? 0 };
     },
     setAttachmentScan: async (id, _appId, _ownerId, patch) => { const r = attachments.get(id); if (r) Object.assign(r, patch); return r; },
+    discardPendingUpload: async (id, appId, ownerId, revision) => {
+        const row = attachments.get(id);
+        if (!row || row.appId !== appId || row.ownerUserId !== ownerId || row.recordId) return false;
+        return !row.activeWriter && revision === (row.uploadRevision ?? 0) && attachments.delete(id);
+    },
     deleteAttachment: async (id, appId, ownerId) => {
         const row = attachments.get(id);
         if (!row || row.appId !== appId || row.ownerUserId !== ownerId) return false;
@@ -250,6 +255,23 @@ test('upload: a read-only viewer may not attach (403), nothing written', async (
     assert.strictEqual(attachments.size, 0, 'no ledger row for a read-only viewer');
 });
 
+test('a viewer without a role cannot upload, read or import a mail attachment', async (t) => {
+    const app = makeApp();
+    state.model = FILE_MODEL;
+    state.recordRows = [{ id: 'rec_1' }];
+    const att = await seedAttachment(app, { recordId: 'rec_1' });
+    const url = `/${app.id}/data/attachments`;
+    const viewer = { user: 'viewer-2', orgIds: [ORG] };
+    t.mock.method(require('../appStudio/rlsGateway'), 'resolveViewerRole', async () => null);
+    const materialize = t.mock.method(require('../appStudio/mailboxAttachments'), 'materializeAttachment', async () => null);
+    assert.strictEqual((await dispatch(multipartReq(url, viewer))).statusCode, 403);
+    assert.strictEqual((await dispatch(getReq(`${url}/${att.id}`, viewer))).statusCode, 404);
+    const request = getReq(`${url}/materialize`, { ...viewer, method: 'POST' });
+    request.body = { attachmentId: 'mail-file' };
+    assert.strictEqual((await dispatch(request)).statusCode, 404);
+    assert.strictEqual(materialize.mock.callCount(), 0);
+});
+
 test('upload: a viewer whose role may write the app is allowed', async () => {
     const app = makeApp();
     state.model = FILE_MODEL;
@@ -357,7 +379,7 @@ test('stream: an UNLINKED attachment (no recordId) is readable when a readable r
     const app = makeApp();
     state.model = FILE_MODEL;
     const att = await seedAttachment(app, { recordId: null });
-    state.recordRows = [{ id: 'rec_1' }];
+    state.recordRows = [{ id: 'rec_1', file: [{ kind: 'studio_attachment', fileId: att.id }] }];
     const r = await dispatch(getReq(`/${app.id}/data/attachments/${att.id}`, { user: 'viewer-2', orgIds: [ORG] }));
     assert.strictEqual(r.statusCode, 200);
     assert.deepStrictEqual(Buffer.concat(r.chunks), PNG);
@@ -365,6 +387,19 @@ test('stream: an UNLINKED attachment (no recordId) is readable when a readable r
         fn: 'recordList', tableKey: 'docs',
         filters: [{ field: 'file', op: 'contains', value: att.id }],
     }], 'the file column is probed for the attachment id, access-scoped');
+});
+
+test('stream: a filename mentioning the id is not a link and does not restore uploader access', async () => {
+    const app = makeApp();
+    state.model = FILE_MODEL;
+    const att = await seedAttachment(app, { recordId: null });
+    att.uploadedByUser = 'writer';
+    const load = () => dispatch(getReq(`/${app.id}/data/attachments/${att.id}`, { user: 'writer', orgIds: [ORG] }));
+    assert.equal((await load()).statusCode, 200, 'the uploader can review a pending upload');
+    state.recordRows = [{ id: 'other', file: JSON.stringify({ fileId: 'other', name: att.id }) }];
+    assert.equal((await load()).statusCode, 404);
+    state.recordRows = [{ id: 'ok', file: JSON.stringify({ fileId: att.id }) }];
+    assert.equal((await load()).statusCode, 200);
 });
 
 test('stream: an UNLINKED attachment no readable record references answers 404', async () => {
@@ -415,6 +450,31 @@ test('delete: an unlinked upload takes its blob with it', async () => {
     assert.strictEqual(r.body.success, true);
     assert.strictEqual(attachments.size, 0, 'ledger row gone');
     assert.deepStrictEqual(storage.deletes, [key], 'blob gone');
+});
+
+test('delete: a different writer cannot discard another user’s pending upload', async () => {
+    const app = makeApp();
+    state.model = FILE_MODEL;
+    const att = await seedAttachment(app, { recordId: null });
+    att.uploadedByUser = 'viewer-1';
+    const discard = (user) => dispatch(deleteReq(`/${app.id}/data/attachments/${att.id}`, { user, orgIds: [ORG] }));
+    assert.equal((await discard('viewer-2')).statusCode, 404);
+    assert.ok(attachments.has(att.id));
+    assert.equal((await discard('viewer-1')).statusCode, 200);
+});
+
+test('delete: a file linked from the record side or reserved by a writer is retained', async () => {
+    const app = makeApp();
+    state.model = FILE_MODEL;
+    const att = await seedAttachment(app, { recordId: null });
+    const discard = () => dispatch(deleteReq(`/${app.id}/data/attachments/${att.id}`, { user: OWNER }));
+    state.recordRows = [{ id: 'existing', file: { kind: 'studio_attachment', fileId: att.id } }];
+    assert.equal((await discard()).statusCode, 409);
+    state.recordRows = [];
+    att.activeWriter = true;
+    assert.equal((await discard()).statusCode, 409);
+    assert.ok(attachments.has(att.id));
+    assert.equal(storage.deletes.length, 0);
 });
 
 test('delete: an attachment that hangs off a record is refused', async () => {

@@ -1,9 +1,77 @@
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_RUNTIME, type RuntimeValue } from '../RuntimeContext';
+import { _resetHeadlessCode, setHeadlessCode } from './headlessCode';
 import { actionResults } from './actionResult';
-import { frameVars, limitsOf, readMeasuresVia, readRecordsVia, runtimePorts } from './useCodeBroker';
+import { useCodeBroker, frameVars, limitsOf, readMeasuresVia, readRecordsVia, runtimePorts } from './useCodeBroker';
 
 const DECL = { vars: { filter: { type: 'string', write: true }, seen: { type: 'number' } } };
+
+describe('full screen calls', () => {
+    const props = { vars: { filter: 'query' }, targets: { next: 'detail' } };
+    const placement = 'cmp_123';
+    const appCodeComponents = { Page: { ...DECL, targets: { next: { params: { page: 'number' } } }, routeParams: { page: 'number', key: 'string' } } };
+    const input = { name: 'Page', appId: 'app', props, placement };
+    const call = { type: 'bf-call', id: 1, placement, op: 'navigate', name: 'next', args: { page: 7 } };
+    const request = (mode: 'edit' | 'run', params = {}) => {
+        const navigate = vi.fn();
+        const setVar = vi.fn();
+        const runtime = { ...DEFAULT_RUNTIME, mode, navigate, setVar, appCodeComponents, scope: { ...DEFAULT_RUNTIME.scope, screen: { id: 'page', params } } };
+        const frame = renderHook(() => useCodeBroker({ ...input, runtime }));
+        return { ...frame.result.current, setVar, navigate };
+    };
+
+    it('reflects approved variable changes in a standalone check and keeps them out of the app', async () => {
+        const setVar = vi.fn();
+        const runtime: RuntimeValue = { ...DEFAULT_RUNTIME, mode: 'run', setVar, appCodeComponents };
+        const draw = { appId: 'app', artifacts: {}, mocks: { vars: { filter: 'before', seen: 1 } } };
+        setHeadlessCode(draw, null);
+        const { result, rerender, unmount } = renderHook(() => useCodeBroker({ ...input, runtime }));
+        const write = async (id: number, name: string, args: unknown) => {
+            await act(async () => { await result.current.onFrameCall({ ...call, id, op: 'setVar', name, args }); });
+        };
+        try {
+            expect(result.current.frameState.vars).toEqual({ filter: 'before', seen: 1 });
+            await write(1, 'filter', 'after');
+            await write(2, 'seen', 7);
+            await write(3, 'filter', 7);
+            expect(result.current.frameState.vars).toEqual({ filter: 'after', seen: 1 });
+            await write(4, 'filter', '');
+            expect(result.current.frameState.vars.filter).toBe('');
+            expect(setVar).not.toHaveBeenCalled();
+            setHeadlessCode(draw, null);
+            rerender();
+            expect(result.current.frameState.vars.filter).toBe('before');
+        } finally {
+            unmount();
+            _resetHeadlessCode();
+        }
+    });
+
+    it('sends matching screen calls to the existing strict broker', async () => {
+        const { onFrameCall, navigate, setVar } = request('run');
+        await expect(onFrameCall(call)).resolves.toMatchObject({ reply: { ok: true } });
+        expect(navigate).toHaveBeenCalledWith('detail', { page: 7 });
+        await onFrameCall({ ...call, id: 2, op: 'setVar', name: 'filter', args: 'abc' });
+        expect(setVar).toHaveBeenCalledWith('query', 'abc');
+    });
+
+    it('declines old screen calls, missing identifiers, other properties, invalid parameters and calls while editing', async () => {
+        const { onFrameCall, navigate } = request('run');
+        for (const extra of [{ placement: 'cmp_old' }, { placement: undefined }, { extra: 'other' }, { args: { page: '7' } }]) {
+            await expect(onFrameCall({ ...call, ...extra })).resolves.toMatchObject({ reply: { ok: false } });
+        }
+        expect(navigate).not.toHaveBeenCalled();
+        await expect(request('edit').onFrameCall(call)).resolves.toMatchObject({ reply: { ok: false } });
+    });
+
+    it('restores typed route params from a fresh page with no history entry without passing undeclared or malformed ones', () => {
+        expect(request('run', { page: '7', key: '007', other: 'ignored' }).frameState.route).toEqual({ page: 7, key: '007' });
+        for (const page of ['00', ' 3', 'Infinity', 'NaN', '0x11', true]) {
+            expect(request('run', { page }).frameState.route).toEqual({});
+        }
+    });
+});
 
 describe('useCodeBroker helpers', () => {
     it('hands the frame only the variables the instance declared and wired, under its own names', () => {

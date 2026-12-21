@@ -15,7 +15,10 @@
 
 import { isObject } from './codeComponents.mts';
 import { ownerOnlyTable } from '../layerReadRole.mts';
-import { SHAPE_OF_FIELD } from '../validate/codeComponentChecks.mts';
+import { tableFieldType } from '../../shared/appDefinition/visualSources.mts';
+
+// Currency and unit formatting in the browser can insert non-breaking spaces.
+export const visibleWords = (text: string) => text.replaceAll('\u00a0', ' ').replaceAll('\u202f', ' ').toLowerCase();
 
 type Obj = Record<string, unknown>;
 type Msg = { key: string; values: Record<string, string> };
@@ -65,7 +68,7 @@ function shapeFields(d: Obj, model: unknown): Record<string, string> | null {
     const table = tableOf(shape, model);
     if (!table) return null;
     const fields = (Array.isArray(table.fields) ? table.fields : []).filter(isObject).filter((f) => typeof f.key === 'string');
-    return Object.fromEntries(fields.map((f) => [String(f.key), SHAPE_OF_FIELD[String(f.type)] || 'json']));
+    return Object.fromEntries(fields.map((f) => [String(f.key), tableFieldType(f)]));
 }
 
 /**

@@ -25,8 +25,8 @@ const publicationAudit = require('../../appStudio/publicationAudit');
 const nextcloudMenuSync = require('../../appStudio/nextcloudMenuSync');
 // Publish / unpublish / groups, shared with a Solution stage's on/off.
 const appAudience = require('../../appStudio/appAudience');
-const { PublishBody, RepublishBody, NextcloudMenuBody, NoBody } = require('./schemas');
-const { requireManageApps, audienceFor } = require('./access');
+const { PublishBody, RepublishBody, NextcloudMenuBody, RestoreBody } = require('./schemas');
+const { requireManageApps, audienceFor, canBuildApps } = require('./access');
 const { loadOwnedAutomations, loadDataRefs } = require('../../usecases/studioApps/appHelpers');
 const { sessionUser } = require('../../core/http/sessionUser');
 const { syncAppTriggers } = require('../../appStudio/triggers/triggerSync.mts');
@@ -37,7 +37,7 @@ const { resumeWaitingWith } = require('../../appStudio/goLive/waitingPublication
 const log = require('../../telemetry/log');
 
 /** The check before publication, as publishing calls it (publish.waiting.test.js puts a recorder here). */
-const checks = { goLiveGate };
+const checks = { goLiveGate, canBuildApps };
 
 /** Making an older publication live again, and the history of publications (loaded on first use). */
 const rollback = () => /** @type {typeof import('../../appStudio/goLive/rollback.mts')} */ (require('../../appStudio/goLive/rollback.mts'));
@@ -82,7 +82,7 @@ router.patch('/:id/publish', requireAuth, requireManageApps, validate({ body: Pu
  *
  * @param {Parameters<typeof appAudience.setAppAudience>[0]['app']} app
  * @param {string} userId
- * @param {{ isPublished?: boolean, sharedGroups?: string[], goLiveAcks?: string[], removedNameReasons?: Array<{ kind: string, name: string, reason: string }> }} body
+ * @param {{ isPublished?: boolean, sharedGroups?: string[], expectedFingerprint?: string, goLiveAcks?: string[], removedNameReasons?: Array<{ kind: string, name: string, reason: string }> }} body
  */
 async function publishApp(app, userId, body) {
     const { isPublished, sharedGroups } = body;
@@ -92,7 +92,7 @@ async function publishApp(app, userId, body) {
     // draft; an app of a Solution stage moves only its audience (its
     // published copy is the deployed release).
     const out = await appAudience.setAppAudience({
-        app, publishing, sharedGroups, actorId: userId,
+        app, publishing, sharedGroups, actorId: userId, expectedFingerprint: body.expectedFingerprint,
         // Refuse to freeze a broken draft: canonicalize + validate the
         // CURRENT stored definition, including publish-time automation checks
         // against the owner's automations (dangling/foreign/inactive
@@ -112,10 +112,10 @@ async function publishApp(app, userId, body) {
         },
         // The check before publication: access contract, dropped names, tests (appStudio/goLive/gate.mts).
         // A publication it lets through also writes an audit line per data model change it takes live.
-        goLiveGate: async (def, { organizationId }) => publishedModelChanges().auditModelChangesOnPublish(await checks.goLiveGate({
-            app, def, actorId: userId, sharedGroups, organizationId,
+        goLiveGate: async (def, { organizationId, sharedGroups: groups }) => publishedModelChanges().auditModelChangesOnPublish(await checks.goLiveGate({
+            app, def, actorId: userId, sharedGroups: groups, organizationId, expectedFingerprint: body.expectedFingerprint,
             acks: body.goLiveAcks || [], reasons: body.removedNameReasons || [],
-            resume: () => resumePublish(app.id, userId, body),
+            resume: expectedFingerprint => resumePublish(app.id, userId, { ...body, expectedFingerprint }),
             // Kept with the waiting publication, so the server process whose check ends publishes it again.
             request: waitingRequest(body),
         }), app, userId),
@@ -145,8 +145,8 @@ async function publishApp(app, userId, body) {
 
 /**
  * The publication that waited for its check, once the round is green: the app as it is now,
- * still owned by the same person; the gate checks it again (the fingerprint must still match the
- * green report, else a new round starts). Answers what publishing answered.
+ * still owned by the same person with permission to publish. The gate checks the original
+ * fingerprint again so a later change requires a new publication request.
  * @param {string} appId
  * @param {string} userId
  * @param {Parameters<typeof publishApp>[2]} body
@@ -154,6 +154,8 @@ async function publishApp(app, userId, body) {
 async function resumePublish(appId, userId, body) {
     const app = await studioAppStore.getStudioApp(appId);
     if (!app || !studioAppStore.canWriteStudioApp(app, userId)) return { ok: false, status: 404, body: { code: 'app_not_found' } };
+    if (!await checks.canBuildApps(userId)) return { ok: false, status: 403, body: { code: 'permission_denied' } };
+    if (!body.isPublished || !body.expectedFingerprint) return { ok: false, status: 409, body: { code: 'golive.release_changed' } };
     const out = await publishApp(app, userId, body);
     if (!out.ok) log.info(`[golive] the waiting publication of ${appId} did not go through (${out.status})`);
     // The gate keeps how it ended (published, or the refusal's sentence), so the editor can say it.
@@ -276,26 +278,31 @@ router.post('/:id/versions/:versionId/republish', requireAuth, requireManageApps
     if (!app || app.userId !== userId) throw new HttpError(404, 'app_not_found', 'App not found');
     const acks = /** @type {{ goLiveAcks?: string[] }} */ (req.body ?? {}).goLiveAcks ?? [];
     const out = await rollback().republish({ app, versionId: req.params.versionId, actorId: userId, acks });
-    if (!out.ok && out.goLive) return res.status(out.status).json({ code: out.code, error: out.error, goLive: out.goLive });
-    if (!out.ok) throw new HttpError(out.status, out.code, out.error, out.missingFields ? { missingFields: out.missingFields, msgs: out.msgs } : undefined);
+    if (out.ok === false && out.goLive) return res.status(out.status).json({ code: out.code, error: out.error, goLive: out.goLive });
+    if (out.ok === false) throw new HttpError(out.status, out.code, out.error, out.msgs ? { missingFields: out.missingFields, msgs: out.msgs } : undefined);
     res.json(out);
 });
 
-router.post('/:id/versions/:versionId/restore', requireAuth, requireManageApps, validate({ body: NoBody }), /** @param {import('express').Request<{ id: string, versionId: string }>} req */ async (req, res) => {
+router.post('/:id/versions/:versionId/restore', requireAuth, requireManageApps, validate({ body: RestoreBody }), async (req, res) => {
     const userId = sessionUser(req).id;
     // restoreVersion is scoped to app AND owner; it bumps definition_version
     // so open editors' CAS saves conflict instead of clobbering the restore.
-    // The snapshot goes back VERBATIM (it was published once, so it must stay restorable);
-    // the gate only reports. One thing is refused: a snapshot written by a newer install,
-    // which this one could neither show nor save afterwards.
+    // Keep the original definition, including its project and styling. A newer
+    // schema cannot be edited on this install.
     const snapshot = await studioAppStore.getVersion(req.params.id, req.params.versionId, userId);
     if (!snapshot) return res.status(404).json({ error: 'Version not found' });
     const gate = gateDefinition(snapshot.definition);
     if (gate.refused === 'schema_newer') return res.status(409).json({ error: gate.errors[0].message, code: 'schema_newer' });
-    const updated = await studioAppStore.restoreVersion(req.params.id, req.params.versionId, userId);
+    const updated = await studioAppStore.restoreVersion(req.params.id, req.params.versionId, userId, {
+        expectedVersion: req.body.expectedVersion,
+    });
     if (!updated) return res.status(404).json({ error: 'Version not found' });
-    // The code tree the version pins comes back with it; its build was kept, so nothing is rebuilt.
-    await require('../../appStudio/code/codeTree.mts').restorePinnedTree(req.params.id, snapshot.definition, userId);
+    if (updated.refused === 'definition_changed') {
+        throw new HttpError(409, 'definition_changed', 'The draft changed. Reload the latest version before restoring.');
+    }
+    if (updated.refused) {
+        throw new HttpError(409, 'project_changed', 'The project changed or a saved file is unavailable. The draft is unchanged.');
+    }
     res.json({ success: true, version: updated.definitionVersion, findings: { errors: gate.errors, warnings: gate.warnings, repairs: gate.repairs } });
 });
 

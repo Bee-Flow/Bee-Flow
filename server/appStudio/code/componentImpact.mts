@@ -9,7 +9,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { componentDecl, isObject } from './codeComponents.mts';
+import { codeComponentNodes, componentDecl, isObject } from './codeComponents.mts';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -17,6 +17,24 @@ type Obj = Record<string, unknown>;
 
 const pinOf = (def: unknown): Obj => (isObject(def) && isObject(def.code) ? def.code : {});
 const names = (def: unknown): string[] => (isObject(def) && isObject(def.codeComponents) ? Object.keys(def.codeComponents) : []);
+
+/** An explicit placement, the only one, or the shared component when multiple placements exist. */
+export function placementOf(def: Obj, component: string, nodeId?: string) {
+    const matches = codeComponentNodes(def).filter(({ props }) => props.component === component && props.enabled !== false);
+    if (nodeId !== undefined) return matches.find(({ node }) => node.id === nodeId);
+    return matches.length === 1 ? matches[0] : undefined;
+}
+
+function designsOf(def: unknown) {
+    const designs = new Map<string, unknown[]>();
+    for (const { props, node } of codeComponentNodes(def)) {
+        if (typeof props.component !== 'string' || props.enabled === false) continue;
+        const instances = designs.get(props.component) || [];
+        instances.push([node.id, props.design]);
+        designs.set(props.component, instances);
+    }
+    return designs;
+}
 
 /** Every file `entry` reaches through `imports` (itself included). */
 export function importClosure(entry: string, imports: Record<string, string[]>): Set<string> {
@@ -41,10 +59,13 @@ export function changedFiles(before: Record<string, string>, after: Record<strin
 /** Pure: the components of `def` touched since `publishedDef`, given the changed files and the import graph. */
 export function componentsTouched(input: { publishedDef: unknown; def: unknown; changed: Set<string>; imports: Record<string, string[]> | null }): Set<string> {
     const out = new Set<string>();
+    const before = designsOf(input.publishedDef);
+    const after = designsOf(input.def);
     for (const name of names(input.def)) {
         const now = componentDecl(input.def, name) as Obj;
         const was = componentDecl(input.publishedDef, name);
         if (!was || JSON.stringify(was) !== JSON.stringify(now)) { out.add(name); continue; }
+        if (now.visual === true && JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name))) { out.add(name); continue; }
         if (!input.changed.size) continue;
         if (!input.imports) { out.add(name); continue; }
         const closure = importClosure(String(now.entry ?? ''), input.imports);
@@ -73,11 +94,17 @@ export async function touchedComponents(appId: string, publishedDef: unknown, de
     return componentsTouched({ publishedDef, def, changed, imports: changed.has('*') ? null : imports });
 }
 
-/** The bundle the draft pins, or null. */
-export const pinnedBundle = (def: unknown): string | null => (typeof pinOf(def).bundle === 'string' ? String(pinOf(def).bundle) : null);
+/** A different type contract, rule revision or dependency can produce identical JS. */
+export function testedProject(def: unknown) {
+    const pin = pinOf(def);
+    return {
+        build: typeof pin.build === 'string' ? pin.build : null,
+        bundle: typeof pin.bundle === 'string' ? pin.bundle : null,
+    };
+}
 
-/** True when a component test last passed on another bundle than the one pinned now (or never passed). */
+/** A result that predates build-level provenance runs again before it can count. */
 export function ranOnOtherBundle(touch: unknown, def: unknown): boolean {
-    const was = isObject(touch) && typeof touch.bundle === 'string' ? touch.bundle : null;
-    return was === null || was !== pinnedBundle(def);
+    const now = testedProject(def);
+    return !now.build || !now.bundle || !isObject(touch) || touch.build !== now.build || touch.bundle !== now.bundle;
 }

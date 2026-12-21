@@ -61,12 +61,13 @@ test('only people who manage apps change a library; any member of the organisati
 });
 
 test('the files are checked with the rules of the app\'s code, and released as they are', async () => {
-    for (const files of [[{ path: 'a.json', text: '{}' }], [{ path: '../a.ts', text: 'x' }], [{ path: 'a.ts', text: 'x' }, { path: 'a.ts', text: 'y' }], [{ path: '__lib/a.ts', text: 'x' }]]) {
+    for (const files of [[{ path: '.env', text: 'hidden' }], [{ path: 'a.json', text: '{' }], [{ path: '../a.ts', text: 'x' }], [{ path: 'a.ts', text: 'x' }, { path: 'a.ts', text: 'y' }], [{ path: '__lib/a.ts', text: 'x' }]]) {
         assert.equal((await call('u_a', 'PUT', `/libraries/${libraryId}`, { files })).statusCode, 422, JSON.stringify(files));
     }
-    const saved = await call('u_a', 'PUT', `/libraries/${libraryId}`, { title: 'Finance rules', files: FILES });
+    const files = [...FILES, { path: 'settings.json', text: '{}' }, { path: 'surface.css', text: 'main { padding: 1rem }' }];
+    const saved = await call('u_a', 'PUT', `/libraries/${libraryId}`, { title: 'Finance rules', files });
     assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
-    assert.deepEqual(saved.body.library.files.map((f) => f.path), ['index.ts', 'rates.ts']);
+    assert.deepEqual(saved.body.library.files.map((f) => f.path), ['index.ts', 'rates.ts', 'settings.json', 'surface.css']);
     const released = await call('u_a', 'POST', `/libraries/${libraryId}/releases`, { note: 'first' });
     assert.equal(released.statusCode, 201);
     assert.equal(released.body.release.version, 1);
@@ -77,7 +78,7 @@ test('the files are checked with the rules of the app\'s code, and released as t
     const second = await call('u_a', 'POST', `/libraries/${libraryId}/releases`, {});
     assert.equal(second.body.release.version, 2);
     const one = await call('u_a2', 'GET', `/libraries/${libraryId}/releases/${hash.slice('sha256:'.length)}`);
-    assert.deepEqual(one.body.release.files.map((f) => f.path), ['index.ts', 'rates.ts'], 'release 1 is as it was');
+    assert.deepEqual(one.body.release.files.map((f) => f.path), ['index.ts', 'rates.ts', 'settings.json', 'surface.css'], 'release 1 is as it was');
     assert.deepEqual((await call('u_a', 'GET', `/libraries/${libraryId}/releases`)).body.releases.map((r) => r.version), [2, 1]);
     assert.equal((await call('u_a', 'GET', `/libraries/${libraryId}/releases/${'f'.repeat(64)}`)).statusCode, 404);
     assert.equal((await call('u_a', 'GET', '/libraries/x/releases/not-a-hash')).statusCode, 400);

@@ -1,3 +1,4 @@
+import { controlPart } from '../controlPart';
 import { ListSearch } from './ListSearch';
 import { AlertCircle, ArrowLeftRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
@@ -223,7 +224,7 @@ export function ResourcePlanner(props: ResourcePlannerProps & { notice?: ReactNo
     const drill = (date: string) => change({ anchor: date, count: 1 });
     const find = t('studio_operations.search_resources', 'Find a resource');
     return (
-        <section className="bfo bfo-planner bfa-resource_planner__root" aria-label={t('studio_operations.planner', 'Resource planner')} aria-busy={actions.busy}>
+        <section {...controlPart(props)} className="bfo bfo-planner bfa-resource_planner__root" aria-label={t('studio_operations.planner', 'Resource planner')} aria-busy={actions.busy}>
             <div className="bfo-tools">
                 <PeriodChooser days={days} today={today} locale={locale} t={t} change={change} />
                 <ListSearch t={t} label={find} value={search} set={setSearch} />

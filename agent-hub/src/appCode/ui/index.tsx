@@ -7,6 +7,7 @@
  * The frame has no stylesheet of the app, so the module brings its own, once per frame, as one
  * <style> element (the sealed frame's policy allows inline styles and nothing else).
  */
+import { controlPart } from './controlPart';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
@@ -73,12 +74,12 @@ function rowKeys<Row>(row: Row, onRowClick?: (row: Row) => void) {
     };
 }
 
-export function VirtualTable<Row extends { id: string }>({ rows, columns, rowHeight = 36, height = 400, onRowClick }: VirtualTableProps<Row>): ReactElement {
+export function VirtualTable<Row extends { id: string }>({ rows, columns, rowHeight = 36, height = 400, onRowClick, ...part }: VirtualTableProps<Row>): ReactElement {
     ensureStyles(document);
     const scroller = useRef<HTMLDivElement | null>(null);
     const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => rowHeight, overscan: 8 });
     return (
-        <div ref={scroller} className="bf-ui-table" role="table" style={boxStyle(height)}>
+        <div ref={scroller} className="bf-ui-table" role="table" {...controlPart(part, boxStyle(height))}>
             <div className="bf-ui-table__head" role="row">
                 {columns.map((c) => <div key={c.key} className="bf-ui-table__cell" role="columnheader" style={cellStyle(c.width)}>{c.label}</div>)}
             </div>
@@ -101,25 +102,25 @@ export function VirtualTable<Row extends { id: string }>({ rows, columns, rowHei
     );
 }
 
-export function Button({ children, onClick, variant = 'ghost', disabled = false }: { children?: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost'; disabled?: boolean }): ReactElement {
+export function Button({ children, onClick, variant = 'ghost', disabled = false, ...part }: { children?: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost'; disabled?: boolean }): ReactElement {
     ensureStyles(document);
-    return <button type="button" className="bf-ui-button" data-variant={variant} disabled={disabled} onClick={onClick}>{children}</button>;
+    return <button {...controlPart(part)} type="button" className="bf-ui-button" data-variant={variant} disabled={disabled} onClick={onClick}>{children}</button>;
 }
 
-export function TextField({ label, value, onChange, placeholder }: { label?: string; value: string; onChange: (value: string) => void; placeholder?: string }): ReactElement {
+export function TextField({ label, value, onChange, placeholder, ...part }: { label?: string; value: string; onChange: (value: string) => void; placeholder?: string }): ReactElement {
     ensureStyles(document);
     return (
-        <label className="bf-ui-field">
+        <label {...controlPart(part)} className="bf-ui-field">
             {label ? <span>{label}</span> : null}
             <input type="text" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
         </label>
     );
 }
 
-export function SelectField({ label, value, options, onChange }: { label?: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }): ReactElement {
+export function SelectField({ label, value, options, onChange, ...part }: { label?: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }): ReactElement {
     ensureStyles(document);
     return (
-        <label className="bf-ui-field">
+        <label {...controlPart(part)} className="bf-ui-field">
             {label ? <span>{label}</span> : null}
             <select value={value} onChange={(e) => onChange(e.target.value)}>
                 {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -128,10 +129,10 @@ export function SelectField({ label, value, options, onChange }: { label?: strin
     );
 }
 
-export function CheckboxField({ label, checked, onChange }: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement {
+export function CheckboxField({ label, checked, onChange, ...part }: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement {
     ensureStyles(document);
     return (
-        <label className="bf-ui-check">
+        <label {...controlPart(part)} className="bf-ui-check">
             <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
             {label ? <span>{label}</span> : null}
         </label>

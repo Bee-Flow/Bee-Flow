@@ -30,6 +30,7 @@ module.exports = {
         queries: { type: 'object', objectShape: 'codeValues', since: 4, description: 'Per declared query: what it reads here, a records or measures binding whose filter values are literals or placeholders { "param": "<name>" } the code fills (never a raw table, never on a public page).' },
         vars: { type: 'object', objectShape: 'codeValues', since: 4, description: 'Per declared variable: the name of the app variable it is here.' },
         targets: { type: 'object', objectShape: 'codeValues', since: 4, description: 'Per declared target: the id of the screen it opens here.' },
+        design: { type: 'object', objectShape: 'visualDesign', since: 9, description: 'Overrides for individual visual parts at this placement. Use the visual editor to change these.' },
         enabled: { type: 'boolean', since: 4, description: 'false turns this instance off; it draws nothing.' },
         followFilters: { type: 'boolean', since: 5, description: 'true: the measures queries of this instance follow the filters of the screen (its filter bar, the clicks on its charts) where the measures can. Off by default. A code component never sets a filter of the screen itself.' },
     },

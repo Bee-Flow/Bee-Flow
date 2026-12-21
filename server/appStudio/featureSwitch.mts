@@ -57,7 +57,7 @@ export const ORG_SETTING_PREFIX = 'studio_switches:org:';
 const OFF_WORDS = new Set(['0', 'false', 'off', 'no']);
 const ON_WORDS = new Set(['1', 'true', 'on', 'yes']);
 
-function configStore(): { getConfig: (k: string) => Promise<unknown>; setConfig: (k: string, v: unknown) => Promise<void> } {
+function configStore(): { getConfig: (k: string) => Promise<unknown>; mutateConfig: (k: string, change: () => unknown) => Promise<unknown> } {
     return nodeRequire('../stores/configStore');
 }
 
@@ -70,7 +70,9 @@ const DEFAULT_STORE: OrgStore = {
         const value = await configStore().getConfig(`${ORG_SETTING_PREFIX}${orgId}`);
         return isObject(value) ? value : null;
     },
-    write: async (orgId, value) => configStore().setConfig(`${ORG_SETTING_PREFIX}${orgId}`, value),
+    write: async (orgId, value) => {
+        await configStore().mutateConfig(`${ORG_SETTING_PREFIX}${orgId}`, () => value);
+    },
 };
 let orgStore: OrgStore = DEFAULT_STORE;
 

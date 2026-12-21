@@ -120,6 +120,7 @@ function knownFailure(e: Obj, kind: string): StepFailureResult | null {
     if (status === 409 && code === 'quota_exceeded') {
         return fail(msg || 'Storage quota exceeded', 'quota_exceeded', false, { limit: e.limit, used: e.used });
     }
+    if (code === 'business_rule' && e.safe === true) return fail(msg, 'business_rule', false);
     if (code === 'ai_timeout' && e.safe === true) return fail(msg, 'ai_timeout', true);
     if (status === 403) return fail(msg || 'You do not have access to do this.', 'forbidden', false);
     if (status === 400) return fail(msg || 'The step was given input it cannot use.', 'bad_input', false);

@@ -74,6 +74,15 @@ export function buildCode(appId: string, libraries?: Record<string, string>): Pr
     return apiJson<'POST /api/studio-apps/{id}/code/build', CodeBuildOutcome>('POST /api/studio-apps/{id}/code/build', { params: { id: appId }, ...(libraries ? { body: { libraries } } : {}) });
 }
 
+export interface NewComponent { name: string; declaration: Record<string, unknown>; pin: CodePin }
+
+/** Start a reusable component on the same project, without opening a source editor. */
+export function createCustomComponent(appId: string, name: string, label: string) {
+    return apiJson<'POST /api/studio-apps/{id}/code/build', NewComponent>('POST /api/studio-apps/{id}/code/build', {
+        params: { id: appId }, body: { create: { name, label } },
+    });
+}
+
 /** A failure of a code component on the app page, as a class (never a message or a value). */
 export type CodeErrorKind = 'load' | 'render' | 'call' | 'too_large' | 'rate' | 'busy' | 'timeout';
 export interface CodeErrorEntry { component: string; buildId: string | null; kind: CodeErrorKind }

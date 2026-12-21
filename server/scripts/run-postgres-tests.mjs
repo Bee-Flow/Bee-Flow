@@ -43,6 +43,10 @@ const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 
 /** The tests that need a real Postgres, relative to server/. */
 export const FILES = [
+    // Studio write races and first-time activation across independent app connections.
+    'stores/lib/businessRules/concurrency.pg.test.js',
+    // Publication, source retention and recovery across independent app connections.
+    'stores/studioApp/releaseConcurrency.pg.test.js',
     // Atomic claim, release and the stuck-run reaper of scheduled automations.
     'stores/automationStore.claim.test.js',
     // Additional schedule triggers: claim and advance.

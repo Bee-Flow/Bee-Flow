@@ -39,12 +39,12 @@ async function askInAThenRunInB(name, beforeB = () => {}) {
     const app = { id: 'app_1', userId: 'owner', organizationId: 'org_1', isPublished: true, publishedDefinition: w.published };
     assert.equal((await requestFullRound({ app, def, actorId: 'owner' }, depsB)).started, true);
     await rounds[0].onResult(report('passed', tests));
-    return { w, resumed, status: await bookA.status('app_1') };
+    return { w, resumed, fingerprint: asked.body.goLive.fingerprint, status: await bookA.status('app_1') };
 }
 
 test('a round that ends in another process publishes the request, as the person who asked', async () => {
-    const { w, resumed, status } = await askInAThenRunInB('Orders 20');
-    assert.deepEqual(resumed, [['app_1', 'owner', request]]);
+    const { w, resumed, status, fingerprint } = await askInAThenRunInB('Orders 20');
+    assert.deepEqual(resumed, [['app_1', 'owner', { ...request, expectedFingerprint: fingerprint }]]);
     assert.equal(w.resumed, 0, "process A's own continuation died with it");
     assert.deepEqual([status.state, status.publishedVersion], ['published', 9]);
 });

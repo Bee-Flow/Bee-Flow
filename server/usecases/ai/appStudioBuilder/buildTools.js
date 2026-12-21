@@ -19,19 +19,20 @@ const { dataModelEvent } = require('./dataModelEvent');
 const { draftEvent } = require('./draftEvent.mts');
 const { recordStep } = require('./turnRecord.mts');
 const { saveAfterCall } = require('./saveAfterCall.mts');
+const { prepareVisualCall, noteVisualCall, stopVisualTurn } = require('./visualTurn.mts');
+const { visualDraft } = require('../../../appStudio/code/visualDraft.mts');
 const { builderPhaseSummary } = require('../../../stores/studioApp/versionKinds.mts');
-const { renderValidationNote, truncateJson } = require('./turnLoop');
-const { gateWorkModeCall, askQuestions } = require('./workMode.mts');
+const { renderValidationNote } = require('./turnLoop');
+const { gateWorkModeCall, askQuestions, asksFirst, isDataPreview } = require('./workMode.mts');
 const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./heldChanges.mts');
 const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
 const { markHeldForOwner, tellHeldForOwner } = require('./builderSaves.mts');
-const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.mts');
+const { modelToolContent } = require('./modelToolContent.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
 const { stopForGoneClient } = require('./clientGone');
 const { readCallArgs, addCallHints } = require('./callArgs.mts');
-const { DATA_RESULT_CHARS } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 
 /**
  * @typedef {import('./turnClosing').BuilderTurn} BuilderTurn
@@ -95,10 +96,23 @@ function askQuestionsCall(args, turn, ctx) {
 }
 
 /**
- * What a work mode (workMode.mts) says about a call before it runs: null to
- * let it through, or the tool result to use instead. Discuss refuses every
- * tool that is not a known read; once the question card is out, nothing else
- * runs this turn.
+ * The Data area has no plan card. A change there must lead to a confirmation
+ * or a refusal before approval. Only the server-selected menu applies.
+ * @param {string} name
+ * @param {unknown} args
+ * @param {BuilderTurn} turn
+ * @param {BuildCtx} ctx
+ * @returns {CallResult|null}
+ */
+function dataPlanCall(name, args, turn, ctx) {
+    if (!ctx.toolNameSet.has(name)) return { error: 'Use only the tools available in this data view.' };
+    if (name === 'app_ask_questions') return askQuestionsCall(args, turn, ctx);
+    if (isDataPreview(name, args)) return null;
+    return gateConfirmable(name, args, turn, ctx) ?? { error: 'Propose the change for the user to apply, or ask them to switch to Build mode.' };
+}
+
+/**
+ * A question or plan card ends the turn, including later calls in the same round.
  * @param {string} name
  * @param {unknown} args
  * @param {BuilderTurn} turn
@@ -106,13 +120,13 @@ function askQuestionsCall(args, turn, ctx) {
  * @returns {CallResult|null}
  */
 function workModeCall(name, args, turn, ctx) {
+    if (turn.reviewQuestions) return { error: 'Wait for the user to answer the questions before continuing.' };
+    if (turn.proposedPlan) return { error: 'You already proposed a plan this turn: wait for the user to approve it.' };
     const wm = ctx.workMode;
     if (!wm) return null;
-    const refusal = gateWorkModeCall(name, wm.mode);
+    if (ctx.dataView && asksFirst(wm.mode) && !wm.approved) return dataPlanCall(name, args, turn, ctx);
+    const refusal = gateWorkModeCall(name, wm.mode, wm.approved);
     if (refusal) return { error: refusal };
-    if (turn.reviewQuestions) return { error: 'Wait for the user to answer the questions before continuing.' };
-    // A plan card is out: a question card on top would leave the user two cards to answer.
-    if (turn.proposedPlan && name === 'app_ask_questions') return { error: 'You already proposed a plan this turn: wait for the user to approve it.' };
     return name === 'app_ask_questions' ? askQuestionsCall(args, turn, ctx) : null;
 }
 
@@ -160,7 +174,7 @@ async function afterSuccessfulCall(turn, name, toolResult, ctx) {
             ? approvedPlanForTurn.phases.length : 0;
         turn.lastPhaseIndex = /** @type {number | null} */ (toolResult.index); // as the tool answered
         send('phase', { index: toolResult.index, total, label: toolResult.label });
-        await writeCheckpoint(builderPhaseSummary(toolResult.label));
+        if (!visualDraft(draftWrap)) await writeCheckpoint(builderPhaseSummary(toolResult.label));
     }
     // Wave 5: app_apply_template persisted BOTH sides inside installTemplate;
     // reflect the fresh state to the client.
@@ -179,12 +193,14 @@ async function afterSuccessfulCall(turn, name, toolResult, ctx) {
  * @param {boolean} ok
  * @param {CallResult} toolResult
  * @param {BuildCtx} ctx
+ * @param {unknown} summary
  */
-async function reportFinalize(turn, ok, toolResult, ctx) {
+async function reportFinalize(turn, ok, toolResult, ctx, summary) {
     const { send, draftWrap } = ctx;
     if (ok && toolResult.finalized) {
         turn.lastFinalized = true;
-        send('draft', await draftEvent(draftWrap));
+        turn.summary = require('./buildAnswer.mts').buildSummary(summary);
+        if (!visualDraft(draftWrap)) send('draft', await draftEvent(draftWrap));
     } else if (toolResult && toolResult.validation) {
         turn.lastValidation = toolResult.validation;
         send('validation_errors', { errors: toolResult.validation.errors, warnings: toolResult.validation.warnings });
@@ -216,28 +232,6 @@ function trackRefusals(name, ok, toolResult, ls) {
         log.warn(`[AppStudioBuilder] ${name} refused ${streak} times in a row this turn — ending the turn`);
         ls.repeatedStop = { name, error: String(toolResult && toolResult.error || '').slice(0, 300), alreadyAdded: null, streak };
     }
-}
-
-/**
- * app_screenshot: the PNG must never enter the tool message (the base64
- * would blow the prompt and non-Claude providers reject non-string tool
- * content). The user ALWAYS gets it as an SSE image event; the model gets it
- * as a user image message after this round, and only when it can see.
- * Returns the tool message content to use instead, or null.
- * @param {string} name
- * @param {CallResult} toolResult
- * @param {BuildCtx} ctx
- * @param {LoopState} ls
- * @returns {string|null}
- */
-function screenshotContent(name, toolResult, ctx, ls) {
-    if (!(name === 'app_screenshot' && toolResult && typeof toolResult === 'object')) return null;
-    if (toolResult._screenshotDataUrl) {
-        const m = /^data:([^;]+);base64,(.+)$/s.exec(toolResult._screenshotDataUrl);
-        if (m) ctx.send('image', { data: m[2], mimeType: m[1], caption: toolResult._screenshotCaption || 'Screenshot' });
-        if (ctx.modelSupportsVision) ls.pendingVisionImages.push(toolResult._screenshotDataUrl);
-    }
-    return String(toolResult.content || 'Screenshot captured.');
 }
 
 /**
@@ -279,13 +273,15 @@ async function runToolCall(turn, tc, ctx, ls) {
         // A builder of the app (not its owner) runs only what a builder may change (builderTurnRights.mts).
         // A team run answers its own tools and refusals first (team/agentGate.mts); a normal turn has no such gate.
         const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || heldWait(turn) || workModeCall(name, args, turn, ctx)
-            || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx);
+            || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx)
+            || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name));
         toolResult = refusal || await dispatchCall(name, args, turn, ctx);
         toolResult = holdProposal(name, toolResult, turn, ctx) ?? toolResult; // a checked test change waits for the user, one card per cause
     }
     addCallHints(tc, toolResult);
     const ok = !(toolResult && typeof toolResult === 'object' && toolResult.error);
     if (ok) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
+    noteVisualCall(turn, draftWrap, { name, args, mutating: MUTATING_TOOLS.has(name), data: DATA_MODEL_TOOLS.has(name) }, toolResult);
     if (ok && (MUTATING_TOOLS.has(name) || DATA_MODEL_TOOLS.has(name))) { turn.mutatingToolCalls += 1; turn.builtThisTurn = true; }
 
     // Wave 5: app_propose_plan is a read tool the ROUTE finishes. Capture the bounded plan, mint a
@@ -310,16 +306,15 @@ async function runToolCall(turn, tc, ctx, ls) {
     if (ok && !builderSaveFirst) mutated = await afterSuccessfulCall(turn, name, toolResult, ctx);
     // The person reads what waits for the owner in their language.
     await tellHeldForOwner(heldForOwner, { send, proseParts: ctx.proseParts, locale: ctx.locale });
-    if (name === 'app_finalize') await reportFinalize(turn, ok, toolResult, ctx);
+    if (name === 'app_finalize') await reportFinalize(turn, ok, toolResult, ctx, args?.summary);
     if (!ok) ls.escalateNextRound = true;
     trackRefusals(name, ok, toolResult, ls);
+    if (ls.repeatedStop) stopVisualTurn(draftWrap);
 
-    const toolContent = screenshotContent(name, toolResult, ctx, ls);
     messages.push({
         role: 'tool',
         tool_call_id: tc.id,
-        // A data turn reads a shorter answer (appStudio/dataPack/dataTurnBudget.mts).
-        content: toolContent ?? frameAppData(name, typeof toolResult === 'string' ? toolResult : truncateJson(toolResult, ctx.dataView ? DATA_RESULT_CHARS : undefined)),
+        content: await modelToolContent(name, toolResult, ctx, ls),
     });
     return mutated;
 }

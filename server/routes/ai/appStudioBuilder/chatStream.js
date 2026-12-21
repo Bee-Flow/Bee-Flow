@@ -105,6 +105,8 @@ const { prepareAppCropTool, prepareAppViewTool } = require('../../../usecases/ai
 const { assembleTurnPrompt } = require('../../../usecases/ai/appStudioBuilder/promptAssembly');
 const { makeTurnUsageLogger } = require('../../../usecases/ai/appStudioBuilder/usageAccounting');
 const { runBuildLoop } = require('./buildLoop');
+const { visualDraft } = require('../../../appStudio/code/visualDraft.mts');
+const { sayTurnLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
 const { settleHeldChange } = require('../../../usecases/ai/appStudioBuilder/heldChanges.mts');
 const { heldCardWords } = require('../../../usecases/ai/appStudioBuilder/heldCard.mts');
 const { renderTestReport, testReportEvent } = require('../../../usecases/ai/appStudioBuilder/testReport.mts');
@@ -233,22 +235,16 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         ? !!adapter.supportsVision(modelId) : false;
     draftWrap.modelSupportsVision = modelSupportsVision;
 
-    // ── SSE from here on. flushHeaders + 10s heartbeat are REQUIRED: a
-    //    thinking model can go silent for 30–60s and an idle gateway would
-    //    otherwise drop the stream into a false 504 (same class as the
-    //    automation-builder incident / BFSF-221). ──
+    // Thinking can stall for 60s. Flush and heartbeat prevent gateway timeouts (BFSF-221).
     const { send, stopHeartbeat } = openSse(res, { heartbeat: true, flush: true });
 
-    // ── Wave 6c error taxonomy: an SSE `error` carries a machine `code` AND
-    //    leaves a structured stderr line (shipped to OpenObserve via stdout —
-    //    no monitoring tables). Codes: subscription_limit | rate_limited |
-    //    model_unavailable | transient_upstream | budget_exhausted |
-    //    validation_failed | save_conflict | internal. ──
+    // Keep the machine-readable SSE error code in the server logs as well.
     let turnFailed = false; // an `error` went out: the turn leaves no end-of-turn version row
+    let interrupted = '';
     /** @type {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx['sendError']} */
     const sendError = (code, userMessage) => {
         turnFailed = true;
-        send('error', { message: userMessage, code });
+        send('error', { message: visualDraft(draftWrap) ? interrupted : userMessage, code });
         log.error(`[AppStudioBuilder] code=${code} appId=${draftWrap.appId || '-'} session=${draftWrap.builderSessionId || '-'} model=${modelId || '-'}`);
     };
 
@@ -311,6 +307,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         // The language the person reads Bee Flow in: replies follow it (./languageNote.mts), and so
         // do the lines the server writes into the chat, a held change's card included (./turnLine.mts).
         const personLanguage = await personLocale(req, userId);
+        interrupted = await sayTurnLine(personLanguage, { key: 'studio_visual_turn.interrupted' });
         draftWrap._cardWords = await heldCardWords(personLanguage);
         // The change held last turn: applied now on the user's "apply", before the draft state is rendered.
         const confirmation = await settleHeldChange({ prior: priorSnapshot?.heldChange, message: effectiveMessage, workMode, draftWrap, send, sendError, turn });
@@ -351,15 +348,19 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
 
         const iterationBudget = Math.min(profile.maxIterations || MAX_ITERATIONS, MAX_ITERATIONS);
 
+        const compactAnswer = !dataView && workModeState?.mode !== 'discuss';
         await runBuildLoop(turn, {
             res, send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, toolNameSet,
             iterationBudget, draftWrap, userId, modelSupportsVision, approvedPlanForTurn, writeCheckpoint, workMode: workModeState, generateAppImage: imageTool?.execute, cropAppImage: cropTool?.execute, viewAppImage: viewTool?.execute, imageReviews,
-            usageTotals, proseParts, clientAbort, locale: personLanguage, dataView,
+            usageTotals, proseParts, clientAbort, locale: personLanguage, dataView, compactAnswer,
         });
 
         const awaitingPlan = await handleProposedPlan(turn, { draftWrap, send });
         const { continuation, budgetExhausted } = await runAutoFinalizeNet(turn, {
-            draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode: workModeState?.mode ?? null, locale: personLanguage, proseParts,
+            draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode: workModeState?.mode ?? null, locale: personLanguage, proseParts, failed: turnFailed, compactAnswer,
+        });
+        if (compactAnswer) await require('../../../usecases/ai/appStudioBuilder/buildAnswer.mts').finishAnswer(turn, {
+            send, proseParts, failed: turnFailed, locale: personLanguage,
         });
         sendDataReceipt(send, turn, { dataView, usageTotals, startedAt: turnStartedAt });
         // The app's versions are the owner's: a builder's turn writes none. Its conversation is the
@@ -383,7 +384,10 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         log.error('[appStudioBuilder/stream] error:', e);
         // The real error stays in the server log — the client gets a generic
         // line (an internal exception message is not ours to disclose).
-        sendError('internal', 'Something went wrong while building. Your draft is saved — please send your message again.');
+        const discarded = require('../../../usecases/ai/appStudioBuilder/visualTurn.mts').discardVisualTurn(turn, draftWrap);
+        sendError('internal', discarded
+            ? interrupted
+            : 'Something went wrong while building. Your draft is saved — please send your message again.');
         // Still record the turn's usage (Wave 6c) — a turn that died mid-stream
         // burned tokens too. logTurnUsage is idempotent, so a done-path log that
         // already ran wins; this only fires when we never reached it.

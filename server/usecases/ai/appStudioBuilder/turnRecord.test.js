@@ -73,3 +73,41 @@ test('the steps of one long turn stay within their byte budget, so they cannot p
     assert.equal(entry.toolCalls.some((s) => 'arguments' in s), false, 'the arguments go first');
     assert.match(entry.toolCalls.at(-1).summary, /^Changed component 59 /, 'the latest steps stay');
 });
+
+test('changing only the menu or its order stays visible in the conversation after reopening', () => {
+    const first = { id: 'scr_a', name: 'A' };
+    const second = { id: 'scr_b', name: 'B' };
+    const start = { startJson: JSON.stringify({ screens: [first, second] }) };
+    const nav = { appearance: { showSearch: true } };
+    const result = after => assistantEntry([], {}, start, after)?.changes;
+    assert.deepEqual(result({ screens: [first, second], nav }), { added: [], changed: [], menu: 'menu' });
+    assert.deepEqual(result({ screens: [second, first] }), { added: [], changed: [], menu: 'order' });
+    assert.deepEqual(result({ screens: [second, first], nav }), { added: [], changed: [], menu: 'both' });
+    assert.deepEqual(result({ screens: [second, { id: 'scr_c' }] }), { added: ['scr_c'], changed: [], areas: ['screens'] });
+});
+
+test('a menu change read back through JSONB does not list unchanged screens, components or actions', () => {
+    const before = def([{ id: 'cmp_a', type: 'heading', props: { text: 'Title', size: 12 } }]);
+    const sorted = JSON.parse(JSON.stringify(before, (_key, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).reverse()) : value));
+    sorted.nav = { appearance: { showSearch: true } };
+    assert.deepEqual(turnChanges(JSON.stringify(before), sorted), { added: [], changed: [], menu: 'menu' });
+});
+
+test('a change to a shared part remains visible even when the screen ids and placements stayed the same', () => {
+    const before = { ...def([]), code: { tree: 'source-1', bundle: 'first' } };
+    const start = { startJson: JSON.stringify(before) };
+    const changed = assistantEntry([], {}, start, { ...before, code: { tree: 'source-2', bundle: 'second' } });
+    assert.deepEqual(changed.changes, { added: [], changed: [], areas: ['parts'] });
+    assert.equal(assistantEntry([], {}, start, { ...before, code: { tree: 'source-1', bundle: 'rebuilt' } }), null);
+    const settings = { ...before, variables: [{ name: 'internal' }], codeComponents: { PrivateName: {} }, theme: { primary: '#204060' } };
+    assert.deepEqual(assistantEntry([], {}, start, settings).changes, { added: [], changed: [], areas: ['parts', 'appearance', 'values'] });
+});
+
+test('layout moves and removals are recapped without saving any removed content', () => {
+    const a = { id: 'one' }, b = { id: 'two' };
+    const start = JSON.stringify(def([a, b]));
+    assert.deepEqual(turnChanges(start, def([b, a])), { added: [], changed: [], areas: ['layout'] });
+    assert.deepEqual(turnChanges(start, { ...def([a]), actions: {} }), { added: [], changed: [], areas: ['layout', 'actions'] });
+});

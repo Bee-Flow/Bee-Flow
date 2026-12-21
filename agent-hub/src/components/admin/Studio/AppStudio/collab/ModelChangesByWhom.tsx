@@ -36,15 +36,15 @@ export function linesByWhom(lines: ModelChange[], parts: PartRevisions, people: 
 }
 
 /** Rendered only under the app's data layer (a dialog mounted on its own has none, and shows the rest). */
-export default function ModelChangesByWhom({ appId }: { appId: string }) {
-    return useContext(QueryClientContext) ? <ModelChangesList appId={appId} /> : null;
+export default function ModelChangesByWhom(props: { appId: string; sharedGroups?: string[] }) {
+    return useContext(QueryClientContext) ? <ModelChangesList {...props} /> : null;
 }
 
-function ModelChangesList({ appId }: { appId: string }) {
+function ModelChangesList({ appId, sharedGroups }: { appId: string; sharedGroups?: string[] }) {
     const { t } = useTranslation();
     // The same query as the dialog's check: one read of the check, and the lines are those of the
     // check the dialog shows (it is read again before a publication), never of an older answer.
-    const preview = useGoLivePreview(goLiveApi, appId);
+    const preview = useGoLivePreview(goLiveApi, appId, true, sharedGroups);
     const parts = useQuery({ queryKey: ['studio-app-model-parts', appId, 'authors'], queryFn: () => collabApi.getModelParts(appId, { authors: 'publication' }), retry: false, staleTime: 10_000 });
     const builders = useQuery({ queryKey: ['studio-app-builders', appId], queryFn: () => collabApi.listBuilders(appId), retry: false, staleTime: 30_000 });
     const lines = preview.data?.impact?.sections?.dataModel ?? [];

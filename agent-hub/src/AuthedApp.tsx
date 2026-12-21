@@ -473,7 +473,7 @@ function App() {
             // ?draft=1 lets the owner preview the working draft (the server
             // enforces owner-only on that flag).
             const isDraftPreview = new URLSearchParams(window.location.search).get('draft') === '1';
-            return routed('appRun', <AppRunPage appId={appRunId} draft={isDraftPreview} />);
+            return routed('appRun', <AppRunPage appId={appRunId} draft={isDraftPreview} identity={identityKey(user)} />);
         }
         if (page === 'agentDesignerAdvanced') {
             return routed('agentDesignerAdvanced',

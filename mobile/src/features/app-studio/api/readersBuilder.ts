@@ -92,6 +92,18 @@ export const BUILDER_EVENT_READERS: EventReaders = {
         error: field.strOrNull,
         hint: field.strOrNull,
     }),
+    proposal_status: shapeOf({
+        edits: shapeListOf({ name: field.str(''), index: field.num(-1) }),
+        reason: field.strOrNull,
+        clearReply: field.bool(false),
+    }),
+    receipt: shapeOf({
+        inputTokens: field.num(0),
+        outputTokens: field.num(0),
+        cachedTokens: field.num(0),
+        toolCalls: field.num(0),
+        ms: field.num(0),
+    }),
     draft: shapeOf({ appId: field.strOrNull, definition: readDefinition, version: field.numOrNull }),
     data_model: shapeOf({
         modelVersion: field.numOrNull,

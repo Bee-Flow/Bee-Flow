@@ -8,6 +8,19 @@ module.exports = {
     schema: {
         "type": "object",
         "properties": {
+            "editPart": {
+                "type": "object",
+                "description": "Use by itself with name for a visual change. Get nodeId and part id from app_code_list. Edit just this instance by default. Patch supports text, hidden, field, when, event, target, color, background, fontSize, weight, padding, radius, gap, align, direction, width and compact. For a typed event or target, map inputs by name to {field:'item.id'}, {field:'props.foo'} or {fixed:7}. Use value for scalar input. For add, id is the parent.",
+                "properties": {
+                    "nodeId": { "type": "string" }, "id": { "type": "string" },
+                    "scope": { "type": "string", "enum": ["instance", "shared"] },
+                    "op": { "type": "string", "enum": ["patch", "up", "down", "reset", "remove", "add"] },
+                    "patch": { "type": "object" }, "tag": { "type": "string", "enum": ["span", "p", "h2", "button", "input", "div"] },
+                    "text": { "type": "string" }
+                },
+                "required": ["nodeId", "id", "op"]
+            },
+            "files": require('../projectModuleSchema.mts').projectFilesSchema,
             "name": {
                 "type": "string",
                 "description": "PascalCase name."
@@ -23,7 +36,7 @@ module.exports = {
             },
             "source": {
                 "type": "string",
-                "description": "On CREATE: the full React TSX entry. Export default function Name(props: NameProps). The name determines the generated props type. One call declares, writes and builds. Inspect build.status, then use app_code_edit with the returned path and version for repairs. Existing files are never replaced."
+                "description": "On CREATE: the full React TSX entry. Export default function Name(props: NameProps). The name determines the generated props type. One call declares, writes and builds. A failed build saves nothing. Resubmit the corrected source and files together. Keep editable content in native JSX. Existing files are never replaced."
             },
             "props": {
                 "type": "object",
@@ -31,7 +44,7 @@ module.exports = {
             },
             "events": {
                 "type": "object",
-                "description": "Name each event and label it with the visible action in the user's language, e.g. { save: { label: 'Save order' }, suggest: { label: 'Suggest quantities', returns: true } }. Wire their action ids when placing the component. The action sees the payload as value."
+                "description": "Declare inputShape and resultShape as { fields: { id: 'string' } } or { type: 'number' } to type-check payloads and results. Name each event and label it with the visible action in the user's language, e.g. { save: { label: 'Save order' }, suggest: { label: 'Suggest quantities', returns: true } }. Wire their action ids when placing the component. The action sees the payload as value."
             },
             "queries": {
                 "type": "object",
@@ -40,7 +53,12 @@ module.exports = {
             "vars": {
                 "type": "object"
             },
+            "routeParams": {
+                "type": "object",
+                "description": "Optional route inputs by name and type (string or number). Read them with useStudio(name).useRoute()."
+            },
             "targets": {
+                "description": "Named destinations. Each can declare params such as { id: 'string' }.",
                 "type": "object"
             },
             "public": {

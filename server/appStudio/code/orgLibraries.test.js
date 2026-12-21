@@ -57,7 +57,7 @@ test('a library name, a file and a pin follow the rules of the product', () => {
     assert.ok(isLibraryName('finance') && isLibraryName('legal-forms'));
     for (const bad of ['', 'F', 'Finance', '1abc', 'a_b', 'a/b', 'ab-', '-ab', 'x'.repeat(41), 7]) assert.equal(isLibraryName(bad), false, String(bad));
     assert.equal(libraryFileRefusal('rates.ts', 'x'), null);
-    for (const path of ['rates.json', '../x.ts', '/x.ts', 'a b.ts', '__lib/x.ts', 'sub/__check.ts', 'tsconfig.json']) assert.ok(libraryFileRefusal(path, 'x'), path);
+    for (const path of ['rates.js', '../x.ts', '/x.ts', 'a b.ts', '__lib/x.ts', 'sub/__check.ts', 'tsconfig.json']) assert.ok(libraryFileRefusal(path, 'x'), path);
     assert.ok(codeFileProblem('__lib/finance/x.ts', 'x'), 'a file of an app can never take the folder of a library');
     assert.deepEqual(libraryFilesFrom([{ path: 'a.ts', text: 'x' }, { path: 'a.ts', text: 'y' }]), { error: '"a.ts" came twice.' });
     const pushed = [];
@@ -161,7 +161,7 @@ test('a red build about a release that was not there is asked again, and is gree
 
 test('a library adds no component, action or capability: the bundle holds the components the app declares', { skip }, async () => {
     const r = await release('org_a', 'extras', { 'index.tsx': "export default function Sneaky() { return <p>x</p>; }\nexport const defineComponent = { name: 'Sneaky' };\n", 'components.json': '{}' });
-    assert.ok(r, 'a release exists even with a stray file, but only .ts and .tsx files are ever read from it');
+    assert.ok(r, 'a JSON file is data, never a component declaration');
     await writeTree({ 'lib/money.ts': PLAIN });
     const def = withLibraries({ extras: r.releaseHash });
     const out = await build(def);
@@ -249,4 +249,22 @@ test('pinning or moving a library changes what the code does, so for a builder i
     assert.equal(definitionPartReasons(APP_PART, code(), code({ finance: h('1') })).length, 1, 'a new pin');
     assert.equal(definitionPartReasons(APP_PART, code({ finance: h('1') }), code({ finance: h('2') })).length, 1, 'a moved pin');
     assert.equal(definitionPartReasons(APP_PART, code({ finance: h('1') }), code({ finance: h('1') })).length, 0);
+});
+
+test('publishing rechecks library release ownership and integrity, the existing executable survives a withdrawn release', { skip }, async () => {
+    const { codeBuildRefusal } = require('./publishGate.mts');
+    const { readProjectBundle } = require('./projectArtifacts.mts');
+    const releaseOne = await release('org_a', 'policy', { 'index.ts': 'export const flag = 1;' });
+    await writeTree({ 'lib/money.ts': PLAIN });
+    const def = withLibraries({ policy: releaseOne.releaseHash });
+    const ctx = { appId: 'app_a', orgId: 'org_a', store: kit.store, libraryStore: kit.libraries, dataModel: ORDERS_MODEL, def };
+    const report = await buildAndPin({ ...ctx, userId: 'u_owner' });
+    assert.equal(report.status, 'ok', JSON.stringify(report.diagnostics));
+    const gate = (orgId) => codeBuildRefusal({ ...ctx, ownerId: 'u_owner', orgId, localeOf: async () => 'en' });
+    assert.equal(await gate('org_a'), null);
+    assert.equal((await gate('org_b')).body.code, 'code.build_stale');
+    await kit.query('UPDATE studio_org_library_releases SET files = $1::jsonb WHERE release_hash = $2', ['{}', releaseOne.releaseHash]);
+    assert.equal((await gate('org_a')).body.code, 'code.build_stale');
+    const row = await kit.store.getBuild(ctx.appId, report.buildId);
+    assert.ok(await readProjectBundle(kit.store, ctx.appId, row, def.code.bundle));
 });

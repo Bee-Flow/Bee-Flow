@@ -4,6 +4,41 @@ import { makeAppModule } from './index';
 
 /** `@beeflow/app` in the frame: each call waits for its own answer, and state comes from the page. */
 describe('the frame bridge of a code component', () => {
+    it('cancels the previous route’s pending reads and stamps each new call with its own placement', async () => {
+        const post = vi.fn();
+        const bridge = createBridge(post);
+        const select = (instance: string) => bridge.receive({ type: 'bf-react-props', props: { __bfScreen: { instance } } });
+        select('first');
+        const prior = bridge.call('query', 'summary');
+        expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1, placement: 'first' }));
+        select('second');
+        await expect(prior).resolves.toEqual({ ok: false, error: { code: 'screen_changed' } });
+        const next = bridge.call('query', 'summary');
+        select('second');
+        expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2, placement: 'second' }));
+        bridge.receive({ type: 'bf-reply', id: 1, ok: true, value: 'old' });
+        bridge.receive({ type: 'bf-reply', id: 2, ok: true, value: 'new' });
+        await expect(next).resolves.toEqual({ ok: true, value: 'new' });
+    });
+
+    it('switches screen, variables and route together without updating the old subscriber', () => {
+        const bridge = createBridge(vi.fn());
+        const select = (instance: string, value: string) => bridge.receive({
+            type: 'bf-react-props', props: { __bfScreen: { instance, state: { vars: { value }, route: { id: value } } } },
+        });
+        select('one', 'A');
+        const observe = vi.fn();
+        bridge.subscribe(observe);
+        select('one', 'B');
+        expect(observe).toHaveBeenCalledTimes(1);
+        select('two', 'C');
+        bridge.receive({ type: 'bf-state', vars: { value: 'late' } });
+        expect(observe).toHaveBeenCalledTimes(1);
+        expect(bridge.state()).toMatchObject({ vars: { value: 'C' }, route: { id: 'C' } });
+        bridge.receive({ type: 'bf-react-props', props: { __bfScreen: { instance: 'three' } } });
+        expect(bridge.state()).toEqual({ vars: {}, strings: {} });
+    });
+
     it('two calls at once settle each with its own answer; an unknown id and a late answer are dropped', async () => {
         const posted: Array<Record<string, unknown>> = [];
         const bridge = createBridge((m) => { posted.push(m); });

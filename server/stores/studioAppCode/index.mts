@@ -9,7 +9,7 @@ import { makeOrgLibraryStore, type OrgLibraryStore } from './orgLibraries.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type RealDb = { pool: Queryable; exec: (sql: string) => Promise<unknown> };
+type RealDb = { pool: Queryable; withTransaction: NonNullable<Queryable['withTransaction']>; exec: (sql: string) => Promise<unknown> };
 type StoreInit = { makeStoreInit: (tag: string, fn: () => Promise<void>) => () => Promise<void> };
 const realDb = (): RealDb => nodeRequire('../../db.js') as RealDb;
 
@@ -27,7 +27,10 @@ let defaultStore: CodeStore | null = null;
 
 /** The store on the server's pool. */
 export function codeStore(): CodeStore {
-    if (!defaultStore) defaultStore = makeCodeStore({ query: (sql, params) => realDb().pool.query(sql, params) }, { ready: initDB });
+    if (!defaultStore) defaultStore = makeCodeStore({
+        query: (sql, params) => realDb().pool.query(sql, params),
+        withTransaction: fn => realDb().withTransaction(fn),
+    }, { ready: initDB });
     return defaultStore;
 }
 

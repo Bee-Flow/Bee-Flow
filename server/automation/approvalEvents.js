@@ -131,8 +131,8 @@ function feed(kind, approval, extra = {}) {
  * plan's context. It still shows in the project feed, which carries the fact
  * and not the content (see feed()).
  */
-function isTriggerSurface(approval) {
-    return approval.source !== 'deployment';
+function isTriggerSurface(approval, updateFailed = false) {
+    return !updateFailed && approval.source !== 'deployment';
 }
 
 /**
@@ -170,7 +170,7 @@ function dispatchApprovalRequested(approval) {
  * all four outcomes with a filter. Pass the DECIDED row (post-update), so
  * decidedBy/reason/answers are the recorded facts, not the request's claim.
  */
-function dispatchApprovalDecided(approval, { votes = null } = {}) {
+function dispatchApprovalDecided(approval, { votes = null, updateFailed = false } = {}) {
     if (!isFinalNonTest(approval)) return;
     // Emitted once, here, rather than on each of the two dispatch exits below:
     // the project feed shows THAT it was decided and by whom, and does not
@@ -179,7 +179,9 @@ function dispatchApprovalDecided(approval, { votes = null } = {}) {
         decision: approval.status,
         decidedByName: approval.decidedByName || null,
     });
-    if (!isTriggerSurface(approval)) return;
+    // Keep the decision visible to people even when its record was stale.
+    // Subscribers may act on it only once the required app write succeeded.
+    if (!isTriggerSurface(approval, updateFailed)) return;
     const payload = {
         ...basePayload(approval),
         decision: approval.status,

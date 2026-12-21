@@ -63,7 +63,7 @@ export function componentReviewNote(review: ComponentReview | undefined, def: un
             frameAppData('app_code_screen', JSON.stringify(missing).slice(0, 1800)),
             'For events required by the user, use app_bind_action {nodeId,event,actionId}. Wire local actions first. Leave optional events alone. Respect all approval requirements, never broaden access.');
     }
-    if (failed) lines.push('The saved component test failed. Repair the code with app_code_edit and rerun that test with app_run_tests. Keep the original checks.');
+    if (failed) lines.push('A component test failed. Check the interaction first. Repair incorrect behaviour with app_code_edit and rerun with app_run_tests. Keep all existing tests and expectations.');
     lines.push('Make the repairs now. Explain any unresolved behavior or required confirmation in the user’s language.');
     return lines.join('\n');
 }

@@ -294,8 +294,10 @@ const TOOL_SCHEMAS_PART_3 = [
         type: 'function',
         function: {
             name: 'app_finalize',
-            description: 'Finish the build: canonicalize + validate the draft and persist it. Only succeeds when the definition has NO validation errors — otherwise the structured errors come back for you to fix first. Call once, when the app is complete.',
-            parameters: { type: 'object', properties: {} },
+            description: 'Finish the build: canonicalize + validate the draft and persist it. Only succeeds when the definition has NO validation errors — otherwise the structured errors come back for you to fix first. Finish with a summary for the person, only when done.',
+            parameters: { type: 'object', properties: {
+                summary: { type: 'string', maxLength: 420, description: 'One or two short sentences in the user’s language. What changed in the draft, where to try it, and any limitation. No code, technical steps or claims of publication.' },
+            } },
         },
     },
 ];

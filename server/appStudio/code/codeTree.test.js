@@ -327,10 +327,37 @@ test('from blank to a custom data-backed screen through the builder, in a single
     assert.equal(wrap.def.code.build, made.build.buildId);
     assert.deepEqual(require('../validate').validateAppDefinition(wrap.def, { dataModel: ORDERS_MODEL }).errors, []);
     assert.equal(await gate('app_first', wrap.def), null);
+    assert.equal(await kit.store.readFile('app_first', made.path), null, 'the tool only staged the revision');
+    const { syncVisualFiles } = require('../../stores/studioAppCode/visualRevision.mts');
+    const revision = { appId: 'app_first', userId: 'u_owner', origin: 'ai' };
+    assert.equal(await kit.transact(db => syncVisualFiles(db, revision, {}, wrap.def)), true);
+    const saved = (await kit.store.readFile('app_first', made.path)).text;
+    assert.equal(made.schema.visual, true);
+    assert.match(saved, /data-bf-part=/);
     const changed = await call('app_code_component', { ...setup, source: 'export default function X() { return null; }' });
     assert.match(changed.error, /already declared/);
-    assert.equal((await kit.store.readFile('app_first', made.path)).text, setup.source);
+    assert.equal((await kit.store.readFile('app_first', made.path)).text, saved);
     const broken = await call('app_code_component', { name: 'Broken', props: { bad: { type: 'other' } }, source: setup.source });
     assert.match(broken.error, /schema/);
     assert.equal((await kit.store.listFiles('app_first')).length, 1);
+});
+
+test('before placement, assistant writes stay modular and manual files can be maintained incrementally', async () => {
+    const ctx = { appId: 'app_b', orgId: 'org_a', userId: 'u_owner', def: {}, store: kit.store };
+    const path = 'lib/validation.ts';
+    const long = '// step\n'.repeat(240) + 'export const check = () => true';
+    const write = (text, origin) => writeCodeFile(ctx, path, text, { origin });
+    assert.equal((await write(long, 'ai')).reason, 'structure');
+    assert.equal(await kit.store.readFile('app_b', path), null);
+    try {
+        assert.equal((await write(long, 'person')).ok, true);
+        const smaller = long.slice(16);
+        assert.equal((await write(smaller, 'ai')).ok, true);
+        const changed = await kit.store.readFile('app_b', path);
+        assert.equal(changed.text, smaller);
+        assert.equal((await write(long, 'ai')).reason, 'structure');
+        assert.deepEqual(await kit.store.readFile('app_b', path), changed);
+    } finally {
+        await kit.store.deleteFile('app_b', path);
+    }
 });

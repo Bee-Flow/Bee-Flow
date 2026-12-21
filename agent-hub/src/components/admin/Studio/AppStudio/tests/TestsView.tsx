@@ -23,9 +23,11 @@ import { whatCanBeTested } from './ComponentTestDrawer';
 import type { RowsApi } from './RowPicker';
 import type { TestOutcome, TestsApi, TestsList, TestSummary } from './testsApi';
 import { testsApi, useAppTests, useRunTests } from './testsApi';
-import { indexOutcomes, metaLine, outcomeLines, pillOf, runAllSentence, runOwnerOnly, shownStatus, statusWord } from './testsModel';
+import { currentOutcomes, indexOutcomes, metaLine, outcomeLines, pillOf, runAllSentence, runOwnerOnly, shownStatus, statusWord } from './testsModel';
 import { actionsOfList, testAbout, testErrorText } from './actionWords';
 import { useMayDo } from '../collab/buildRights';
+import { useOptionalAppEditor } from '../state/AppEditorContext';
+import { visualComponentName, visualKind } from '../editor/visualIdentity';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import TestDataTab from './TestDataTab';
 import type { TestDataApi } from './testDataApi';
@@ -95,19 +97,27 @@ function TestsPane({ appId, actionIds, disabled = false, api = testsApi, runs = 
     const [openTest, setOpenTest] = useState<string | null>(null);
     // The run that is open, and the test it was opened from: its failed checks show above the run.
     const [openRun, setOpenRun] = useState<{ runId: string; testId: string | null } | null>(null);
-    const [outcomes, setOutcomes] = useState<Record<string, TestOutcome>>({});
+    const [cache, setOutcomes] = useState<Record<string, TestOutcome>>({});
+    const outcomes = currentOutcomes(q.data, cache);
     const runTests = (only?: string[]) => run.mutate(only, {
         onSuccess: (out) => {
-            setOutcomes((prev) => ({ ...prev, ...indexOutcomes(out.tests) }));
+            setOutcomes((prev) => ({ ...prev, ...indexOutcomes(out.tests, out.releaseId) }));
             // Run all says how it ended; the list shows when each test last ran.
             if (!only) (out.summary.passed === out.summary.total ? toast.success : toast.error)(runAllSentence(out.summary, t));
         },
         onError: (e) => toast.error(testErrorText(e, t, t('studio_tests.run_failed', 'The tests could not be run.'))),
     });
+    const definition = useOptionalAppEditor()?.definition;
     const { actions, words } = actionsOfList(q.data, t);
     const onOpenRun = useOpenRun((runId) => { setOpenRun({ runId, testId: openTest === NEW_TEST ? null : openTest }); setOpenTest(null); });
     const tests = q.data?.tests ?? [];
-    const { components, screens, personas, data, kinds, canAdd } = whatCanBeTested(q.data, actionIds);
+    const { components: targets, screens, personas, data, kinds, canAdd } = whatCanBeTested(q.data, actionIds);
+    const components = targets.map(c => {
+        const label = visualComponentName(definition, c.name, t);
+        if (!label) return c;
+        words[`component:${c.name}`] = label;
+        return { ...c, label };
+    });
 
     if (openRun) return <OpenRun appId={appId} runs={runs} openRun={openRun} tests={tests} outcomes={outcomes} words={words} onBack={() => setOpenRun(null)} />;
     return (
@@ -213,7 +223,7 @@ function TestsHeader({ data, outcomes, running, disabled, canAdd, onRunAll, onNe
                 </span>
             ) : (
                 <span className="text-xs text-[var(--text-secondary)]" data-testid="tests-summary">
-                    {ran ? t('studio_tests.summary', '{passed} of {total} pass', { passed, total: tests.length }) : t('studio_tests.summary_none_ran', 'Not run yet')}
+                    {ran || tests.some(x => x.stale) ? t('studio_tests.summary', '{passed} of {total} pass', { passed, total: tests.length }) : t('studio_tests.summary_none_ran', 'Not run yet')}
                 </span>
             )}
             {actions?.total ? (
@@ -268,6 +278,7 @@ function TestsList({ tests, words, outcomes, openTest, onOpen }: {
             {tests.map((test) => {
                 const status = shownStatus(test, outcomes);
                 const [kindKey, kindEnglish] = KIND_WORD[test.kind] ?? [null, test.kind];
+                const visual = test.kind === 'component' && words[`component:${test.target.component}`];
                 return (
                     <div role="listitem" key={test.id} data-testid="test-row" data-status={status}>
                         <ListRow
@@ -278,8 +289,8 @@ function TestsList({ tests, words, outcomes, openTest, onOpen }: {
                             onOpen={() => onOpen(test.id)}
                             trailing={(
                                 <>
-                                    <Tag label={kindKey ? t(kindKey, kindEnglish) : kindEnglish} />
-                                    <StatusPill status={pillOf(status)} label={statusWord(status, t)} />
+                                    <Tag label={visual ? visualKind(t) : kindKey ? t(kindKey, kindEnglish) : kindEnglish} />
+                                    <StatusPill status={pillOf(status)} label={statusWord(status, t, test.stale)} />
                                 </>
                             )}
                         />

@@ -1,6 +1,8 @@
 import { DndContext } from '@dnd-kit/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { asResponse, jsonAnswer } from '@/test/http';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import Canvas from './Canvas';
@@ -49,12 +51,13 @@ function Capture() {
     return null;
 }
 
-function renderCanvas() {
+function renderCanvas(source: AppDefinition = definition) {
+    const current = { ...app, definition: source };
     return render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <AppEditorProvider app={app}>
+            <AppEditorProvider app={current}>
                 <DndContext>
-                    <Canvas app={app} onCommit={vi.fn()} />
+                    <Canvas app={current} onCommit={vi.fn()} />
                     <Capture />
                 </DndContext>
             </AppEditorProvider>
@@ -64,7 +67,53 @@ function renderCanvas() {
 
 const dispatch = (action: Parameters<NonNullable<typeof editor.current>['dispatch']>[0]) => act(() => { editor.current!.dispatch(action); });
 
+function rolePreview(): AppDefinition {
+    const button = { id: 'cmp_go', type: 'button', visible: true, onClick: 'act_go', props: { label: 'Open orders' } };
+    const table = { id: 'cmp_grid', type: 'data_grid', visible: true, props: { source: { kind: 'records', tableId: 'tbl_orders' } } };
+    return {
+        ...definition,
+        variables: [{ name: 'draft', type: 'text', default: 'initial', scope: 'screen' }],
+        screens: [
+            { id: 'scr_home', name: 'Home', showInNav: true, sections: [{ id: 'sec_home', children: [
+                heading('cmp_state', 'State', { computed: { text: 'vars.draft' } }), button,
+            ] }] },
+            { id: 'scr_orders', name: 'Orders', visibleToRoles: ['manager'], sections: [{ id: 'sec_orders', children: [table] }] },
+        ],
+        actions: {
+            act_go: { kind: 'sequence', steps: [
+                { kind: 'set_variable', name: 'draft', value: { kind: 'static', value: 'editing' } },
+                { kind: 'navigate', screenId: 'scr_orders' },
+            ] },
+        },
+    } as unknown as AppDefinition;
+}
+
 describe('CanvasBody — Edit looks like Preview', () => {
+    it('checks a preview action against the active role, keeps screen values on refusal and loads only permitted data', async () => {
+        const user = userEvent.setup();
+        const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => asResponse(jsonAnswer({ records: [] })));
+        const reads = () => request.mock.calls.some(([url]) => String(url).includes('tbl_orders'));
+        try {
+            renderCanvas(rolePreview());
+            dispatch({ type: 'set_mode', mode: 'preview' });
+            dispatch({ type: 'set_preview_role', role: 'viewer' });
+            await user.click(await screen.findByText('Open orders'));
+            expect(editor.current?.screenId).toBe('scr_home');
+            expect(await screen.findByText('editing')).toBeTruthy();
+            expect(reads()).toBe(false);
+            dispatch({ type: 'set_preview_role', role: 'manager' });
+            await user.click(await screen.findByText('Open orders'));
+            await waitFor(() => expect(editor.current?.screenId).toBe('scr_orders'));
+            await waitFor(() => expect(reads()).toBe(true));
+            request.mockClear();
+            dispatch({ type: 'set_preview_role', role: 'viewer' });
+            expect(await screen.findByText(/don’t have access to this page/)).toBeTruthy();
+            expect(reads()).toBe(false);
+        } finally {
+            request.mockRestore();
+        }
+    });
+
     it('mounts the app shell around the edit surface: brand, navigation, one scroller inside <main>', () => {
         const { container } = renderCanvas();
         expect(container.querySelector('[data-edit-canvas]')).not.toBeNull();

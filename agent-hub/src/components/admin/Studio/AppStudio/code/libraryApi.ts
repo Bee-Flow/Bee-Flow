@@ -18,7 +18,22 @@ export interface LibrarySummary { id: string; name: string; title: string; fileC
 export interface LibraryFile { path: string; text: string }
 export interface LibraryDetail { id: string; name: string; title: string; files: LibraryFile[] }
 export interface LibraryRelease { releaseHash: string; version: number; note: string; fileCount: number; createdAt: string | null }
-export interface VendorStatus { name: string; major: number; offered: boolean; off: 'instance' | 'env' | null; problem: string | null }
+interface PackagePin { name: string; version: string; integrity: string }
+export interface VendorRelease extends PackagePin {
+    mode: 'bundle' | 'frame';
+    license: string | null;
+    revision: string;
+    dependencies: PackagePin[];
+}
+export interface VendorStatus {
+    name: string; major: number; offered: boolean; off: 'instance' | 'env' | null; problem: string | null;
+    previous?: { version: string; revision: string } | null;
+    release?: VendorRelease | null;
+    check?: {
+        id: string; revision: string; toolchain: string; stage: 'compiler' | 'runtime' | 'passed';
+        at: string; ok: boolean; bundle?: string;
+    } | null;
+}
 
 export const LIBRARIES_KEY = ['studio-libraries'] as const;
 
@@ -54,8 +69,14 @@ export async function fetchVendors(): Promise<VendorStatus[]> {
     return (await apiJson<'GET /api/studio-code-admin/vendors', { vendors: VendorStatus[] }>('GET /api/studio-code-admin/vendors')).vendors;
 }
 
-export async function setVendorOff(name: string, off: boolean): Promise<VendorStatus[]> {
-    return (await apiJson<'PUT /api/studio-code-admin/vendors', { vendors: VendorStatus[] }>('PUT /api/studio-code-admin/vendors', { body: { name, off } })).vendors;
+export async function testVendorRelease(name: string, revision: string): Promise<VendorStatus[]> {
+    return (await apiJson<'POST /api/studio-code-admin/vendors/test', { vendors: VendorStatus[] }>(
+        'POST /api/studio-code-admin/vendors/test', { body: { name, revision } })).vendors;
+}
+
+export async function setVendorOff(name: string, off: boolean, approval?: { revision: string; checkId?: string }): Promise<VendorStatus[]> {
+    return (await apiJson<'PUT /api/studio-code-admin/vendors', { vendors: VendorStatus[] }>(
+        'PUT /api/studio-code-admin/vendors', { body: { name, off, ...approval } })).vendors;
 }
 
 /** The library pins a draft definition holds: name -> release hash. */

@@ -80,7 +80,7 @@ const { PUBLIC_ROLE_KEY } = require('./dataModel');
 
 /** Viewer ids minted for anonymous visitors are prefixed so they can never
  *  collide with a real user id (and are obvious in a created_by column). */
-const ANON_VIEWER_PREFIX = 'anon:';
+const { ANON_VIEWER_PREFIX } = require('./visitorIdentity.mts');
 
 /** A public page may expose at most this many screens — a wizard, not an app. */
 const MAX_PUBLIC_SCREENS = 12;

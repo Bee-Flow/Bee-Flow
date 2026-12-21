@@ -173,7 +173,7 @@ async function sendEmailStep(app, model, step, ctx) {
     }
 
     // ── Attachments — ledger-verified only, never a URL ──────────────────
-    const attachments = await collectMailAttachments(app, step, ctx, scope);
+    const attachments = await collectMailAttachments(app, step, ctx, scope, model);
 
     // A draft is saved in the mailbox, never sent; the screening above and the attachments are shared.
     if (step.mode === 'draft') {

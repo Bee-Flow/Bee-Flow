@@ -212,6 +212,7 @@ async function datasetQueryStep(app, model, step, ctx, helpers) {
             ? step.writeTo.upsertOn : null;
         // upsertKey (package 5): exactly these columns; replaceWhere: delete those rows first.
         const writeToRows = require(WRITE_TO_ROWS);
+        writeToRows.requireAtomicWrite(model, table, result.rows.length);
         const explicitKey = Array.isArray(step.writeTo.upsertKey) && step.writeTo.upsertKey.length
             ? writeToRows.upsertKeyOf(step.writeTo, table, constants)
             : null;

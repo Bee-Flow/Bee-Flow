@@ -132,6 +132,8 @@ test('view as a named member: their own role and their own address decide, exact
 });
 
 test('view as refuses a non-member, the owner, an unknown role; the audit names the role, never who', async () => {
+    members.set('u-legacy', 'owner');
+    await assert.rejects(viewAs(wh.app, { userId: 'u-legacy' }, OWNER, deps()), (e) => e.status === 404 && e.code === 'member_not_found');
     await assert.rejects(viewAs(wh.app, { userId: 'u-stranger' }, OWNER, deps()), (e) => e.status === 404 && e.code === 'member_not_found');
     await assert.rejects(viewAs(wh.app, { userId: OWNER }, OWNER, deps()), (e) => e.status === 400);
     await assert.rejects(viewAs(wh.app, { role: 'owner' }, OWNER, deps()), (e) => e.status === 400 && e.code === 'unknown_role');

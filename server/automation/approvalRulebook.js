@@ -375,7 +375,7 @@ module.exports = {
  */
 
 /**
-/** @typedef {{ set?: Record<string, Record<string, unknown>>, tableId?: string, recordId?: string }} OnDecidedHook  an app's on_decided hook */
+/** @typedef {{ set?: Record<string, Record<string, unknown>>, tableId?: string, recordId?: string, reviewedUpdatedAt?: string, reviewedRuleVersion?: number }} OnDecidedHook  an app's on_decided hook */
 
 /**
  * @typedef {Omit<NonNullable<ReturnType<typeof import('../stores/automationStore/approvals')._approvalsTest.rowToApproval>>,

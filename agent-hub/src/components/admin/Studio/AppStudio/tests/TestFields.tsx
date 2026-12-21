@@ -133,7 +133,7 @@ export function LastRun({ test, outcome, onOpenRun, lookWaiting = false }: {
             <div className="flex flex-wrap items-center gap-2">
                 {waits
                     ? <StatusPill status="waiting" label={t('studio_tests.status_look_waits', 'Waits for your approval')} />
-                    : <StatusPill status={pillOf(status)} label={statusWord(status, t)} />}
+                    : <StatusPill status={pillOf(status)} label={statusWord(status, t, test.stale)} />}
                 <span className="text-xs text-[var(--ui-text-muted)]">
                     {test.lastRunAt ? new Date(test.lastRunAt).toLocaleString(locale) : t('studio_tests.never_run', 'Not run yet')}
                 </span>
@@ -141,6 +141,9 @@ export function LastRun({ test, outcome, onOpenRun, lookWaiting = false }: {
                     <button type="button" className="text-xs text-[var(--accent-primary)]" onClick={() => onOpenRun(runId)}>{t('studio_tests.open_run', 'Open the run')}</button>
                 ) : null}
             </div>
+            {test.stale ? (
+                <p className={HELP}>{t('studio_release.stale_hint', 'This result does not cover the current app version. Run the test again to check it.')}</p>
+            ) : null}
             {lines.length ? (
                 <ul className={`flex flex-col gap-1 text-xs ${waits ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-danger)]'}`} data-testid="test-outcome-lines">
                     {lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}

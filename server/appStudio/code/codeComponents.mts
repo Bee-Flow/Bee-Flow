@@ -27,7 +27,9 @@
  * it is and judged by validate/codeComponentChecks.mts (drift is an error, never a repair).
  */
 
-import { createHash } from 'node:crypto';
+import { hashRef, isComponentName, isHashRef, isMemberName } from './codeNames.mts';
+export { hashRef, isComponentName, isHashRef, isMemberName } from './codeNames.mts';
+import { cleanDesign } from '../../shared/appDefinition/visualDesign.mts';
 import { canonLibraryPins } from './libraryPins.mts';
 
 type Obj = Record<string, unknown>;
@@ -39,44 +41,8 @@ export const PHONE_MODES: readonly string[] = Object.freeze(['notice', 'hide']);
 export const SHAPE_FIELD_TYPES: readonly string[] = Object.freeze(['string', 'number', 'boolean', 'date', 'json', 'string[]']);
 export const COMPONENTS_DIR = 'components/';
 const TEXT_MAX = 400;
-const NAME_MAX = 60;
-const HASH_PREFIX = 'sha256:';
-
 export function isObject(v: unknown): v is Obj {
     return v !== null && typeof v === 'object' && !Array.isArray(v);
-}
-
-/** A component name: PascalCase, letters and digits, at most 60 characters. */
-export function isComponentName(name: unknown): name is string {
-    if (typeof name !== 'string' || !name || name.length > NAME_MAX) return false;
-    if (name[0] < 'A' || name[0] > 'Z') return false;
-    for (const ch of name) {
-        const ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
-        if (!ok) return false;
-    }
-    return true;
-}
-
-/** A prop, event, query, variable or target name: a plain identifier (letters, digits, _), at most 60. */
-export function isMemberName(name: unknown): name is string {
-    if (typeof name !== 'string' || !name || name.length > NAME_MAX) return false;
-    for (let i = 0; i < name.length; i += 1) {
-        const ch = name[i];
-        const letter = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
-        if (!letter && !(i > 0 && ch >= '0' && ch <= '9')) return false;
-    }
-    return !['children', 'key', 'ref', 'emit'].includes(name);
-}
-
-/** `sha256:` and 64 lowercase hex characters. */
-export function isHashRef(v: unknown): v is string {
-    if (typeof v !== 'string' || v.length !== HASH_PREFIX.length + 64 || !v.startsWith(HASH_PREFIX)) return false;
-    for (const ch of v.slice(HASH_PREFIX.length)) if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) return false;
-    return true;
-}
-
-export function hashRef(data: string | Buffer): string {
-    return `${HASH_PREFIX}${createHash('sha256').update(data).digest('hex')}`;
 }
 
 function text(v: unknown, max = TEXT_MAX): string | undefined {
@@ -224,10 +190,44 @@ const plainMember = (keys: string[]) => (v: unknown): Obj => {
 const eventSettings = plainMember(['returns']);
 
 /** Keep the app's own wording for Logic and the inspector. Only the event name is used for wiring. */
-function eventMember(v: unknown): Obj {
+function eventMember(v: unknown, push: Push, path: string): Obj {
     const out = eventSettings(v);
     const label = isObject(v) && text(v.label, 80);
     if (label) out.label = label;
+    if (isObject(v) && v.inputShape !== undefined) out.inputShape = cleanResultShape(v.inputShape, push, `${path}.inputShape`);
+    if (isObject(v) && v.resultShape !== undefined) {
+        out.resultShape = cleanResultShape(v.resultShape, push, `${path}.resultShape`);
+        if (out.resultShape) out.returns = true;
+    }
+    return out;
+}
+
+function routeParams(v: unknown, push: Push, path: string) {
+    const params: Obj = {};
+    if (!isObject(v)) {
+        push('codeComponents.route_invalid', path, 'Route parameters must have names and types.');
+        return params;
+    }
+    for (const [name, type] of Object.entries(v)) {
+        if (isMemberName(name) && (type === 'string' || type === 'number')) params[name] = type;
+        else push('codeComponents.route_invalid', path, 'Route parameters must be named strings or numbers.');
+    }
+    return params;
+}
+
+function variableMember(v: unknown, push: Push, path: string): Obj {
+    const out = plainMember(['write'])(v);
+    if (isObject(v) && v.type !== undefined) {
+        if (typeof v.type === 'string' && SHAPE_FIELD_TYPES.includes(v.type)) out.type = v.type;
+        else push('codeComponents.var_type_invalid', path, 'Specify a supported value type.');
+    }
+    return out;
+}
+
+function targetMember(v: unknown, push: Push, path: string): Obj {
+    const out = plainMember([])(v);
+    if (isObject(v) && v.params !== undefined) out.params = routeParams(v.params, push, path);
+    if (isObject(v) && text(v.label, 80)) out.label = text(v.label, 80);
     return out;
 }
 
@@ -235,6 +235,12 @@ function eventMember(v: unknown): Obj {
 export function isTreePath(p: unknown): p is string {
     if (typeof p !== 'string' || !p || p.length > 200 || p.startsWith('/') || p.includes('\\') || p.includes('\0')) return false;
     return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+}
+
+function visualSettings(raw: Obj, push: Push, path: string): Obj {
+    if (raw.visual !== true) return {};
+    const design = cleanDesign(raw.design, push, `${path}.design`);
+    return design ? { visual: true, design } : { visual: true };
 }
 
 function cleanComponent(name: string, raw: unknown, push: Push): Obj | undefined {
@@ -256,12 +262,14 @@ function cleanComponent(name: string, raw: unknown, push: Push): Obj | undefined
     const description = text(raw.description);
     if (description) out.description = description;
     out.entry = entry;
+    Object.assign(out, visualSettings(raw, push, path));
     out.props = cleanMembers(raw.props, push, `${path}.props`, (v, p) => cleanProp(v, push, p));
-    out.events = cleanMembers(raw.events, push, `${path}.events`, eventMember);
+    out.events = cleanMembers(raw.events, push, `${path}.events`, (v, p) => eventMember(v, push, p));
     const queries = cleanMembers(raw.queries, push, `${path}.queries`, (v, p) => cleanQuery(v, push, p));
     if (Object.keys(queries).length) out.queries = queries;
-    out.vars = cleanMembers(raw.vars, push, `${path}.vars`, plainMember(['write']));
-    out.targets = cleanMembers(raw.targets, push, `${path}.targets`, plainMember([]));
+    out.vars = cleanMembers(raw.vars, push, `${path}.vars`, (v, p) => variableMember(v, push, p));
+    out.targets = cleanMembers(raw.targets, push, `${path}.targets`, (v, p) => targetMember(v, push, p));
+    if (raw.routeParams !== undefined) out.routeParams = routeParams(raw.routeParams, push, `${path}.routeParams`);
     out.public = raw.public === true;
     out.phone = typeof raw.phone === 'string' && PHONE_MODES.includes(raw.phone) ? raw.phone : 'notice';
     return out;
@@ -331,7 +339,17 @@ export function schemaHash(codeComponents: unknown): string {
         for (const k of Object.keys(v).sort()) out[k] = sorted(v[k]);
         return out;
     };
-    return hashRef(JSON.stringify(sorted(isObject(codeComponents) ? codeComponents : {})));
+    // Visual edits flow through props like a changed value. The app version
+    // tracks them, the bundle and generated types do not change.
+    const components: Obj = { ...(isObject(codeComponents) ? codeComponents : {}) };
+    for (const [name, decl] of Object.entries(components)) {
+        if (isObject(decl) && decl.visual === true && decl.design) {
+            const schema = { ...decl };
+            delete schema.design;
+            components[name] = schema;
+        }
+    }
+    return hashRef(JSON.stringify(sorted(components)));
 }
 
 /** The declaration of one component in a definition, or null. */

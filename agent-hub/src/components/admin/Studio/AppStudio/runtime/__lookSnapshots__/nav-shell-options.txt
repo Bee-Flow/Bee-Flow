@@ -29,8 +29,8 @@
             <svg class="h-3 lucide lucide-external-link opacity-60 shrink-0 w-3" aria-label="Opens in a new tab" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
       <div class="[border-color:var(--border-subtle)]! border-t flex flex-col gap-1 px-2 py-2 shrink-0">
         <div class="relative shrink-0" data-app-user-menu="true">
-          <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-            <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+          <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+            <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
               "AO"
             <span class="hidden max-w-[10rem] sm:inline truncate">
               "App owner"
@@ -39,16 +39,16 @@
           <span class="app-nav-item-label">
             "Collapse"
     <div class="flex flex-1 flex-col min-h-0 min-w-0 relative">
-      <div class="sm:hidden">
+      <div class="app-menu-corner sm:hidden">
         <div class="absolute flex gap-2 items-center right-3 top-2 z-20" data-app-shell-corner="true">
-          <div>
+          <div data-app-menu-trigger="">
             <button class="[background:var(--bg-primary)] [border-color:var(--border-default)] [border-radius:var(--app-radius)]! [color:var(--text-primary)]! border flex font-medium gap-2 items-center min-w-0 px-2.5 py-1.5 rounded-md text-sm" aria-expanded="false" aria-haspopup="dialog" type="button">
               <svg class="h-4 lucide lucide-menu shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <span class="truncate">
                 "Requests"
           <div class="relative shrink-0" data-app-user-menu="true">
-            <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+            <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+              <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
                 "AO"
               <span class="hidden max-w-[10rem] sm:inline truncate">
                 "App owner"
@@ -97,8 +97,8 @@
             <svg class="h-3 lucide lucide-external-link opacity-60 shrink-0 w-3" aria-label="Opens in a new tab" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
       <div class="[border-color:var(--border-subtle)]! border-t flex flex-col gap-1 px-2 py-2 shrink-0">
         <div class="relative shrink-0" data-app-user-menu="true">
-          <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-            <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+          <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+            <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
               "AO"
             <span class="hidden max-w-[10rem] sm:inline truncate">
               "App owner"
@@ -107,16 +107,16 @@
           <span class="app-nav-item-label">
             "Collapse"
     <div class="flex flex-1 flex-col min-h-0 min-w-0 relative">
-      <div class="sm:hidden">
+      <div class="app-menu-corner sm:hidden">
         <div class="absolute flex gap-2 items-center right-3 top-2 z-20" data-app-shell-corner="true">
-          <div>
+          <div data-app-menu-trigger="">
             <button class="[background:var(--bg-primary)] [border-color:var(--border-default)] [border-radius:var(--app-radius)]! [color:var(--text-primary)]! border flex font-medium gap-2 items-center min-w-0 px-2.5 py-1.5 rounded-md text-sm" aria-expanded="false" aria-haspopup="dialog" type="button">
               <svg class="h-4 lucide lucide-menu shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <span class="truncate">
                 "Rooms"
           <div class="relative shrink-0" data-app-user-menu="true">
-            <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+            <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+              <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
                 "AO"
               <span class="hidden max-w-[10rem] sm:inline truncate">
                 "App owner"
@@ -159,8 +159,8 @@
             <svg class="h-3 lucide lucide-external-link opacity-60 shrink-0 w-3" aria-label="Opens in a new tab" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
       <div class="[border-color:var(--border-subtle)]! border-t flex flex-col gap-1 px-2 py-2 shrink-0">
         <div class="relative shrink-0" data-app-user-menu="true">
-          <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-            <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+          <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+            <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
               "AO"
             <span class="hidden max-w-[10rem] sm:inline truncate">
               "App owner"
@@ -169,16 +169,16 @@
           <span class="app-nav-item-label">
             "Collapse"
     <div class="flex flex-1 flex-col min-h-0 min-w-0 relative">
-      <div class="sm:hidden">
+      <div class="app-menu-corner sm:hidden">
         <div class="absolute flex gap-2 items-center right-3 top-2 z-20" data-app-shell-corner="true">
-          <div>
+          <div data-app-menu-trigger="">
             <button class="[background:var(--bg-primary)] [border-color:var(--border-default)] [border-radius:var(--app-radius)]! [color:var(--text-primary)]! border flex font-medium gap-2 items-center min-w-0 px-2.5 py-1.5 rounded-md text-sm" aria-expanded="false" aria-haspopup="dialog" type="button">
               <svg class="h-4 lucide lucide-menu shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <span class="truncate">
                 "How it works"
           <div class="relative shrink-0" data-app-user-menu="true">
-            <button class="[color:var(--text-secondary)]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
-              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
+            <button class="[color:var(--app-nav-identity,var(--text-secondary))]! app-nav-hover flex gap-2 items-center min-w-0 px-1.5 py-1 rounded-md text-sm" aria-expanded="false" aria-haspopup="menu" aria-label="Account: App owner" type="button">
+              <span class="[background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]! font-semibold h-6 inline-flex items-center justify-center rounded-full shrink-0 text-[11px] w-6" aria-hidden="true">
                 "AO"
               <span class="hidden max-w-[10rem] sm:inline truncate">
                 "App owner"

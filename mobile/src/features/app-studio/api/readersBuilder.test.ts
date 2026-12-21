@@ -16,7 +16,7 @@ const BUILDER_DIRS = ['routes', 'usecases'].map((layer) => path.resolve(__dirnam
 function serverEventNames(): string[] {
     const names = new Set<string>();
     for (const [dir, file] of BUILDER_DIRS.flatMap((dir) => fs.readdirSync(dir).map((f) => [dir, f] as const))) {
-        if (!file.endsWith('.js') || file.includes('.test.')) continue;
+        if (!(file.endsWith('.js') || file.endsWith('.mts')) || file.includes('.test.')) continue;
         const source = fs.readFileSync(path.join(dir, file), 'utf8');
         for (const m of source.matchAll(/\bsend\(\s*'([a-z_]+)'/g)) names.add(m[1] as string);
     }
@@ -54,6 +54,20 @@ describe('readBuilderEvent', () => {
         expect(readBuilderEvent('tool_call', { name: 'app_zz_registry_tool', ok: true, summary: '' })).toEqual({
             type: 'tool_call', name: 'app_zz_registry_tool', label: null, ok: true, summary: '', added: [], error: null, hint: null,
         });
+    });
+
+    it('reads the proposal result without carrying over the proposed content', () => {
+        expect(readBuilderEvent('proposal_status', {
+            edits: [{ name: 'app_set_shell', index: 2, arguments: '{}' }],
+            reason: 'Rejected', clearReply: true, draft: {},
+        })).toEqual({
+            type: 'proposal_status', edits: [{ name: 'app_set_shell', index: 2 }], reason: 'Rejected', clearReply: true,
+        });
+    });
+
+    it('reads only the counters from a data turn receipt', () => {
+        const counters = { inputTokens: 56, outputTokens: 14, cachedTokens: 33, toolCalls: 2, ms: 3100 };
+        expect(readBuilderEvent('receipt', { ...counters, messages: [] })).toEqual({ type: 'receipt', ...counters });
     });
 
     it('tells the plan artifact from the checklist', () => {

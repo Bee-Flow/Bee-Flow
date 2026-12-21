@@ -7,6 +7,7 @@ import { actionSites, isObject, ownAction } from '../state/actionSteps';
 import { screenTimers, definitionWatchers } from '../state/triggerOps';
 import { definitionTriggers } from '../state/serverTriggerOps';
 import { triggerWhen } from './logicRows.helpers';
+import { visualNodeName } from './visualIdentity';
 import type { RowCommon, RowExtra } from './logicRows.types';
 import type { Emitter } from './logicRows.types2';
 
@@ -42,7 +43,7 @@ export function componentEvents(node: AppNode, common: RowCommon, emit: Emitter,
         const label = events.get(via)?.label;
         const row = {
             ...common, key: `${node.id}:${via}`, event: name, surface: via,
-            surfaceLabel: instanceName(node),
+            surfaceLabel: visualNodeName(definition, node, t) ?? instanceName(node),
             path: `${common.path}.props.${via}`,
             when: t('studio_logic.named_event', 'On “{name}”', { name: typeof label === 'string' && label.trim() ? label : humanName(name) }),
         };

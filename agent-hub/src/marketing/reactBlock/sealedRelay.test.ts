@@ -3,16 +3,43 @@ import { installRelay } from './sealedRelay';
 
 type Listener = (e: { source: unknown; data: unknown }) => void;
 
-function setup() {
+function setup(inDevice = false) {
     let listener: Listener = () => undefined;
     const parent = { postMessage: vi.fn() };
     const inner = { postMessage: vi.fn() };
-    const win = { parent, addEventListener: (_type: 'message', fn: Listener) => { listener = fn; } };
-    installRelay(win, { contentWindow: inner });
-    return { parent, inner, send: (source: unknown, data: unknown) => listener({ source, data }) };
+    const device = { postMessage: vi.fn() };
+    const win = { parent: inDevice ? device : parent, addEventListener: (_type: 'message', fn: Listener) => { listener = fn; } };
+    installRelay(win, { contentWindow: inner }, inDevice ? parent : undefined);
+    return { parent, inner, device, send: (source: unknown, data: unknown) => listener({ source, data }) };
 }
 
 describe('installRelay (the outer frame of a sealed block)', () => {
+    it('accepts only the designated owner and returns messages only there in a device preview', () => {
+        const { parent, device, inner, send } = setup(true);
+        const props = { type: 'bf-react-props', props: { title: 'Preview' } };
+        const notice = { type: 'bf-react-resize', height: 245 };
+        send(device, props);
+        send({}, props);
+        send(inner, props);
+        expect(inner.postMessage).not.toHaveBeenCalled();
+        send(parent, props);
+        expect(inner.postMessage).toHaveBeenCalledWith(props, '*');
+        send(device, notice);
+        expect(parent.postMessage).not.toHaveBeenCalled();
+        send(inner, notice);
+        expect(parent.postMessage).toHaveBeenCalledWith(notice, '*');
+        expect(device.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('only carries the host’s safe update attempt number into the editor', () => {
+        const { parent, inner, send } = setup();
+        const update = { type: 'bf-project-update', compiled: 'void 0;', force: false };
+        send(parent, { ...update, attempt: 4, extra: true });
+        expect(inner.postMessage).toHaveBeenLastCalledWith({ ...update, attempt: 4 }, '*');
+        send(parent, { ...update, attempt: '4' });
+        expect(inner.postMessage).toHaveBeenLastCalledWith(update, '*');
+    });
+
     it('passes props from the app page to the inner frame, rebuilt', () => {
         const { parent, inner, send } = setup();
         send(parent, { type: 'bf-react-props', props: { who: 'Ada' }, extra: 'dropped' });

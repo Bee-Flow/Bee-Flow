@@ -1,3 +1,6 @@
+import { designAreas } from '@shared/appDefinition/designChanges.mts';
+import { menuChange } from '@shared/appDefinition/menuAppearance.mts';
+import { sameJsonValue } from '@shared/format/sameJsonValue.mjs';
 import { collectIds } from '../state/definitionOps';
 
 /** A component (or nested container) of an app definition. */
@@ -25,7 +28,7 @@ export interface AppDefinitionLike {
 }
 
 interface IndexEntry {
-    sig: string | null;
+    own: unknown;
     screenId: string | null;
 }
 
@@ -38,20 +41,23 @@ interface IndexEntry {
  *   changedIds      Set — ids present in both whose OWN shape changed
  *                         (shallow: a container is not "changed" just
  *                         because a descendant changed)
+ *   areas           Changes to shared app settings, parts or layout
+ *   menu            Navigation or screen order changed (no canvas id)
  *   addedOnScreens  Set — screen ids where at least one addition landed
  *                         (a brand-new screen counts as its own addition)
  * }
  *
  * Used per `draft` SSE event to pulse just-added nodes and follow the AI to
- * the screen it is editing. Signatures are JSON-based (definitions are plain
- * JSON by contract and small), with child collections excluded so identity
- * stays shallow.
+ * the screen it is editing. Compare each owner's JSON without its children.
+ * Postgres can return the same object with its keys in a different order.
  */
 export function diffDefinitions(prevDef: AppDefinitionLike | null | undefined, nextDef: AppDefinitionLike | null | undefined) {
     const addedIds = new Set<string>();
     const changedIds = new Set<string>();
     const addedOnScreens = new Set<string>();
-    if (!nextDef) return { addedIds, changedIds, addedOnScreens };
+    const areas = designAreas(prevDef, nextDef);
+    const menu = menuChange(prevDef, nextDef);
+    if (!nextDef) return { addedIds, changedIds, addedOnScreens, menu, areas };
 
     const prevIds = collectIds(prevDef || {});
     const prevIndex = indexDefinition(prevDef);
@@ -62,10 +68,10 @@ export function diffDefinitions(prevDef: AppDefinitionLike | null | undefined, n
             if (entry.screenId) addedOnScreens.add(entry.screenId);
         } else {
             const before = prevIndex.get(id);
-            if (before && before.sig !== entry.sig) changedIds.add(id);
+            if (before && !sameJsonValue(before.own, entry.own)) changedIds.add(id);
         }
     }
-    return { addedIds, changedIds, addedOnScreens };
+    return { addedIds, changedIds, addedOnScreens, menu, areas };
 }
 
 /** id → { sig, screenId } for every screen/section/component/action. */
@@ -74,21 +80,21 @@ function indexDefinition(def: AppDefinitionLike | null | undefined): Map<string,
     for (const screen of def?.screens || []) {
         const screenId = screen.id ?? null;
         if (screenId != null) {
-            map.set(screenId, { sig: signature(screen, 'sections'), screenId });
+            map.set(screenId, { own: without(screen, 'sections'), screenId });
         }
         for (const section of screen.sections || []) {
             if (section.id != null) {
-                map.set(section.id, { sig: signature(section, 'children'), screenId });
+                map.set(section.id, { own: without(section, 'children'), screenId });
             }
             walk(section.children, (node) => {
                 if (node.id != null) {
-                    map.set(node.id, { sig: signature(node, 'children'), screenId });
+                    map.set(node.id, { own: without(node, 'children'), screenId });
                 }
             });
         }
     }
     for (const [actionId, action] of Object.entries(def?.actions || {})) {
-        map.set(actionId, { sig: signature(action, null), screenId: null });
+        map.set(actionId, { own: action, screenId: null });
     }
     return map;
 }
@@ -100,12 +106,9 @@ function walk(children: DefNode[] | undefined, visit: (node: DefNode) => void): 
     }
 }
 
-/** JSON signature of an entity with its child collection excluded. */
-function signature(obj: unknown, childKey: string | null): string | null {
-    try {
-        return JSON.stringify(obj, (key, value) => (childKey && key === childKey ? undefined : value));
-    } catch {
-        return null;
-    }
+function without(obj: Record<string, unknown>, key: string) {
+    if (!Object.hasOwn(obj, key)) return obj;
+    const copy = { ...obj };
+    delete copy[key];
+    return copy;
 }
-

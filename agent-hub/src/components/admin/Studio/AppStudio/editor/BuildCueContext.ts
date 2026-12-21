@@ -19,9 +19,19 @@ export interface BuildPhaseInfo {
     label?: string | null;
 }
 
+/** Closing feedback is based on actual persisted drafts, approval requests and checks. */
+interface BuildOutcome {
+    at: number;
+    saved: boolean;
+    failed: boolean;
+    needsAttention: boolean;
+    awaitingInput: boolean;
+}
+
 /** The live build, as the chat pane publishes it. */
 export interface BuildCueValue {
     running: boolean;
+    outcome?: BuildOutcome;
     startedAt: number | null;
     phase: 'building' | 'checking' | 'finishing';
     lastCall: BuildCueCall | null;
@@ -54,16 +64,14 @@ export interface BuildCueValue {
  *     lastCall: { name, title, detail, added, ok } | null,   // words of the activity row
  *     todos, phaseInfo, engine, turn, toolDraft,
  *     reveal: { plan, at } | null,                           // what the canvas is dealing
- *     finalized, stopped, skipped, componentCount, screenCount,
+ *     finalized, stopped, skipped, outcome, componentCount, screenCount,
  *   }
  * Null when no build is running and no farewell is due.
  *
  * The SCREEN being built is not part of the cue: the canvas resolves it from
  * `toolDraft.parentId` / `lastCall.added` / `reveal` against its live
- * definition (editor/buildScreenTarget.js, inside useBuildFollow), because the
- * pane's memo reads its definition one render late and would miss a screen on
- * the very draft that creates it. The camera and the banner read the same
- * resolution, so they agree by construction.
+ * definition (inside useBuildFollow). The camera and the banner use this
+ * single resolution so they stay in sync as new screens appear.
  */
 export const BuildCueContext = createContext<BuildCueValue | null>(null);
 

@@ -31,7 +31,7 @@ export type Checked = { ok: true; def: Obj; warnings?: unknown[]; repairs?: unkn
 
 export interface PartDeps {
     getApp: (id: string) => Promise<App | null>;
-    saveDefinition: (id: string, ownerId: string, def: Obj, opts: { expectedVersion: number }) => Promise<{ ok?: boolean; version?: number; conflict?: boolean; notFound?: boolean }>;
+    saveDefinition: (id: string, ownerId: string, def: Obj, opts: { expectedVersion: number; origin?: 'ai' | 'person' }) => Promise<{ ok?: boolean; version?: number; conflict?: boolean; notFound?: boolean }>;
     reconcile: (appId: string, hashes: Map<string, string>, inScope: (part: string) => boolean, actorId: string | null) => Promise<Map<string, PartRevision>>;
     pending: () => PendingChangeStore;
     check: (def: Obj, app: App) => Promise<Checked>;
@@ -157,7 +157,7 @@ async function attempt(deps: PartDeps, app: App, role: BuildRole, userId: string
     if (apply.length) {
         const checked = await deps.check(applyPartEdits(cur.definition, apply), cur);
         if (!checked.ok) return { status: checked.status, body: checked.body };
-        const out = await deps.saveDefinition(cur.id, cur.userId, checked.def, { expectedVersion: version });
+        const out = await deps.saveDefinition(cur.id, cur.userId, checked.def, { expectedVersion: version, ...(role === 'builder' ? { origin: 'ai' } : {}) });
         if (out.notFound) return { status: 404, body: { error: 'App not found' } };
         if (out.conflict) return null;
         const after = splitDefinition(checked.def);

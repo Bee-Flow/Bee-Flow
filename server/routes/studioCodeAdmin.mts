@@ -1,19 +1,9 @@
-/**
- * The administrator's switches of the fixed package of app code (appStudio/code/vendorPackage.mts),
- * mounted at /api/studio-code-admin (index.js). Instance wide, so only the administrator of the
- * installation (requireSuperAdmin) reads or changes them.
- *
- *   GET /vendors            200 { vendors: [{ name, major, offered, off: 'instance' | 'env' | null, problem }] }
- *   PUT /vendors            { name, off }   200 the same list. Turns one library of the fixed package off or on
- *                           for every organisation: a build that imports a library that is off fails with a
- *                           sentence that says so, and every app that pins a build must build again. There is
- *                           no library beyond the fixed package and a library that STUDIO_APP_CODE_VENDORS_OFF
- *                           turns off stays off here (409).
- */
-
+/** Installation-wide reviews for a fixed catalogue. No app, source, path or registry input. */
 import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response, Router } from 'express';
-import { refreshVendorSettings, setVendorOff, vendorStatuses, VENDORS } from '../appStudio/code/vendorPackage.mts';
+import { refreshVendorSettings, VENDORS } from '../appStudio/code/vendorPackage.mts';
+import { codeBuildBudget } from '../appStudio/code/buildBudget.mts';
+import { reviewStatuses, setVendorOff, testVendor, VendorConflict, type Approval } from '../appStudio/code/vendorReview.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -25,36 +15,60 @@ const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new 
 
 const NAME_TEXT = `name is a library of the fixed package: ${VENDORS.map((v) => v.name).join(', ')}.`;
 const NoQuery = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({}).strict());
+const packageName = worded(NAME_TEXT).refine(n => VENDORS.some(v => v.name === n), NAME_TEXT);
+const revision = z.string().length(71).startsWith('sha256:');
+const TestBody = z.object({ name: packageName, revision }).strict();
 const SetBody = z.object({
-    name: worded(NAME_TEXT).refine((n) => VENDORS.some((v) => v.name === n), NAME_TEXT),
-    off: z.boolean({ error: () => 'off is true to turn the library off, false to turn it on.' }),
+    name: packageName, off: z.boolean({ error: () => 'off is true to revoke a package and false to approve it.' }),
+    revision: revision.optional(), checkId: z.uuid().optional(),
 }).strict();
 
 export interface VendorAdminDeps { requireAuth?: Handler; requireSuperAdmin?: Handler }
+
+function list(res: Response) {
+    res.set('Cache-Control', 'no-store');
+    res.json({ vendors: reviewStatuses() });
+}
+
+async function change(req: Request, res: Response, trial: boolean) {
+    const input = req.body as Approval;
+    await refreshVendorSettings(true, true);
+    try {
+        if (trial) await testVendor(input.name, input.revision ?? '');
+        else await setVendorOff(input);
+    } catch (e) {
+        if (e instanceof VendorConflict) throw new HttpError(409, e.code, e.message);
+        throw e;
+    }
+    const actorId = (req.session as unknown as { user?: { id?: string } } | undefined)?.user?.id ?? null;
+    await logDecision(actorId, input, trial);
+    list(res);
+}
+
+async function logDecision(actorId: string | null, input: Approval, trial: boolean) {
+    const status = reviewStatuses().find(v => v.name === input.name);
+    if (!status) return;
+    const audit = nodeRequire('../appStudio/publicationAudit.js') as typeof import('../appStudio/publicationAudit.js');
+    await audit.auditVendor({
+        actorId, name: input.name, off: !status.offered,
+        action: trial ? 'test' : input.off ? 'revoke' : 'approve',
+        revision: status.release?.revision, version: status.release?.version,
+        checkId: status.check?.id, passed: status.check?.ok,
+    });
+}
 
 export function makeVendorAdminRouter(deps: VendorAdminDeps = {}): Router {
     const permissions = (): { requireAuth: Handler; requireSuperAdmin: Handler } => nodeRequire('../auth/permissions.js');
     const requireAuth = deps.requireAuth || permissions().requireAuth;
     const requireSuperAdmin = deps.requireSuperAdmin || permissions().requireSuperAdmin;
     const router = express.Router();
-
     router.get('/vendors', requireAuth, requireSuperAdmin, validate({ query: NoQuery }), async (_req: Request, res: Response) => {
-        await refreshVendorSettings(true);
-        res.set('Cache-Control', 'no-store');
-        res.json({ vendors: vendorStatuses() });
+        await refreshVendorSettings(true, true);
+        list(res);
     });
-
-    router.put('/vendors', requireAuth, requireSuperAdmin, validate({ query: NoQuery, body: SetBody }), async (req: Request, res: Response) => {
-        const { name, off } = req.body as { name: string; off: boolean };
-        await refreshVendorSettings(true);
-        const status = vendorStatuses().find((v) => v.name === name);
-        if (status?.off === 'env' && !off) throw new HttpError(409, 'vendor_off_by_env', `${name} is turned off by STUDIO_APP_CODE_VENDORS_OFF on the server; remove it there to offer it again.`);
-        await setVendorOff(name, off);
-        const actorId = (req.session as unknown as { user?: { id?: string } } | undefined)?.user?.id ?? null;
-        await (nodeRequire('../appStudio/publicationAudit.js') as { auditVendor: (e: { actorId: string | null; name: string; off: boolean }) => Promise<void> }).auditVendor({ actorId, name, off });
-        res.set('Cache-Control', 'no-store');
-        res.json({ vendors: vendorStatuses() });
-    });
-
+    router.post('/vendors/test', requireAuth, requireSuperAdmin, codeBuildBudget, validate({ query: NoQuery, body: TestBody }),
+        (req: Request, res: Response) => change(req, res, true));
+    router.put('/vendors', requireAuth, requireSuperAdmin, validate({ query: NoQuery, body: SetBody }),
+        (req: Request, res: Response) => change(req, res, false));
     return router;
 }

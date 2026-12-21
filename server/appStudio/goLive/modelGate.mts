@@ -44,6 +44,7 @@ import type { NameReason } from './removedNames.mts';
 import { ackCounts, judge, whereOf } from './judge.mts';
 import type { Judgement, LiveRead } from './judge.mts';
 import { effectivePolicy, readOrgMinimum } from './policy.mts';
+import { scopeOf } from './release.mts';
 import type { Policy } from './policy.mts';
 import { askSecondPerson, secondAcks } from './secondPerson.mts';
 import type { AskResult } from './secondPerson.mts';
@@ -196,9 +197,14 @@ export async function restoresCleared(read: LiveRead, input: ModelSaveInput, app
     return false;
 }
 
-/** The subject of a request for a second person about a model save: the hash of the model it saves. */
+/** The proposed model's identity, including rules that would be activated by this save. */
 export function modelSubject(nextModel: unknown): string {
     return `model:${hashDefinition(nextModel ?? {})}`;
+}
+
+/** A change of access also depends on the live definition, the existing model and its audience. */
+function changeSubject(app: ModelGateApp, input: ModelSaveInput): string {
+    return modelSubject({ scope: scopeOf(app), live: app.publishedDefinition, current: input.currentModel, next: input.nextModel });
 }
 
 const PERSON_IN_EDITOR = 'Only a person can confirm this, in the app editor: open the data model there and save the change.';
@@ -210,7 +216,7 @@ function routeOf(r: LiveRead, book: NameBook): Obj {
     return { kind: 'change_field', ...named, tableId: r.tableId, fieldId: r.fieldId, ...(r.to ? { to: r.to } : {}), ...(r.rule ? { rule: r.rule } : {}) };
 }
 
-function refusalOf(j: Judgement, live: LiveRead[], nextModel: unknown, byPerson: boolean, book: NameBook): ModelRefusal {
+function refusalOf(j: Judgement, live: LiveRead[], subject: string, byPerson: boolean, book: NameBook): ModelRefusal {
     const removed = live.filter((r) => r.change === 'removed');
     const route = removed.length && j.outcome !== 'blocked' ? ` ${j.lines.find((l) => l.code === 'live_reads_field')?.text ?? ''}` : '';
     return {
@@ -220,7 +226,7 @@ function refusalOf(j: Judgement, live: LiveRead[], nextModel: unknown, byPerson:
         details: {
             outcome: j.outcome, policy: j.policy, sentence: j.sentence, sentenceMsg: j.sentenceMsg, lines: j.lines, missingAcks: j.missingAcks, missingReasons: j.missingReasons, counts: j.counts,
             // What a request for a second person about this save names (block).
-            subject: modelSubject(nextModel),
+            subject,
             // The change route for a field the live version reads: keep it until a version that no longer reads it is live.
             changeRoute: live.map((r) => routeOf(r, book)),
         },
@@ -249,14 +255,15 @@ function withoutGoneTables<L extends { code: string; subject: string }>(lines: L
     return lines.filter((l) => !(TABLE_ACCESS_CODES.has(l.code) && gone.has(l.subject.split('.')[0])));
 }
 
-async function judgeSave(app: ModelGateApp, input: ModelSaveInput, answers: Answers, { policy, exempt }: Rule, deps: ModelGateDeps): Promise<{ j: Judgement; live: LiveRead[]; second: string[]; book: NameBook }> {
+async function judgeSave(app: ModelGateApp, input: ModelSaveInput, answers: Answers, { policy, exempt }: Rule, deps: ModelGateDeps) {
     const def = app.publishedDefinition;
     const broken = liveReadsBroken(def, input.currentModel, input.nextModel);
     const routes = broken.some((r) => r.change === 'ruleChanged') && deps.switchedRoutes ? await deps.switchedRoutes(app.id) : [];
     const undone = await Promise.all(broken.map((r) => restoresCleared(r, input, app.id, deps)));
     const live = broken.filter((r, i) => !undone[i] && !routeFinishes(r, routes, input.currentModel, input.nextModel));
     const actorId = answers.actorId ?? input.ownerId;
-    const second = policy === 'block' ? await deps.secondAcks(app, modelSubject(input.nextModel), actorId) : [];
+    const subject = changeSubject(app, input);
+    const second = policy === 'block' ? await deps.secondAcks(app, subject, actorId) : [];
     const reasons = [...await deps.listRemovedNames(app.id), ...(answers.reasons ?? [])];
     const before = buildAccessContract(def, input.currentModel);
     const after = buildAccessContract(def, input.nextModel);
@@ -271,7 +278,7 @@ async function judgeSave(app: ModelGateApp, input: ModelSaveInput, answers: Answ
         removed,
         reasons, liveReads: live, acks: answers.acks ?? [], secondAcks: second,
     });
-    return { j, live, second, book };
+    return { j, live, second, book, subject };
 }
 
 async function policyOfSave(app: ModelGateApp, deps: ModelGateDeps): Promise<Rule> {
@@ -292,9 +299,9 @@ async function gatedApp(input: ModelSaveInput, deps: ModelGateDeps): Promise<Mod
  * The refusal of a save. A builder call's refusal is also kept for its confirmation card
  * (./saveScope.mts); a save nobody answers for says where a person does.
  */
-function refuse(j: Judgement, live: LiveRead[], input: ModelSaveInput, answered: boolean, book: NameBook): ModelRefusal {
+function refuse({ j, live, subject, book }: Awaited<ReturnType<typeof judgeSave>>, answered: boolean): ModelRefusal {
     const scope = saveScope();
-    const refusal = refusalOf(j, live, input.nextModel, answered || scope?.kind === 'builder', book);
+    const refusal = refusalOf(j, live, subject, answered || scope?.kind === 'builder', book);
     if (scope?.kind === 'builder') {
         scope.refusal = { code: refusal.code, message: refusal.message, outcome: j.outcome, missingAcks: j.missingAcks, lines: j.lines.map((l) => ({ key: l.key, code: l.code, need: l.need, text: l.text })) };
     }
@@ -311,8 +318,9 @@ export async function checkModelSave(input: ModelSaveInput, deps: ModelGateDeps 
     const rule = await policyOfSave(app, deps);
     if (rule.policy === 'off') return null;
     const answers = answersOf(input);
-    const { j, live, second, book } = await judgeSave(app, input, answers ?? {}, rule, deps);
-    if (j.outcome !== 'pass') return refuse(j, live, input, !!answers, book);
+    const verdict = await judgeSave(app, input, answers ?? {}, rule, deps);
+    const { j, second } = verdict;
+    if (j.outcome !== 'pass') return refuse(verdict, !!answers);
     const policy = rule.policy;
     const actorId = answers?.actorId ?? input.ownerId;
     const reasons = answers?.reasons ?? [];
@@ -339,8 +347,8 @@ export async function askForModelSecondPerson(
     const { askForLines } = nodeRequire('./gate.mts') as typeof import('./gate.mts');
     const rule = await policyOfSave(input.app, deps);
     const save: ModelSaveInput = { appId: input.app.id, ownerId: input.app.userId, currentModel: input.currentModel, nextModel: input.nextModel };
-    const { j } = await judgeSave(input.app, save, { actorId: input.actorId }, rule, deps);
-    return askForLines({ app: input.app, actorId: input.actorId, subject: modelSubject(input.nextModel), j, keys: input.keys }, ask);
+    const { j, subject } = await judgeSave(input.app, save, { actorId: input.actorId }, rule, deps);
+    return askForLines({ app: input.app, actorId: input.actorId, subject, j, keys: input.keys }, ask);
 }
 
 export function defaultModelGateDeps(): ModelGateDeps {

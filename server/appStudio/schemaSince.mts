@@ -101,7 +101,7 @@ const specs = nodeRequire('./componentSpecs.js') as {
     THEME_SPEC: SpecTable;
     DESIGN_SPEC: SpecTable;
     EVENT_NAMES: readonly string[];
-    KEY_MARKS: Record<'section' | 'sectionStyle' | 'node' | 'nav' | 'navGroup' | 'variable' | 'codePin', SpecTable> & Record<'binding' | 'queryShape', Record<string, QueryMark>>;
+    KEY_MARKS: Record<'section' | 'sectionStyle' | 'node' | 'nav' | 'navGroup' | 'variable' | 'codePin' | 'codeComponent' | 'codeCapability', SpecTable> & Record<'binding' | 'queryShape', Record<string, QueryMark>>;
 };
 const queryMarks = nodeRequire('./componentSpecs/queryMarks.js') as {
     bindingKeysSince: (marks: Catalogue['bindingKeyMarks']) => Record<string, SinceMap>;
@@ -268,6 +268,8 @@ export function liveCatalogue(): Catalogue {
             navGroup: specs.KEY_MARKS.navGroup,
             variable: specs.KEY_MARKS.variable,
             codePin: specs.KEY_MARKS.codePin,
+            codeComponent: specs.KEY_MARKS.codeComponent,
+            codeCapability: specs.KEY_MARKS.codeCapability,
         },
         queryValuesSince: QUERY_VALUES_SINCE,
         bindingKeyMarks: specs.KEY_MARKS.binding,

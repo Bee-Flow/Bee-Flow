@@ -14,6 +14,7 @@
  */
 
 import { resumedWalkState } from './sequenceWalk.mts';
+import { APPROVAL_WRITE_REFUSED } from './approvalCommit.mts';
 import { ownAction } from './actionCalls.mts';
 import { resumeOutcome, unknownStepKind } from './backgroundRunDurable.mts';
 import { readRunState } from './backgroundRunCheckpointState.mts';
@@ -110,7 +111,7 @@ export async function resumeBackgroundRun(runId: string, how: ResumeBy, given: P
 
 async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRecord | null, deps: RunnerDeps): Promise<ResumeResult> {
     const store = deps.store();
-    const ctx = before ? unknownKindRefusal(before) ?? await deps.loadResumeContext(row, before.run) : null;
+    const ctx = before ? resumeRefusal(how, before) ?? await deps.loadResumeContext(row, before.run) : null;
     const claimed = await store.claimResume(row.id, row.resumeSeq, deps.instanceId);
     if (!claimed) return ALREADY;
     // From here the row is `running` and this process owns it.
@@ -119,6 +120,14 @@ async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRe
     if (!job) return endUnresumed(claimed.row, ctx && !ctx.ok ? ctx : null, record, deps);
     launch(job);
     return { ok: true, jobId: row.id };
+}
+
+/** A refused write ends the whole run before another step can send or update anything. */
+function resumeRefusal(how: ResumeBy, before: PausedRecord) {
+    if (how.by === 'system' && how.payload === APPROVAL_WRITE_REFUSED) {
+        return { ok: false as const, code: 'approval_write_refused', error: 'The record could not be updated. Check the latest version and request approval again.' };
+    }
+    return unknownKindRefusal(before);
 }
 
 /** A snapshot that holds a step kind this install does not know cannot be walked: the run ends as refused. */

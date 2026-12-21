@@ -14,12 +14,13 @@ const { makeCodeStore, treeHashOf } = require('./codeStore.mts');
 const { CODE_DDL } = require('../ddl/studio-app-code-2026-12.js');
 
 const { pg, db } = pgliteDb();
-const store = makeCodeStore(db);
+const store = makeCodeStore({ query: db.query, withTransaction: db.tx });
 const write = (appId, path, text, extra = {}) => store.writeFile({ orgId: 'org_a', appId, path, text, userId: 'u_owner', origin: 'ai', ...extra });
 const build = (treeHash, buildId) => ({ buildId, treeHash, status: 'ok', diagnostics: [], artifacts: {}, sourcemaps: {}, imports: {}, toolchain: 't', createdBy: 'u_owner' });
 
 before(async () => {
-    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL)');
+    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, definition JSONB, published_definition JSONB)');
+    await pg.exec('CREATE TABLE studio_app_versions (app_id TEXT NOT NULL, definition JSONB NOT NULL)');
     await pg.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_a', 'owner'), ('app_b', 'owner')");
     for (const sql of CODE_DDL) await pg.exec(sql);
 });
@@ -88,4 +89,52 @@ test('prune keeps every build a stored version pins, and the bytes it needs', as
     assert.ok(await store.getBlob('app_a', bundle), 'its bundle stays');
     assert.equal(await store.getBlob('app_a', gone), null, 'an unreferenced bundle goes');
     assert.ok(await store.treeTexts('app_a', kept.treeHash), 'the pinned tree is whole');
+});
+
+test('a late failed build cannot displace a green one, content-addressed repair restores identical bytes only', async () => {
+    const source = 'export const page = 2;';
+    const { sha256 } = await write('app_b', 'page.ts', source);
+    const tree = await store.snapshotTree('app_b');
+    const good = { ...build(tree.treeHash, 'sha256:concurrent'), artifacts: { bundle: sha256 } };
+    await store.saveBuild('app_b', good);
+    await store.saveBuild('app_b', { ...good, status: 'failed', artifacts: {} });
+    const different = await store.putBlob('org_a', 'app_b', 'different output');
+    assert.equal(await store.saveBuild('app_b', { ...good, artifacts: { bundle: different } }), false);
+    assert.equal((await store.getBuild('app_b', good.buildId)).artifacts.bundle, sha256);
+    await pg.query('UPDATE studio_app_code_blobs SET content = $1 WHERE app_id = $2 AND sha256 = $3', [Buffer.from('damaged'), 'app_b', sha256]);
+    assert.equal(await store.treeTexts('app_b', tree.treeHash), null);
+    await store.putBlob('org_a', 'app_b', source);
+    assert.deepEqual(await store.treeTexts('app_b', tree.treeHash), { 'page.ts': source });
+    await pg.query('UPDATE studio_app_code_trees SET entries = $1 WHERE app_id = $2 AND tree_hash = $3', ['[]', 'app_b', tree.treeHash]);
+    assert.equal(await store.treeTexts('app_b', tree.treeHash), null);
+});
+
+test('history protects the newest 51 green builds and five failed attempts plus all older pins', async () => {
+    const id = 'app_history';
+    await pg.query('INSERT INTO studio_apps (id, user_id) VALUES ($1,$2)', [id, 'owner']);
+    const main = await store.snapshotTree(id);
+    await pg.query(`INSERT INTO studio_app_code_builds (app_id, tree_hash, build_id, status, toolchain, created_at)
+        SELECT $1, $2, status || n, status, 'compiler', NOW() - n * INTERVAL '1 hour'
+        FROM generate_series(1,60) n CROSS JOIN (VALUES ('ok'), ('failed')) s(status)`, [id, main.treeHash]);
+    await pg.query('INSERT INTO studio_app_versions (app_id, definition) VALUES ($1,$2)', [id, { code: { build: 'ok60' } }]);
+    const out = await store.prune(id, { builds: [], trees: [], history: true });
+    assert.equal(out.builds, 120 - 51 - 5 - 1);
+    for (const key of ['ok1', 'ok51', 'ok60', 'failed5']) assert.ok(await store.getBuild(id, key), key);
+    for (const key of ['ok52', 'failed6']) assert.equal(await store.getBuild(id, key), null);
+});
+
+test('an error reading history cancels cleanup instead of treating retained builds as abandoned', async () => {
+    const id = 'app_retained';
+    await pg.query('INSERT INTO studio_apps (id, user_id) VALUES ($1,$2)', [id, 'owner']);
+    const tree = await store.snapshotTree(id);
+    await store.saveBuild(id, build(tree.treeHash, 'saved'));
+    const unavailable = makeCodeStore({ query: db.query, withTransaction: fn => db.tx(client => fn({
+        query: (sql, params) => {
+            if (sql.includes('studio_app_versions')) throw Error('History unavailable');
+            return client.query(sql, params);
+        },
+    })) });
+    await assert.rejects(unavailable.prune(id, { builds: [], trees: [] }), /History unavailable/);
+    assert.ok(await store.getBuild(id, 'saved'));
+    assert.ok(await store.getTree(id, tree.treeHash));
 });

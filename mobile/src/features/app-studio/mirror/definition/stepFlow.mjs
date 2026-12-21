@@ -274,12 +274,16 @@ export function childStepLists(step) {
  */
 export function errorHandlerOf(step) {
     if (!step || typeof step !== 'object' || Array.isArray(step)) return null;
-    const h = /** @type {Record<string, unknown>} */ (step).onError;
+    const spec = /** @type {Record<string, unknown>} */ (step);
+    const h = spec.onError;
     // An EMPTY legacy array never handled anything (the runner checked its length).
     if (Array.isArray(h)) return h.length ? { steps: h, stop: true } : null;
     if (h && typeof h === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (h).steps)) {
         const o = /** @type {Record<string, unknown>} */ (h);
-        return { steps: /** @type {unknown[]} */ (o.steps), stop: o.stop === true };
+        // A refused or duplicate submission may show its error handler. Do not
+        // then carry on into the follow-up effects of the successful commit.
+        const submission = spec.kind === 'transaction' && spec.idempotencyKey !== undefined;
+        return { steps: /** @type {unknown[]} */ (o.steps), stop: submission || o.stop === true };
     }
     return null;
 }

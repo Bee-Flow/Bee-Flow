@@ -118,6 +118,17 @@ async function reportFor(io: Io, appId: string, fingerprint: string, verdict: Go
     return rows[0] ? toReport(rows[0]) : null;
 }
 
+/** Only complete rounds can be reused. A later inconclusive run also displaces an earlier green. */
+async function latestFullReport(io: Io, appId: string, fingerprint: string, lock = false): Promise<GoLiveReportRow | null> {
+    await io.ready();
+    const { rows } = await io.db.query(
+        `SELECT * FROM studio_app_golive_reports WHERE app_id = $1 AND fingerprint = $2 AND tier = 'full'
+          ORDER BY created_at DESC, (verdict = 'passed') ASC, id DESC LIMIT 1${lock ? ' FOR SHARE' : ''}`,
+        [appId, fingerprint],
+    );
+    return rows[0] ? toReport(rows[0]) : null;
+}
+
 async function latestReport(io: Io, appId: string): Promise<GoLiveReportRow | null> {
     await io.ready();
     const { rows } = await io.db.query(
@@ -301,14 +312,15 @@ async function publishedRows(io: Io, appId: string, currentModel: unknown): Prom
  * Stamps the app's newest publication snapshot with the data model, the version, the report and the
  * tests it went live with (the next publication compares against them).
  */
-async function stampPublication(io: Io, appId: string, stamp: { dataModel?: unknown; publishedVersion?: number | null; reportId?: string | null; tests?: PublishedTest[] }): Promise<boolean> {
+async function stampPublication(io: Io, appId: string, stamp: { snapshotId?: string; dataModel?: unknown; publishedVersion?: number | null; reportId?: string | null; tests?: PublishedTest[] }): Promise<boolean> {
     await io.ready();
     const r = await io.db.query(
         `UPDATE studio_app_versions SET data_model = COALESCE($2::jsonb, data_model), published_version = COALESCE($3::int, published_version),
                 report_id = COALESCE($4, report_id), published_tests = COALESCE($5::jsonb, published_tests)
-          WHERE id = (SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = 'published' ORDER BY created_at DESC, id DESC LIMIT 1)`,
+          WHERE app_id = $1 AND lane = 'published'
+            AND id = COALESCE($6::text, (SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = 'published' ORDER BY created_at DESC, id DESC LIMIT 1))`,
         [appId, stamp.dataModel === undefined ? null : JSON.stringify(stamp.dataModel), stamp.publishedVersion ?? null, stamp.reportId ?? null,
-            stamp.tests === undefined ? null : JSON.stringify(stamp.tests)],
+            stamp.tests === undefined ? null : JSON.stringify(stamp.tests), stamp.snapshotId ?? null],
     );
     return (r.rowCount ?? 0) > 0;
 }
@@ -333,6 +345,7 @@ export function makeGoLiveReportStore(db: Queryable, opts: { ready?: () => Promi
     return {
         saveReport: (...a: DropIo<typeof saveReport>) => saveReport(io, ...a),
         reportFor: (...a: DropIo<typeof reportFor>) => reportFor(io, ...a),
+        latestFullReport: (...a: DropIo<typeof latestFullReport>) => latestFullReport(io, ...a),
         latestReport: (...a: DropIo<typeof latestReport>) => latestReport(io, ...a),
         getReport: (...a: DropIo<typeof getReport>) => getReport(io, ...a),
         appState: (...a: DropIo<typeof appState>) => appState(io, ...a),

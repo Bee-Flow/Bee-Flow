@@ -4,20 +4,23 @@
 module.exports = {
     name: 'app_code_edit',
     since: 4,
-    description: "Change a file of the code tree by exact find/replace pairs (each find must occur once), instead of sending it whole. Read the file with app_code_read first and pass its version. The code is built after the change; the answer has build.status and the first diagnostics.",
+    description: "Read with app_code_read first. Pass path, version and edits using original line numbers. Keep existing data-bf-part values. Rebuilds atomically and returns build status and diagnostics.",
     schema: {
         "type": "object",
         "properties": {
+            "files": require('../projectModuleSchema.mts').projectFilesSchema,
             "path": {
                 "type": "string",
                 "description": "The path of the file."
             },
             "edits": {
                 "type": "array",
-                "description": "Exact find/replace pairs, applied in order.",
+                "description": "Use {startLine,endLine,replace} against the original version. To insert before N set startLine=N,endLine=N-1. Alternatively use only exact unique {find,replace} pairs.",
                 "items": {
                     "type": "object",
                     "properties": {
+                        "startLine": { "type": "integer", "minimum": 1 },
+                        "endLine": { "type": "integer", "minimum": 0 },
                         "find": {
                             "type": "string"
                         },
@@ -26,7 +29,6 @@ module.exports = {
                         }
                     },
                     "required": [
-                        "find",
                         "replace"
                     ]
                 }

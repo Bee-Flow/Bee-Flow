@@ -40,9 +40,13 @@ const rowOf = (title: string): HTMLElement => {
 };
 
 describe('TeamRunCard', () => {
-    it('shows the coordinator\'s plan and a row per agent: what it builds, what it waits for, what it is doing and its state', () => {
+    it('shows the coordinator\'s plan and a row per agent: what it builds, what it waits for, what it is doing and its state', async () => {
         render(<TeamRunCard run={build(AT_WORK)} running />);
         expect(screen.getByTestId('team-plan').textContent).toBe('Two agents build the shop.');
+        const disclosure = screen.getByText('Team activity');
+        expect(disclosure.closest('details')).not.toHaveAttribute('open');
+        await userEvent.click(disclosure);
+        expect(disclosure.closest('details')).toHaveAttribute('open');
         expect(screen.getAllByTestId('team-agent-row')).toHaveLength(4);
         const orders = rowOf('Bestellingen');
         expect(orders.dataset.agentState).toBe('working');
@@ -54,7 +58,7 @@ describe('TeamRunCard', () => {
         expect(within(rowOf('Voorraad')).getByText('Waiting')).toBeTruthy();
         expect(within(rowOf('Coordinator')).getByText('Done')).toBeTruthy();
         // While the agents work the card says how to stop and what stopping keeps.
-        expect(screen.getByText(/Stop ends the run: finished parts stay, unfinished parts are left as they were\./)).toBeTruthy();
+        expect(screen.getByRole('status')).toHaveTextContent('Stopping keeps completed work.');
         expect(screen.queryByTestId('team-result')).toBeNull();
         expect(screen.queryByTestId('team-plan-waiting')).toBeNull();
     });
@@ -87,7 +91,9 @@ describe('TeamRunCard', () => {
 
         const result = screen.getByTestId('team-result').textContent || '';
         expect(result).toContain('1 of 3 agents finished');
-        expect(result).toContain('The app is saved.');
+        expect(screen.getByText('The app is saved.')).toBeVisible();
+        expect(screen.getByRole('alert')).toHaveTextContent('Some work needs attention.');
+        expect(screen.getByTestId('team-result').closest('details')).not.toHaveAttribute('open');
         expect(result).toContain('Rounds of fixes: 1');
         expect(result).toContain('Waiting for the owner: 1');
         expect(result).toMatch(/Tokens used: 12[.,\s]?500/);
@@ -95,8 +101,9 @@ describe('TeamRunCard', () => {
         // A reason inside a sentence, and an agent named by its kind, are each said in the person's language.
         expect(left.getByText('“Voorraad” did not finish, so its part was left as it was: it waits for “Bestellingen”, which did not finish')).toBeTruthy();
         expect(left.getByText('The planned screen “Dashboard” has nothing on it yet.')).toBeTruthy();
-        expect(left.getByText('A fix by “Data model” was not saved: its AI model stopped answering (model_rejected)')).toBeTruthy();
-        expect(screen.queryByText(/Stop ends the run/)).toBeNull();
+        expect(left.getByText('A fix by “Data model” was not saved: the assistant stopped responding')).toBeTruthy();
+        expect(screen.queryByText(/model_rejected/)).toBeNull();
+        expect(screen.queryByText(/Stopping keeps completed work/)).toBeNull();
     });
 
     it('a run that was stopped has nobody at work: agents the stream left working or waiting read as stopped, finished ones stay done', () => {
@@ -118,9 +125,10 @@ describe('TeamRunCard', () => {
         const box = within(screen.getByTestId('team-plan-waiting'));
         expect(box.getByText(/This plan waits for you\. Nothing is built before you start it\./)).toBeTruthy();
         expect(box.getByText(/Agents: 3/)).toBeTruthy();
+        expect(screen.getByText('Team activity').closest('details')).toHaveAttribute('open');
         // The agents of a plan that waits are waiting, not stopped, and nobody is at work.
         expect(within(rowOf('Voorraad')).getByText('Waiting')).toBeTruthy();
-        expect(screen.queryByText(/Stop ends the run/)).toBeNull();
+        expect(screen.queryByText(/Stopping keeps completed work/)).toBeNull();
         await user.click(box.getByRole('button', { name: 'Start' }));
         expect(onStart).toHaveBeenCalledWith('tplan_1');
         await user.click(box.getByRole('button', { name: 'Change the plan' }));
@@ -132,6 +140,23 @@ describe('TeamRunCard', () => {
         // A plan that was replaced or started shows as it was, without the actions.
         rerender(<TeamRunCard run={waiting} waiting={false} onStartPlan={onStart} onChangePlan={onChange} />);
         expect(screen.queryByTestId('team-plan-waiting')).toBeNull();
+    });
+
+    it('keeps implementation names out of a failed team check and surfaces the owner action', () => {
+        const run = build([
+            ['team_agent', { id: 'custom', kind: 'code', title: 'src/part.tsx', state: 'failed' }],
+            ['team_summary', {
+                agents: 1, finished: 0, failed: 1, finalized: false,
+                checks: [{ id: 'code_build', status: 'failed', count: 1 }],
+                left: [{ key: 'studio_team.left_code_stays' }],
+            }],
+        ]);
+        render(<TeamRunCard run={run} />);
+        expect(screen.getByRole('alert')).toBeVisible();
+        expect(screen.getByText(/Ask the owner to review/)).toBeVisible();
+        expect(screen.getByText('Component check')).toBeInTheDocument();
+        expect(screen.getByText('Custom components')).toBeInTheDocument();
+        expect(screen.queryByText(/code|\.tsx/i)).toBeNull();
     });
 
     it('says once when the tier set for the agents cannot be used here', () => {
@@ -202,14 +227,14 @@ describe('Team in the picker of the depths', () => {
         const onChoose = vi.fn();
         composer(option({ chosen: false, onChoose }).option);
         await user.click(screen.getByTestId('model-tier-trigger'));
-        const options = screen.getAllByRole('option');
+        const options = screen.getAllByRole('menuitemradio');
         expect(options[options.length - 1]).toBe(screen.getByTestId('model-tier-team'));
         expect(screen.getByRole('separator').compareDocumentPosition(screen.getByTestId('model-tier-team')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-checked', 'false');
         expect(screen.getByTestId('model-tier-team')).toHaveTextContent('TeamSeveral agents build at once, led by a coordinator');
         await user.click(screen.getByTestId('model-tier-team'));
         expect(onChoose).toHaveBeenCalledWith(true);
-        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(screen.queryByRole('menu')).toBeNull();
     });
 
     it('while Team is chosen the trigger shows it and no depth is the chosen one; picking a depth is picking the assistant by itself', async () => {
@@ -217,8 +242,8 @@ describe('Team in the picker of the depths', () => {
         const onTierChange = composer(option().option);
         expect(screen.getByTestId('model-tier-trigger')).toHaveTextContent('Team');
         await user.click(screen.getByTestId('model-tier-trigger'));
-        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByTestId('model-tier-fast')).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByTestId('model-tier-team')).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByTestId('model-tier-fast')).toHaveAttribute('aria-checked', 'false');
         await user.click(screen.getByTestId('model-tier-fast'));
         expect(onTierChange).toHaveBeenCalledWith('fast');
     });

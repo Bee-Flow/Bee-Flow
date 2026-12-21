@@ -90,9 +90,9 @@ export async function execSegments(db: BatchDb, app: App, segments: Segment[], b
  * `before`: statements that run first in the same transaction (a sync that replaces a table's rows
  * empties it here, so a failing insert leaves the old rows in place).
  */
-export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy & { multiRow?: boolean; before?: Statement[] }): Promise<void> {
+export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy & { multiRow?: boolean; before?: Statement[] }): Promise<BatchResult[]> {
     const { multiRow, before, ...writer } = by;
     const joined = multiRow && (writer.source === undefined || writer.source === null) ? mergeInserts(statements) : statements;
     const first: Segment[] = before && before.length ? [{ statements: before }] : [];
-    await execSegments(db, app, [...first, { statements: joined, rows: { table, event: 'create', ids } }], writer);
+    return execSegments(db, app, [...first, { statements: joined, rows: { table, event: 'create', ids } }], writer);
 }

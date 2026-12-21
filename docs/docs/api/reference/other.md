@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-249 routes, 138 with a request schema. Back to the [endpoint reference](../reference.md).
+250 routes, 139 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1636,6 +1636,21 @@ No request schema.
 |-------|------|:--------:|-------|
 | `name` | string | yes |  |
 | `off` | boolean | yes |  |
+| `revision` | string (starts_with) |  | min length 71; max length 71; pattern `^sha256:.*` |
+| `checkId` | string (uuid) |  | pattern `^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89ab...` |
+
+### `POST /api/studio-code-admin/vendors/test`
+
+**Access:** Signed-in user · Platform admin · middleware `codeBuildBudget`
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string | yes |  |
+| `revision` | string (starts_with) | yes | min length 71; max length 71; pattern `^sha256:.*` |
 
 ## `api/studio-warehouse`
 

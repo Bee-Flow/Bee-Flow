@@ -20,6 +20,8 @@
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { resolveTarget } from '@/components/shared/resolveTarget';
+import { visualNodeName } from './visualIdentity';
+import { findNode } from '../state/definitionOps';
 
 /** resolveTarget handles a missing definition (it answers null), whatever its JSDoc says. */
 export type ResolveTargetFn = (
@@ -90,6 +92,8 @@ function issue({ code, message, hint = null, nodeId = null, path = null, severit
  */
 export function nodeLabel(definition: AppDefinition | null | undefined, nodeId: string | null | undefined, t: TranslateFn = EN_ONLY): string {
     if (!nodeId) return t('app_studio.publish.issue_component', 'A component');
+    const visual = visualNodeName(definition, findNode(definition, nodeId)?.node, t);
+    if (visual) return `“${visual}”`;
     const hit = (resolveTarget as ResolveTargetFn)(definition, { nodeId, kind: 'app' });
     if (!hit?.label) return nodeId;
     return hit.labelIsText ? `“${hit.label}”` : hit.label;

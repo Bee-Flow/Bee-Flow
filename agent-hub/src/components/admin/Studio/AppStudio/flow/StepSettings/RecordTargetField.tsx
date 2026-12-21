@@ -8,6 +8,7 @@ import useAppTables, { fieldsForTable } from '../../bi/useAppTables';
 import { useEditorChrome } from '../../editor/EditorChromeContext';
 import type { FilterRow } from '../../bi/FilterRowsEditor.types';
 import type { AppAction, AppDefinition, AppNode } from '../../inspector/appDefinition';
+import VersionedRecordField from './VersionedRecordField';
 
 /** Server LIMITS.MAX_BULK_WRITE_ROWS: the most rows one filter-mode step changes. */
 const MAX_BULK_ROWS = 500;
@@ -56,7 +57,9 @@ export default function RecordTargetField({ step, onChange, definition, node = n
                 size="sm"
                 ariaLabel={t('studio_apps_edit.step_settings.target_mode', 'Which rows')}
             />
-            {mode === 'one' ? (
+            {mode === 'one' && step.kind === 'update_record' ? (
+                <VersionedRecordField step={step} onChange={onChange} definition={definition} node={node} disabled={disabled} />
+            ) : mode === 'one' ? (
                 <BindingField
                     label={t('studio_apps_edit.step_settings.field_record', 'Record')}
                     value={step.recordId}

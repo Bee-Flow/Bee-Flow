@@ -96,14 +96,10 @@ async function finishCommittedDecision(decided, call) {
     const decidedByName = decided.decidedByName;
     const decidedAt = new Date().toISOString();
     const runless = isRunless(approval);
-    // The general-purpose reaction channel — automations subscribed to
-    // approval.decided fire whatever the source. Fire-and-forget: fan-out
-    // must never delay or fail the decision the caller just made.
-    require('./approvalEvents').dispatchApprovalDecided(decided, { votes });
-    // The app's own reaction: the snapshotted on_decided record write. Runs
-    // AFTER the decision committed; a failure is audited and belled, never
-    // rolled back (at-least-once-decided, best-effort-hook).
-    await require('./approvalHooks').runOnDecidedHook(decided);
+    // After committing the decision, apply the requested record change before
+    // notifying any subscriber that may rely on that change.
+    const hook = await require('./approvalHooks').runOnDecidedHook(decided);
+    require('./approvalEvents').dispatchApprovalDecided(decided, { votes, updateFailed: !!hook?.error });
     // A deployment gate: the decided row moves its deployment (approved →
     // the runner executes it after re-checking the plan; rejected closes it).
     await recordDeploymentOutcome(decided);

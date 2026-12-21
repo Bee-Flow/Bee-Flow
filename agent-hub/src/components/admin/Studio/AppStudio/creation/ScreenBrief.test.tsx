@@ -62,8 +62,9 @@ describe('ScreenBrief', () => {
     it.each([{ on: true, allowed: false }, { on: false, allowed: true }])('requires both the right and code availability (%j)', async (code) => {
         const { user, askAi } = setup({}, true, code);
         await user.click(screen.getByRole('button'));
-        expect(screen.queryByRole('radio', { name: 'Custom with AI' })).toBeNull();
-        await user.click(screen.getByRole('radio', { name: 'Visual editor' }));
+        await user.click(screen.getByText('Component preferences'));
+        expect(screen.queryByRole('radio', { name: 'Custom controls' })).toBeNull();
+        await user.click(screen.getByRole('radio', { name: 'Standard only' }));
         await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
         expect(askAi.mock.calls[0][0]).toContain('only standard Bee Flow components');
     });
@@ -71,14 +72,16 @@ describe('ScreenBrief', () => {
     it('can request a custom screen with a user-triggered AI step on an eligible table, leaving an editable draft', async () => {
         const { user, askAi } = setup({ aiLookupEligible: true }, true, { on: true, allowed: true });
         await user.click(screen.getByRole('button'));
-        await user.click(screen.getByRole('radio', { name: 'Custom with AI' }));
+        await user.click(screen.getByText('Component preferences'));
+        await user.click(screen.getByRole('radio', { name: 'Custom controls' }));
         await user.click(screen.getByRole('button', { name: 'AI summary' }));
         await user.click(screen.getByRole('button', { name: 'Light workspace' }));
         expect(askAi).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
         const message = askAi.mock.calls[0][0];
         expect(message).toContain('only on click');
-        expect(message).toContain('code components');
+        expect(message).toContain('reusable custom controls');
+        expect(message).not.toMatch(/React|code components|compile|bindings|blank home screen/i);
         expect(message).toContain('apply the cloud preset');
         expect(message).not.toContain('Private label');
     });

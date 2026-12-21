@@ -252,6 +252,9 @@ function walkScreens(screens, ctx) {
         if (typeof screen.name !== 'string' || !screen.name.trim()) {
             pushE({ code: 'screen.name_missing', severity: 'error', path: `${sp}.name`, message: 'Screen needs a non-empty name.', hint: 'It labels the nav entry.' });
         }
+        if (screen.menuLabel != null && (typeof screen.menuLabel !== 'string' || screen.menuLabel.length > SCREEN_SPEC.menuLabel.maxLen)) {
+            pushE({ code: 'screen.menu_label_invalid', severity: 'error', path: `${sp}.menuLabel`, message: 'A menu label must be at most 40 characters.', hint: 'Use a short name or clear the label.' });
+        }
         if (screen.kind !== undefined && screen.kind !== null && !SCREEN_SPEC.kind.values.includes(screen.kind)) {
             pushE({ code: 'screen.kind_invalid', severity: 'error', path: `${sp}.kind`, message: `screen.kind ${JSON.stringify(screen.kind)} is not legal.`, hint: `Use ${SCREEN_SPEC.kind.values.filter((v) => v).map((v) => JSON.stringify(v)).join(', ')} or omit it.` });
         }

@@ -12,10 +12,11 @@ import type { StepSettingsProps, FieldSpec, StepReferences } from '../StepSettin
 import { CANVAS_TYPES, AI_AUTHORED_TYPES, IGNORED_FIELDS } from './StepSettings.constants';
 import { StepField } from './StepField';
 import RecordTargetField from './RecordTargetField';
+import SubmissionReferenceField from './SubmissionReferenceField';
 
 /** update/delete_record: recordId | filter + limit are one "which rows" control (RecordTargetField). */
 const RECORD_TARGET_KINDS = new Set(['update_record', 'delete_record']);
-const RECORD_TARGET_FIELDS = new Set(['filter', 'limit']);
+const RECORD_TARGET_FIELDS = new Set(['filter', 'limit', 'expectedUpdatedAt']);
 
 /**
  * One step's settings, rendered FROM THE SPEC rather than hand-written per kind.
@@ -90,9 +91,12 @@ export default function StepSettings({ step, onChange, definition, node = null, 
             <AnalysisSettings step={step} onChange={onChange} tables={references.tables}
                 definition={definition} node={node} disabled={disabled} />
 
-            {fields.map(([key, fs]) => (RECORD_TARGET_KINDS.has(step.kind) && (RECORD_TARGET_FIELDS.has(key) || (key === 'expectedUpdatedAt' && step.filter != null)) ? null
+            {fields.map(([key, fs]) => (RECORD_TARGET_KINDS.has(step.kind) && RECORD_TARGET_FIELDS.has(key) ? null
                 : RECORD_TARGET_KINDS.has(step.kind) && key === 'recordId' ? (
                     <RecordTargetField key={key} step={step} onChange={onChange} definition={definition} node={node} disabled={disabled} />
+                ) : step.kind === 'transaction' && key === 'idempotencyKey' ? (
+                    <SubmissionReferenceField key={key} step={step} onChange={onChange} definition={definition}
+                        node={node} formFields={formFields} disabled={disabled} />
                 ) : (
                 <StepField
                     key={key}

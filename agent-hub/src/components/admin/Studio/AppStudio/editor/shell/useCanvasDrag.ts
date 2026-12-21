@@ -23,6 +23,8 @@ import { findNode, moveNode } from '../../state/definitionOps';
 import { computeDragEnd, resolveDrop, screenIdFromScreenTabDroppable } from '../dnd';
 import { computeDropHint } from '../dropHint';
 import { componentTypeLabel } from '../componentTypeText';
+import { Blocks } from 'lucide-react';
+import { visualComponentName, visualNodeName } from '../visualIdentity';
 import type { DropHint } from '../dropHint';
 
 /** The DragOverlay chip: always a compact icon + label, never the live component. */
@@ -58,7 +60,7 @@ function pointerUnmoved(last: PointerDelta | null, delta: PointerDelta | undefin
     return !!last && !!delta && last.x === delta.x && last.y === delta.y;
 }
 
-type DragData = { type?: string; componentType?: string; node?: { type?: string } };
+type DragData = { type?: string; componentType?: string; component?: string; node?: { type?: string; props?: Record<string, unknown> } };
 const dragData = (event: { active?: { data?: { current?: unknown } } | null }): DragData => (event.active?.data?.current || {}) as DragData;
 
 export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitDefinition, commitFrom, streamLock, setActiveDrag, setDropHint }: CanvasDragInputs) {
@@ -95,6 +97,8 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
         previewDeltaRef.current = null;
         const data = dragData(event);
         const type = data.type === 'palette' ? data.componentType : data.node?.type;
+        const visual = data.type === 'palette' ? visualComponentName(definitionRef.current, data.component, t) : visualNodeName(definitionRef.current, data.node, t);
+        if (visual) { setActiveDrag({ label: visual, Icon: Blocks }); return; }
         const entry = (APP_COMPONENT_TYPES as Record<string, { label?: string; icon?: ActiveDrag['Icon'] } | undefined>)[type as string];
         setActiveDrag({
             label: type ? componentTypeLabel(type, t) : t('app_studio.shell.component', 'Component'),

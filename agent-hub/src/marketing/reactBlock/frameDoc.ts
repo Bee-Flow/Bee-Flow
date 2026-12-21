@@ -181,12 +181,15 @@ function attr(text: string): string {
  * holds `inner` (buildReactFrameDoc with policy 'sealed'), filling it. The app page sizes the
  * outer frame from the heights the relay passes on.
  */
-export function buildSealedOuterDoc(inner: string, title = ''): string {
+export function buildSealedOuterDoc(inner: string, title = '', inDevice = false): string {
+    // Relative to our own frame, never the outermost embedding site. In a
+    // device preview React is running one level above the device document.
+    const host = inDevice ? ',window.parent.parent' : '';
     return [
         `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${SEALED_OUTER_CSP}"><meta charset="utf-8">`,
         '<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:transparent}iframe{display:block;border:0;width:100%;height:100%;background:transparent}</style>',
         `</head><body><iframe id="bf-inner" sandbox="${SEALED_FRAME_SANDBOX}" title="${attr(title)}" srcdoc="${attr(inner)}"></iframe>`,
-        `<script>(${defangScriptClose(String(installRelay))})(window,document.getElementById('bf-inner'));</script>`,
+        `<script>(${defangScriptClose(String(installRelay))})(window,document.getElementById('bf-inner')${host});</script>`,
         '</body></html>',
     ].join('');
 }

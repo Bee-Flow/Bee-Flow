@@ -367,6 +367,7 @@ test('de registry is de enige plek in de serverbron die een tagnaam opschrijft',
     // explicitly exports for this purpose. Its known blind spot (a regex literal with a quote
     // in it) can here only give a FALSE ALARM, never a missed case: it sees too much as string, not too little.
     const allowed = new Map([
+        ['vendor/app-runtime/app-runtime.mjs', 'compiled browser assets staged by Agent Hub for Studio render tests'],
         ['core/webpages/bfElements.js', 'de registry zelf — hier hoort het vocabulaire te staan'],
         ['services/webpageBfTable.js', 'de handelingstabel die deze consument MOET uitspreken'],
         // Both below are written by .claude/handoff/curriculum/generate.mjs from the

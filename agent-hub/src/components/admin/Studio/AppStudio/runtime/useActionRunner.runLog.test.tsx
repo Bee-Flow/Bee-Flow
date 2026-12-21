@@ -38,6 +38,26 @@ beforeEach(() => {
 afterEach(() => { setDemoTransport(null); });
 
 describe('useActionRunner — run log', () => {
+    it.each(['item', 'form', 'value', 'vars.chosen'])('sends the reviewed version from %s and stops follow-up work when the server refuses it', async path => {
+        const row = { id: 'r1', updated_at: '2026-02-01T10:00:00.123Z' };
+        answers = [{ ok: false, code: 'business_rule', error: 'Review the latest record.', retryable: false }];
+        const change = {
+            kind: 'update_record', tableId: 't', values: { status: { kind: 'static', value: 'approved' } },
+            recordId: { kind: 'formula', expr: path + '.id' }, expectedUpdatedAt: { kind: 'formula', expr: path + '.updated_at' },
+        };
+        const { result } = runner({ seq: { kind: 'sequence', steps: [
+            { kind: 'set_variable', name: 'chosen', value: { kind: 'static', value: row } },
+            { kind: 'transaction', steps: [change] },
+            { kind: 'send_email' },
+        ] } });
+        const data = path === 'form' ? { formValues: row } : { [path]: row };
+        await act(async () => { await result.current.runAction('seq', path === 'vars.chosen' ? {} : data); });
+        expect(steps()).toHaveLength(1);
+        expect(steps()[0].body).toMatchObject(path === 'vars.chosen' ? { vars: { chosen: row } } : data);
+        expect(ends()[0].body).toMatchObject({ status: 'error', error: 'Review the latest record.' });
+        expect(result.current.actionState.seq?.status).toBe('error');
+    });
+
     it('spec: both server steps carry the same runKey and one keepalive end reports the error', async () => {
         answers = [{ ok: true, result: { id: 'r1' } }, { ok: false, error: 'Record r1 was not found' }];
         const { result } = runner({

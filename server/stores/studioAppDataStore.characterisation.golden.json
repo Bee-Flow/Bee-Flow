@@ -60,6 +60,9 @@
   "getAttachment": "function",
   "setAttachmentScan": "function",
   "deleteAttachment": "function",
+  "discardPendingUpload": "function",
+  "reserveUploads": "function",
+  "releaseUploads": "function",
   "countAttachments": "function",
   "countAttachmentsBySha": "function"
  },
@@ -339,14 +342,22 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
     "params": [
      "app-1"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-1",
+     "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
     ]
@@ -562,14 +573,22 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
     "params": [
      "app-1"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-1",
+     "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
     ]
@@ -642,6 +661,21 @@
    },
    {
     "ch": "tx",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
+    "params": [
+     "app-1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-1",
+     "u2"
+    ]
+   },
+   {
+    "ch": "tx",
     "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
@@ -689,6 +723,21 @@
    },
    {
     "ch": "tx",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
+    "params": [
+     "app-2"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-2",
+     "u2"
+    ]
+   },
+   {
+    "ch": "tx",
     "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-2"
@@ -700,13 +749,6 @@
     "params": [
      "app-2",
      "u2"
-    ]
-   },
-   {
-    "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
-    "params": [
-     "app-2"
     ]
    },
    {
@@ -856,14 +898,22 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
     "params": [
      "app-1"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-1",
+     "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
     ]
@@ -1049,14 +1099,22 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
+    "sql": "SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))",
     "params": [
      "app-1"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR KEY SHARE",
+    "params": [
+     "app-1",
+     "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
     ]
@@ -1203,14 +1261,15 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
+    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE",
     "params": [
-     "app-1"
+     "app-1",
+     "u1"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1",
+    "sql": "SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE",
     "params": [
      "app-1"
     ]
@@ -2388,7 +2447,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
+    "sql": "INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor, uploaded_by_user) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
     "params": [
      "uuid-1",
      "app-1",
@@ -2399,6 +2458,7 @@
      "",
      4,
      false,
+     null,
      null
     ]
    }

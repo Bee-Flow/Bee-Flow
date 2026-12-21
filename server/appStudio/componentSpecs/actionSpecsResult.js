@@ -13,6 +13,10 @@
  */
 
 const RESULT_SHAPE = {
+    inputShape: {
+        type: 'resultShape', since: 9,
+        description: 'Optional contract for the value passed to this sequence. Use { fields: { key: "string" } } or { type: "number" }. Invalid values are rejected before the first step.',
+    },
     resultShape: {
         type: 'resultShape', since: 4,
         description: 'The shape of the result this action hands back to app code. '

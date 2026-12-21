@@ -6,6 +6,8 @@
  */
 
 'use strict';
+const { migrationStamp } = require('./appEngineLimits.mts');
+const { beforePgPlan, installPg } = require('./appRuleTransactions.mts');
 const log = require('../../telemetry/log');
 const { quoteIdent, validateSql, mapPgError } = require('./pgAppEngineHelpers');
 const { keepStatementIndex } = require('./pgAppEnginePartsTx');
@@ -94,19 +96,14 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
      * @param {string} ownerId
      * @param {string} appId
      * @param {string[]} orderedDDL
-     * @param {{ targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }>, beforePlan?: ((client: { query: (sql: string, params?: unknown[]) => Promise<any> }) => Promise<unknown>) | null }} [opts]
+     * @param {{ rulePolicy?: import('./businessRules/policy.mts').Policy, targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }>, beforePlan?: ((client: { query: (sql: string, params?: unknown[]) => Promise<any> }) => Promise<unknown>) | null }} [opts]
      */
-    async function applyMigration(ownerId, appId, orderedDDL, { targetVersion = null, client = null, probes = [], beforePlan = null } = {}) {
-        if (!Array.isArray(orderedDDL)) {
-            throw new Error('applyMigration requires an array of DDL strings');
-        }
-        if (orderedDDL.length > 500) {
-            throw new Error('applyMigration supports at most 500 statements per call');
-        }
-        const stampVersion = (Number.isInteger(targetVersion) && /** @type {number} */ (targetVersion) >= 0) ? targetVersion : null;
-        if (orderedDDL.length === 0 && stampVersion === null) return { applied: 0, skipped: [] };
+    async function applyMigration(ownerId, appId, orderedDDL, { rulePolicy, targetVersion = null, client = null, probes = [], beforePlan = null } = {}) {
+        const stampVersion = migrationStamp(orderedDDL, targetVersion);
+        if (orderedDDL.length === 0 && stampVersion === null && !rulePolicy) return { applied: 0, skipped: [] };
 
         const work = async (/** @type {QueryClient} */ c) => {
+            const before = rulePolicy && await beforePgPlan(c, appId, rulePolicy);
             // The plan's CREATE TABLEs assume the app schema exists; first
             // migration is where it comes to exist. Without this, search_path
             // would fall through to pg_temp and CREATE TABLE would land in a
@@ -160,6 +157,7 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
                     [String(stampVersion)],
                 );
             }
+            if (rulePolicy) await installPg(c, rulePolicy, false, before);
             return { applied, skipped, probed };
         };
 

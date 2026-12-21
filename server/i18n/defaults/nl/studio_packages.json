@@ -1,0 +1,27 @@
+{
+    "translations": {
+        "studio_packages.description": "Beheer app-imports voor alle organisaties op deze server. Beoordeel en test een geïnstalleerde versie voordat je die toestaat. Na intrekken zijn nieuwe builds en herstel geblokkeerd. Gepubliceerde apps behouden hun opgeslagen code.",
+        "studio_packages.pending": "Test deze versie voordat je die toestaat in apps.",
+        "studio_packages.review": "Pakketdetails bekijken",
+        "studio_packages.license": "Licentie",
+        "studio_packages.integrity": "Integriteit volgens het lockbestand",
+        "studio_packages.revision": "Vingerafdruk van de versie",
+        "studio_packages.bundle": "Alleen meegeleverd in apps die dit pakket gebruiken",
+        "studio_packages.frame": "Meegeleverd in de gedeelde React-runtime",
+        "studio_packages.dependencies": "Afhankelijkheden",
+        "studio_packages.previous": "Eerder goedgekeurde versie {version}",
+        "studio_packages.test": "Versie testen",
+        "studio_packages.test_label": "{name} {version} testen",
+        "studio_packages.testing": "Bezig met testen…",
+        "studio_packages.tested": "Typecontrole, build en weergave geslaagd.",
+        "studio_packages.compiler_failed": "Typecontrole of build mislukt. Controleer de installatie en limieten van de compiler.",
+        "studio_packages.runtime_failed": "De weergavetest is mislukt. Controleer de geïnstalleerde React-runtime.",
+        "studio_packages.ready": "Je kunt deze versie nu toestaan.",
+        "studio_packages.failed": "Deze keuze kon niet worden opgeslagen. Controleer de huidige versie en test die opnieuw.",
+        "studio_packages.checked_at": "Laatste test",
+        "studio_packages.artifact": "Vingerafdruk van de testbundel"
+    },
+    "sameAsEnglish": [
+        "studio_packages.toolchain"
+    ]
+}

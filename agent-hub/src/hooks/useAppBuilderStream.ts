@@ -147,6 +147,7 @@ export default function useAppBuilderStream({
 
     const abortRef = useRef<AbortController | null>(null);
     const sessionIdRef = useRef<string | null>(null);
+    const startedFor = useRef<string | null | undefined>(null);
     // The most recent tool_call, synchronously (state lands a render later):
     // the `draft` that follows it hands its `added` order to the canvas film.
     const lastToolCallRef = useRef<unknown>(null);
@@ -189,7 +190,7 @@ export default function useAppBuilderStream({
                 applyBuilderSnapshot(snap, {
                     sessionIdRef, setMessages, setSessionId, setLastValidation,
                     setPendingPlan, setReviewQuestions, setCheckpoints, setTodos, setWaitingTeamPlan,
-                });
+                }, { historyOnly: startedFor.current === appId });
             } catch (err) { logger.debug('404 = no session yet; anything else degrades to a fresh chat.', err); }
         })();
         return () => { alive = false; };
@@ -249,6 +250,7 @@ export default function useAppBuilderStream({
         // ("make it look like this" is a complete ask), or a plan approval.
         // (The start of a team plan that waits is such an approval too: it names the plan, with no text.)
         if (!message && !isApproval && !images.length && !options.teamStart) return;
+        startedFor.current = appId;
 
         let sawError = false;
         const failTurn = (msg: string, code?: string) => {
@@ -296,7 +298,7 @@ export default function useAppBuilderStream({
         setContinuation(null);
         setToolDraft(null);
         setMessages((msgs) => finalizeStreaming(msgs));
-    }, [runTurn]);
+    }, [runTurn, appId]);
 
     /**
      * Stop the running build on the user's command. Aborts the stream, settles

@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "studio_rule_governance.act_draft_rule": "Een conceptregel opgesteld",
+    "studio_rule_governance.act_review_rules": "De bedrijfsregels gecontroleerd",
+    "studio_rule_governance.added": "De nieuwe regel ‘{rule}’ kan wijzigingen weigeren die eerder waren toegestaan.",
+    "studio_rule_governance.changed": "De regel ‘{rule}’ verandert welke records kunnen worden opgeslagen.",
+    "studio_rule_governance.removed": "De regel ‘{rule}’ beschermt de gegevens van deze app straks niet meer."
+  },
+  "sameAsEnglish": []
+}

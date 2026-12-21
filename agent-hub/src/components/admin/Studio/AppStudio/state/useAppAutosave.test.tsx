@@ -220,7 +220,7 @@ describe('useAppAutosave', () => {
     it('flush() resolves to the outcome instead of rejecting (Bug 2)', async () => {
         const { result, rerender, initialProps } = mount();
         rerender({ ...initialProps, definition: defB });
-        await act(async () => { expect(await result.current.flush()).toEqual({ ok: true }); });
+        await act(async () => { expect(await result.current.flush()).toEqual({ ok: true, version: 4 }); });
 
         asMock(studioAppsApi.saveDefinition).mockResolvedValue({
             ok: false, invalid: true, errors: [{ message: 'Screen name is required' }],
@@ -258,7 +258,7 @@ describe('useAppAutosave', () => {
 
     it('flush() reports ok when there is nothing left to save', async () => {
         const { result } = mount();
-        await act(async () => { expect(await result.current.flush()).toEqual({ ok: true }); });
+        await act(async () => { expect(await result.current.flush()).toEqual({ ok: true, version: 3 }); });
     });
 
     it('does not save when enabled=false', async () => {

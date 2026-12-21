@@ -110,6 +110,8 @@ export interface RunSurfaceProps {
     chrome?: string;
     /** Mirror the screen into the URL (#/s/<id>?p.<key>=…) so Back/Forward and links work. */
     urlRoute?: boolean;
+    /** Scope for the viewer's exact screen parameters in browser history. */
+    historyScope?: string;
     /** Where an empty or refused screen link lands. */
     homeScreenId?: string | null;
     /** The params of the screen the host opened first (from a screen link). */
@@ -134,4 +136,6 @@ export interface RunSurfaceProps {
 export interface AppRunPageProps {
     appId: string | null;
     draft?: boolean;
+    /** Signed-in account and active organisation, before the runtime payload arrives. */
+    identity?: string | null;
 }

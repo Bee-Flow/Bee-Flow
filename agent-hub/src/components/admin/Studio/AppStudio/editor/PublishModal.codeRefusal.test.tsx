@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inCodeEditor, serveCode, stopServing } from '../code/codeEditor.testkit';
+import { codeApp, inCodeEditor, serveCode, stopServing } from '../code/codeEditor.testkit';
 import type { CodeRequest } from '../code/codeEditor.testkit';
 import type { GoLiveLine, GoLiveView } from '../tests/goLiveApi';
 import type { PendingPublication } from './header/usePendingPublication';
@@ -28,8 +28,10 @@ const ENDED: PendingPublication = {
 };
 
 function checkView(lines: GoLiveLine[]): GoLiveView {
+    const fix = lines.find(line => line.need === 'fix');
     return {
         outcome: lines.length ? 'blocked' : 'pass', sentence: lines.length ? 'Not yet.' : 'Ready.',
+        ...(fix && { sentenceMsg: { key: 'studio_golive.sentence_blocked_publish', values: { line: fix.msg ?? fix.text } } }),
         policy: { policy: 'warn', source: 'default', defaultPolicy: 'warn', orgMinimum: null, appPolicy: null },
         exempt: false, lines, missingAcks: [], missingReasons: [], fingerprint: 'fp', impact: { changes: [], typeChanges: [] }, round: null, tests: [],
     };
@@ -82,6 +84,22 @@ async function checkSectionShown(): Promise<void> {
 afterEach(stopServing);
 
 describe('PublishModal: a refusal for the app\'s code', () => {
+    it('shows a component update once with its action, keeps the other checks and still requires their acknowledgement', async () => {
+        const definition = codeApp({ codeComponents: { PartA: { visual: true, label: 'Activity overview' } } });
+        const { onFlush } = server({ check: [BUILD_STALE, ASKS_ACK], after: [ASKS_ACK] });
+        const onPublished = vi.fn();
+        render(inCodeEditor(<PublishModal open app={APP} onFlush={onFlush} onPublished={onPublished} />, definition));
+        expect(await screen.findByText(ASKS_ACK.text)).toBeVisible();
+        expect(screen.getAllByText(/Update the components to use the latest changes/)).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'Publish' })).toHaveAccessibleDescription(/Review the component update/);
+        expect(screen.queryByText(/build|code|Publishing is blocked/i)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+        await userEvent.click(screen.getByRole('button', { name: 'Update components and publish' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(screen.getByRole('button', { name: 'Publish' })).toHaveAccessibleDescription(/Acknowledge the lines/);
+        expect(onPublished).not.toHaveBeenCalled();
+    });
+
     it('the check names the stale build: Publish is off, the sentence has its button, which builds, saves, reads the check again and publishes', async () => {
         const { log, onFlush } = server();
         const onPublished = vi.fn();

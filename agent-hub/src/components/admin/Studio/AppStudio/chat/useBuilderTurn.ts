@@ -55,6 +55,8 @@ export interface RevealCue {
 }
 
 export interface DoneInfo {
+    saved: boolean;
+    failed: boolean;
     finalized: boolean;
     stopped: boolean;
     at: number;
@@ -121,7 +123,13 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
     // the pre-turn baseline and the final draft, plus that final draft so a
     // clicked node can be resolved to its screen. Cleared when a new turn starts.
     const [lastChange, setLastChange] = useState<TurnChange | null>(null);
-    const [changeOpen, setChangeOpen] = useState(false);
+    const rememberChanges = useCallback((before: AppDefinition | null, { definition: after, version }: { definition: AppDefinition; version: unknown }) => {
+        const diff = diffDefinitions(before, after);
+        if (!diff.menu && !diff.areas.length && !diff.addedIds.size && !diff.changedIds.size) return;
+        const committed = chromeRef.current?.commitTurn && (typeof version === 'number' || typeof version === 'string')
+            ? { appId, version } : undefined;
+        setLastChange({ diff, finalDef: after, committed });
+    }, [appId, chromeRef]);
 
     const reducedMotion = useReducedMotion();
     const reducedMotionRef = useRef(reducedMotion);
@@ -170,7 +178,7 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
 
     const handleDone = useCallback((info: AppBuilderDoneInfo = {}) => {
         // The farewell reads how the turn ended; cleared when the next turn starts.
-        doneInfoRef.current = { finalized: !!info.finalized, stopped: !!info.stopped, at: Date.now() };
+        doneInfoRef.current = { saved: !!lastDraftRef.current, failed: false, finalized: !!info.finalized, stopped: !!info.stopped, at: Date.now() };
         onTurnEndRef.current?.({ finalized: !!info.finalized, stopped: !!info.stopped, awaitingPlan: !!info.awaitingPlan, error: null, code: null });
         const last = lastDraftRef.current;
         const baseline = preTurnDefRef.current;
@@ -192,19 +200,17 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
             adoptDraft(chromeRef.current, dispatch, last);
             // Post-turn "What changed" summary — diff the pre-turn baseline
             // against the final draft (the same diff the per-draft pulse uses).
-            const diff = diffDefinitions(baseline, last.definition) as DraftDiff;
-            if (diff.addedIds.size || diff.changedIds.size) {
-                setLastChange({ diff, finalDef: last.definition });
-                setChangeOpen(false);
-            }
+            rememberChanges(baseline, last);
         }
         dispatch({ type: 'set_stream_lock', streamLock: false });
         // The turn may have written or run tests: the Tests view and the dot beside the save status read them again.
         queryClient.invalidateQueries({ queryKey: TESTS_QUERY_KEY_FAMILY(appId) });
-    }, [dispatch, chromeRef, queryClient, appId]);
+    }, [dispatch, chromeRef, queryClient, appId, rememberChanges]);
 
     const handleError = useCallback((message: string, code?: string) => {
         const last = lastDraftRef.current;
+        doneInfoRef.current = { saved: !!last, failed: true, stopped: false, finalized: false, at: Date.now() };
+        const baseline = preTurnDefRef.current;
         lastDraftRef.current = null;
         preTurnDefRef.current = null;
         if (last) {
@@ -213,6 +219,7 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
             // Cmd+Z lands on the pre-turn state instead of jumping past it.
             // commitTurn also clears the shell's pre-turn snapshot.
             chromeRef.current?.commitTurn?.(last.definition);
+            rememberChanges(baseline, last);
             // Keep the last draft on the canvas — it is persisted server-side,
             // so make sure autosave doesn't write it again.
             adoptDraft(chromeRef.current, dispatch, last);
@@ -222,7 +229,7 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
         // The transcript's ErrorItem shows the friendly copy + retry; the toast
         // is the transient fallback — prefer the code's copy, else the raw text.
         toast.error(friendlyBuilderError(code, message, t).message);
-    }, [dispatch, t, chromeRef]);
+    }, [dispatch, t, chromeRef, rememberChanges]);
 
     // The AI created/changed tables, rows, roles or datasets — refresh every
     // cache family that renders them so the editor reflects it immediately.
@@ -247,5 +254,5 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
         setLastChange(null);
     }, [definitionRef]);
 
-    return { stream, lastChange, setLastChange, changeOpen, setChangeOpen, reveal, doneInfoRef, beginTurn };
+    return { stream, lastChange, setLastChange, reveal, doneInfoRef, beginTurn };
 }

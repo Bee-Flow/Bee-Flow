@@ -27,8 +27,11 @@
 
 import { createRequire } from 'node:module';
 import { withRoundBudget } from '../mcpRunHost.mts';
+import { defaultReleaseDeps } from '../goLive/release.mts';
 import { defaultDeps, takeCallBudgets } from '../mcpRunAction.mts';
-import type { App, RunTarget } from '../mcpRunAction.mts';
+import type { App } from '../mcpRunAction.mts';
+import { defOf, editableApp, loadTestTarget, stillCurrent, summaryNow, testTarget } from './testRelease.mts';
+export { editableApp } from './testRelease.mts';
 import { isObject, limitText, runLimits } from '../mcpRunActionPolicy.mts';
 import type { RunLimits } from '../mcpRunActionPolicy.mts';
 import { readTestName, writeArgsProblem } from './testSpec.mts';
@@ -63,18 +66,6 @@ function limitsOf(deps: TestDeps): RunLimits {
     return { ...runLimits(), ...deps.run.limits() };
 }
 
-/** The app when this user may edit it, or the refusal (404: a stranger learns nothing). */
-export async function editableApp(deps: TestDeps, appId: string, userId: string): Promise<App | { error: string; status?: number }> {
-    let app: App | null = null;
-    try { app = await deps.run.getApp(appId); } catch { app = null; }
-    if (!app || !deps.run.canWrite(app, userId)) {
-        return { error: `App "${appId}" not found, or this user cannot edit it.`, status: 404 };
-    }
-    return app;
-}
-
-const defOf = (app: App): Obj => (isObject(app.definition) ? app.definition : {});
-
 function readFilter(raw: unknown, name: string): string[] | { error: string } | undefined {
     if (raw === undefined || raw === null) return undefined;
     if (!Array.isArray(raw) || raw.some((v) => typeof v !== 'string')) return { error: `${name} must be a list of strings.` };
@@ -101,16 +92,16 @@ export async function listTests(args: unknown, userId: string, deps: TestDeps = 
     if ('error' in app) return app;
     if (a.kind !== undefined && !testKindOf(a.kind)) return { error: `kind must be one of ${TEST_KIND_NAMES.join(', ')}.` };
     if (a.status !== undefined && !TEST_STATUSES.includes(a.status as TestStatus)) return { error: `status must be one of ${TEST_STATUSES.join(', ')}.` };
-    const def = defOf(app);
+    const target = await testTarget(deps, app);
+    if ('error' in target) return target;
+    const { def, model, releaseId } = target;
     const all = await deps.store().listTests(app.id);
-    let model: unknown = null;
-    try { model = (await deps.run.getDataModel(app.id, app.userId) as { model?: unknown } | null)?.model ?? null; } catch { model = null; }
     // A test over raw rows is the owner's: another editor of the app does not see it (./kinds/dataForm.mts).
-    const rows = all.filter((t) => (a.kind === undefined || t.kind === a.kind) && (a.status === undefined || (t.lastStatus ?? 'not_run') === a.status) && !ownerOnlyRefusal(t.kind, app, userId));
-    const tests = rows.map((t) => testSummary(t, def));
+    const rows = all.filter((t) => (a.kind === undefined || t.kind === a.kind) && !ownerOnlyRefusal(t.kind, app, userId));
+    const tests = rows.map((t) => testSummary(t, def, releaseId)).filter((t) => a.status === undefined || a.status === t.status);
     // `actions`: what the form offers per action; `components`: the code components a component test can draw.
     return {
-        ok: true, tests, coverage: { actions: actionCoverageOf(def, all), data: dataCoverageOf(model, all, app, userId) }, kinds: TEST_KIND_NAMES, actions: actionsForForm(def), components: componentsForForm(def, model),
+        ok: true, tests, releaseId, coverage: { actions: actionCoverageOf(def, all), data: dataCoverageOf(model, all, app, userId) }, kinds: TEST_KIND_NAMES, actions: actionsForForm(def), components: componentsForForm(def, model),
         // What a data test can be about (./kinds/dataForm.mts); what a screen test's form offers (screens with their nodes, personas).
         data: dataForForm(model, app, userId), screens: screensForForm(def), personas: await personasForForm(app.id),
         // What the draft's record triggers say about each other (triggers/triggerFindings.mts); how the last refresh of each table with checks ended (a line of its own).
@@ -138,6 +129,13 @@ function readWriteHead(a: Obj): { appId: string; kind: TestKind } | { error: str
     const kind = testKindOf(a.kind ?? 'action');
     if (!kind) return { error: `kind must be one of ${TEST_KIND_NAMES.join(', ')}.` };
     return { appId, kind };
+}
+
+async function failedControlFor(app: App, deps: TestDeps, row: TestRow) {
+    const failure = deps.failedDraftControl?.(row);
+    if (!failure) return;
+    const target = await testTarget(deps, app);
+    return !('error' in target) && target.releaseId === failure.release ? failure.index : undefined;
 }
 
 /**
@@ -171,7 +169,7 @@ export async function upsertTest(args: unknown, userId: string, deps: TestDeps =
     const [existing] = await store.listTests(app.id, { kinds: [kind.kind], targetKeys: [target.targetKey], names: [checked.name] });
     const loosened = existing && actor === 'ai' ? loosenRefusal(kind, existing, {
         def: defOf(app), target: target.target, name: checked.name, spec: checked.spec, intent: typeof intent === 'string' ? intent : null,
-    }) : null;
+    }, await failedControlFor(app, deps, existing)) : null;
     if (loosened) return loosened;
     const capped = await capRefusal(deps, app, existing ?? null);
     if (capped) return capped;
@@ -185,7 +183,7 @@ export async function upsertTest(args: unknown, userId: string, deps: TestDeps =
     }, app, userId);
     return {
         ok: true, saved: savedWord(saved),
-        test: { ...testSummary(test, defOf(app)), mockPaths: checked.mockPaths },
+        test: { ...await summaryNow(test, app, deps), mockPaths: checked.mockPaths },
         total: await store.countTests(app.id),
         hints: checked.hints,
     };
@@ -236,7 +234,7 @@ export async function confirmTest(appId: string, testId: string, rawIntent: unkn
     const test = await store.confirmTest(app.id, testId, userId, sentence);
     if (!test) return { error: 'Test not found.', status: 404 };
     await deps.audit('studio_app_test_confirmed', { kind: test.kind, revision: test.revision }, app, userId);
-    return { ok: true, test: testSummary(test, defOf(app)) };
+    return { ok: true, test: await summaryNow(test, app, deps) };
 }
 
 /** The Tests tab: a person removes a test (the AI cannot). */
@@ -264,15 +262,15 @@ export async function readTest(appId: string, testId: string, userId: string, de
     // The spec as it runs now: a step pinned by its stable id reads as its current path.
     const kind = testKindOf(test.kind);
     const spec = kind?.asRun ? kind.asRun(defOf(app), test.target, test.spec) : test.spec;
-    return { ok: true, test: { ...testSummary(test, defOf(app)), spec }, revisions: await store.listRevisions(app.id, testId) };
+    return { ok: true, test: { ...await summaryNow(test, app, deps), spec }, revisions: await store.listRevisions(app.id, testId) };
 }
 
 // ── Running ─────────────────────────────────────────────────────────────────
 
 const TIERS = ['fast', 'full'];
 
-// A builder auto-check is pinned to one revision. User-supplied names cannot broaden it.
-type ComponentRevision = Pick<TestRow, 'id' | 'revision'>;
+// The save gate pins exact revisions, independent of public name filters and their length cap.
+type CheckSelection = Pick<TestRow, 'id' | 'revision'> | { revisions: ReadonlyMap<string, number> };
 type RunArgs = { appId: string; tier: string; only?: string[]; actionIds?: string[]; names?: string[] };
 
 /** The arguments of a round, checked before the app is read. */
@@ -290,15 +288,15 @@ function readRunArgs(a: Obj): RunArgs | { error: string } {
     return out;
 }
 
-/**
- * The tests a round runs: narrowed in the query by actions and names, then by `only` (ids or
- * names); the fast round runs those a change touches. `untouched`: the tests it left out for that.
- */
-async function testsOfRound(store: TestStore, app: App, r: RunArgs, component?: ComponentRevision): Promise<{ list: TestRow[]; untouched: number }> {
+/** Pick exact revisions, explicit filters or the checks touched by the current change. */
+async function testsOfRound(store: TestStore, app: App, r: RunArgs, component?: CheckSelection): Promise<{ list: TestRow[]; untouched: number }> {
     const all = await store.listTests(app.id, {
         ...(r.actionIds ? { kinds: ['action'], targetKeys: r.actionIds } : {}),
         ...(r.names ? { names: r.names } : {}),
     });
+    if (component && 'revisions' in component) {
+        return { list: all.filter(t => component.revisions.get(t.id) === t.revision), untouched: 0 };
+    }
     if (component) return { list: all.filter(t => t.kind === 'component' && t.id === component.id && t.revision === component.revision), untouched: 0 };
     const wanted = r.only ? new Set(r.only) : null;
     if (wanted) return { list: all.filter((t) => wanted.has(t.id) || wanted.has(t.name)), untouched: 0 };
@@ -313,16 +311,7 @@ export function emptyNote(untouched: number): string {
     return `No test touches a change since the last publication (${untouched} ${untouched === 1 ? 'test exists' : 'tests exist'}); nothing to run. Run tier "full" to run every test; do not write new ones for this.`;
 }
 
-/** The app a round reads once: its draft and data model, for whoever may edit it. */
-async function loadTestTarget(deps: TestDeps, appId: string, userId: string): Promise<RunTarget | { error: string; status?: number }> {
-    const app = await editableApp(deps, appId, userId);
-    if ('error' in app) return app;
-    let model: unknown = null;
-    try { model = (await deps.run.getDataModel(app.id, app.userId) as { model?: unknown } | null)?.model ?? null; } catch { model = null; }
-    return { app, def: defOf(app), model };
-}
-
-export async function runTests(args: unknown, userId: string, deps: TestDeps = defaultTestDeps(), component?: ComponentRevision): Promise<Obj> {
+export async function runTests(args: unknown, userId: string, deps: TestDeps = defaultTestDeps(), component?: CheckSelection): Promise<Obj> {
     const r = readRunArgs(isObject(args) ? args : {});
     if ('error' in r) return r;
     const { tier } = r;
@@ -341,8 +330,14 @@ export async function runTests(args: unknown, userId: string, deps: TestDeps = d
     if (refusal) return refusal;
     const c: RunCtx = { target, userId, deps: { ...deps, run: withRoundBudget(deps.run, userId) }, limits: tierLimits(limitsOf(deps), tier), startedAt: deps.run.now(), tier, ...twin };
     const tests = await runInTwin(c, list);
-    const ran = tests.filter((t) => t.status !== 'not_run').map((t) => ({ id: t.id, status: t.status, runId: t.runId ?? null, touch: t.touch }));
+    if (!await stillCurrent(target, deps, userId)) {
+        return { error: 'The app or its test inputs changed during this run. Run the tests again.', status: 409, code: 'release_changed', key: 'studio_release.run_changed' };
+    }
+    const ran = tests.filter((t) => t.status !== 'not_run').map((t) => ({
+        id: t.id, status: t.status, runId: t.runId ?? null, touch: t.touch, revision: t.revision, release: target.releaseId,
+    }));
     await store.recordTestStatuses(target.app.id, ran);
+    if (deps.recordProposalResult) tests.forEach(deps.recordProposalResult);
     const summary = summarise(tests);
     const verdict = list.length ? verdictOf(tests) : 'not_run';
     // The coverage as it stands after this round, so the Tests tab shows it without reading the list again.
@@ -350,7 +345,7 @@ export async function runTests(args: unknown, userId: string, deps: TestDeps = d
     await deps.audit('studio_app_tests_run', { tier, ...summary, free: tests.filter((t) => t.status !== 'not_run' && t.free).length }, target.app, userId);
     return {
         ok: verdict === 'passed',
-        verdict, tier,
+        verdict, tier, releaseId: target.releaseId,
         ...(typeof target.app.definitionVersion === 'number' ? { definitionVersion: target.app.definitionVersion } : {}),
         summary, parts: partsOf(tests), failures: explainFailures(tests), tests, coverage,
         // How the last refresh of each model table with checks ended: a line of its own, never part of the verdict.
@@ -385,6 +380,7 @@ export function defaultStore(): TestStore {
 export function defaultTestDeps(): TestDeps {
     return {
         run: defaultDeps(),
+        release: defaultReleaseDeps(),
         store: defaultStore,
         twin: (app, def, model) => (nodeRequire('../goLive/twin.mts') as typeof import('../goLive/twin.mts')).openTwin(app, def, model),
         audit: async (event, entry, app, userId) => {

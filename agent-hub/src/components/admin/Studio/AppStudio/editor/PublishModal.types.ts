@@ -25,6 +25,7 @@ export interface IssueTarget {
 export interface PublishPayload {
     isPublished: boolean;
     sharedGroups?: string[];
+    expectedFingerprint?: string;
 }
 
 export interface PublishModalProps {

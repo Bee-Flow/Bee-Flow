@@ -77,7 +77,7 @@ function makeInspect({ schemaFor, runQuery, logPrefix, sizeCache, mirrorSizeFn, 
             const cols = await client.query(
                 `SELECT table_name, column_name, data_type, is_nullable, column_default
                  FROM information_schema.columns
-                 WHERE table_schema = $1 AND table_name <> '_meta'
+                 WHERE table_schema = $1 AND table_name NOT IN ('_meta','_bf_business_rules','_bf_submissions')
                  ORDER BY table_name, ordinal_position`,
                 [schemaName],
             );
@@ -203,6 +203,7 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  *   assertAccess?: (client: DbQueryable, ownerId: string, entityId: string) => Promise<unknown>,
  *   mirrorSize?: (entityId: string, ownerId: string, bytes: number) => void,
  *   clearMeta?: (client: DbQueryable, entityId: string, ownerId: string) => Promise<unknown>,
+ *   businessRules?: boolean,
  *   engineMigrating?: () => boolean,
  *   timeZoneFor?: (entityId: string) => Promise<string | null>,
  *   rowCap?: () => number,
@@ -254,7 +255,7 @@ function createPgAppEngine({
     engineMigrating: engineMigratingFn,
     timeZoneFor: timeZoneFn,
     rowCap = () => DEFAULT_STATEMENT_ROW_CAP,
-    ownershipQuery,
+    ownershipQuery, businessRules = false,
     dataLocation: dataLocationFn,
 } = /** @type {NonNullable<Parameters<typeof createPgAppEngine>[0]>} */ ({})) {
     if (typeof runQuery !== 'function' || typeof getClient !== 'function'
@@ -272,7 +273,7 @@ function createPgAppEngine({
     const ctx = {
         runQuery, getClient, logPrefix, entityLabel, schemaFor,
         assertAccessFn, mirrorSizeFn, clearMetaFn, ownershipCache, sizeCache, engineMigratingFn, timeZoneFn, zoneCache, rowCap,
-        ownershipQuery, dataLocationFn,
+        ownershipQuery, dataLocationFn, businessRules,
     };
     const tx = makeTx(ctx);
     const txCtx = { ...ctx, ...tx };

@@ -37,6 +37,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
+import { migrationPolicy } from '../../stores/lib/businessRules/lifecycle.mts';
+import { beforeSqlitePlan, carrySubmissions, installPg } from '../../stores/lib/appRuleTransactions.mts';
 import { envInt } from '../../utils/envNumber.mts';
 import { copyTable, copyJunctions } from './studioPgMigrationCopy.mts';
 import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount, ValueProblem } from './studioPgMigrationCopy.mts';
@@ -239,6 +241,12 @@ async function moveData(w: Work, loaded: Loaded, db: SqliteDb | null): Promise<v
     result.junctions = await copyJunctions(ctx);
     result.coercionCount = report.coercionCount;
     for (const sql of foreignKeyStatements(loaded.model)) await client.query(sql);
+    const policy = migrationPolicy(undefined, loaded.model);
+    // The app row and its stored model are locked. Never carry a decision
+    // through a conversion that discarded an input or a relation.
+    const before = policy && db ? beforeSqlitePlan(db, policy) : undefined;
+    if (policy) await installPg(client, policy, !!before && !report.coercionCount && !result.danglingRelations.length, before);
+    if (db) await carrySubmissions(client, db);
 }
 
 /** The schema stamp every engine keeps: which model version the tables are at. */

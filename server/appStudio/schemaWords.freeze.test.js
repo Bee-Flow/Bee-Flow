@@ -74,7 +74,7 @@ const VERSION_7 = Object.freeze([
 ]);
 
 test('the newest version this server reads is the one being built', () => {
-    assert.equal(SCHEMA_VERSION_CURRENT, 8);
+    assert.equal(SCHEMA_VERSION_CURRENT, 9);
 });
 
 test('a released version keeps its words', () => {

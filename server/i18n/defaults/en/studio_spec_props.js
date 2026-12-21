@@ -4,6 +4,7 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
+    "studio_spec_props.design": "Component design",
     "studio_spec_props.workspace": "File queue name",
     "studio_spec_props.maxFiles": "Maximum files",
     "studio_spec_props.maxFileMB": "Maximum MB per file",

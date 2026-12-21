@@ -54,6 +54,39 @@ let nextId = 1;
 const call = (op: string, name: string, args: unknown = null) => ({ type: 'bf-call', id: nextId++, op, name, args });
 
 describe('capabilityBroker', () => {
+    it.each([0, 2048])('only forwards JSON data, including with a %i byte request limit', async maxInBytes => {
+        const p = ports();
+        const broker = createBroker({ decl: DECL, props: PROPS, ports: p, limits: { maxInBytes } });
+        const samples = [new Date(0), new Map(), new Uint8Array([1]), new ArrayBuffer(4), Number.NaN, Number.POSITIVE_INFINITY];
+        for (const sample of samples) {
+            for (const message of [call('emit', 'ping', { rows: [sample] }), call('setVar', 'picked', sample)]) {
+                expect((await broker.handle(message))?.reply).toEqual({ ok: false, error: { code: 'bad_call' } });
+            }
+        }
+        expect(p.runAction).not.toHaveBeenCalled();
+        expect(p.setVar).not.toHaveBeenCalled();
+        const valid = { rows: [null, true, 'Order', 4] };
+        expect((await broker.handle(call('emit', 'ping', valid)))?.reply.ok).toBe(true);
+        expect(p.runAction).toHaveBeenCalledWith('act_ping', valid);
+    });
+
+    it('keeps absent or undefined optional arguments and query parameters working', async () => {
+        const p = ports();
+        const broker = createBroker({ decl: DECL, props: PROPS, ports: p });
+        for (const args of [{}, { args: undefined }]) {
+            const message = { type: 'bf-call', id: 1, op: 'emit', name: 'ping', ...args };
+            expect((await broker.handle(message))?.reply.ok).toBe(true);
+        }
+        expect(p.runAction).toHaveBeenCalledWith('act_ping', null);
+        expect((await broker.handle(call('query', 'search', { params: { cursor: undefined } })))?.reply.ok).toBe(true);
+    });
+
+    it('never sends a non-JSON result to the frame, even without a byte limit', async () => {
+        const p = ports({ runAction: async () => ({ ok: true, result: { at: new Date(0) } }) });
+        const broker = createBroker({ decl: DECL, props: PROPS, ports: p, limits: { maxOutBytes: 0 } });
+        expect((await broker.handle(call('emit', 'approve')))?.reply).toEqual({ ok: false, error: { code: 'failed' } });
+    });
+
     it('a typeahead over a table of a million rows pages through query, one capped page at a time', async () => {
         const p = ports();
         const broker = createBroker({ decl: DECL, props: PROPS, ports: p, limits: { queryPageRows: 1000 } });

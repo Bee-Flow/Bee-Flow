@@ -1,22 +1,21 @@
 /**
  * The assistant's work modes for apps: the list the picker offers, what each
  * means for the request (`workMode` + the derived `planMode`), and the
- * per-user preference. The automations assistant has its own list; the picker
- * and the Alt+M shortcut are shared.
+ * per-user preference. Alt+M follows the same order as the visible choices.
  */
-import { Hammer, ListChecks, MessageCircleQuestion, MessageSquareText } from 'lucide-react';
+import { PencilLine, ListChecks, MessageCircleQuestion, MessageSquareText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { WorkMode } from '@/components/automation/Builder/chat/WorkModePicker';
 import scopedStorage from '@/utils/scopedStorage';
 
 /** i18n prefix of the mode words (`<prefix>.<key>` and `<prefix>.<key>_hint`). */
-export const APP_MODE_KEY_PREFIX = 'app_studio.builder.mode';
+export const APP_MODE_KEY_PREFIX = 'studio_conversation.mode';
 
 export const APP_WORK_MODES: WorkMode[] = [
-    { id: 'describe', Icon: MessageSquareText, key: 'describe', label: 'Describe it', description: 'Tell me what the app should do, in your own words. I ask a few questions, write a plan, and build it after your OK.' },
-    { id: 'discuss', Icon: MessageCircleQuestion, key: 'discuss', label: 'Just advise', description: 'Answers and gives advice. Leaves the app as it is.' },
-    { id: 'plan', Icon: ListChecks, key: 'plan', label: 'Ask, plan, then build', description: 'Asks a few questions, writes a plan in plain words, and builds after your OK.' },
-    { id: 'build', Icon: Hammer, key: 'build', label: 'Change it right away', description: 'Makes the changes straight away. You can undo them.' },
+    { id: 'describe', Icon: MessageSquareText, key: 'describe', label: 'Guide me', description: 'Start with an idea. I’ll ask questions and wait for you to approve a plan.' },
+    { id: 'discuss', Icon: MessageCircleQuestion, key: 'discuss', label: 'Just advise', description: 'Ask a question or explore ideas. Your app stays as it is.' },
+    { id: 'plan', Icon: ListChecks, key: 'plan', label: 'Plan first', description: 'Review and edit a plan before I make any changes.' },
+    { id: 'build', Icon: PencilLine, key: 'build', label: 'Edit app', description: 'Apply your request to the draft as soon as you send it.' },
 ];
 
 const DEFAULT_APP_WORK_MODE = 'build';

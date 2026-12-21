@@ -38,7 +38,7 @@ test('validate: rejects a non-object model', () => {
 test('validate: rejects a bad modelVersion', () => {
     assert.ok(dm.validateDataModel({ modelVersion: 0, tables: [] }).errors.some(e => /modelVersion/.test(e)));
     // A version above the one this installation reads: a newer installation wrote it (dataModel/modelVersion.test.js).
-    assert.ok(dm.validateDataModel({ modelVersion: 3, tables: [] }).errors.some(e => /newer version of Bee Flow/.test(e)));
+    assert.ok(dm.validateDataModel({ modelVersion: 4, tables: [] }).errors.some(e => /newer version of Bee Flow/.test(e)));
 });
 
 test('validate: tables must be an array', () => {
@@ -104,6 +104,15 @@ test('validate: computed needs a descriptor and a safe expr', () => {
     assert.ok(dm.validateDataModel(inj).errors.some(e => /computed\.expr is not an expression/.test(e)));
     const ok = model([table({ fields: [field({ type: 'computed', key: 'c', computed: { expr: 'price * qty' } })] })]);
     assert.strictEqual(dm.validateDataModel(ok).errors.length, 0);
+});
+
+test('validate: the owner may be named in the model but never assigned by a mapping', () => {
+    const check = (roleMapping) => dm.validateDataModel({ ...model(), roles: [{ key: 'owner' }, { key: 'team' }], roleMapping }).errors;
+    for (const fallback of [null, '', 'app', 'team']) {
+        assert.deepStrictEqual(check({ default: fallback, byGroup: { staff: 'team' } }), []);
+    }
+    assert.match(check({ default: 'owner' }).join(' '), /roleMapping\.default/);
+    assert.match(check({ byGroup: { staff: 'owner' } }).join(' '), /roleMapping\.byGroup/);
 });
 
 test('validate: roles + roleMapping shape', () => {

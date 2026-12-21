@@ -104,8 +104,20 @@ test('the discuss allow-list names real tools and none that mutates', () => {
     }
 });
 
-test('the other modes gate nothing here', () => {
-    for (const mode of ['describe', 'plan', 'build']) assert.equal(W.gateWorkModeCall('app_add_screen', mode), null);
+test('planning allows inspection and decisions, and waits for approval before any build tool', () => {
+    const writes = [...MUTATING_TOOLS, 'app_mark_phase', 'app_set_plan', 'app_finalize', 'app_save_as_template',
+        'app_generate_image', 'app_crop_image', 'app_invented_next_year'];
+    for (const mode of ['describe', 'plan']) {
+        for (const name of writes) {
+            assert.match(W.gateWorkModeCall(name, mode), /approve the plan/, name);
+            assert.equal(W.gateWorkModeCall(name, mode, true), null, name);
+            assert.equal(W.gateWorkModeCall(name, 'build'), null, name);
+        }
+        for (const name of [...W.DISCUSS_READ_TOOLS, 'app_ask_questions', 'app_propose_plan', 'app_code_list', 'app_code_read', 'app_code_types']) {
+            assert.equal(W.gateWorkModeCall(name, mode), null, name);
+        }
+    }
+    assert.match(W.gateWorkModeCall('app_add_screen', 'discuss', true), /Discuss mode/);
 });
 
 test('the directive: describe has the everyday-words rule, plan not; ask-first only on a fresh draft', () => {
@@ -245,12 +257,49 @@ test('without a workMode nothing changes: the question tool is unknown and a mut
     assert.equal(t.turn.reviewQuestions, null);
 });
 
-test('a plan proposed in this turn blocks a question card on top of it', async () => {
+test('a proposed plan blocks a second card and further writes even in a build or a legacy turn', async () => {
+    for (const wm of [state('plan'), state('build'), state('describe', { approved: true }), null]) {
+        const t = loop(wm);
+        const card = { planId: 'p1', plan: {} };
+        t.turn.proposedPlan = card;
+        t.ctx.applyCall = () => assert.fail('the call must not reach the builder');
+        const calls = [t.call('app_ask_questions', many(2)), t.call('app_add_screen', { name: 'Home' }), t.call('app_propose_plan', { title: 'Second' })];
+        assert.equal(await runRoundTools(t.turn, calls, t.ctx, t.ls), false);
+        for (const i of calls.keys()) assert.match(toolMessage(t.messages, i).error, /already proposed a plan/);
+        assert.equal(t.turn.proposedPlan, card);
+        assert.equal(t.sent.some((e) => e.name === 'review_questions'), false);
+    }
+});
+
+test('Data planning only offers checks or changes held for the user, and a held card ends the round', async () => {
     const t = loop(state('plan'));
-    t.turn.proposedPlan = { planId: 'p1', plan: {} };
-    await runRoundTools(t.turn, [t.call('app_ask_questions', many(2))], t.ctx, t.ls);
-    assert.match(toolMessage(t.messages).error, /already proposed a plan/);
-    assert.equal(t.sent.some((e) => e.name === 'review_questions'), false);
+    t.ctx.dataView = 'table';
+    t.ctx.toolNameSet = new Set(['app_model_shape', 'app_upsert_table', 'app_set_recipe']);
+    const reached = [];
+    t.ctx.applyCall = async name => { reached.push(name); return { ok: true }; };
+    const calls = [
+        t.call('app_model_shape', { tableId: 'orders' }),
+        t.call('app_set_shell', { style: 'rail' }),
+        t.call('app_upsert_table', { key: 'orders', fields: [{ key: 'title', type: 'text' }] }),
+        t.call('app_set_recipe', { tableId: 'orders', steps: [] }),
+        t.call('app_model_shape', { tableId: 'orders' }),
+    ];
+    assert.equal(await runRoundTools(t.turn, calls, t.ctx, t.ls), false);
+    assert.deepEqual(reached, ['app_model_shape']);
+    assert.match(toolMessage(t.messages, 1).error, /this data view/);
+    assert.match(toolMessage(t.messages, 2).error, /Build mode/);
+    assert.equal(t.turn.heldChange.name, 'app_set_recipe');
+    assert.equal(t.sent.filter(e => e.name === 'review_questions').length, 1);
+    assert.match(toolMessage(t.messages, 4).error, /confirmation/);
+    assert.equal(t.turn.mutatingToolCalls, 0);
+});
+
+test('Data previews cannot enqueue a job or trigger the automatic draft save of a source change', () => {
+    assert.equal(W.isDataPreview('app_run_data_job', { mode: 'trial' }), true);
+    assert.equal(W.isDataPreview('app_run_data_job', { status: true }), true);
+    assert.equal(W.isDataPreview('app_run_data_job', { mode: 'run' }), false);
+    assert.equal(W.isDataPreview('app_upsert_source', { dryRun: true }), false);
+    assert.equal(W.isDataPreview('app_set_shell', {}), false);
 });
 
 test('discuss wins over an approved plan in the directive: no "build it" next to a gate that refuses writes', () => {
@@ -259,15 +308,35 @@ test('discuss wins over an approved plan in the directive: no "build it" next to
     assert.doesNotMatch(d, /build it/);
 });
 
-test('the auto-finalize net never saves in discuss or with an open card', async () => {
+test('the auto-finalize net respects read-only modes and open cards even after exhausting the round budget', async () => {
     const { runAutoFinalizeNet } = require('./turnClosing');
     const turn = { iter: 99, lastFinalized: false, persistBroken: false, proposedPlan: null, modelEndedTurn: true, builtThisTurn: true, reviewQuestions: null };
     const draftWrap = { appId: 'app_1', def: {}, dataModel: null, datasetIds: [], _ownerDatatables: [] };
     const sent = [];
     const opts = { draftWrap, iterationBudget: 10, approvedPlanForTurn: null, send: (name, data) => sent.push({ name, data }), sendError: (code) => sent.push({ name: 'error', code }) };
-    assert.deepEqual(await runAutoFinalizeNet(turn, { ...opts, workMode: 'discuss' }), { continuation: null, budgetExhausted: false });
-    assert.deepEqual(await runAutoFinalizeNet({ ...turn, reviewQuestions: [{ id: '1' }] }, { ...opts, workMode: 'plan' }), { continuation: null, budgetExhausted: false });
+    const untouched = { continuation: null, budgetExhausted: false };
+    for (const workMode of ['discuss', 'describe', 'plan']) {
+        assert.deepEqual(await runAutoFinalizeNet(turn, { ...opts, workMode }), untouched);
+    }
+    for (const card of [{ reviewQuestions: [{ id: '1' }] }, { heldChange: {} }, { proposedPlan: {} }]) {
+        assert.deepEqual(await runAutoFinalizeNet({ ...turn, ...card }, { ...opts, workMode: 'build' }), untouched);
+    }
     assert.equal(sent.length, 0);
+});
+
+test('a staged change cannot be committed by closing an unapproved turn', async () => {
+    const { runAutoFinalizeNet } = require('./turnClosing');
+    const { startVisualDraft, visualDraft } = require('../../../appStudio/code/visualDraft.mts');
+    const draftWrap = { def: { title: 'Original' }, version: 3 };
+    startVisualDraft(draftWrap, draftWrap.def, draftWrap.version, []);
+    draftWrap.def.title = 'Pending';
+    await runAutoFinalizeNet({ modelEndedTurn: true, builtThisTurn: true }, {
+        draftWrap, workMode: 'plan', approvedPlanForTurn: null, iterationBudget: 10,
+        send: () => assert.fail('an unapproved edit cannot be published to the editor'),
+    });
+    assert.equal(visualDraft(draftWrap), undefined);
+    assert.equal(draftWrap.def.title, 'Original');
+    assert.equal(draftWrap.version, 3);
 });
 
 // ── The turn's end ───────────────────────────────────────────────────
@@ -279,7 +348,7 @@ test('an open card classifies the turn awaiting_questions', () => {
     assert.equal(classifyTurnOutcome({ lastFinalized: false, reviewQuestions: null }, OUTCOME_ARGS), 'incomplete');
 });
 
-async function snapshotOf(turn, { priorSnapshot = null, isApproval = false } = {}) {
+async function snapshotOf(turn, { priorSnapshot = null, isApproval = false, approvedPlanForTurn = null } = {}) {
     const studioAppStore = require('../../../stores/studioAppStore');
     const orig = studioAppStore.setBuilderSession;
     let saved = null;
@@ -289,13 +358,24 @@ async function snapshotOf(turn, { priorSnapshot = null, isApproval = false } = {
             { lastFinalized: false, proposedPlan: null, reviewQuestions: null, lastValidation: null, ...turn },
             {
                 draftWrap: { appId: 'app_1', builderSessionId: 's1', def: { screens: [] }, _turnMessage: 'x' }, userId: 'u1', history: [],
-                inboundImages: [], effectiveMessage: 'hi', proseParts: [], resolvedTier: 'smart', approvedPlanForTurn: null,
+                inboundImages: [], effectiveMessage: 'hi', proseParts: [], resolvedTier: 'smart', approvedPlanForTurn,
                 isApproval, priorSnapshot, continuation: null,
             },
         );
     } finally { studioAppStore.setBuilderSession = orig; }
     return saved;
 }
+
+test('a replacement plan waits for its own approval and an approved plan can continue', async () => {
+    const approvedPlanForTurn = { title: 'First' };
+    const proposedPlan = { planId: 'p2', plan: { title: 'Replacement' } };
+    const pending = await snapshotOf({ proposedPlan }, { approvedPlanForTurn });
+    assert.deepEqual(pending.pendingPlan, proposedPlan);
+    assert.equal(pending.approvedPlan, undefined);
+    const accepted = await snapshotOf({}, { priorSnapshot: pending, isApproval: true, approvedPlanForTurn: proposedPlan.plan });
+    assert.equal(accepted.pendingPlan, undefined);
+    assert.deepEqual(accepted.approvedPlan, proposedPlan.plan);
+});
 
 test('the snapshot keeps the open card and marks the plan\'s question round as spent', async () => {
     const reviewQuestions = [{ id: 'a', prompt: 'Who?', options: ['A', 'B'] }];
@@ -375,6 +455,11 @@ test('a small model (core menu) in a plan-first mode can call every app_* tool i
         editorContext: null, inboundImages: [], modelSupportsVision: true, effectiveMessage: message,
     });
     const approvedPlan = { title: 'Regroup', summary: 'Tidy', screens: [{ name: 'Home', purpose: 'p', contents: 'c', moves: [{ what: 'a', from: 'b', to: 'c' }] }] };
+    const conflicting = await run({
+        workMode: 'plan', def: existing(),
+        priorSnapshot: { approvedPlan, pendingPlan: { plan: { ...approvedPlan, title: 'Replacement' } } },
+    });
+    assert.equal(conflicting.approvedPlanForTurn, null, 'older consent cannot apply to a pending replacement');
     const cases = [
         { workMode: 'plan', def: existing() },
         { workMode: 'describe', def: existing() },

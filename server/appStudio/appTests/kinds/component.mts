@@ -28,9 +28,9 @@ import { readJourney, VIEWPORTS } from '../../testJourney.mts';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { componentDecl, isComponentName } from '../../code/codeComponents.mts';
-import { pinnedBundle } from '../../code/componentImpact.mts';
+import { placementOf, testedProject } from '../../code/componentImpact.mts';
 import { fitsWidth, type ComponentWidth } from '../../../shared/appCode/componentWidth.mts';
-import { mockProblems, sampleColumns, valueProblems, type MockProblem, type ValueProblem } from '../../code/componentValues.mts';
+import { mockProblems, sampleColumns, valueProblems, visibleWords, type MockProblem, type ValueProblem } from '../../code/componentValues.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
 import { coverageOf } from '../coverage.mts';
 import type { ExpectationResult } from '../expectations.mts';
@@ -40,7 +40,7 @@ import type { CodeRenderOutcome } from '../../code/codeRender.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export const COMPONENT_SPEC_KEYS: readonly string[] = Object.freeze(['values', 'mocks', 'journey', 'viewport', 'expect']);
+export const COMPONENT_SPEC_KEYS: readonly string[] = Object.freeze(['values', 'mocks', 'journey', 'viewport', 'expect', 'nodeId']);
 const EXPECT_KEYS: readonly string[] = Object.freeze(['path', 'op', 'value']);
 const MAX_EXPECT = 20;
 
@@ -77,6 +77,16 @@ function validViewport(value: unknown): boolean {
     return typeof value === 'string' && VIEWPORTS.includes(value);
 }
 
+function validateLocation(def: Obj, component: string, args: Obj): SpecProblem | null {
+    if (args.nodeId !== undefined && (typeof args.nodeId !== 'string' || !placementOf(def, component, args.nodeId))) {
+        return { error: 'Choose the nodeId of an enabled placement of this component.' };
+    }
+    if (args.viewport !== undefined && !validViewport(args.viewport)) {
+        return { error: `viewport is one of ${VIEWPORTS.join(', ')}.`, key: 'studio_tests.err_viewport', values: { list: VIEWPORTS.join(', ') } };
+    }
+    return null;
+}
+
 function check(def: Obj, target: Obj, args: Obj): CheckedSpec | SpecProblem {
     const named = readTestName(args.name);
     if ('error' in named) return named;
@@ -93,12 +103,12 @@ function check(def: Obj, target: Obj, args: Obj): CheckedSpec | SpecProblem {
     if (mocked.length) return { error: mocked.map((m) => m.message).join(' ') };
     const journey = readJourney(args.journey, 'component');
     if ('error' in journey) return journey;
-    if (args.viewport !== undefined && !validViewport(args.viewport)) {
-        return { error: `viewport is one of ${VIEWPORTS.join(', ')}.`, key: 'studio_tests.err_viewport', values: { list: VIEWPORTS.join(', ') } };
-    }
+    const location = validateLocation(def, component, args);
+    if (location) return location;
     const expect = readExpect(args.expect);
     if ('error' in expect) return expect;
     const spec: Obj = { values, ...(isObject(args.mocks) ? { mocks: args.mocks } : {}), expect };
+    if (args.nodeId !== undefined) spec.nodeId = args.nodeId;
     if (journey.length) spec.journey = journey;
     if (args.viewport) spec.viewport = args.viewport;
     return { name: named.name, spec, mockPaths: [], hints: [] };
@@ -115,9 +125,6 @@ function layoutResult(size: ComponentWidth | undefined, op: string): Expectation
         reasonMsg: { key: 'studio_tests.component_too_wide', values: { available: size.available, content: size.content } },
     };
 }
-
-// Currency and unit formatting in the browser can insert non-breaking spaces.
-const visibleWords = (text: string) => text.replaceAll('\u00a0', ' ').replaceAll('\u202f', ' ').toLowerCase();
 
 function passes(drawn: Drawn, e: { path: string; op: string; value?: unknown }): boolean {
     const want = typeof e.value === 'string' ? e.value : '';
@@ -144,7 +151,7 @@ export function judgeDrawn(drawn: Drawn, expect: unknown): { pass: boolean; resu
     return { pass: results.every((r) => r.pass), results };
 }
 
-type Renderer = (input: { app: { id: string; userId: string; organizationId?: string | null }; def: Obj; component: string; values: Obj; mocks: Obj }) => Promise<CodeRenderOutcome>;
+type Renderer = (input: { app: { id: string; userId: string; organizationId?: string | null }; def: Obj; component: string; nodeId?: string; values: Obj; mocks: Obj }) => Promise<CodeRenderOutcome>;
 let renderFn: Renderer = (input) => (nodeRequire('../../code/codeRender.mts') as typeof import('../../code/codeRender.mts')).renderCodeComponent(input);
 
 /** For tests: draw with `fn`; no argument restores the headless renderer. */
@@ -200,6 +207,7 @@ async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
     if ('error' in journey) return done({ status: 'error', code: 'stale', error: journey.error });
     const drawn = await renderFn({
         app, def, component: componentOf(t.target), values: isObject(t.spec.values) ? t.spec.values : {},
+        ...(typeof t.spec.nodeId === 'string' ? { nodeId: t.spec.nodeId } : {}),
         mocks: isObject(t.spec.mocks) ? t.spec.mocks : {}, ...(journey.length ? { journey } : {}),
         ...(typeof t.spec.viewport === 'string' ? { viewport: t.spec.viewport } : {}),
     });
@@ -216,8 +224,8 @@ async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
         return done({ status: 'infra', code: 'infra', error: 'The browser could not measure the component width.' });
     }
     const verdict = judgeDrawn({ text: drawn.text, layout: drawn.layout, calls: drawn.calls.map((x) => `${x.op}:${x.name}`), errors: drawn.errors }, t.spec.expect);
-    // The bundle it passed on: the fast round runs it again when another bundle is pinned (componentImpact.mts).
-    const touch = verdict.pass ? { touch: { bundle: pinnedBundle(def) } } : {};
+    // The fast round must repeat a test when either the project or the executable changes.
+    const touch = verdict.pass ? { touch: testedProject(def) } : {};
     return done({ status: verdict.pass ? 'passed' : 'failed', failures: verdict.results.filter((r) => !r.pass), ...touch });
 }
 
@@ -264,6 +272,7 @@ export const componentTestKind: TestKind = {
         return [
             ...(same(saved.values, next.values) ? [] : ['values']),
             ...(same(saved.mocks, next.mocks) ? [] : ['mocks']),
+            ...(same(saved.nodeId, next.nodeId) ? [] : ['nodeId']),
             ...(same(saved.journey ?? [], next.journey ?? []) ? [] : ['journey']),
             ...(same(saved.viewport ?? 'desktop', next.viewport ?? 'desktop') ? [] : ['viewport']),
         ];

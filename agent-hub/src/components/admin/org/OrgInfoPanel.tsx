@@ -178,6 +178,10 @@ const OrgInfoPanel = ({ user, orgId, activeSection, onSave: parentOnSave, onStat
 
     if (form.loading) return <Skeleton />;
     const { orgData } = form;
+    // Installation-wide package reviews require no organisation context.
+    if (!orgData && isPlatformAdmin && activeSection === 'integration_cache') {
+        return <><ServerWideDivider /><StudioCodeVendorsEditor /></>;
+    }
     if (!orgData) return <NoOrganisation />;
 
     const part = activeSection && Object.hasOwn(PARTS, activeSection) ? PARTS[activeSection] : null;

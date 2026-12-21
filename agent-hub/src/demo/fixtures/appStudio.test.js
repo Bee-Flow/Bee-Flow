@@ -20,6 +20,12 @@ const call = (route, args) => {
     return handler({ params: {}, body: {}, query: new URLSearchParams(), ...args });
 };
 
+it('reports that custom components are unavailable in the interactive demo', () => {
+    const overview = call('GET /api/studio-apps/:id/code', { state: mod.createState(), params: { id: APP } });
+    expect(overview.off).toBeTruthy();
+    expect(overview).toMatchObject({ files: [], components: [], build: null, stale: false, current: null });
+});
+
 describe('definition save round trip', () => {
     it('bumps the version and hands the saved definition back on the next GET', () => {
         const state = mod.createState();

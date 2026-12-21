@@ -14,10 +14,11 @@
  * replaces, and keys mean the row answers in Dutch with the rest of the pane.
  */
 
-import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { componentTypeLabel } from '../editor/componentTypeText';
+import type { AppDefinition } from '../inspector/appDefinition';
+import { addedComponentLabel, componentStep } from './componentActivity';
 import REGISTRY_VERBS from './appToolVerbs.generated.json';
 
 interface Verb {
@@ -42,6 +43,8 @@ interface AddedItem {
 export interface AppToolCall {
     name?: string;
     ok?: boolean;
+    corrected?: boolean;
+    discarded?: boolean;
     added?: AddedItem[];
     error?: string;
     /** True when `error` is a sentence written for the person, in their language; any other error is the model's. */
@@ -61,7 +64,7 @@ interface LandedItem {
 }
 
 export interface AppToolCallRow {
-    status: 'ok' | 'failed';
+    status: 'ok' | 'failed' | 'corrected' | 'discarded';
     title: string;
     detail: string | null;
     added: LandedItem[];
@@ -234,19 +237,37 @@ export function landedTypeLabel(type: unknown, t: TranslateFn | null): string {
     return getComponentEntry(ty) ? componentTypeLabel(ty, t) : ty.replace(/_/g, ' ');
 }
 
-/** The lucide icon for a landed thing (a component type's palette icon), or null. */
-export function landedIcon(type: unknown): LucideIcon | null {
-    const entry = getComponentEntry(str(type));
-    return entry ? entry.icon || null : null;
+function failedPreview(t: TranslateFn | null): AppToolCallRow {
+    const translate = t ?? ((_key: string, fallback: string) => fallback);
+    const title = translate('studio_visual.check_failed', 'Preview check failed');
+    const error = translate('studio_visual.check_again', 'The assistant needs to check this interaction again before saving.');
+    return { title, status: 'failed', added: [], detail: error, error, hint: null, verbLabel: null };
 }
 
-export function describeAppToolCall(tc: AppToolCall | null | undefined, t: TranslateFn | null = null): AppToolCallRow {
+function settledStep(tc: AppToolCall, t: TranslateFn | null): AppToolCallRow {
+    const translate = t ?? ((_key: string, fallback: string) => fallback);
+    if (tc.discarded) return {
+        status: 'discarded', title: translate('studio_visual.not_saved', 'Change not saved'), detail: null,
+        added: [], error: refusalSentence(tc, t), hint: null, verbLabel: null,
+    };
+    return {
+        status: 'corrected', title: translate('studio_visual.corrected', 'Corrected before saving'),
+        detail: null, added: [], error: null, hint: null, verbLabel: null,
+    };
+}
+
+export function describeAppToolCall(tc: AppToolCall | null | undefined, t: TranslateFn | null = null, definition?: AppDefinition | null): AppToolCallRow {
     const name = str(tc && tc.name) || '';
-    const verb = verbFor(name);
+    const verb = componentStep(name, tc?.arguments, definition) ?? verbFor(name);
     const failed = tc && tc.ok === false;
+    if (failed && (tc.corrected || tc.discarded)) return settledStep(tc, t);
+    if (failed && name === 'app_code_render') return failedPreview(t);
     const added = (Array.isArray(tc && tc.added) ? (tc as { added: AddedItem[] }).added : [])
         .filter((a) => a && typeof a === 'object')
-        .map((a) => ({ id: a.id ?? null, type: str(a.type), label: str(a.label), title: str(a.label) || landedTypeLabel(a.type, t) }));
+        .map((a) => {
+            const label = addedComponentLabel(definition, a, t) ?? str(a.label);
+            return { id: a.id ?? null, type: str(a.type), label, title: label || landedTypeLabel(a.type, t) };
+        });
     let title: string;
     if (failed) {
         title = tr(t, REFUSED);
@@ -260,7 +281,7 @@ export function describeAppToolCall(tc: AppToolCall | null | undefined, t: Trans
     // else what the call did, read off its arguments and result.
     let detail: string | null = null;
     if (failed) detail = refusalSentence(tc, t);
-    else if (added.length === 1 && name !== 'app_add_components') detail = added[0].title;
+    else if (added.length === 1 && (name !== 'app_add_components' || added[0].type === 'code_component')) detail = added[0].title;
     else if (added.length > 1) detail = added.map((a) => a.title).filter(Boolean).join(' · ');
     else detail = okDetail(name, tc, t);
     const meta = !failed && name === 'app_set_meta' ? setMetaRow(tc && tc.arguments, t) : null;

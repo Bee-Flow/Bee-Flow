@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { GROUPS, joinNames, ORG, ownerRunFeeds, PRIVATE, summarizeAudience } from './publishAccessSummary';
 import type { AudienceGroup, AudienceSummary } from './publishAccessSummary';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useAppRoles, { useOrgDirectory } from '../rbac/useAppRoles';
 
@@ -28,6 +29,9 @@ interface AudiencePickerProps {
     selectedGroups: Set<string>;
     onToggleGroup: (id: string) => void;
     incomplete: boolean;
+    organizationMissing?: boolean;
+    onRecheck?: (() => void) | null;
+    checking?: boolean;
 }
 
 /** The organisation's groups, as useOrgDirectory reports them. */
@@ -37,9 +41,10 @@ interface GroupDirectory {
     groups: Array<AudienceGroup & { id: string | number }>;
 }
 
-export default function AudiencePicker({ open, appId, audience, onChoose, selectedGroups, onToggleGroup, incomplete }: AudiencePickerProps) {
+export default function AudiencePicker({ open, appId, audience, onChoose, selectedGroups, onToggleGroup, incomplete, organizationMissing = false, onRecheck, checking = false }: AudiencePickerProps) {
     const { t } = useTranslation();
     const directory = useOrgDirectory(open);
+    const unavailable = organizationMissing && audience === ORG;
     return (
         <>
             <fieldset className="space-y-2">
@@ -70,18 +75,25 @@ export default function AudiencePicker({ open, appId, audience, onChoose, select
             {audience === GROUPS ? (
                 <GroupPicker
                     directory={directory}
+                    organizationMissing={organizationMissing}
                     selectedGroups={selectedGroups}
                     onToggle={onToggleGroup}
                     incomplete={incomplete}
                 />
             ) : null}
 
-            <DataImpact
-                appId={appId}
-                audience={audience}
-                selectedGroups={selectedGroups}
-                groups={directory.groups}
-            />
+            {unavailable ? (
+                <div role="alert" className="flex items-start gap-2 rounded-lg border border-[var(--border-default)] p-3 text-sm text-[var(--text-primary)]">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+                    <div className="space-y-2">
+                        <p>{t('studio_publish_audience.owner', 'The app owner has no organization. Ask an administrator to add the owner to your organization.')}</p>
+                        {directory.groups.length > 0 && <p>{t('studio_publish_audience.groups', 'To share with a smaller audience, choose Specific groups and select groups from one organization.')}</p>}
+                        {onRecheck && <Button size="sm" onClick={onRecheck} busy={checking}>
+                            {t('studio_publish_audience.recheck', 'Check again')}
+                        </Button>}
+                    </div>
+                </div>
+            ) : <DataImpact appId={appId} audience={audience} selectedGroups={selectedGroups} groups={directory.groups} />}
         </>
     );
 }
@@ -212,7 +224,15 @@ function ImpactPanel({ tone = 'calm', icon, children }: { tone?: string; icon: R
     );
 }
 
-function GroupPicker({ directory, selectedGroups, onToggle, incomplete }: { directory: GroupDirectory; selectedGroups: Set<string>; onToggle: (id: string) => void; incomplete: boolean }) {
+interface GroupPickerProps {
+    directory: GroupDirectory;
+    selectedGroups: Set<string>;
+    onToggle: (id: string) => void;
+    incomplete: boolean;
+    organizationMissing: boolean;
+}
+
+function GroupPicker({ directory, selectedGroups, onToggle, incomplete, organizationMissing }: GroupPickerProps) {
     const { t } = useTranslation();
     return (
         <div className="rounded-lg border p-3 border-[var(--border-subtle)]">
@@ -223,7 +243,9 @@ function GroupPicker({ directory, selectedGroups, onToggle, incomplete }: { dire
                 </div>
             ) : directory.groups.length === 0 ? (
                 <p className="text-xs italic text-[var(--text-tertiary)]">
-                    {directory.available
+                    {organizationMissing
+                        ? t('studio_publish_audience.no_groups', 'No groups are available here. Ask an administrator to add the app owner to an organization and check group access.')
+                        : directory.available
                         ? t('studio_apps_edit.audience.no_groups', 'Your organization has no groups yet — create them in Admin → People → Groups, or publish to the entire organization.')
                         : t('studio_apps_edit.audience.groups_need_admin', 'Choosing groups needs organisation-admin access. Publish to the entire organization instead.')}
                 </p>

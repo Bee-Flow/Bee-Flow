@@ -1,3 +1,4 @@
+import { controlPart } from '../controlPart';
 import { Check, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useOperations, type Text } from './shared';
@@ -202,7 +203,7 @@ export function EstimateSheet(props: EstimateSheetProps) {
     const view: View = { ...useGroups(), ...edit, locale, t, format, labour, labels, open: props.onOpen };
     const title = t('studio_operations.estimate', 'Estimate');
     return (
-        <section className="bfo bfo-estimate bfa-estimate_sheet__root" aria-label={title} aria-busy={view.busy}>
+        <section {...controlPart(props)} className="bfo bfo-estimate bfa-estimate_sheet__root" aria-label={title} aria-busy={view.busy}>
             <TotalsBar totals={model.totals} view={view} partial={props.partial} />
             {proposal && <p className="bfo-proposal" role="status">{t('studio_operations.draft', 'Preview includes your unsaved changes.')}</p>}
             {edit.changed && !edit.busy && <p role="alert" className="bfo-alert">{t('studio_operations.changed', 'The line has changed. Open it again to edit the latest version.')}</p>}

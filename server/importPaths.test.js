@@ -89,6 +89,25 @@ const ALLOWED_PER_FILE = new Map([
         // proving each loads the shared engine instead of carrying a copy.
         ['./bfBridgeNotices', 'source needle into services/*: the bridges share one engine'],
     ])],
+    // In-memory Studio projects. These imports belong to the app Vite builds.
+    ['appStudio/code/projectCompiler.test.js', new Map([
+        ['./Later.module.css', 'styles of the lazy screen'],
+        ['./Home.module.css', 'styles of the entry screen'],
+    ])],
+    ['appStudio/code/projectIsolation.test.js', new Map([
+        ['./__lib/foreign/secret', 'a disallowed cross-library reference rejected by the build'],
+    ])],
+    ['appStudio/code/projectScale.test.js', new Map([
+        ['../lib/${id}', 'one generated module per project dependency'],
+        ['../parts/${id}', 'one generated component per screen'],
+    ])],
+    ['appStudio/code/visualProject.test.js', new Map([
+        ['./Tag', 'barrel export of the app component'],
+    ])],
+    ['appStudio/goLive/recovery.testkit.js', new Map([
+        ['./label.json', 'frozen data of the restored project'],
+        ['./logo.svg', 'local image of the restored project'],
+    ])],
     ['appStudio/code/orgLibraries.test.js', new Map([
         // Source text of app code fed to the build (a library's files and the app's), never loaded as modules.
         ['./rates', 'app code fixture: a library file importing its sibling'],
@@ -172,6 +191,8 @@ test('every relative require/import in server/ resolves to a real file', () => {
     const usedExemptions = new Set();
     for (const file of files) {
         const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+        // Optional prebuilt browser bundle. Its modules are resolved by Agent Hub, outside the server tree.
+        if (rel === 'vendor/app-runtime/app-runtime.mjs') continue;
         const perFile = ALLOWED_PER_FILE.get(rel);
         const src = stripComments(fs.readFileSync(file, 'utf8'));
         const seen = new Set();

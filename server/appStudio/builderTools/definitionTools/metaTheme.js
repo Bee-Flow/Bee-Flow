@@ -13,6 +13,7 @@
 const { THEME_SPEC, DESIGN_SPEC } = require('../../componentSpecs');
 const { ALL_APP_DESIGN_PRESETS: APP_DESIGN_PRESETS, getAppDesignPreset } = require('../../appDesignPresets');
 const ops = require('../../definitionOps');
+const { menuReply } = require('../../builderPrompt/menuReadback.mts');
 const { cleanAppFormat } = require('../../../shared/format/formatClean.mjs');
 const { adoptCanonical } = require('../shared');
 const { applyCssEdits, oversizeCssRefusal } = require('../customCssEdits.mts');
@@ -175,7 +176,7 @@ function applySetTheme(draftWrap, args) {
 function storedLook(draftWrap, result) {
     result.theme = { ...draftWrap.def.theme };
     if (draftWrap.def.design) result.design = { ...draftWrap.def.design };
-    if (draftWrap.def.nav) result.nav = { ...draftWrap.def.nav };
+    if (draftWrap.def.nav) result.nav = menuReply(draftWrap.def.nav);
     return result;
 }
 
@@ -224,7 +225,7 @@ function applySetNavGroups(draftWrap, args) {
         const cleared = next.nav ? { ...next.nav } : {};
         delete cleared.groups;
         const result = adoptCanonical(draftWrap, { ...next, nav: cleared }, {});
-        result.nav = draftWrap.def.nav ? { ...draftWrap.def.nav } : null;
+        result.nav = menuReply(draftWrap.def.nav);
         return result;
     }
     if (!Array.isArray(groups)) {
@@ -240,7 +241,7 @@ function applySetNavGroups(draftWrap, args) {
 
     const next = ops.updateNav(draftWrap.def, { groups });
     const result = adoptCanonical(draftWrap, next, {});
-    result.nav = draftWrap.def.nav ? { ...draftWrap.def.nav } : null;
+    result.nav = menuReply(draftWrap.def.nav);
     if (loose.length) result.ungroupedScreens = loose;
     return result;
 }

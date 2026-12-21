@@ -6,7 +6,9 @@ import { TEAM_EVENT_HANDLERS, waitingPlanId } from './team';
 import { proposalFromToolCall, publishColumnProposal } from './columnProposals';
 import { modelProposalFromToolCall, publishModelProposal } from './modelProposals';
 import { receiptOf } from './receipt';
+import { onProposalStatus } from './proposalStatus';
 import { checkOutcome } from './checkOutcome';
+import { transcriptImage } from './images';
 
 // The per-event handlers of the App Studio builder stream. Each takes the turn's
 // context (the hook's setters/refs plus this leg's options and outcome) and
@@ -188,6 +190,7 @@ function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
             summary: data.summary || '',
             added: Array.isArray(data.added) ? data.added : undefined,
             error: typeof data.error === 'string' ? data.error : undefined,
+            errorSaid: (data as { errorSaid?: boolean }).errorSaid === true,
             hint: typeof data.hint === 'string' ? data.hint : undefined,
             arguments: data.arguments,
             result: data.result,
@@ -204,6 +207,7 @@ function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
 // agent finished and saved (`landed` names the agent): no call of this stream
 // produced it, and the canvas shows it whole.
 function onDraft(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    if (ctx.appId && data.appId != null && data.appId !== ctx.appId) return;
     markTextBoundary(ctx);
     const landed = (data as { landed?: unknown }).landed;
     if (typeof landed === 'string' && landed) ctx.cb.onDraft.current?.(data.definition, data.version, data.appId, { lastCall: null, landed });
@@ -214,9 +218,11 @@ function onDraft(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
 // item, right where the tool chip landed.
 function onImage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
     if (typeof data.data === 'string' && data.data) {
+        const dataUrl = `data:${data.mimeType || 'image/png'};base64,${data.data}`;
+        if (!transcriptImage(dataUrl)) return;
         ctx.setMessages((msgs) => [...msgs, {
             kind: 'image',
-            dataUrl: `data:${data.mimeType || 'image/png'};base64,${data.data}`,
+            dataUrl,
             caption: data.caption || '',
         }]);
     }
@@ -342,6 +348,7 @@ const HANDLERS: Record<string, Handler> = {
     thinking: onThinking,
     thinking_stop: onThinkingStop,
     tool_call: onToolCall,
+    proposal_status: onProposalStatus,
     draft: onDraft,
     image: onImage,
     data_model: onDataModel,

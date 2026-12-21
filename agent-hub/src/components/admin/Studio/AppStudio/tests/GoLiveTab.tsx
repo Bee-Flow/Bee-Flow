@@ -8,8 +8,9 @@
  * sentence comes as a key with values and is said in the person's language (./sayMsg.ts). The
  * acknowledgements and reasons live in the dialog, which sends them with Publish. A refused
  * publication hands its own view in (`refused`). */
+import PolicySettings from './GoLivePolicySettings';
 import TableChecks from './TableChecks';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
@@ -17,16 +18,23 @@ import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
 import toast from '@/components/shared/Toast';
 import { messageOf } from '@/utils/caughtError';
-import { goLiveApi, goLivePreviewKey, useGoLivePreview, useRoundProgress, waitingApi as defaultWaitingApi } from './goLiveApi';
-import type { GoLiveApi, GoLiveChange, GoLiveLine, GoLivePolicy, GoLiveView, WaitingApi } from './goLiveApi';
+import { goLiveApi, useGoLivePreview, useRoundProgress, waitingApi as defaultWaitingApi } from './goLiveApi';
+import type { GoLiveApi, GoLiveChange, GoLiveLine, GoLiveView, WaitingApi } from './goLiveApi';
+import { checkDetails, groupLines, GROUP_WORDS, type LineGroup } from './goLiveChecks';
 import { sayMsg } from './sayMsg';
 import { ackLabel, statusWord } from './testsModel';
-import type { TestStatus } from './testsApi';
+import { invalidateTestResults, type TestStatus } from './testsApi';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
+import { affectedComponent, updateIssue, useVisualDefinition } from '../editor/componentUpdates';
 
 export interface GoLiveTabProps {
     appId: string;
+    sharedGroups?: string[];
+    /** The draft checks still apply, but cannot promise publication to an unavailable audience. */
+    audienceBlocked?: boolean;
+    /** The dialog already shows this component issue with the button to resolve it. */
+    componentAlert?: boolean;
     /** The view a refused publication carried; it wins over the preview. */
     refused?: GoLiveView | null;
     acks: Set<string>;
@@ -38,21 +46,15 @@ export interface GoLiveTabProps {
     rounds?: WaitingApi;
 }
 
-const POLICIES: GoLivePolicy[] = ['off', 'warn', 'block'];
 const BUTTON = 'rounded-md border px-2.5 py-1 text-xs border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] disabled:opacity-50';
-
-function policyWord(t: TranslateFn, p: GoLivePolicy): string {
-    if (p === 'off') return t('studio_tests.golive_policy_off', 'Off');
-    if (p === 'warn') return t('studio_tests.golive_policy_warn', 'Warn');
-    return t('studio_tests.golive_policy_block', 'Block');
-}
 
 /** One line: its sentence, and the box or field it needs. Also used by the data model save dialog. */
 function LineRow({ line, acked, reason, onAck, onReason }: { line: GoLiveLine; acked: boolean; reason: string; onAck: (on: boolean) => void; onReason: (r: string) => void }) {
     const { t } = useTranslation();
+    const componentIssue = useVisualDefinition() ? updateIssue(line.code, t) : null;
     return (
         <li className="flex flex-col gap-1 py-1.5 text-xs" data-testid="golive-line" data-need={line.need}>
-            <span className="text-[var(--text-primary)]">{sayMsg(t, line.msg, line.text)}</span>
+            <span className="text-[var(--text-primary)]">{componentIssue ?? sayMsg(t, line.msg, line.text)}</span>
             {line.need === 'ack' ? (
                 <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
                     <input type="checkbox" className="accent-[var(--accent-primary)]" checked={acked} onChange={(e) => onAck(e.target.checked)} />
@@ -74,39 +76,6 @@ function LineRow({ line, acked, reason, onAck, onReason }: { line: GoLiveLine; a
     );
 }
 
-/** The group a line belongs to, by its kind: the key of the group's heading. */
-const GROUP_OF: Readonly<Record<string, string>> = Object.freeze({
-    screen_reached: 'group_screens', action_reached: 'group_actions', screen_lost: 'group_lost', action_lost: 'group_lost',
-    table_wider: 'group_tables', table_narrower: 'group_tables', column_visible: 'group_fields', column_hidden: 'group_fields',
-    column_writable: 'group_fields', role_mapping_changed: 'group_roles', effect_added: 'group_effects',
-    trigger_armed: 'group_triggers', trigger_disarmed: 'group_triggers', measure_visible: 'group_measures',
-    name_removed: 'group_removed', live_reads_field: 'group_live', live_field_type: 'group_live', live_field_rule: 'group_live',
-    tests_red: 'group_tests', tests_not_run: 'group_tests', tests_running: 'group_tests', tests_infra: 'group_tests',
-    test_removed: 'group_tests', model_change: 'group_model', public_unreadable: 'group_tables',
-    scan_warning: 'group_speed', scan_warning_recipe: 'group_speed', scan_warning_measure: 'group_speed', untested_recipe: 'group_tests', untested_measure: 'group_tests', first_publication: 'group_first', build_red: 'group_build', build_stale: 'group_build', build_missing: 'group_build',
-});
-const GROUP_WORDS: Readonly<Record<string, string>> = Object.freeze({
-    group_screens: 'New screens someone can open', group_actions: 'New actions someone can run', group_lost: 'Access that is lost',
-    group_tables: 'Access to tables', group_fields: 'Access to fields', group_roles: 'Who gets which role',
-    group_effects: 'New effects of actions', group_triggers: 'Actions that run by themselves', group_measures: 'Measures',
-    group_removed: 'Gone since the last publication', group_live: 'Fields the live version reads', group_tests: 'Tests',
-    group_model: 'Data model changes', group_speed: 'Speed', group_first: 'First publication', group_build: 'App code',
-    group_other: 'Other changes',
-});
-
-export type LineGroup = { group: string; lines: GoLiveLine[] };
-
-/** The lines per kind, in the order the check gives them. */
-function groupLines(lines: GoLiveLine[]): LineGroup[] {
-    const out: LineGroup[] = [];
-    for (const line of lines) {
-        const group = Object.hasOwn(GROUP_OF, line.code) ? GROUP_OF[line.code] : 'group_other';
-        const found = out.find((g) => g.group === group);
-        if (found) found.lines.push(line); else out.push({ group, lines: [line] });
-    }
-    return out;
-}
-
 interface LineGroupsProps {
     lines: GoLiveLine[];
     acks: Set<string>;
@@ -118,12 +87,15 @@ interface LineGroupsProps {
 /** One group: its heading, one box for all its boxes when it has several, and its lines. */
 function LineGroupBlock({ group, lines, acks, reasons, onAck, onReason }: LineGroup & Omit<LineGroupsProps, 'lines'>) {
     const { t } = useTranslation();
+    const visualGroup = useVisualDefinition() && group === 'group_build';
     const ackKeys = lines.filter((l) => l.need === 'ack').map((l) => l.key);
     const all = ackKeys.length > 0 && ackKeys.every((k) => acks.has(k));
     return (
         <li className="py-1.5" data-testid="golive-group" data-group={group}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-medium text-[var(--text-secondary)]">{t(`studio_golive.${group}`, GROUP_WORDS[group] ?? GROUP_WORDS.group_other)}</h4>
+                <h4 className="text-xs font-medium text-[var(--text-secondary)]">
+                    {visualGroup ? t('studio_visual.custom', 'Reusable components') : t(`studio_golive.${group}`, GROUP_WORDS[group] ?? GROUP_WORDS.group_other)}
+                </h4>
                 {ackKeys.length > 1 ? (
                     <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
                         <input type="checkbox" className="accent-[var(--accent-primary)]" checked={all} data-testid="golive-group-ack"
@@ -155,7 +127,9 @@ export function LineGroups({ lines, ...rest }: LineGroupsProps) {
 const changeKey = (c: GoLiveChange): string => `${c.area}:${c.id}:${c.change}`;
 
 /** The heading of a section of "What changes". */
-function sectionTitle(t: TranslateFn, name: string): string {
+function sectionTitle(t: TranslateFn, name: string, visual: boolean): string {
+    if (visual && name === 'codeFiles') return t('studio_component_ui.behaviour', 'Component behaviour');
+    if (visual && name === 'codeSchemas') return t('studio_component_ui.settings', 'Component settings');
     if (name === 'codeFiles') return t('studio_code.section_files', 'Code files');
     if (name === 'codeSchemas') return t('studio_code.section_schemas', 'Code schemas');
     if (name === 'dataModel') return t('studio_golive.section_data_model', 'Data model');
@@ -163,16 +137,50 @@ function sectionTitle(t: TranslateFn, name: string): string {
     return t('studio_golive.section_other', 'Other changes');
 }
 
+function changeSummary(change: string, name: string, t: TranslateFn) {
+    if (change === 'added') return t('studio_component_ui.added', 'Added “{name}”', { name });
+    if (change === 'removed') return t('studio_component_ui.removed', 'Removed “{name}”', { name });
+    return t('studio_component_ui.changed', 'Updated “{name}”', { name });
+}
+
+/** Section names are plural. Publication entries from the server are singular. */
+function componentSection(item: GoLiveChange) {
+    if (item.area === 'codeFile' || item.area === 'codeFiles') return 'codeFiles';
+    if (item.area === 'codeSchema' || item.area === 'codeSchemas') return 'codeSchemas';
+    return null;
+}
+
+function sharedChange(path: string, t: TranslateFn) {
+    if (path === 'app/Root.tsx') return t('studio_visual.shared_layout', 'Shared layout');
+    if (path.endsWith('.css')) return t('studio_visual.shared_style', 'Styles');
+    if (path.endsWith('.json')) return t('studio_visual.shared_values', 'Shared content');
+    if (path.startsWith('assets/')) return t('studio_visual.shared_media', 'App assets');
+    return null;
+}
+
+/** Keep the exact change for review, with the familiar component name first. */
+function ChangeText({ item, brief = false }: { item: GoLiveChange; brief?: boolean }) {
+    const { t } = useTranslation();
+    const definition = useVisualDefinition();
+    const detail = sayMsg(t, item.msg, item.text);
+    const section = componentSection(item);
+    if (!definition || !section) return detail;
+    const name = affectedComponent(definition, item.id, t) ?? sharedChange(item.id, t) ?? sectionTitle(t, section, true);
+    const summary = changeSummary(item.change, name, t);
+    return brief ? summary : <details><summary className="cursor-pointer">{summary}</summary>{detail}</details>;
+}
+
 /** The sections other parts add to "What changes", each under its own heading: one list of changes, in parts. */
 function ChangeSections({ sections }: { sections: Array<[string, GoLiveChange[]]> }) {
     const { t } = useTranslation();
+    const visual = !!useVisualDefinition();
     return (
         <>
             {sections.map(([name, list]) => (
                 <section key={name} className="mt-3 flex flex-col gap-1" data-testid={`golive-section-${name}`}>
-                    <h4 className="text-xs font-medium text-[var(--text-secondary)]">{sectionTitle(t, name)}</h4>
+                    <h4 className="text-xs font-medium text-[var(--text-secondary)]">{sectionTitle(t, name, visual)}</h4>
                     <ul className="flex flex-col gap-1.5 text-xs text-[var(--text-primary)]">
-                        {list.map((c) => <li key={changeKey(c)}>{sayMsg(t, c.msg, c.text)}</li>)}
+                        {list.map((c) => <li key={changeKey(c)}><ChangeText item={c} /></li>)}
                     </ul>
                 </section>
             ))}
@@ -194,51 +202,12 @@ function ChangesPanel({ view, open, onClose }: { view: GoLiveView; open: boolean
             ) : null}
             {changes.length > 0 ? (
                 <ul className="flex flex-col gap-1.5 text-xs text-[var(--text-primary)]" data-testid="golive-changes">
-                    {changes.map((c) => <li key={changeKey(c)}>{sayMsg(t, c.msg, c.text)}</li>)}
+                    {changes.map((c) => <li key={changeKey(c)}><ChangeText item={c} /></li>)}
                     {reads.map((c) => <li key={`type:${c.table}.${c.field}`} data-testid="golive-type-read">{sayMsg(t, c.msg, c.text ?? '')}</li>)}
                 </ul>
             ) : null}
             <ChangeSections sections={sections} />
         </Modal>
-    );
-}
-
-/** What a choice of the policy means, in one sentence. */
-function policySentence(t: TranslateFn, p: GoLivePolicy | null, inForce: GoLivePolicy): string {
-    if (p === 'off') return t('studio_tests.golive_policy_off_desc', 'No tests run before publishing. Access changes, removed parts and the code build are still checked.');
-    if (p === 'warn') return t('studio_tests.golive_policy_warn_desc', 'Every test runs before publishing; a failing test needs your acknowledgement.');
-    if (p === 'block') return t('studio_tests.golive_policy_block_desc', 'Every test runs before publishing, and a second person acknowledges what the check finds.');
-    return t('studio_tests.golive_policy_default_desc', 'What your organisation sets for every app. Now: {policy}.', { policy: policyWord(t, inForce) });
-}
-
-/** The app's own policy, under "Settings": default or a word a person picks, each with one sentence. */
-function PolicySettings({ appId, view, api, onSaved }: { appId: string; view: GoLiveView; api: GoLiveApi; onSaved: () => void }) {
-    const { t } = useTranslation();
-    const { client } = useOptionalQueryClient();
-    const name = useId();
-    const save = useMutation({
-        mutationFn: (p: GoLivePolicy | null) => api.setPolicy(appId, p),
-        onSuccess: onSaved,
-        onError: (err) => toast.error(messageOf(err, t('studio_tests.golive_policy_failed', 'The policy could not be saved.'))),
-    }, client);
-    const choices: Array<GoLivePolicy | null> = [null, ...POLICIES];
-    return (
-        <details className="text-xs text-[var(--text-secondary)]" data-testid="golive-settings">
-            <summary className="cursor-pointer select-none">{t('studio_tests.golive_settings', 'Settings')}</summary>
-            <fieldset className="mt-2 flex flex-col gap-2" disabled={save.isPending}>
-                <legend className="mb-1 font-medium text-[var(--text-primary)]">{t('studio_tests.golive_policy_label', 'Check policy')}</legend>
-                {choices.map((p) => (
-                    <label key={p ?? 'default'} className="flex cursor-pointer items-start gap-2">
-                        <input type="radio" name={name} className="mt-0.5 accent-[var(--accent-primary)]" checked={(view.policy.appPolicy ?? null) === p} onChange={() => save.mutate(p)} />
-                        <span>
-                            <span className="font-medium text-[var(--text-primary)]">{p ? policyWord(t, p) : t('studio_tests.golive_policy_default', 'Default')}</span>
-                            {' · '}
-                            {policySentence(t, p, view.policy.policy)}
-                        </span>
-                    </label>
-                ))}
-            </fieldset>
-        </details>
     );
 }
 
@@ -289,7 +258,7 @@ function ChangesInline({ view, onAll }: { view: GoLiveView; onAll: () => void })
             <p className="text-[var(--text-primary)]" data-testid="golive-changes-sentence">{sentence}</p>
             {!view.firstPublication && all.length ? (
                 <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[var(--text-secondary)]">
-                    {all.slice(0, SHOWN_CHANGES).map((c) => <li key={changeKey(c)}>{sayMsg(t, c.msg, c.text)}</li>)}
+                    {all.slice(0, SHOWN_CHANGES).map((c) => <li key={changeKey(c)}><ChangeText item={c} brief /></li>)}
                     {all.length > SHOWN_CHANGES ? (
                         <li className="list-none" data-testid="golive-changes-more">
                             {t('studio_tests.golive_changes_more', 'And {count} more: see All changes.', { count: all.length - SHOWN_CHANGES })}
@@ -352,18 +321,19 @@ function OwnerControls({ appId, view, api, busy, onRun, onSaved }: { appId: stri
     );
 }
 
-export default function GoLiveTab({ appId, refused = null, acks, reasons, onAck, onReason, api = goLiveApi, rounds = defaultWaitingApi }: GoLiveTabProps) {
+export default function GoLiveTab({ appId, sharedGroups, refused = null, acks, reasons, onAck, onReason, api = goLiveApi, rounds = defaultWaitingApi, audienceBlocked, componentAlert }: GoLiveTabProps) {
     const { t } = useTranslation();
+    const visual = !!useVisualDefinition();
     const { client } = useOptionalQueryClient();
-    const preview = useGoLivePreview(api, appId);
+    const preview = useGoLivePreview(api, appId, true, sharedGroups);
     const [changesOpen, setChangesOpen] = useState(false);
     // "Run every test" started a round (or found one running): follow it even when the check answers
     // the verdict of a report it already has for this draft.
     const [runFollowed, setRunFollowed] = useState(false);
-    const reload = () => { void client.invalidateQueries({ queryKey: goLivePreviewKey(appId) }); };
+    const reload = () => { void invalidateTestResults(client, appId); };
     const roundEnded = () => { setRunFollowed(false); reload(); };
     const run = useMutation({
-        mutationFn: () => api.run(appId),
+        mutationFn: () => sharedGroups ? api.run(appId, sharedGroups) : api.run(appId),
         onSuccess: () => { toast.success(t('studio_tests.golive_run_started', 'The check runs every test of the app.')); setRunFollowed(true); reload(); },
         onError: (err) => toast.error(messageOf(err, t('studio_tests.golive_run_failed', 'The check could not be started.'))),
     }, client);
@@ -373,13 +343,14 @@ export default function GoLiveTab({ appId, refused = null, acks, reasons, onAck,
         return <p className="inline-flex items-center gap-2 text-sm text-[var(--text-tertiary)]"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t('studio_tests.golive_loading', 'Checking…')}</p>;
     }
     const running = runFollowed || view.round?.verdict === 'running';
+    const { showVerdict, lines } = checkDetails(view, visual, componentAlert, audienceBlocked);
     return (
         <div className="flex flex-col gap-3" data-testid="golive-tab" data-outcome={view.outcome}>
             <h3 className="text-xs font-semibold text-[var(--text-secondary)]">{t('studio_tests.golive_check_title', 'What the check found')}</h3>
-            <p className="text-sm text-[var(--text-primary)]" data-testid="golive-sentence">{sayMsg(t, view.sentenceMsg, view.sentence)}</p>
+            {showVerdict && <p className="text-sm text-[var(--text-primary)]" data-testid="golive-sentence">{sayMsg(t, view.sentenceMsg, view.sentence)}</p>}
             {running ? <RoundRunning key={view.round?.jobId ?? 'run'} appId={appId} rounds={rounds} onEnded={roundEnded} /> : null}
             <ChangesInline view={view} onAll={() => setChangesOpen(true)} />
-            <LineGroups lines={view.lines} acks={acks} reasons={reasons} onAck={onAck} onReason={onReason} />
+            <LineGroups lines={lines} acks={acks} reasons={reasons} onAck={onAck} onReason={onReason} />
             <TestList view={view} />
             <TableChecks lines={view.checks} />
             <OwnerControls appId={appId} view={view} api={api} busy={run.isPending || running} onRun={() => run.mutate()} onSaved={reload} />

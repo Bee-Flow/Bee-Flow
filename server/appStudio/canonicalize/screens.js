@@ -38,6 +38,23 @@ const SECTION_OPTIONAL_KEYS = require('./sectionKeys.mts').SECTION_KEY_CLEANERS;
  */
 const SCREEN_OPTIONAL_CLEANERS = Object.freeze({ ...SCREEN_TRIGGER_CLEANERS, theme: require('./scopeTheme.mts').cleanScreenTheme });
 
+/** @param {string} path
+ *  @param {(code: string, path: string, message: string) => void} push */
+function menuText(screen, path, push) {
+    const out = {};
+    // Optional navigation text. Screen names remain stable when a shorter label is used.
+    for (const key of /** @type {const} */ (['description', 'menuLabel'])) {
+        if (screen[key] == null) continue;
+        if (typeof screen[key] === 'string') {
+            const text = screen[key].trim();
+            if (text) out[key] = truncate(text, SCREEN_SPEC[key].maxLen, `${path}.${key}`, push);
+        } else {
+            push('screen.field_invalid', `${path}.${key}`, 'Screen ' + key + ' must be a string or null — dropped.');
+        }
+    }
+    return out;
+}
+
 /**
  * @param {string} path
  * @param {(missingCode: string, path: string, arg2: string) => void} push
@@ -93,16 +110,7 @@ function canonScreen(screen, path, ids, push) {
         const cleaned = cleanRoleRefs(screen.visibleToRoles, `${path}.visibleToRoles`, push);
         if (cleaned !== undefined) out.visibleToRoles = cleaned;
     }
-    // v3 optional: emitted only when it says something, so a screen without a
-    // description canonicalizes byte-identically to before.
-    if (screen.description !== undefined && screen.description !== null) {
-        if (typeof screen.description === 'string') {
-            const text = screen.description.trim();
-            if (text) out.description = truncate(text, SCREEN_SPEC.description.maxLen, `${path}.description`, push);
-        } else {
-            push('screen.field_invalid', `${path}.description`, 'Screen description must be a string or null — dropped.');
-        }
-    }
+    Object.assign(out, menuText(screen, path, push));
 
     // sections
     out.sections = [];

@@ -3,6 +3,10 @@
         "key": "studio_analysis.tool_added",
         "en": "Added an analysis"
     },
+    "app_business_rules": {
+        "key": "studio_rule_governance.act_draft_rule",
+        "en": "Drafted a business rule"
+    },
     "app_code_build": {
         "key": "studio_code.act_build",
         "en": "Built the code"
@@ -74,6 +78,10 @@
     "app_inspect_source": {
         "key": "studio_warehouse.act_inspect_source",
         "en": "Inspected a source"
+    },
+    "app_list_business_rules": {
+        "key": "studio_rule_governance.act_review_rules",
+        "en": "Checked the business rules"
     },
     "app_list_data_runs": {
         "key": "studio_warehouse.act_list_data_runs",

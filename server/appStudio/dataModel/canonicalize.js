@@ -11,6 +11,7 @@ const { isPlainObject } = require('./shared');
 const { hex6, newTableId, newFieldId, newConnectorId } = require('../../core/dataEngine/dataModel/ids');
 const { canonicalTableIndexes } = require('../../core/dataEngine/dataModel/indexRefs.mts');
 const { isDataModelNewer } = require('../../core/dataEngine/dataModel/modelVersion.mts');
+const { rulesVersion } = require('../../stores/lib/businessRules/schema.mts');
 const { isRawTable, isModelTable, modelVersionNeeded } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
 const { canonicalMeasures, canonicalCalendar, measuresModelVersion, indexMeasureFields } = require('./measureCanonical.mts');
 const {
@@ -219,6 +220,7 @@ function canonicalizeDataModel(model) {
     }
 
     canonicalMeasureParts(src, out, repairs);
+    if (src.businessRules !== undefined) out.businessRules = src.businessRules;
     settleModelVersion(src, out, repairs);
 
     return { model: out, repairs };
@@ -253,7 +255,7 @@ function canonicalMeasureParts(src, out, repairs) {
  */
 function settleModelVersion(src, out, repairs) {
     if (isDataModelNewer(src)) { out.modelVersion = src.modelVersion; return; }
-    out.modelVersion = Math.max(modelVersionNeeded(out), measuresModelVersion(out));
+    out.modelVersion = Math.max(modelVersionNeeded(out), measuresModelVersion(out), rulesVersion(out));
     if (src.modelVersion !== out.modelVersion) repairs.push(`set modelVersion=${out.modelVersion}`);
 }
 
