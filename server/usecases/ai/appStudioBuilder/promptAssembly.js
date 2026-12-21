@@ -143,7 +143,8 @@ function turnToolMenu({ profile, toolset, codeState, recipeOn, workMode, imageTo
  * @param {{ pendingPlan?: { plan?: unknown }, approvedPlan?: unknown }|null|undefined} priorSnapshot
  */
 function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
-    if (!isApproval) return priorSnapshot?.approvedPlan || null;
+    // A replacement awaiting a decision supersedes consent in older saved sessions too.
+    if (!isApproval) return priorSnapshot?.pendingPlan ? null : priorSnapshot?.approvedPlan || null;
     const bounded = boundPlanArtifact(/** @type {import('../../../appStudio/builderTools').ToolArgs} */ (/** @type {NonNullable<typeof planApproval>} */ (planApproval).plan || {})); // an approval turn carries one
     return (!bounded.error && bounded.plan)
         || priorSnapshot?.pendingPlan?.plan
@@ -245,7 +246,9 @@ async function assembleTurnPrompt({
     //    the approval-turn injection alone is stripped from history next
     //    turn, so without re-rendering the model forgets the plan). ──
 
-    const contextNote = renderEditorContextNote(editorContext, { recipeTools: recipeOn });
+    const contextNote = renderEditorContextNote(editorContext, {
+        recipeTools: recipeOn, editableDef: toolNameSet.has('app_code_component') ? draftWrap.def : null,
+    });
     const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;
     const planPolicyNote = renderPlanPolicyNote(planMode);
 

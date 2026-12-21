@@ -521,15 +521,15 @@ test('troubleshooting adapts to the toolset instead of naming a missing instrume
 // it. The failure it answers: a session put a running value on a component
 // whose props are plain strings, found no binding-typed prop for it, and
 // concluded that live binding was architecturally limited here. It is not —
-// `computed` overrides any prop on any type — but nothing in the prompt said
+// `computed` can override ordinary props — but nothing in the prompt said
 // so, so the conclusion was the reasonable one from the evidence available.
 
-test('both toolsets teach computed as the way to make any prop live', () => {
+test('both toolsets teach live props and the input boundary for isolated components', () => {
     for (const toolset of ['core', 'full']) {
         const p = buildSystemPrompt({ toolset, catalogText: 'CATALOG' });
-        assert.match(p, /ANY PROP CAN BE LIVE/, `${toolset} prompt lost the computed bullet`);
+        assert.match(p, /LIVE PROPS/, `${toolset} prompt lost the computed bullet`);
         assert.match(p, /computed: \{ "<propKey>": \{kind:"formula",expr\} \}/, 'the exact shape is given');
-        assert.match(p, /you have forgotten computed/, 'the wrong conclusion is named and pre-empted');
+        assert.match(p, /use declared inputs instead of computed/, 'frame configuration stays fixed');
         assert.match(p, /node fields, NOT props/, 'where they go is stated');
         // Only tools BOTH menus have may be named here.
         assert.match(p, /app_add_components entry or with app_update_component/);

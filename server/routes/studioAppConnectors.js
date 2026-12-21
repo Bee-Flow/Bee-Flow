@@ -75,6 +75,7 @@ const ParamsBody = bodyOf({
 
 const studioAppStore = require('../stores/studioAppStore');
 const studioAppDataStore = require('../stores/studioAppDataStore');
+const { isAssignableRole } = require('../stores/studioAppData/roleAssignment.mts');
 const connectors = require('../appStudio/connectors');
 const connectorSchema = require('../appStudio/connectorSchema');
 const connectorSync = require('../appStudio/connectorSync');
@@ -420,7 +421,7 @@ async function loadMemberApp(req, res) {
     if (!app) return null;
     if (app.userId === req.session.user.id) return app;
     const role = await studioAppDataStore.getMemberRole(app.id, req.session.user.id);
-    if (!role) { res.status(404).json({ error: 'App not found' }); return null; }
+    if (!isAssignableRole(role)) { res.status(404).json({ error: 'App not found' }); return null; }
     return app;
 }
 

@@ -22,6 +22,7 @@
  * compares two of them into lines of the same shape.
  */
 
+import { ruleContract } from './businessRules.mts';
 import { createRequire } from 'node:module';
 import { actionsOf, isObject, listOf, roleKeysOf, tableKeyOf, indexTables, walkSteps } from './defWalk.mts';
 import type { Obj } from './defWalk.mts';
@@ -67,7 +68,7 @@ export type ContractInput = {
     compare: (before: unknown, after: unknown, names?: NameBook) => ContractLine[];
 };
 
-const INPUTS = new Map<string, ContractInput>();
+const INPUTS = new Map<string, ContractInput>([[ruleContract.name, ruleContract]]);
 
 /** Another part adds its own input to the contract (a later registration of the same name replaces it). */
 export function registerContractInput(input: ContractInput): void {

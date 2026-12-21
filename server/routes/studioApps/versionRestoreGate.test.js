@@ -96,9 +96,23 @@ test('a snapshot with uploaded files and triggers goes back verbatim: the files 
     assert.ok(!all.some((w) => /TRIGGER|WEBHOOK|ATTACHMENT/i.test(w.sql)), 'no trigger, webhook or file row is written by a restore');
 });
 
+test('a late restore cannot overwrite a draft saved by another editor', async () => {
+    snapshot = emptyDefinition('Previous version');
+    const res = await api.call('POST', URL, { body: { expectedVersion: 3 } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.code, 'definition_changed');
+    assert.deepEqual(writes(), []);
+});
+
+test('an invalid revision never degrades into restoration without a revision check', async () => {
+    const res = await api.call('POST', URL, { body: { expectedVersion: '4' } });
+    assert.equal(res.status, 400);
+    assert.deepEqual(writes(), []);
+});
+
 test('a clean snapshot restores with empty findings', async () => {
     snapshot = emptyDefinition('Snapshot');
-    const res = await api.call('POST', URL, { body: {} });
+    const res = await api.call('POST', URL, { body: { expectedVersion: 4 } });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     assert.deepStrictEqual(res.body.findings.errors, []);
 });

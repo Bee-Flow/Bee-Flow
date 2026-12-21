@@ -160,6 +160,8 @@ function dispatch(sql, params = []) {
         return { rows: [], rowCount: 0 };
     }
     if (/^(CREATE|ALTER|DROP|DO)\b/i.test(s)) return { rows: [], rowCount: 0 };
+    // This fake serialises the tests. The real three-connection lock is covered in concurrency.pg.test.js.
+    if (s.startsWith('SELECT pg_advisory_xact_lock(')) return { rows: [{}], rowCount: 1 };
     const stats = statsFake.answer(s, params);
     if (stats) return stats;
     if (/^SELECT/i.test(s)) return doSelect(s, params);

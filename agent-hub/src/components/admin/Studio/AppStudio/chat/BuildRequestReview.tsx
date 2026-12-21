@@ -1,4 +1,4 @@
-import { ChevronDown, Code2, PanelsTopLeft, WandSparkles } from 'lucide-react';
+import { Blocks, ChevronDown, PanelsTopLeft, WandSparkles } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import DesignPreview from '../creation/DesignPreview';
@@ -28,9 +28,9 @@ export default function BuildRequestReview({ brief, mode, planLarge, include, to
     const preset = APP_DESIGN_PRESETS.find(p => p.id === brief.direction);
     const look = directions(t, false).find(item => item.id === brief.direction)?.title ?? preset?.name;
     const methods = {
-        auto: [WandSparkles, t('studio_workspace.method_ai_auto', 'AI chooses')],
-        visual: [PanelsTopLeft, t('studio_workspace.method_visual', 'Visual editor')],
-        code: [Code2, t('studio_workspace.method_ai_custom', 'Custom with AI')],
+        auto: [WandSparkles, t('studio_visual.editable_draft', 'Editable draft')],
+        visual: [PanelsTopLeft, t('studio_visual.standard', 'Standard only')],
+        code: [Blocks, t('studio_visual.custom_controls', 'Custom controls')],
     } as const;
     const [Icon, label] = methods[brief.method];
     return (

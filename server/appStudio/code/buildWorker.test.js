@@ -98,7 +98,7 @@ test('code that drifted from its schema fails: the check file holds the componen
 });
 
 test('a tree file named like a generated file is refused, and never stands in for the schema check', { skip: !haveTsc && 'TypeScript 7 is not installed' }, async () => {
-    for (const p of ['__check.ts', 'beeflow-env.d.ts', '__bf_entry.ts', 'lib/tsconfig.json/x.ts', 'styles.css']) {
+    for (const p of ['__check.ts', 'beeflow-env.d.ts', '__bf_entry.ts', 'lib/tsconfig.json/x.ts', 'vite.config.ts', 'package.json', 'node_modules/x.ts', 'styles.d.css.ts']) {
         assert.ok(codeFileProblem(p, ''), `${p} is refused`);
     }
     const drifted = { ...TIMELINE_FILES, [ENTRY]: 'export default function OrderTimeline(p: { nope: number }) { return <p>{p.nope}</p>; }\n' };

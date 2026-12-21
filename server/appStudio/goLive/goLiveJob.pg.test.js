@@ -111,6 +111,19 @@ test('a draft that changed before the claim gets no round from the old job', asy
     assert.equal(await count(), reportsBefore, 'no report was kept for either version');
 });
 
+test('a group moved to another organisation after queuing retires the check without a report', async () => {
+    const db = require('../../db');
+    await db.run('INSERT INTO groups(id, name, "organizationId") VALUES ($1,$2,$3)', ['chosen', 'Chosen', ORG]);
+    const asked = await gate.requestFullRound({ ...input(), sharedGroups: ['chosen'] });
+    assert.equal(asked.started, true);
+    await db.run('UPDATE groups SET "organizationId" = $1 WHERE id = $2', ['other', 'chosen']);
+    const p = pass();
+    const [claimed] = await p.claim({ data: 0, golive: 1 });
+    await p.run(claimed, () => false);
+    assert.equal((await jobs.latest(app.id, '_app', 'golive')).status, 'cancelled');
+    assert.equal(await reports.reportFor(app.id, asked.fingerprint, 'passed'), null);
+});
+
 test('a draft that changes while the round runs gets no report under the fingerprint that was checked', async () => {
     const count = async () => (await require('../../db').run('SELECT COUNT(*)::int AS n FROM studio_app_golive_reports WHERE app_id = $1', [app.id])).rows[0].n;
     const reportsBefore = await count();

@@ -1,14 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-// Markdown rendering is a heavy, separately-tested tree (katex/hljs/mermaid);
-// the pane only needs the content to land in the DOM.
-vi.mock('@/components/MarkdownRenderer', () => ({
-    default: ({ content }) => <div>{content}</div>,
-}));
 
 vi.mock('../studioAppsApi', () => {
     const api = { getBuilderSession: vi.fn() };
@@ -35,12 +28,9 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
 
 import toast from '@/components/shared/Toast';
 import { authFetch } from '@/utils/helpers';
-import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
-import { EditorChromeContext } from '../editor/EditorChromeContext';
-import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
-import BuilderChatPane from './BuilderChatPane';
+import { createPaneDriver, ctxRef, resetPane } from './builderPane.testkit';
 import { gatedStream, sse, sseResponse } from './builderStream.testkit';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -61,73 +51,13 @@ DRAFT_OTHER_SCREEN.screens[1].sections[0].children.push({
     style: { span: 12, align: 'start', color: null, weight: 'regular' },
 });
 
-// The pane fetches /ai/config/tiers-for-user on mount (model tier selector),
-// so order-based once-mocks would be consumed by the tier fetch. Route by URL
-// instead: tier calls get an empty tier list; /builder/stream calls are served
-// `streams` in order (the last one repeats).
-function mockAuthFetchStreams(...streams) {
-    let i = 0;
-    authFetch.mockImplementation((url) => {
-        if (String(url).includes('/data/tables')) return Promise.resolve({ ok: true, status: 200, json: async () => ({ tables: [] }) });
-        if (String(url).includes('/ai/config/tiers-for-user')) {
-            return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
-        }
-        return Promise.resolve(streams[Math.min(i++, streams.length - 1)]);
-    });
-}
-const streamCalls = () => authFetch.mock.calls.filter(([u]) => String(u).includes('/builder/stream'));
-
-// Captures the live editor context so tests can assert reducer state.
-const ctxRef = { current: null };
-function Probe() {
-    const ctx = useAppEditor();
-    useEffect(() => { ctxRef.current = ctx; });
-    return null;
-}
-
-function renderPane({ chrome, queryClient, onAppUpdated, definition, initialBrief } = {}) {
-    const c = chrome || { commitTurn: vi.fn(), markSaved: vi.fn() };
-    const qc = queryClient || new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-        <QueryClientProvider client={qc}>
-            <AppEditorProvider app={{ id: 'app-1', definition: definition || KITCHEN_SINK, version: 3 }}>
-                <EditorChromeContext.Provider value={c}>
-                    <BuilderChatPane appId="app-1" initialBrief={initialBrief} onAppUpdated={onAppUpdated || null} />
-                    <Probe />
-                </EditorChromeContext.Provider>
-            </AppEditorProvider>
-        </QueryClientProvider>,
-    );
-    return c;
-}
-
-async function sendMessage(text) {
-    const user = userEvent.setup();
-    const textarea = screen.getByLabelText('Message the AI builder');
-    await user.clear(textarea);
-    await user.type(textarea, text);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    // The turn waits for the pre-turn flush, so the request (and the lock that
-    // rides with it) lands a microtask later — resolve once it is really away.
-    await waitFor(() => expect(streamCalls().length).toBeGreaterThan(0));
-    return textarea;
-}
-
-beforeEach(() => {
-    vi.clearAllMocks();
-    ctxRef.current = null;
-    setCurrentUser('u1');
-    scopedStorage.removeItem?.('appBuilderWorkMode');
-    scopedStorage.removeItem?.('appBuilderPlanLarge');
-    const notFound = new Error('no session');
-    notFound.status = 404;
-    studioAppsApi.getBuilderSession.mockRejectedValue(notFound);
-});
+const { mockAuthFetchStreams, renderPane, sendMessage, streamCalls } = createPaneDriver(authFetch);
+beforeEach(resetPane);
 
 describe('BuilderChatPane', () => {
     it.each([true, false])('keeps the author’s text editable and sends the visible settings only if selected (%s)', async (include) => {
         const user = userEvent.setup();
-        const initialBrief = { request: 'Triage new requests', direction: 'free', method: 'code', intro: 'Start a draft.', instructions: ['Use assigned roles.'] };
+        const initialBrief = { request: 'Triage new requests', direction: 'free', method: 'code', intro: 'Start a draft.', sentIntro: 'Use table tbl_0123.', instructions: ['Use assigned roles.'] };
         const openTests = vi.fn();
         mockAuthFetchStreams(sseResponse([
             sse('message', { content: 'I built a review screen.' }),
@@ -148,7 +78,10 @@ describe('BuilderChatPane', () => {
         await waitFor(() => expect(streamCalls()).toHaveLength(1));
         const text = JSON.parse(streamCalls()[0][1].body).message;
         const edited = 'Triage new requests today';
-        expect(text).toBe(include ? 'Start a draft.\n\n' + edited + '\n\nUse assigned roles.' : edited);
+        expect(text).toBe(include ? 'Use table tbl_0123.\n\n' + edited + '\n\nUse assigned roles.' : edited);
+        expect(await screen.findByText(edited)).toBeVisible();
+        expect(screen.queryByText(/tbl_0123/)).toBeNull();
+        expect(!!screen.queryByText('Includes your design instructions')).toBe(include);
         expect(await screen.findByText('Latest component test')).toBeVisible();
         expect(screen.queryByText('Example row')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Open tests' }));
@@ -209,12 +142,12 @@ describe('BuilderChatPane', () => {
         // …and the added node pulses.
         expect(ctxRef.current.recentlyAddedIds.has('cmp_newbtn')).toBe(true);
 
-        // The activity row in product language (no `added` on this event →
-        // the generic verb) + live validation banner + reasoning.
-        expect(screen.getByText('Added components')).toBeInTheDocument();
+        // Only a live summary and actual issues, regardless of the number of hidden calls.
+        expect(screen.getByTestId('builder-progress')).toHaveTextContent('Working on your request…');
+        expect(screen.queryByText('Added components')).toBeNull();
         expect(screen.getByText('The AI is fixing 2 issues…')).toBeInTheDocument();
         expect(screen.getByText('Button missing label')).toBeInTheDocument();
-        expect(screen.getByText(/Planning the layout/)).toBeInTheDocument();
+        expect(screen.queryByText(/Planning the layout/)).toBeNull();
 
         release();
 
@@ -430,6 +363,8 @@ describe('BuilderChatPane', () => {
 
         // Data tool rows render in product language, with what they did in words as detail: the
         // server's English line with the table id is for the model, never shown.
+        expect(screen.queryByText('Created a table')).toBeNull();
+        await userEvent.setup().click(screen.getByText('What changed'));
         expect(screen.getByText('Created a table')).toBeInTheDocument();
         expect(screen.getByText('Added sample rows')).toBeInTheDocument();
         expect(screen.getByText('Tasks')).toBeInTheDocument();
@@ -458,19 +393,15 @@ describe('BuilderChatPane', () => {
         const chrome = renderPane({ chrome: { commitTurn: vi.fn(), markSaved: vi.fn(), publishBuildCue: vi.fn() } });
         await sendMessage('Bouw het dashboard');
 
-        // Nothing streamed yet → the same "Thinking…" line the chat shows.
         const card = await screen.findByRole('status');
-        expect(card.textContent).toMatch(/Thinking/);
-        // Not "Auto → Fast": the tier was auto (no explicit tier in this pane
-        // without a configured list), so the badge is allowed here — but never
-        // an "Auto" badge on an explicit pick (covered in the hook test).
+        expect(card).toHaveTextContent('Reviewing your request…');
+        expect(card.textContent).not.toMatch(/Auto|Fast|gemma|llamacpp/);
 
         release();
-        // The first output drops the card; the typed activity row takes over.
         await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
-        expect(screen.getByText('Added 2 components')).toBeInTheDocument();
-        const lines = screen.getAllByTestId('activity-batch-step').map((el) => el.textContent);
-        expect(lines).toEqual(['Totaal', 'Facturen']);
+        expect(screen.getByText('Done.')).toBeInTheDocument();
+        expect(screen.queryByText('Added 2 components')).toBeNull();
+        expect(screen.queryAllByTestId('activity-batch-step')).toHaveLength(0);
         // The plan event does NOT draw a checklist in the conversation (owner,
         // 2026-09-16): it is published on the build cue and the shell hangs it
         // on the canvas, where the build is.
@@ -544,7 +475,7 @@ describe('BuilderChatPane', () => {
         expect(body.plan.plan.title).toBe('My Tracker');
     });
 
-    it('shows a "What changed" chip after a turn: click-to-select + Undo turn', async () => {
+    it('shows a "What changed" chip after a turn: click-to-select + Undo change', async () => {
         const user = userEvent.setup();
         authFetch.mockResolvedValue(sseResponse([
             sse('builder_session', { sessionId: 'bs-wc', appId: 'app-1' }),
@@ -560,11 +491,15 @@ describe('BuilderChatPane', () => {
 
         // Collapsible summary appears; expand it.
         await user.click(await screen.findByText('What changed'));
-        // The added node is listed by its type — clicking selects it on the canvas.
-        await user.click(screen.getByText('button'));
+        // The visible label is the link back to the canvas.
+        await user.click(screen.getByText('Ping'));
         await waitFor(() => expect(ctxRef.current.selectedNodeId).toBe('cmp_newbtn'));
-        // "Undo turn" reuses the shell's single history.undo.
-        await user.click(screen.getByText('Undo turn'));
+        expect(screen.getByText('Selected · Ping')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Clear canvas selection' }));
+        expect(ctxRef.current.selectedNodeId).toBeNull();
+        expect(screen.queryByText('Selected · Ping')).toBeNull();
+        // "Undo change" reuses the shell's single history.undo.
+        await user.click(screen.getByText('Undo change'));
         expect(undoTurn).toHaveBeenCalledTimes(1);
     });
 
@@ -651,7 +586,7 @@ describe('BuilderChatPane', () => {
         expect(ctxRef.current.version).toBe(7);
     });
 
-    it('"Undo turn" retires with the summary — one click, never a second', async () => {
+    it('"Undo change" retires with the summary — one click, never a second', async () => {
         const user = userEvent.setup();
         authFetch.mockResolvedValue(sseResponse([
             sse('draft', { appId: 'app-1', definition: DRAFT, version: 4 }),
@@ -663,12 +598,68 @@ describe('BuilderChatPane', () => {
         await sendMessage('Add a button');
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
         await user.click(await screen.findByText('What changed'));
-        await user.click(screen.getByText('Undo turn'));
+        await user.click(screen.getByText('Undo change'));
 
         expect(undoTurn).toHaveBeenCalledTimes(1);
         // The turn is gone: a second click would eat the user's OWN prior edit.
-        expect(screen.queryByText('Undo turn')).not.toBeInTheDocument();
+        expect(screen.queryByText('Undo change')).not.toBeInTheDocument();
         expect(screen.queryByText('What changed')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['App menu', true],
+        ['Screen order', false],
+        ['Menu and screen order', true],
+    ])('lists %s once and offers only permitted recovery actions', async (title, versions) => {
+        const definition = clone(KITCHEN_SINK);
+        if (title !== 'Screen order') definition.nav = { ...definition.nav, appearance: { width: 244 } };
+        if (title !== 'App menu') definition.screens.reverse();
+        mockAuthFetchStreams(sseResponse([
+            sse('checkpoint', { versionId: 12, summary: 'internal reference' }),
+            sse('draft', { appId: 'app-1', definition, version: 4 }),
+            sse('done', { appId: 'app-1', finalized: true }),
+        ]));
+        const chrome = { commitTurn: vi.fn(), markSaved: vi.fn(), undoTurn: vi.fn(), openVersions: vi.fn() };
+        renderPane({ chrome, rights: { versions } });
+        const user = userEvent.setup();
+        await sendMessage('Adjust the menu');
+        const changes = await screen.findByRole('button', { name: 'What changed' });
+        expect(changes).toHaveAttribute('aria-expanded', 'false');
+        await user.click(changes);
+        const row = screen.getByText(title);
+        expect(row.closest('ul').children).toHaveLength(1);
+        expect(row.closest('button')).toBeNull();
+        expect(screen.queryByText('internal reference')).toBeNull();
+        const history = screen.queryByRole('button', { name: 'Version history' });
+        if (versions) await user.click(history);
+        else expect(history).toBeNull();
+        expect(chrome.openVersions).toHaveBeenCalledTimes(versions ? 1 : 0);
+        const undo = screen.getByRole('button', { name: 'Undo change' });
+        if (title === 'Menu and screen order') {
+            act(() => ctxRef.current.dispatch({ type: 'set_definition', definition: DRAFT }));
+            expect(screen.queryByRole('button', { name: 'Undo change' })).toBeNull();
+            expect(chrome.undoTurn).not.toHaveBeenCalled();
+        } else {
+            await user.click(undo);
+            expect(chrome.undoTurn).toHaveBeenCalledOnce();
+            expect(changes).not.toBeInTheDocument();
+        }
+    });
+
+    it('withdraws undo after a version-only update even when the canvas object is unchanged', async () => {
+        mockAuthFetchStreams(sseResponse([
+            sse('draft', { appId: 'app-1', definition: DRAFT, version: 4 }),
+            sse('done', { appId: 'app-1', finalized: true }),
+        ]));
+        const chrome = renderPane({ chrome: { appId: 'app-1', commitTurn: vi.fn(), markSaved: vi.fn(), undoTurn: vi.fn() } });
+        await sendMessage('Add a button');
+        await userEvent.click(await screen.findByRole('button', { name: 'What changed' }));
+        expect(screen.getByText('Undo change')).toBeVisible();
+        const before = ctxRef.current.definition;
+        act(() => ctxRef.current.dispatch({ type: 'set_version', version: 5 }));
+        expect(ctxRef.current.definition).toBe(before);
+        expect(screen.queryByText('Undo change')).toBeNull();
+        expect(chrome.undoTurn).not.toHaveBeenCalled();
     });
 
     it('asks for the builder tier list, not the direct-chat one', async () => {
@@ -706,11 +697,12 @@ describe('BuilderChatPane', () => {
         expect(chrome.commitTurn).toHaveBeenCalledTimes(1);
         expect(chrome.markSaved).toHaveBeenCalledTimes(1);
         expect(screen.getByText(/You stopped the build/)).toBeInTheDocument();
+        expect(screen.queryByText(/no summary for this request/)).toBeNull();
         expect(screen.getByLabelText('Send')).toBeInTheDocument();
         release();
     });
 
-    it('says what a validation issue means, with the validator wording one click deeper', async () => {
+    it('offers repair for each issue without showing internal diagnostics', async () => {
         authFetch.mockResolvedValue(sseResponse([
             sse('validation_errors', {
                 errors: [{
@@ -729,15 +721,10 @@ describe('BuilderChatPane', () => {
         await sendMessage('Filter the table');
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
 
-        // The plain-English hint leads; the validator's own wording is tucked
-        // behind a disclosure instead of being the headline.
         expect(screen.getByText('Wrap dynamic values as a formula.')).toBeInTheDocument();
-        expect(screen.getByText(/must be a literal/).closest('details')).not.toBeNull();
-        expect(screen.getAllByText('Technical detail').length).toBeGreaterThan(0);
-        // A record with nothing but a code never shows the code as the message —
-        // the code itself stays available as the technical detail.
         expect(screen.getByText('Something here needs attention')).toBeInTheDocument();
-        expect(screen.getByText('prop.required').closest('details')).not.toBeNull();
+        expect(screen.queryByText(/must be a literal|Technical detail|prop\.required/)).toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Fix' })).toHaveLength(2);
     });
 
     it('renders a screenshot the AI took (image SSE event) in the transcript', async () => {
@@ -753,9 +740,8 @@ describe('BuilderChatPane', () => {
         await sendMessage('Check the dashboard');
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
 
-        // The tool chip reads in product language…
-        expect(screen.getByText('Took a screenshot')).toBeInTheDocument();
-        // …and the actual image lands in the transcript with its caption.
+        // The screenshot with its caption replaces the redundant tool row.
+        expect(screen.queryByText('Took a screenshot')).toBeNull();
         const img = screen.getByAltText('Screenshot · Dashboard');
         expect(img).toHaveAttribute('src', 'data:image/png;base64,AAAA');
         expect(screen.getByText('Screenshot · Dashboard')).toBeInTheDocument();

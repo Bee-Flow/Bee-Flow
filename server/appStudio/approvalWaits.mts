@@ -22,6 +22,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { APPROVAL_WRITE_REFUSED, needsUpdate, recoverUpdate } from './approvalCommit.mts';
 import type { ActionRunRow } from '../stores/studioAppData/actionRuns.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -40,6 +41,7 @@ export type ApprovalRow = Obj & {
 /** What the decision side reads and writes; the real stores and services by default, a fake in tests. */
 export type ApprovalWaitDeps = {
     getApproval: (id: string) => Promise<ApprovalRow | null>;
+    getAudit: Parameters<typeof recoverUpdate>[1];
     expire: (approval: ApprovalRow) => Promise<ApprovalRow | null>;
     withdraw: (approval: ApprovalRow, reason: string) => Promise<unknown>;
     resumeWaiting: (kind: string, ref: string, payload: unknown) => Promise<unknown[]>;
@@ -81,14 +83,15 @@ const store = (): Obj & Record<string, (...a: unknown[]) => Promise<never>> => n
 function defaultDeps(): ApprovalWaitDeps {
     return {
         getApproval: (id) => store().getApproval(id),
+        getAudit: (id) => store().getApprovalAudit(id),
         expire: async (approval) => {
             const automationStore = store();
             const flipped = await automationStore.decideApproval(approval.id, { status: 'expired', decidedBy: null });
             if (!flipped) return null;
             await automationStore.appendApprovalAudit({ approvalId: approval.id, decidedBy: null, decision: 'expired', source: 'app' }).catch(() => {});
-            nodeRequire('../automation/approvalEvents').dispatchApprovalDecided(flipped);
             // The hook writes the app's record and, through continueWaitingRuns, continues the run.
-            await nodeRequire('../automation/approvalHooks').runOnDecidedHook(flipped);
+            const hook = await nodeRequire('../automation/approvalHooks').runOnDecidedHook(flipped);
+            nodeRequire('../automation/approvalEvents').dispatchApprovalDecided(flipped, { updateFailed: !!hook?.error });
             return flipped;
         },
         withdraw: (approval, reason) => nodeRequire('../automation/approvalService').withdraw({ approval, deciderId: null, reason, source: 'app' }),
@@ -99,12 +102,17 @@ function defaultDeps(): ApprovalWaitDeps {
 
 const withDeps = (given: Partial<ApprovalWaitDeps>): ApprovalWaitDeps => ({ ...defaultDeps(), ...given });
 
-/** An approval reached a final status: every run that waits for it goes on with the decision. */
-export async function continueWaitingRuns(approval: unknown, given: Partial<ApprovalWaitDeps> = {}): Promise<number> {
-    if (!isAwaitedApproval(approval) || !FINAL.includes(String(approval.status))) return 0;
+function isFinalAwaitedApproval(approval: unknown): approval is ApprovalRow {
+    return isAwaitedApproval(approval) && FINAL.includes(String(approval.status));
+}
+
+/** An approval reached a final status: continue or refuse each waiting run, depending on the write. */
+export async function continueWaitingRuns(approval: unknown, given: Partial<ApprovalWaitDeps> = {}, applied = false): Promise<number> {
+    if (!isFinalAwaitedApproval(approval)) return 0;
     const deps = withDeps(given);
     try {
-        const out = await deps.resumeWaiting(APPROVAL_WAIT, approval.id, decisionOf(approval));
+        const payload = needsUpdate(approval) && !applied ? APPROVAL_WRITE_REFUSED : decisionOf(approval);
+        const out = await deps.resumeWaiting(APPROVAL_WAIT, approval.id, payload);
         return out.filter((r) => isObject(r) && r.ok === true).length;
     } catch (e) {
         deps.log.warn(`[StudioApprovalWait] approval ${approval.id}: the waiting run was not continued (${(e as Error)?.name || 'error'}); the wake job will`);
@@ -113,9 +121,9 @@ export async function continueWaitingRuns(approval: unknown, given: Partial<Appr
 }
 
 /**
- * The wake job reached `row`, a run waiting for an approval whose time is up. True when this
- * continued the run (with the decision there is, or by closing the request as expired); false
- * leaves it to the timer (no such approval: the step then ends as its pause said).
+ * A due approval wait remains with the approval service until it is settled
+ * (including another process's write or an outage). Only an unrelated or missing
+ * request falls back to the timer when this returns false.
  */
 export async function settleDueWait(row: ActionRunRow, given: Partial<ApprovalWaitDeps> = {}): Promise<boolean> {
     if (row.waitKind !== APPROVAL_WAIT || !row.waitRef) return false;
@@ -129,12 +137,15 @@ export async function settleDueWait(row: ActionRunRow, given: Partial<ApprovalWa
             approval = expired ?? await deps.getApproval(row.waitRef);
             if (expired) return true;
         }
-        if (!isAwaitedApproval(approval) || !FINAL.includes(String(approval.status))) return false;
-        await deps.resumeWaiting(APPROVAL_WAIT, approval.id, decisionOf(approval));
+        if (!isFinalAwaitedApproval(approval)) return false;
+        const outcome = await recoverUpdate(approval, deps.getAudit);
+        if (outcome === 'waiting') return true;
+        const payload = outcome === 'ready' ? decisionOf(approval) : APPROVAL_WRITE_REFUSED;
+        await deps.resumeWaiting(APPROVAL_WAIT, approval.id, payload);
         return true;
     } catch (e) {
-        deps.log.warn(`[StudioApprovalWait] run ${row.id}: its approval could not be read (${(e as Error)?.name || 'error'}); the timer ends the wait`);
-        return false;
+        deps.log.warn(`[StudioApprovalWait] run ${row.id}: its approval could not be read (${(e as Error)?.name || 'error'}); retry on the next wake`);
+        return true;
     }
 }
 

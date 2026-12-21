@@ -263,6 +263,18 @@ describe('useActionRunner — call_action', () => {
         for (const fn of [toast.success, toast.error, toast.info]) asMock(fn).mockReset();
     });
 
+    it.each([2, '2'])('enforces input fields before calling the nested step with %j', async (n) => {
+        asMock(authFetch).mockResolvedValue(resp(200, { ok: true, result: {} }));
+        const definition = callDef({
+            main: { kind: 'sequence', steps: [{ kind: 'call_action', actionId: 'calc', params: { n: { kind: 'static', value: n } } }] },
+            calc: { kind: 'sequence', inputShape: { fields: { n: 'number' } }, steps: [{ kind: 'create_record', tableId: 't', values: {} }] },
+        });
+        const { result } = renderHook(() => useActionRunner('app1', definition));
+        await act(async () => { await result.current.runAction('main'); });
+        expect(stepPosts(authFetch)).toHaveLength(n === 2 ? 1 : 0);
+        if (n === 2) expect(bodyOfCall(0).value).toEqual({ n });
+    });
+
     it('spec: a called action\'s server step posts to the ROOT with callPath and params; the result lands in resultVar for a later step', async () => {
         asMock(authFetch).mockResolvedValue(resp(200, { ok: true, result: { double: 4 } }));
         const definition = callDef({

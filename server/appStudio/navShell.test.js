@@ -128,3 +128,110 @@ test('app_set_shell sets keys, keeps the others, and null removes one', async ()
     assert.match((await applyToolCall('app_set_shell', {}, wrap)).error, /Pass at least one/);
     assert.match((await applyToolCall('app_set_shell', { style: 'dock' }, wrap)).error, /Unknown style/);
 });
+
+test('menu appearance is versioned, sparse and constrained in the definition and at the AI boundary', async () => {
+    const { applyToolCall } = require('./builderTools');
+    const wrap = { def: canon(app()).def };
+    const set = args => applyToolCall('app_set_shell', args, wrap);
+    const start = { tone: 'dark', activeBackground: '#008861', showIcons: false, sidebarWidth: 262, radius: 10, mobile: 'bottom' };
+    const configured = await set({ style: 'workspace', appearance: start });
+    assert.deepEqual(configured.nav.appearance, start);
+    assert.deepEqual(errorsOf(wrap.def), []);
+    assert.equal(wrap.def.schemaVersion, 9);
+    const before = structuredClone(wrap.def);
+    for (const bad of [{ fontSize: 10 }, { side: 'above' }, { text: 'var(--app-primary)' }, { radius: 2.5 },
+        { constructor: true }, { showIcons: 1 }, ['sidebar'], { css: 'padding: 20px' }]) {
+        assert.match((await set({ style: 'rail', appearance: bad })).error, /Invalid menu settings/);
+        assert.deepEqual(wrap.def, before);
+        const invalid = { ...before, nav: { style: 'tabs', appearance: bad } };
+        assert.ok(errorsOf(invalid).includes('nav.appearance_invalid @ nav.appearance'));
+        assert.equal(canon(invalid).def.nav, undefined);
+    }
+    const updated = await set({ appearance: { background: '#203244', radius: null } });
+    const { radius: _clear, ...keep } = start;
+    assert.deepEqual(updated.nav.appearance, { ...keep, background: '#203244' });
+    assert.deepEqual(canon(wrap.def).def, wrap.def);
+    assert.deepEqual((await set({ appearance: null })).nav, { style: 'workspace' });
+    assert.equal((await set({ style: null })).nav, null);
+});
+
+test('the assistant can read, restyle and reorder a menu without renaming screens or copying link targets', async () => {
+    const { applyToolCall } = require('./builderTools');
+    const { renderDraftState } = require('./builderPrompt');
+    const wrap = { def: canon(app()).def };
+    const run = (tool, args) => applyToolCall('app_' + tool, args, wrap);
+    const screenId = wrap.def.screens[0].id;
+    const url = 'https://example.org/help';
+    const logo = 'https://example.org/branding.png';
+    await run('set_shell', { items: [{ label: 'Docs', url, icon: 'Book' }, { label: 'Start', screenId }], brand: { logo } });
+    const [docs, home] = wrap.def.nav.items;
+    await run('set_nav_groups', { groups: [{ label: 'Work', screens: [screenId] }] });
+    const update = await run('update_screen', { screenId, menuLabel: '  My work  ', icon: 'Inbox', description: 'Open your work' });
+    assert.equal(update.screen.description, 'Open your work');
+    const reply = await run('set_shell', { brand: { name: 'Team' }, appearance: { side: 'right', density: 'compact' }, items: [
+        { id: home.id, label: 'Start' }, { id: docs.id, label: 'Handbook' },
+    ] });
+    assert.deepEqual(wrap.def.nav.items, [home, { ...docs, label: 'Handbook' }]);
+    assert.deepEqual(wrap.def.nav.brand, { name: 'Team', logo });
+    assert.equal(reply.nav.brand.hasLogo, true);
+    assert.ok(!JSON.stringify(reply).includes('example.org'));
+    assert.deepEqual(wrap.def.nav.groups[0].screens, [screenId]);
+    assert.equal(wrap.def.screens[0].name, 'Home');
+    assert.equal(wrap.def.screens[0].menuLabel, 'My work');
+    const state = renderDraftState(wrap.def);
+    assert.ok(state.includes('menuLabel="My work"') && state.includes('Handbook') && state.includes('compact'));
+    assert.ok(!state.includes(url));
+    for (const [tool, args] of [
+        ['set_theme', { radius: 'sm' }], ['set_nav_groups', { groups: [{ label: 'Work', screens: [screenId] }] }],
+        ['set_nav_groups', { groups: null }],
+    ]) {
+        const response = await run(tool, args);
+        assert.equal(response.error, undefined);
+        assert.ok(!JSON.stringify(response).includes('example.org'));
+        assert.equal(wrap.def.nav.items[1].url, url);
+        assert.equal(wrap.def.nav.brand.logo, logo);
+    }
+    await run('update_screen', { screenId, menuLabel: '', description: '' });
+    assert.ok(!('description' in wrap.def.screens[0]));
+    assert.ok(!('menuLabel' in wrap.def.screens[0]));
+    assert.equal(wrap.def.nav.appearance.side, 'right');
+    assert.deepEqual(errorsOf(wrap.def), []);
+});
+
+test('a menu link has a single destination and a logo uses an approved image source', () => {
+    const { def } = canon(app({ items: [{ label: 'Home', screenId: 'scr_home' }], brand: { logo: 'https://example.org/logo.png' } }));
+    assert.deepEqual(errorsOf(def), []);
+    for (const url of [null, 'https://example.org']) {
+        const changed = structuredClone(def);
+        changed.nav.items[0].url = url;
+        assert.ok(errorsOf(changed).includes('nav.item_invalid @ nav.items[0]'));
+    }
+    for (const logo of ['http://example.org/image', 'https://name@example.org/logo.png', 'https://', 'https://example.org/not a path']) {
+        const changed = structuredClone(def);
+        changed.nav.brand.logo = logo;
+        assert.ok(errorsOf(changed).includes('nav.brand_invalid @ nav.brand'));
+        assert.equal(canon(changed).def.nav.brand, undefined);
+    }
+});
+
+test('editing menu presentation keeps a restricted screen private and wider access still requires its owner', async () => {
+    const { applyToolCall } = require('./builderTools');
+    const { definitionPartReasons } = require('./ownerOnlyChanges.mts');
+    const def = app();
+    def.roles = [{ id: 'manager', name: 'Manager' }];
+    def.screens[1].visibleToRoles = ['manager'];
+    const wrap = { def: canon(def).def };
+    const screen = () => wrap.def.screens[1];
+    const before = structuredClone(screen());
+    const screenId = before.id;
+    const part = 'screen:' + screenId;
+    assert.deepEqual(before.visibleToRoles, ['manager']);
+    const label = await applyToolCall('app_update_screen', { screenId, menuLabel: 'Overview', showInNav: true, description: 'Reports' }, wrap);
+    assert.ok(!label.error, label.error);
+    assert.equal(screen().menuLabel, 'Overview');
+    assert.deepEqual(screen().visibleToRoles, ['manager']);
+    assert.deepEqual(definitionPartReasons(part, before, screen()), []);
+    const wider = await applyToolCall('app_update_screen', { screenId, visibleToRoles: [] }, wrap);
+    assert.ok(!wider.error, wider.error);
+    assert.match(definitionPartReasons(part, before, screen())[0], /roles that did not see it/);
+});

@@ -10,9 +10,10 @@
 
 const { tryEvaluate } = require('../../shared/expr/index.mjs');
 const {
-    findTable, buildServerScope, resolveBinding, resolveValues, coerceRecordId, coerceText,
+    findTable, buildServerScope, resolveBinding, resolveValues, coerceRecordId, coerceText, writeViewer,
 } = require('./shared');
 const log = require('../../telemetry/log');
+const { reviewSnapshot } = require('./approvalWrite.mts');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 const { refuseInTestWorld } = require('../../utils/testWorld.mts');
 
@@ -92,7 +93,7 @@ async function requestApprovalStep(app, model, step, ctx, opts = {}) {
     const rawEscalate = seatOf(step.escalateToUserId, step.escalateToGroupId);
     const escalateTo = (rawEscalate && clocks.escalateAt) ? await validateAssignee(rawEscalate, orgId) : null;
 
-    const attachments = await collectApprovalAttachments(app, step, ctx, scope);
+    const attachments = await collectApprovalAttachments(app, step, ctx, scope, model);
 
 
     // Questions: canonicalize already enforced shape/caps; keep the defensive
@@ -115,7 +116,9 @@ async function requestApprovalStep(app, model, step, ctx, opts = {}) {
         if (!table) return { ok: false, error: 'The onDecided hook points at a table this app does not have' };
         const recordId = coerceRecordId(resolveBinding(step.onDecided.recordId, ctx, scope));
         if (!recordId) return { ok: false, error: 'The onDecided hook could not work out which record to update' };
-        onDecided = { tableId: table.id, recordId, set: step.onDecided.set || {} };
+        const snapshot = await reviewSnapshot({ app, model, table, recordId, viewer: writeViewer(ctx) });
+        if (!snapshot) return { ok: false, error: 'The record to review is unavailable.' };
+        onDecided = { tableId: table.id, recordId, set: step.onDecided.set || {}, ...snapshot };
     }
 
     // Frozen at INSERT: which Solution this decision was made inside. An
@@ -257,17 +260,17 @@ async function resolveApprovalSeats(app, step, ctx, scope, orgId) {
  * @param {ApprovalStepDef} step
  * @param {import('./shared').ExecCtx} ctx
  * @param {import('./shared').ServerScope} scope
+ * @param {unknown} model
  */
-async function collectApprovalAttachments(app, step, ctx, scope) {
+async function collectApprovalAttachments(app, step, ctx, scope, model) {
     // Attachments: studio_attachment descriptors only, each re-verified in the
     // app's OWN owner-scoped ledger (an id is never a capability) and clean.
     if (step.attachments !== undefined && step.attachments !== null) {
         const resolved = resolveBinding(step.attachments, ctx, scope);
         const list = (Array.isArray(resolved) ? resolved : [resolved]).filter(Boolean);
-        const studioAppDataStore = require('../../stores/studioAppDataStore');
         const out = [];
         for (const d of list.slice(0, APP_APPROVAL_MAX_ATTACHMENTS)) {
-            const entry = await verifyAttachment(app, studioAppDataStore, d);
+            const entry = await verifyAttachment(app, d, ctx, model);
             if (entry) out.push(entry);
         }
         return out.length ? out : null;
@@ -300,14 +303,15 @@ function panelSeats(step) {
  * One attachment descriptor checked against the app's own ledger: the file
  * entry of a clean studio_attachment, or null (logged when the file is not clean).
  * @param {AppRef} app
- * @param {typeof import('../../stores/studioAppDataStore')} studioAppDataStore
+ * @param {import('./shared').ExecCtx} ctx
+ * @param {unknown} model
  * @param {{ kind?: unknown, fileId?: unknown, name?: unknown, label?: unknown } | null | undefined} d  one resolved descriptor
  */
-async function verifyAttachment(app, studioAppDataStore, d) {
+async function verifyAttachment(app, d, ctx, model) {
     if (!d || typeof d !== 'object' || d.kind !== 'studio_attachment' || typeof d.fileId !== 'string') return null;
-    const row = await studioAppDataStore.getAttachment(d.fileId, app.id, app.userId).catch((e) => fallback('appStudio/actionExecutor/approvalStep:requestApprovalStep#2', e, null));
+    const row = await require('../actionFileAccess.mts').actionFile(app, d.fileId, ctx, model).catch((e) => fallback('appStudio/actionExecutor/approvalStep:requestApprovalStep#2', e, null));
     if (!row || row.quarantined || !row.scanned) {
-        log.warn(`[ActionExecutor] request_approval attachment ${d.fileId} is not a clean file of app ${app.id} — dropped`);
+        log.warn('[ActionExecutor] approval omitted an unavailable attachment');
         return null;
     }
     return {

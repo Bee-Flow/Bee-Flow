@@ -19,6 +19,7 @@ const {
     COMPONENT_SPECS, COMPONENT_TYPES,
 } = require('../componentSpecs');
 const { validWorkspace } = require('../../shared/appDefinition/localFiles.mjs');
+const { hasFixedFrameProps } = require('../../shared/appDefinition/codeOps.mjs');
 const { valueTypeOf, isCleanValue, isAssetRef } = require('../componentSpecs/valueTypes');
 const { isObject, pickClosestId } = require('./shared');
 const { validateFormula } = require('./formulas');
@@ -271,7 +272,9 @@ function validateNodeLogic(node, path, ctx, spec) {
         else pushE({ code: 'node.logic_invalid', severity: 'error', path: `${path}.${flag}`, message: `${flag} must be a boolean or { kind:"formula", expr }.`, hint: 'Use true/false or a formula binding.' });
     }
     if (node.computed !== undefined) {
-        if (!isObject(node.computed)) {
+        if (hasFixedFrameProps(node.type)) {
+            pushE({ code: 'node.computed_frame', severity: 'error', path: `${path}.computed`, message: 'A formula cannot replace frame settings.', hint: 'Bind dynamic values to the declared inputs instead.' });
+        } else if (!isObject(node.computed)) {
             pushE({ code: 'node.computed_invalid', severity: 'error', path: `${path}.computed`, message: 'computed must be an object map of { propKey: {kind:"formula",expr} }.', hint: 'Map prop keys to formula bindings.' });
         } else {
             for (const [k, v] of Object.entries(node.computed)) {

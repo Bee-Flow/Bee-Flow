@@ -37,7 +37,12 @@ function memoryTestStore() {
             rows.push(row);
             return { test: row, created: true, revisionAdded: true };
         },
-        recordTestStatuses: async (_appId, list) => { for (const s of list) rows.find((r) => r.id === s.id).lastStatus = s.status; },
+        recordTestStatuses: async (_appId, list) => {
+            for (const s of list) {
+                const row = rows.find(r => r.id === s.id && r.revision === s.revision);
+                if (row) Object.assign(row, { lastStatus: s.status, lastRelease: { revision: s.revision, fingerprint: s.release } });
+            }
+        },
     };
 }
 

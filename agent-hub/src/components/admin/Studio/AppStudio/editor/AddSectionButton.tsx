@@ -1,7 +1,8 @@
 import { LayoutTemplate, Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { useAppEditor } from '../state/AppEditorContext';
-import { addScreen, addSection } from '../state/definitionOps';
+import { addSection } from '../state/definitionOps';
+import { useScreenCreator } from './useScreenCreator';
 import { MAX_SECTIONS_PER_SCREEN } from '../state/structureOps';
 import type { RefObject } from 'react';
 import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
@@ -18,17 +19,9 @@ interface AddSectionButtonProps {
  * blank: nothing said what was missing or how to go on. Says so, and makes the first screen with
  * the same op as the "+" in the screen tabs.
  */
-function NoScreens({ definitionRef, onCommit, disabled }: Omit<AddSectionButtonProps, 'screen'>) {
+function NoScreens({ onCommit, disabled }: Pick<AddSectionButtonProps, 'onCommit' | 'disabled'>) {
     const { t } = useTranslation();
-    const { dispatch } = useAppEditor();
-    const add = () => {
-        const def = definitionRef.current;
-        if (!def) return;
-        const { def: next, screenId } = addScreen(def, { name: t('app_studio.screens.default_name', 'Screen {n}', { n: 1 }) });
-        if (!screenId) return;
-        onCommit?.(next);
-        dispatch({ type: 'set_screen', screenId });
-    };
+    const creator = useScreenCreator(onCommit);
     return (
         <div className="flex flex-col items-center gap-3 px-4 py-16 text-center" data-canvas-empty="no-screens">
             <LayoutTemplate className="h-6 w-6 text-[var(--text-tertiary)]" aria-hidden="true" />
@@ -37,13 +30,15 @@ function NoScreens({ definitionRef, onCommit, disabled }: Omit<AddSectionButtonP
             </p>
             <button
                 type="button"
-                onClick={add}
-                disabled={disabled}
+                onClick={creator.add}
+                aria-haspopup={creator.available ? 'dialog' : undefined}
+                disabled={disabled || creator.disabled}
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50"
             >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('studio_editor.canvas.add_first_screen', 'Add a screen')}
             </button>
+            {creator.dialog}
         </div>
     );
 }
@@ -58,7 +53,7 @@ function NoScreens({ definitionRef, onCommit, disabled }: Omit<AddSectionButtonP
 export default function AddSectionButton({ screen, definitionRef, onCommit, disabled }: AddSectionButtonProps) {
     const { t } = useTranslation();
     const { dispatch } = useAppEditor();
-    if (!screen) return <NoScreens definitionRef={definitionRef} onCommit={onCommit} disabled={disabled} />;
+    if (!screen) return <NoScreens onCommit={onCommit} disabled={disabled} />;
     // A code screen is one code component that fills it: a section added there would break it.
     if (screen.kind === 'code') return null;
     const count = (screen.sections || []).length;

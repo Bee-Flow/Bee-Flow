@@ -19,7 +19,7 @@ import { PRIMARY_TEXT } from '../styleResolver.constants';
  * behaviour, which is what the pinned tests assert.
  */
 
-const TAB_CLS = 'inline-flex items-center gap-1.5 px-3 text-sm font-medium self-stretch';
+const TAB_CLS = 'app-menu-tab inline-flex items-center gap-1.5 px-3 text-sm font-medium self-stretch';
 
 function tabStyle(isActive: boolean) {
     return isActive
@@ -154,6 +154,7 @@ export default function NavTabs({ screens, screenId, onNavigate }: NavTabsProps)
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
                         className={TAB_CLS}
+                        data-active={overflowActive || undefined}
                         style={tabStyle(overflowActive)}
                     >
                         <span>{t('studio_apps_runtime.nav.more', 'More')}</span>

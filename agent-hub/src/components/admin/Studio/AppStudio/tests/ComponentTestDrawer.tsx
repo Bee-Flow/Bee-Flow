@@ -10,6 +10,8 @@ import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 import FormField from '@/components/shared/FormField';
+import { useOptionalAppEditor } from '../state/AppEditorContext';
+import { hasVisualComponents } from '../editor/visualIdentity';
 import type { ComponentInfo, DataInfo, TestsApi } from './testsApi';
 import type { PersonaInfo, ScreenInfo } from './screenSpec';
 import { dataKindsOf } from './dataTestForm';
@@ -42,12 +44,15 @@ export function whatCanBeTested(list: { components?: ComponentInfo[]; screens?: 
 /** The kind of a new test, offered when the app can be tested in more than one way. */
 export function KindField({ value, kinds, onChange, disabled }: { value: NewTestKind; kinds: NewTestKind[]; onChange: (v: NewTestKind) => void; disabled?: boolean }) {
     const { t } = useTranslation();
+    const visual = hasVisualComponents(useOptionalAppEditor()?.definition);
     return (
         <FormField label={t('studio_tests.kind_choice', 'Kind of test')}>
             <SegmentedControl
                 value={value}
                 onChange={(v: string) => onChange(kinds.find((k) => k === v) ?? 'action')}
-                options={kinds.map((k) => ({ value: k, label: t(KIND_WORDS[k][0], KIND_WORDS[k][1]) }))}
+                options={kinds.map(k => ({
+                    value: k, label: k === 'component' && visual ? t('app_studio.shell.component', 'Component') : t(KIND_WORDS[k][0], KIND_WORDS[k][1]),
+                }))}
                 size="sm"
                 disabled={disabled}
                 ariaLabel={t('studio_tests.kind_choice', 'Kind of test')}
@@ -80,6 +85,7 @@ function changedForm(form: ComponentForm) {
 
 export function NewComponentTestDrawer({ api, appId, components, disabled, onClose, onCreated, kindField }: NewProps) {
     const { t } = useTranslation();
+    const visual = hasVisualComponents(useOptionalAppEditor()?.definition);
     const save = useSaveTest(api, appId);
     const write = useWrite();
     const [component, setComponent] = useState(components[0]?.name ?? '');
@@ -104,13 +110,14 @@ export function NewComponentTestDrawer({ api, appId, components, disabled, onClo
             open
             size="wide"
             onClose={guard.close}
-            title={t('studio_tests.add_title_component', 'A new test of a code component')}
+            title={visual ? t('studio_component_ui.test', 'Test a component') : t('studio_tests.add_title_component', 'A new test of a code component')}
             footer={<Button variant="primary" onClick={submit} busy={save.isPending} disabled={disabled || !component || !name.trim()}>{t('studio_tests.save', 'Save')}</Button>}
         >
             <div className="flex flex-col gap-4" data-testid="test-detail-new-component">
                 {kindField}
                 <p className="text-xs text-[var(--ui-text-muted)]">
-                    {t('studio_tests.what_a_component_test_covers', 'A component test draws one code component on its own, with the values you give it. Nothing is read from the app and nothing is sent: whatever the component asks for gets the answers of the test.')}
+                    {visual ? t('studio_component_ui.test_help', 'Check the component with sample values. The test uses your sample answers and leaves the app’s data unchanged.')
+                        : t('studio_tests.what_a_component_test_covers', 'A component test draws one code component on its own, with the values you give it. Nothing is read from the app and nothing is sent: whatever the component asks for gets the answers of the test.')}
                 </p>
                 <ComponentField value={component} components={components} disabled={disabled} onChange={(v) => { setComponent(v); setForm({ ...formOf({}), shows: form.shows, viewport: form.viewport }); }} />
                 <NameField value={name} disabled={disabled} onChange={setName} />

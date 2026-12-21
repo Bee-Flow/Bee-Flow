@@ -236,7 +236,7 @@ router.post('/:id/template-upgrade', requireAuth, requireManageApps, validate({ 
  */
 async function buildRuntimeViewer(app, userId, userGroups) {
     const isOwner = app.userId === userId;
-    let roleKey = 'owner';
+    let roleKey = isOwner ? 'owner' : null;
     if (!isOwner) {
         let model = null;
         try {

@@ -92,11 +92,18 @@ async function writableColumns(run: TxRun, table: string): Promise<string[]> {
     return rows.map((r) => String(r.name));
 }
 
+/** A new test starts with fresh submission references. Keep the active rules
+ * and every other internal table intact, including the seed copies. */
+async function clearTestRows(run: TxRun, all: string[]) {
+    const data = all.filter(isDataTable);
+    const clear = all.includes('_bf_submissions') ? [...data, '_bf_submissions'] : data;
+    if (clear.length) await run(`TRUNCATE ${clear.map(quoteIdent).join(', ')}`);
+    return data;
+}
+
 /** Empty every data table of the schema at once. */
 export async function emptyDataTables(run: TxRun): Promise<string[]> {
-    const tables = (await schemaTables(run)).filter(isDataTable);
-    if (tables.length) await run(`TRUNCATE ${tables.map(quoteIdent).join(', ')}`);
-    return tables;
+    return clearTestRows(run, await schemaTables(run));
 }
 
 /**
@@ -120,9 +127,8 @@ export async function makeSeedCopies(run: TxRun): Promise<string[]> {
 export async function restoreFromSeed(run: TxRun): Promise<{ tables: number; rows: number }> {
     const all = await schemaTables(run);
     const seeds = new Set(all.filter(isSeedTable));
-    const data = all.filter(isDataTable);
+    const data = await clearTestRows(run, all);
     if (!data.length) return { tables: 0, rows: 0 };
-    await run(`TRUNCATE ${data.map(quoteIdent).join(', ')}`);
     const keys = await foreignKeys(run);
     const placed = new Set<string>();
     const later: Array<{ table: string; columns: string[] }> = [];

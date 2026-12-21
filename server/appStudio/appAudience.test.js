@@ -142,12 +142,30 @@ test('a first publish stamps the organisation of the groups, or the owner\'s', a
     assert.strictEqual(w.calls.published.length, 0);
 });
 
+test('a first group publication requires fresh membership of its organisation, including membership through another group', async () => {
+    const owner = { id: 'owner', organizationId: 'org2', groups: '["g1"]' };
+    const { calls, deps } = world({ owner });
+    const checked = [];
+    const goLiveGate = async (_, scope) => { checked.push(scope); return { ok: true }; };
+    const input = { app: { ...APP, organizationId: null }, publishing: true, sharedGroups: ['g2'], actorId: 'owner', deps, goLiveGate };
+    assert.strictEqual((await setAppAudience(input)).ok, true);
+    assert.deepStrictEqual(checked, [{ organizationId: 'org1', sharedGroups: ['g2'] }]);
+    owner.groups = '[]';
+    assert.strictEqual((await setAppAudience(input)).status, 403);
+    assert.strictEqual((await setAppAudience({ ...input, sharedGroups: [''] })).status, 400);
+    assert.strictEqual((await setAppAudience({ ...input, sharedGroups: undefined, app: { ...input.app, sharedGroups: ['g1'] } })).status, 403);
+    assert.deepStrictEqual([calls.published.length, calls.audits.length, checked.length], [1, 1, 1]);
+});
+
 test('an explicit organisation is stamped as given (a stage operator\'s call)', async () => {
-    const { calls, deps } = world({ managed: STAGE });
+    const { calls, deps } = world({ managed: STAGE, owner: { id: 'owner', organizationId: 'org2' } });
     const app = { ...APP, organizationId: null, projectId: 'stage_prd' };
     const out = await setAppAudience({ app, publishing: true, sharedGroups: ['g1'], organizationId: 'org1', actorId: 'operator', deps });
     assert.strictEqual(out.ok, true);
     assert.deepStrictEqual(calls.audience[0][2], { isPublished: true, sharedGroups: ['g1'], organizationId: 'org1' });
+    const stale = await setAppAudience({ app, publishing: true, actorId: 'owner', expectedFingerprint: 'a'.repeat(64), deps });
+    assert.strictEqual(stale.body.code, 'golive.release_changed');
+    assert.strictEqual(calls.audience.length, 1);
 });
 
 test('a group refusal keeps its 4xx, a store that wrote nothing is a 500, and neither is audited', async () => {

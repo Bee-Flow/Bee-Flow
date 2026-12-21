@@ -41,6 +41,7 @@ function twinModelSaver(): TwinDeps['saveModel'] {
     const dbStore = () => nodeRequire('../../stores/studioAppDbStore') as { applyMigration: (...a: unknown[]) => Promise<unknown>; withAppDataTransaction?: (fn: unknown, core: unknown) => Promise<unknown>; forgetTimeZone?: (id: string) => void };
     const rows = nodeRequire('../../stores/studioAppData/rowCounts') as { recountRows: (...a: unknown[]) => Promise<unknown> };
     const { saveDataModel } = dataModel.makeDataModelSaver({
+        twin: true,
         getClient: () => db.getClient(),
         ready: () => (nodeRequire('../../stores/studioAppDataStore') as { ready: Promise<unknown> }).ready,
         applyMigration: (...a: unknown[]) => dbStore().applyMigration(...a),

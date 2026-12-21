@@ -41,6 +41,9 @@
 import { createRequire } from 'node:module';
 import { applyFieldRules } from '../../core/dataEngine/fieldRules.mts';
 import { hasDeleteRules } from './cascadeDelete.mts';
+import { hashDefinition } from '../../core/packaging/definitionHash.mts';
+import { withRecordUploads } from '../recordUploads.mts';
+import { asWriter, reviewOf } from '../../stores/lib/businessRules/actor.mts';
 import { execSegments } from './recordWriteExec.mts';
 import type { Segment } from './recordWriteExec.mts';
 
@@ -141,6 +144,23 @@ const label = (i: number, kind: string): string => `Step ${i + 1} of the transac
 
 type Refusal = ReturnType<typeof refuse>;
 
+function submissionKey(d: Deps, step: Obj, ctx: Obj): string | Refusal | undefined {
+    if (step.idempotencyKey === undefined) return;
+    const raw = d.shared.resolveBinding(step.idempotencyKey, ctx, d.shared.buildServerScope(ctx));
+    const key = typeof raw === 'string' ? raw.trim() : Number.isFinite(raw) ? String(raw) : '';
+    if (!key || key.length > 200) return refuse('Give this submission a reference of 1–200 characters. Nothing was saved.', 'transaction_key_invalid');
+    const viewer = d.shared.writeViewer(ctx);
+    // Persist only a digest. A key belongs to a single app, actor and action.
+    return hashDefinition([viewer.id ?? null, ctx.actionId ?? null, key]);
+}
+
+/** A blank filter on a legacy transaction may be a no-op. A keyed submission
+ * must either record all its writes and its receipt or stop the sequence. */
+function refusedSubmission(operation: string | undefined, plan: Planned[]) {
+    if (!operation || (plan.length && plan.every(p => p.statement))) return;
+    return refuse('A submission needs a write for every step. Check the filter values. Nothing was saved.', 'transaction_invalid');
+}
+
 /** The child's table, or why it cannot take part. */
 function tableFor(d: Deps, model: unknown, child: Obj, i: number, kind: string): { table: Table } | Refusal {
     const table = d.shared.findTable(model, child.tableId);
@@ -213,10 +233,11 @@ function planFilterChild(d: Deps, c: FilterChild): Planned | Refusal {
     }
     const access = d.rls.compileAccessFilter(c.table, role, c.viewer, op);
     const limit = d.bulk.clampBulkLimit(c.child.limit);
-    const compiled = op === 'update'
-        ? d.bulk.compileUpdateMatching(c.table, applyFieldRules(c.table, d.shared.resolveValues(c.child.values, c.ctx, c.scope), { op: 'update', role }), strict.filters, access, { limit })
+    const values = op === 'update' ? applyFieldRules(c.table, d.shared.resolveValues(c.child.values, c.ctx, c.scope), { op: 'update', role }) : undefined;
+    const compiled = values
+        ? d.bulk.compileUpdateMatching(c.table, values, strict.filters, access, { limit })
         : d.bulk.compileDeleteMatching(c.table, strict.filters, access, { limit });
-    return { ...base, statement: { sql: compiled.sql, params: compiled.params }, result: { changed: 0 } };
+    return { ...base, values, statement: { sql: compiled.sql, params: compiled.params }, result: { changed: 0 } };
 }
 
 /** Every child planned in order, with resultVars accumulating; or the first refusal. */
@@ -247,6 +268,7 @@ async function assertQuotas(d: Deps, app: App, plan: Planned[]): Promise<void> {
 /** The batch failed: name the child, and say that nothing was kept. */
 function rolledBack(d: Deps, e: unknown, plan: Planned[], step: Obj): Refusal | ReturnType<Deps['describeStepError']> {
     const err = e as { code?: unknown; statementIndex?: unknown };
+    if (err?.code === 'transaction_duplicate') return refuse('This submission was already saved. No steps ran again.', 'transaction_duplicate');
     if (err && err.code === 'batch_no_rows' && Number.isInteger(err.statementIndex)) {
         // The batch counts only the children that compiled to a statement.
         const ran = plan.filter((x) => x.statement);
@@ -314,18 +336,26 @@ async function deriveAfter(d: Deps, app: App, model: unknown, plan: Planned[]): 
 export async function transactionStep(app: App, model: unknown, step: Obj, ctx: Obj = {}, deps?: Partial<Deps>): Promise<Obj> {
     const d: Deps = { ...defaultDeps(), ...(deps ?? {}) };
     const children = Array.isArray(step.steps) ? step.steps : [];
-    if (!children.length) return { ok: true, result: { results: [], vars: {}, count: 0 } };
+    if (!children.length && step.idempotencyKey === undefined) return { ok: true, result: { results: [], vars: {}, count: 0 } };
     if (children.length > MAX_TRANSACTION_STEPS) {
         return refuse(`A transaction holds at most ${MAX_TRANSACTION_STEPS} steps; this one has ${children.length}. Nothing was saved.`, 'transaction_too_many');
     }
+    const operation = submissionKey(d, step, ctx);
+    if (typeof operation === 'object') return operation;
     const planned = planAll(d, app, model, children, ctx);
     if ('ok' in planned) return planned;
     const { plan, vars } = planned;
+    const invalid = refusedSubmission(operation, plan);
+    if (invalid) return invalid;
     await assertQuotas(d, app, plan);
     const ran = plan.filter((p) => p.statement);
     let outcomes: unknown[];
     try {
-        outcomes = ran.length ? await d.execSegments(d.db, app, segmentsOf(ran), { source: ctx.writeSource, viewer: d.shared.writeViewer(ctx) }) : [];
+        const viewer = d.shared.writeViewer(ctx);
+        const reviews = ran.flatMap(p => reviewOf(p.table, p.result.id, p.expectedUpdatedAt));
+        outcomes = ran.length ? await withRecordUploads(app, { model, viewer }, ran, () =>
+            asWriter(app.id, viewer, reviews, () =>
+                d.execSegments(d.db, app, segmentsOf(ran), { source: ctx.writeSource, viewer }), { operation })) : [];
     } catch (e) {
         return rolledBack(d, e, plan, step);
     }

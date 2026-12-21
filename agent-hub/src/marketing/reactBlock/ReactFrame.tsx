@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { usePortalRoot } from '@/components/shared/portalRoot';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { buildReactFrameDoc, buildSealedOuterDoc, SEALED_FRAME_SANDBOX, type FrameMode, type FramePolicy } from './frameDoc';
 import type { BlockProps } from './blockProps';
@@ -57,6 +58,12 @@ export interface ReactFrameProps {
     onFrameEvent?: (data: Record<string, unknown>) => boolean | void | Promise<boolean | void>;
     /** Fill the parent's height instead of following the content (a fixed box). */
     fill?: boolean;
+    /** An auto-height app can style its contents in vh. Bound the feedback to one viewport. */
+    limitToViewport?: boolean;
+    /** Editor projects keep the sealed document across compatible changes. */
+    refresh?: { retry: number; loading?: boolean };
+    /** Switching a project route invalidates replies to the previous placement. */
+    placement?: string;
     /**
      * Sealed only: the frame's console.error / console.warn lines (`bf-react-log`, untrusted
      * text). Given, the frame forwards them; left out (every browser), it keeps them.
@@ -74,12 +81,12 @@ export interface ReactFrameProps {
      */
     onFrameCall?: (data: Record<string, unknown>) => Promise<{ id: number; reply: { ok: true; value: unknown } | { ok: false; error: { code: string } } } | null>;
     /** Sealed only: what a code component reads of the app (`bf-state`), posted on load and on every change. */
-    frameState?: { vars: Record<string, unknown>; strings: Record<string, string> } | null;
+    frameState?: { vars: Record<string, unknown>; strings: Record<string, string>; route?: Record<string, string | number> } | null;
 }
 
 type FrameMessage = { type?: unknown; height?: unknown } & Record<string, unknown>;
 
-type DrawInput = { type: 'bf-react-props'; props: BlockProps } | { type: 'bf-react-fonts'; css: string };
+type DrawInput = { type: 'bf-project-update'; compiled: string; force: boolean; attempt: number } | { type: 'bf-react-props'; props: BlockProps } | { type: 'bf-react-fonts'; css: string };
 
 function postInput(frame: HTMLIFrameElement | null, input: DrawInput): void {
     // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- sandboxed srcDoc frame has an opaque origin, so '*' is the only target that reaches it; only public content or a sealed block's inputs and fonts available to the viewer go to this element's own frame
@@ -125,7 +132,7 @@ async function answerCall(frame: HTMLIFrameElement, data: FrameMessage, handler:
 function postState(frame: HTMLIFrameElement | null, state: ReactFrameProps['frameState']): void {
     if (!state) return;
     // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the sealed frame has an opaque origin; the state holds the variables and texts this instance declared
-    frame?.contentWindow?.postMessage({ type: 'bf-state', vars: state.vars, strings: state.strings }, '*');
+    frame?.contentWindow?.postMessage({ type: 'bf-state', vars: state.vars, strings: state.strings, ...(state.route ? { route: state.route } : {}) }, '*');
 }
 
 type Notices = Pick<ReactFrameProps, 'onFrameLog' | 'onFrameDraw'>;
@@ -165,10 +172,10 @@ function useLatest<T>(value: T) {
 }
 
 /** The latest state for a code component's frame, posted whenever it changes; the ref for the load handler. */
-function useFrameState(frameRef: RefObject<HTMLIFrameElement | null>, sealed: boolean, frameState: ReactFrameProps['frameState']) {
+function useFrameState(frameRef: RefObject<HTMLIFrameElement | null>, sealed: boolean, frameState: ReactFrameProps['frameState'], blocked: boolean) {
     const stateJson = frameState ? JSON.stringify(frameState) : '';
     const latest = useLatest(frameState);
-    useEffect(() => { if (sealed && stateJson) postState(frameRef.current, latest.current); }, [frameRef, sealed, stateJson, latest]);
+    useEffect(() => { if (sealed && !blocked && stateJson) postState(frameRef.current, latest.current); }, [frameRef, sealed, stateJson, latest, blocked]);
     return latest;
 }
 
@@ -192,51 +199,24 @@ function reportedHeight(data: FrameMessage): number | null {
     return Math.min(Math.ceil(h), MAX_FRAME_HEIGHT);
 }
 
-export default function ReactFrame({ runtime, compiled, css, theme, fontCss, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false, onFrameLog, onFrameDraw, onFrameCall, frameState = null }: ReactFrameProps) {
-    const sealed = policy === 'sealed';
-    const log = sealed && Boolean(onFrameLog);
+type BridgeProps = Pick<ReactFrameProps, 'onFrameEvent' | 'onFrameCall' | 'onFrameLog' | 'onFrameDraw' | 'minHeight' | 'compiled' | 'placement'>
+    & { srcDoc?: string; sealed: boolean; blocked: boolean };
+
+function useFrameBridge(frameRef: RefObject<HTMLIFrameElement | null>, params: BridgeProps) {
+    const { onFrameEvent, onFrameCall, onFrameLog, onFrameDraw, minHeight, compiled, placement, srcDoc, sealed, blocked } = params;
     const notices = useRef<Notices>({ onFrameLog, onFrameDraw });
     useEffect(() => { notices.current = { onFrameLog, onFrameDraw }; }, [onFrameLog, onFrameDraw]);
-    const frameRef = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(minHeight);
 
-    // One JSON string per distinct set of props: a parent that hands a new
-    // object with the same values posts nothing and rebuilds nothing.
-    const propsJson = JSON.stringify(props ?? {});
-    const currentProps = useMemo(() => JSON.parse(propsJson) as BlockProps, [propsJson]);
-    const latestProps = useLatest(currentProps);
-
-    // The props the document is built with: the ones current when the
-    // document last had to be rebuilt, not every later edit.
-    const [docProps, setDocProps] = useState(currentProps);
-    useAdjustOnChange([runtime, compiled, css, theme, mode, lang, policy, log], () => setDocProps(currentProps));
-    const srcDoc = useMemo(
-        () => {
-            if (runtime === null) return undefined;
-            const doc = buildReactFrameDoc({ runtime, compiled, css, theme, props: docProps, mode, lang, policy, log });
-            // Sealed: the component's frame sits inside an outer frame whose policy it cannot navigate past (frameDoc.ts).
-            return policy === 'sealed' ? buildSealedOuterDoc(doc, title) : doc;
-        },
-        [runtime, compiled, css, theme, docProps, mode, lang, policy, title, log],
-    );
-    const docKey = useDocKey(srcDoc, sealed);
     const onEvent = useLatest(onFrameEvent);
-    const onCall = useLatest(onFrameCall);
-    const latestState = useFrameState(frameRef, sealed, frameState);
-    const replayFonts = useFrameFonts(frameRef, sealed ? fontCss : undefined);
+    const onCall = useLatest(blocked ? undefined : onFrameCall);
     // Which document the frame holds: an answer goes only to the document whose event it answers.
     const docGeneration = useRef(0);
-    useEffect(() => { docGeneration.current += 1; }, [srcDoc]);
-
-    useEffect(() => {
-        if (srcDoc === undefined || currentProps === docProps) return;
-        postInput(frameRef.current, { type: 'bf-react-props', props: currentProps });
-    }, [currentProps, docProps, srcDoc]);
-
+    useEffect(() => { docGeneration.current += 1; }, [srcDoc, compiled, placement, blocked]);
     useEffect(() => {
         const onMessage = (e: MessageEvent) => {
             const frame = frameRef.current;
-            if (!frame || e.source !== frame.contentWindow) return;
+            if (!frame?.contentWindow || e.source !== frame.contentWindow) return;
             const data = (e.data && typeof e.data === 'object' ? e.data : {}) as FrameMessage;
             if (isNotice(data)) {
                 if (sealed) forwardNotice(data, notices.current);
@@ -255,31 +235,127 @@ export default function ReactFrame({ runtime, compiled, css, theme, fontCss, pro
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [sealed, onCall, onEvent]);
+    }, [sealed, onCall, onEvent, frameRef]);
+
+    return height;
+}
+
+type Refresh = Pick<ReactFrameProps, 'compiled' | 'refresh' | 'onFrameEvent'> & { hot: boolean; docKey: number; moduleText: string };
+type Attempt = { id: number; force: boolean; status: 'ready' | 'applying' | 'paused' };
+
+function refreshResult(data: FrameMessage, attempt: Attempt): Attempt['status'] | null {
+    if (attempt.status !== 'applying' || !data.value || typeof data.value !== 'object') return null;
+    const value = data.value as Record<string, unknown>;
+    if (value.attempt !== attempt.id) return null;
+    if (value.state === 'applied') return 'ready';
+    return value.state === 'pending' || value.state === 'failed' ? 'paused' : null;
+}
+
+/** Hold the next revision's inputs on the host until that update has been applied.
+ * A deferred or failed attempt stays paused until another update or an explicit retry. */
+function useEditorRefresh({ hot, docKey, moduleText, compiled, refresh, onFrameEvent }: Refresh) {
+    const [attempt, setAttempt] = useState<Attempt>({ id: 0, force: false, status: 'ready' });
+    const retry = refresh?.retry;
+    useAdjustOnChange([compiled, docKey, retry] as const, ([, previousDoc, previousRetry]) => {
+        if (!hot) return;
+        const fresh = docKey !== previousDoc && compiled === moduleText;
+        setAttempt(old => ({ id: old.id + 1, force: retry !== previousRetry, status: fresh ? 'ready' : 'applying' }));
+    });
+    const loading = refresh?.loading;
+    const blocked = hot && (loading || attempt.status !== 'ready');
+    const update = useMemo(() => hot && !loading && attempt.status === 'applying'
+        ? { type: 'bf-project-update' as const, compiled, force: attempt.force, attempt: attempt.id }
+        : null, [hot, loading, attempt, compiled]);
+    const onEvent = (data: FrameMessage) => {
+        if (hot && data.event === 'studio.refresh') {
+            const status = refreshResult(data, attempt);
+            if (!status) return;
+            setAttempt(current => current === attempt ? { ...current, status } : current);
+        } else if (blocked) return;
+        return onFrameEvent?.(data);
+    };
+    return { blocked, update, onEvent };
+}
+
+function framePolicy(sealed: boolean) {
+    return sealed
+        ? { sandbox: SEALED_FRAME_SANDBOX, referrerPolicy: 'no-referrer' as const, allow: '' }
+        : { sandbox: FRAME_SANDBOX, loading: 'lazy' as const };
+}
+
+function frameSizing(fill: boolean, limitToViewport: boolean) {
+    return fill ? ' h-full' : limitToViewport ? ' max-h-dvh' : '';
+}
+
+function useDevicePortal() {
+    const portal = usePortalRoot()?.ownerDocument;
+    const container = portal && portal !== document ? portal.defaultView?.frameElement : null;
+    return !!container && container.ownerDocument === document && container.hasAttribute('data-studio-device');
+}
+
+export default function ReactFrame({ runtime, compiled, css, theme, fontCss, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false, limitToViewport = false, onFrameLog, onFrameDraw, onFrameCall, frameState = null, refresh, placement }: ReactFrameProps) {
+    const sealed = policy === 'sealed';
+    const hot = sealed && refresh !== undefined;
+    const log = sealed && (hot || Boolean(onFrameLog));
+    const [initialModule] = useState(compiled);
+    const moduleText = hot ? initialModule : compiled;
+    const frameRef = useRef<HTMLIFrameElement>(null);
+    const inDevice = useDevicePortal();
+
+    // One JSON string per distinct set of props: a parent that hands a new
+    // object with the same values posts nothing and rebuilds nothing.
+    const propsJson = JSON.stringify(props ?? {});
+    const currentProps = useMemo(() => JSON.parse(propsJson) as BlockProps, [propsJson]);
+    const latestProps = useLatest(currentProps);
+
+    // The props the document is built with: the ones current when the
+    // document last had to be rebuilt, not every later edit.
+    const [docProps, setDocProps] = useState(currentProps);
+    useAdjustOnChange([runtime, moduleText, css, theme, mode, lang, policy, log], () => setDocProps(currentProps));
+    const srcDoc = useMemo(
+        () => {
+            if (runtime === null) return undefined;
+            const doc = buildReactFrameDoc({ runtime, compiled: moduleText, css, theme, props: docProps, mode, lang, policy, log });
+            // Sealed: the component's frame sits inside an outer frame whose policy it cannot navigate past (frameDoc.ts).
+            return policy === 'sealed' ? buildSealedOuterDoc(doc, title, inDevice) : doc;
+        },
+        [runtime, moduleText, css, theme, docProps, mode, lang, policy, title, log, inDevice],
+    );
+    const docKey = useDocKey(srcDoc, sealed);
+    const { blocked, update, onEvent } = useEditorRefresh({ hot, docKey, moduleText, compiled, refresh, onFrameEvent });
+    const height = useFrameBridge(frameRef, { onFrameEvent: onEvent, onFrameCall, onFrameLog, onFrameDraw, minHeight, compiled, placement, srcDoc, sealed, blocked });
+    useEffect(() => { if (update && srcDoc) postInput(frameRef.current, update); }, [update, srcDoc]);
+    const latestState = useFrameState(frameRef, sealed, frameState, blocked);
+    const replayFonts = useFrameFonts(frameRef, sealed ? fontCss : undefined);
+    useEffect(() => {
+        // A paused hot update holds incoming settings until the maker accepts the change.
+        if (blocked || srcDoc === undefined || (!hot && currentProps === docProps)) return;
+        postInput(frameRef.current, { type: 'bf-react-props', props: currentProps });
+    }, [blocked, currentProps, docProps, srcDoc, hot, refresh?.retry]);
 
     // Props edited while the new document was loading were posted to the old
     // one; send the latest once the frame is up. A sealed document holds no
     // props at all: it always gets them here.
     const onLoad = () => {
         replayFonts();
-        if (sealed || latestProps.current !== docProps) postInput(frameRef.current, { type: 'bf-react-props', props: latestProps.current });
+        if (update) postInput(frameRef.current, update);
+        if (blocked) return;
         if (sealed) postState(frameRef.current, latestState.current);
+        if (sealed || latestProps.current !== docProps) postInput(frameRef.current, { type: 'bf-react-props', props: latestProps.current });
     };
 
+    const sizing = frameSizing(fill, limitToViewport);
     return (
         <iframe
             key={docKey}
             ref={frameRef}
             srcDoc={srcDoc}
             title={title}
-            sandbox={sealed ? SEALED_FRAME_SANDBOX : FRAME_SANDBOX}
+            {...framePolicy(sealed)}
             data-cms-frame="react"
-            loading={sealed ? undefined : 'lazy'}
             height={fill ? undefined : height}
             onLoad={onLoad}
-            referrerPolicy={sealed ? 'no-referrer' : undefined}
-            allow={sealed ? '' : undefined}
-            className={`w-[100%] [border:none] [display:block] [overflow:hidden] [background:transparent]${fill ? ' h-full' : ''}`}
+            className={`w-[100%] [border:none] [display:block] [overflow:hidden] [background:transparent]${sizing}`}
         />
     );
 }

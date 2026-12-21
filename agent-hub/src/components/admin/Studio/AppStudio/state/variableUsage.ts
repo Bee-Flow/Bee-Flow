@@ -135,6 +135,14 @@ export function collectVariableUsage(def: AppDefinition | null | undefined): Var
                 addFlagReads(node.visible, { ...at, kind: 'visibleWhen', label: 'when it is shown' });
                 addFlagReads(node.readOnly, { ...at, kind: 'readOnly', label: 'when it is read-only' });
 
+                // The runtime reads the mapped variable, even when the component uses
+                // a different local name or only accesses it inside a React hook.
+                if (node.type === 'code_component' && isObject(node.props?.vars)) {
+                    for (const ref of Object.values(node.props.vars)) {
+                        if (typeof ref === 'string') add(reads, ref, { ...at, kind: 'prop', label: 'a setting' });
+                    }
+                }
+
                 // A filter bar owns the reserved `filters` name.
                 if (node.type === 'filter_bar' && Array.isArray(node.props?.fields) && node.props.fields.length) {
                     add(writes, 'filters', { ...at, kind: 'filter_bar', label: 'the filter bar' });

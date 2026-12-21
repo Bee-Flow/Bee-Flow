@@ -47,7 +47,8 @@ const BUILD_OF_REFUSAL: Readonly<Record<string, BuildState>> = Object.freeze({ '
 
 export async function buildStateOf(app: GateApp, def: unknown, gate?: (input: { appId: string; ownerId: string; def: unknown }) => Promise<{ body: { code: string } } | null>): Promise<BuildState> {
     const refusalOf = gate ?? (nodeRequire('../code/publishGate.mts') as typeof import('../code/publishGate.mts')).codeBuildRefusal;
-    const out = await refusalOf({ appId: app.id, ownerId: app.userId, def });
+    const context = { appId: app.id, ownerId: app.userId, orgId: app.organizationId ?? undefined, def };
+    const out = await refusalOf(context);
     if (!out) return null;
     return BUILD_OF_REFUSAL[out.body.code] ?? 'red';
 }
@@ -58,6 +59,3 @@ export async function previousReportOf(reportId: string | null | undefined, appI
     const row = await deps.reports().getReport(appId, reportId);
     return row ? row.report : null;
 }
-
-/** An optional hash reader of the deps (test data, baselines), or null without one. */
-export const hashOf = (read: ((appId: string) => Promise<string | null>) | undefined, appId: string): Promise<string | null> | null => (read ? read(appId) : null);

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NOT_BATCHED, queueRead, unwrapReadResult } from '@/api/dataBatchClient';
 import { pageOf } from '../pagination';
 import type { RuntimeValue } from '../RuntimeContext';
@@ -6,6 +6,7 @@ import { stableStringify } from '../resolveBinding.helpers';
 import { contextFor, type ReportFilter } from '../reportClauses';
 import { createBroker, type Broker, type BrokerLimits, type BrokerPorts, type MeasuresAnswer, type RecordsPage, type RecordsRead, type Reply } from './capabilityBroker';
 import { kindOfReply, pinnedBuild, reportCodeError } from './codeErrorReport';
+import { acceptsValue, projectRouteParams } from '@shared/appDefinition/valueShape.mts';
 import { actionResult } from './actionResult';
 import { createFakeBroker, fakeVars } from './fakeBroker';
 import { headlessCalls, headlessCode } from './headlessCode';
@@ -116,16 +117,18 @@ export function frameVars(decl: unknown, props: unknown, vars: unknown): Obj {
     const declared = own(decl, 'vars');
     for (const [name, target] of Object.entries(isObj(own(props, 'vars')) ? own(props, 'vars') as Obj : {})) {
         if (!isObj(own(declared, name)) || typeof target !== 'string' || !target) continue;
-        out[name] = own(vars, target) ?? null;
+        const value = own(vars, target) ?? null;
+        const type = own(own(declared, name), 'type');
+        out[name] = !type || acceptsValue(type, value) ? value : null;
     }
     return out;
 }
 
 const DENIED: Reply = { ok: false, error: { code: 'denied' } };
 
-interface CodeBrokerInput { appId: string; name: string; props: unknown; runtime: RuntimeValue }
+interface CodeBrokerInput { appId: string; name: string; props: unknown; runtime: RuntimeValue; placement?: string }
 
-export function useCodeBroker({ appId, name, props, runtime }: CodeBrokerInput) {
+export function useCodeBroker({ appId, name, props, runtime, placement }: CodeBrokerInput) {
     const live = useRef(runtime);
     useLayoutEffect(() => { live.current = runtime; });
     const decl = own(runtime.appCodeComponents, name);
@@ -134,24 +137,35 @@ export function useCodeBroker({ appId, name, props, runtime }: CodeBrokerInput) 
     const broker = useRef<Broker | null>(null);
     // Drawn on its own in the headless renderer (./headlessCode.ts): the fake broker answers from the mocks.
     const headless = headlessCode();
+    const [draw, setDraw] = useState<{ headless: typeof headless; decl: unknown; vars: Obj } | null>(null);
     useLayoutEffect(() => {
         broker.current = headless
-            ? createFakeBroker({ decl, mocks: headless.mocks, calls: headlessCalls() })
+            ? createFakeBroker({
+                decl, mocks: headless.mocks, calls: headlessCalls(),
+                onVars: (vars) => setDraw({ headless, decl, vars }),
+            })
             : createBroker({ decl, props, limits, ports: runtimePorts(appId, () => live.current) });
     }, [decl, props, limits, appId, headless]);
     const editing = runtime.mode === 'edit';
     const buildId = pinnedBuild(runtime.appCode);
     const onFrameCall = useCallback(async (data: Obj) => {
-        if (!editing && broker.current) {
-            const answer = await broker.current.handle(data);
+        if (!editing && broker.current && (!placement || own(data, 'placement') === placement)) {
+            // The placement scopes the relay envelope. Keep the operation schema strict.
+            const { placement: _verified, ...operation } = data;
+            const answer = await broker.current.handle(placement ? operation : data);
             const kind = answer && !answer.reply.ok ? kindOfReply(answer.reply.error.code) : null;
             if (kind) reportCodeError(appId, { component: name, buildId, kind });
             return answer;
         }
         const id = own(data, 'id');
         return own(data, 'type') === 'bf-call' && typeof id === 'number' ? { id, reply: DENIED } : null;
-    }, [editing, appId, name, buildId]);
-    const varsJson = JSON.stringify(headless ? fakeVars(decl, headless.mocks) : frameVars(decl, props, runtime.scope.vars));
-    const frameState = useMemo(() => ({ vars: JSON.parse(varsJson) as Obj, strings: {} }), [varsJson]);
+    }, [editing, appId, name, buildId, placement]);
+    const mockVars = headless && draw?.headless === headless && draw.decl === decl ? draw.vars : null;
+    const varsJson = JSON.stringify(headless ? mockVars ?? fakeVars(decl, headless.mocks) : frameVars(decl, props, runtime.scope.vars));
+    const route = useMemo(() => {
+        const params = own(decl, 'routeParams');
+        return isObj(params) ? projectRouteParams(params, own(runtime.scope.screen, 'params')) : undefined;
+    }, [decl, runtime.scope.screen]);
+    const frameState = useMemo(() => ({ vars: JSON.parse(varsJson) as Obj, strings: {}, ...(route ? { route } : {}) }), [varsJson, route]);
     return { onFrameCall, frameState };
 }

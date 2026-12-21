@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2264 operations. */
+/** 2265 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5837,6 +5837,10 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/{id}/code/artifacts/{digest}': Op<{ id: string | number; digest: string | number }>;
     'POST /api/studio-apps/{id}/code/build': Op<{ id: string | number }, UndeclaredQuery, {
+        create?: {
+            label: string;
+            name: string;
+        };
         libraries?: Record<string, string>;
     }>;
     'POST /api/studio-apps/{id}/code/check-model': Op<{ id: string | number }, UndeclaredQuery, {
@@ -6182,16 +6186,22 @@ export interface ApiOperations {
         versionId: string;
     }>;
     'GET /api/studio-apps/{id}/export': Op<{ id: string | number }>;
-    'GET /api/studio-apps/{id}/golive': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/golive': Op<{ id: string | number }, {
+        sharedGroups?: string;
+    }>;
     'POST /api/studio-apps/{id}/golive/approval': Op<{ id: string | number }, UndeclaredQuery, {
+        fingerprint?: string;
         keys: Array<string>;
         model?: Record<string, unknown>;
+        sharedGroups?: Array<string>;
         versionId?: string;
     }>;
     'PUT /api/studio-apps/{id}/golive/policy': Op<{ id: string | number }, UndeclaredQuery, {
         policy: 'off' | 'warn' | 'block' | null;
     }>;
-    'POST /api/studio-apps/{id}/golive/run': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/golive/run': Op<{ id: string | number }, UndeclaredQuery, {
+        sharedGroups?: Array<string>;
+    }>;
     'GET /api/studio-apps/{id}/golive/waiting': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }, UndeclaredQuery, {
@@ -6233,6 +6243,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/public-pages': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'DELETE /api/studio-apps/{id}/public-pages/{token}': Op<{ id: string | number; token: string | number }>;
     'PATCH /api/studio-apps/{id}/publish': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedFingerprint?: string;
         goLiveAcks?: Array<string>;
         isPublished: boolean;
         removedNameReasons?: Array<{
@@ -6263,6 +6274,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/runtime/connectors/{connectorId}/refresh': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/schema': Op<{ id: string | number }>;
     'PUT /api/studio-apps/{id}/schema': Op<{ id: string | number }, UndeclaredQuery, {
+        activateBusinessRules?: boolean;
         dryRun?: boolean;
         expectedVersion?: number | null;
         goLiveAcks?: Array<string>;
@@ -6336,7 +6348,9 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/versions/{versionId}/republish': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, {
         goLiveAcks?: Array<string>;
     }>;
-    'POST /api/studio-apps/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, {
+        expectedVersion?: number;
+    }>;
     'GET /api/studio-apps/{id}/warehouse': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/warehouse/activity': Op<{ id: string | number }, {
         before?: string;
@@ -6645,8 +6659,14 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-code-admin/vendors': Op;
     'PUT /api/studio-code-admin/vendors': Op<NoParams, UndeclaredQuery, {
+        checkId?: string;
         name: string;
         off: boolean;
+        revision?: string;
+    }>;
+    'POST /api/studio-code-admin/vendors/test': Op<NoParams, UndeclaredQuery, {
+        name: string;
+        revision: string;
     }>;
     'GET /api/studio-documents': Op<NoParams, {
         archived?: '0' | '1';

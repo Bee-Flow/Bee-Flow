@@ -1,10 +1,11 @@
 import { useDraggable } from '@dnd-kit/core';
-import { Code2, FileCode2, FolderOpen } from 'lucide-react';
+import { Blocks, Code2, FileCode2, FolderOpen } from 'lucide-react';
 import { useState, type PointerEventHandler, type ReactNode } from 'react';
 import CmdButton from '@/components/shared/ribbon/CmdButton';
 import RibbonCluster from '@/components/shared/ribbon/RibbonCluster';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { useCodeAvailable } from '../code/useCodeAvailable';
+import { useMayDo } from '../collab/buildRights';
 import CodeDrawer from '../code/CodeDrawer';
 import { codePaletteDescription } from '../code/paletteText';
 import AskAiButton from '../inspector/AskAiButton';
@@ -12,6 +13,9 @@ import { useAppEditor } from '../state/AppEditorContext';
 import { findNode } from '../state/definitionOps';
 import { codePaletteId } from './dnd';
 import { useEditorChrome } from './EditorChromeContext';
+import { hasVisualComponents, visualComponentName } from './visualIdentity';
+import { componentsEnabled } from './componentPlacement';
+import { useAdvancedMode } from './advancedMode';
 
 /**
  * The palette's group of the app's own code components: one card per component the app declares
@@ -29,18 +33,15 @@ import { useEditorChrome } from './EditorChromeContext';
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Whether the server marked code components off for this app (`code.off`). */
-const isCodeOff = (definition: unknown): boolean => isObj(definition) && isObj(definition.code) && typeof definition.code.off === 'string';
-
 /** The names of the code components `definition` declares, unless code components are off there. */
 export function declaredCodeComponents(definition: unknown): string[] {
-    if (!isObj(definition) || !isObj(definition.codeComponents) || isCodeOff(definition)) return [];
+    if (!isObj(definition) || !isObj(definition.codeComponents) || !componentsEnabled(definition)) return [];
     return Object.keys(definition.codeComponents);
 }
 
-interface CodeCardProps { name: string; label: string; description: string | null; disabled: boolean; onAdd: (type: string, component?: string) => void }
+interface CodeCardProps extends Card { disabled: boolean; onAdd: (type: string, component?: string) => void }
 
-function CodeCard({ name, label, description, disabled, onAdd }: CodeCardProps) {
+function CodeCard({ name, label, description, visual, disabled, onAdd }: CodeCardProps) {
     const { t } = useTranslation();
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: codePaletteId(name),
@@ -49,10 +50,10 @@ function CodeCard({ name, label, description, disabled, onAdd }: CodeCardProps) 
     });
     return (
         <CmdButton
-            icon={Code2}
+            icon={visual ? Blocks : Code2}
             label={label}
             title={t('app_studio.palette.card_title', '{label} — click to add, or drag onto the canvas', { label })}
-            desc={description ?? codePaletteDescription('code_component', t)}
+            desc={description}
             tipFooter={t('app_studio.palette.card_tip', 'Click to add — or drag it onto the canvas')}
             onClick={() => onAdd('code_component', name)}
             disabled={disabled}
@@ -102,15 +103,25 @@ function AskForCodeComponent({ appId, query, disabled, orElse }: { appId: string
     );
 }
 
-type Card = { name: string; label: string; description: string | null };
+type Card = { name: string; label: string; description: string | null; visual: boolean };
 
 /** The cards of the declared components a search shows: all of them for the group's own words, else those whose name or label match. */
 function visibleCards(definition: unknown, query: string, t: TranslateFn): Card[] {
     const decls = isObj(definition) && isObj(definition.codeComponents) ? definition.codeComponents : {};
     const textOf = (n: string, key: 'label' | 'description') => (isObj(decls[n]) && typeof decls[n][key] === 'string' && decls[n][key] ? decls[n][key] as string : null);
-    const cards = declaredCodeComponents(definition).map((name) => ({ name, label: textOf(name, 'label') ?? name, description: textOf(name, 'description') }));
     const q = query.trim().toLowerCase();
-    return groupMatches(query, t) ? cards : cards.filter((c) => c.name.toLowerCase().includes(q) || c.label.toLowerCase().includes(q));
+    const showReusable = t('studio_visual.custom', 'Reusable components').toLowerCase().includes(q);
+    const showLegacy = groupMatches(q, t);
+    return declaredCodeComponents(definition).flatMap(name => {
+        const visual = visualComponentName(definition, name, t);
+        const label = visual ?? textOf(name, 'label') ?? name;
+        const match = visual ? showReusable : showLegacy;
+        if (!match && !name.toLowerCase().includes(q) && !label.toLowerCase().includes(q)) return [];
+        const description = textOf(name, 'description') ?? (visual
+            ? t('studio_component_ui.place', 'Add this component to the screen and choose its data and actions.')
+            : codePaletteDescription('code_component', t));
+        return [{ name, label, description, visual: !!visual }];
+    });
 }
 
 /** The component of the selected instance, if a code component is selected. */
@@ -119,25 +130,37 @@ function selectedComponent(definition: unknown, selectedNodeId: string | null | 
     return selected?.type === 'code_component' && typeof selected.props?.component === 'string' ? selected.props.component : null;
 }
 
+/** Source tools remain available for existing components that require them. */
+function SourceTools({ appId, focus }: { appId: string; focus: string }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState<{ focus: string | null } | null>(null);
+    return (
+        <>
+            <CmdButton icon={FileCode2} label={t('studio_code.open_code', 'Open code')} onClick={() => setOpen({ focus })} />
+            <CmdButton icon={FolderOpen} label={t('studio_code.all_files', 'All files')} onClick={() => setOpen({ focus: null })} />
+            <CodeDrawer appId={appId} focus={open?.focus ?? null} open={open !== null} onClose={() => setOpen(null)} />
+        </>
+    );
+}
+
 export default function CodePaletteGroup({ disabled, query, onAdd, orElse = null }: CodePaletteGroupProps) {
     const { t } = useTranslation();
     const { definition, selectedNodeId } = useAppEditor();
+    const canEdit = useMayDo('code_write');
     const appId = useEditorChrome()?.appId ?? null;
-    const [open, setOpen] = useState<{ focus: string | null } | null>(null);
-    if (!declaredCodeComponents(definition).length) return appId && !isCodeOff(definition) ? <AskForCodeComponent appId={appId} query={query} disabled={disabled} orElse={orElse} /> : <>{orElse}</>;
+    const [advanced] = useAdvancedMode();
+    if (!declaredCodeComponents(definition).length) return appId && componentsEnabled(definition) ? <AskForCodeComponent appId={appId} query={query} disabled={disabled} orElse={orElse} /> : <>{orElse}</>;
     const cards = visibleCards(definition, query, t);
     if (!cards.length) return <>{orElse}</>;
-    const focus = selectedComponent(definition, selectedNodeId) ?? cards[0].name;
+    const selected = selectedComponent(definition, selectedNodeId);
+    const legacy = cards.filter(c => !c.visual);
+    const selectedLegacy = legacy.find(c => c.name === selected);
+    const focus = selectedLegacy ?? legacy[0];
+    const source = focus && (advanced || selectedLegacy || !hasVisualComponents(definition));
     return (
-        <RibbonCluster caption={t('studio_code.palette_group', 'Code components')}>
-            {cards.map((c) => <CodeCard key={c.name} name={c.name} label={c.label} description={c.description} disabled={disabled} onAdd={onAdd} />)}
-            {appId ? (
-                <>
-                    <CmdButton icon={FileCode2} label={t('studio_code.open_code', 'Open code')} onClick={() => setOpen({ focus })} />
-                    <CmdButton icon={FolderOpen} label={t('studio_code.all_files', 'All files')} onClick={() => setOpen({ focus: null })} />
-                    <CodeDrawer appId={appId} focus={open?.focus ?? null} open={open !== null} onClose={() => setOpen(null)} />
-                </>
-            ) : null}
+        <RibbonCluster caption={source ? t('studio_code.palette_group', 'Code components') : t('studio_visual.custom', 'Reusable components')}>
+            {cards.map((c) => <CodeCard key={c.name} {...c} disabled={disabled || (c.visual && !canEdit)} onAdd={onAdd} />)}
+            {appId && source ? <SourceTools appId={appId} focus={focus.name} /> : null}
         </RibbonCluster>
     );
 }

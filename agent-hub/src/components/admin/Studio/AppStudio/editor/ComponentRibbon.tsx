@@ -3,7 +3,13 @@ import {
     ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, LayoutPanelTop, Search, Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEventHandler } from 'react';
-import CodePaletteGroup from './CodePaletteGroup';
+import CustomComponentButton from './CustomComponentButton';
+import { componentsEnabled } from './componentPlacement';
+import CodePaletteGroup, { declaredCodeComponents } from './CodePaletteGroup';
+import { hasVisualComponents } from './visualIdentity';
+import { useAdvancedMode } from './advancedMode';
+import { useEditorChrome } from './EditorChromeContext';
+import { useCodeAvailable } from '../code/useCodeAvailable';
 import { NAMED_ONLY_TYPES, PALETTE_PREFIX } from './dnd';
 import { codePaletteDescription } from '../code/paletteText';
 import { useAddByClick } from './useAddByClick';
@@ -82,7 +88,8 @@ export default function ComponentRibbon({
     hideCollapse = false,
 }: ComponentRibbonProps) {
     const { t } = useTranslation();
-    const { streamLock } = useAppEditor();
+    const { definition, streamLock } = useAppEditor();
+    const [advanced] = useAdvancedMode();
     const addByClick = useAddByClick(onCommit);
     // "Pane" tells a first-time author nothing: every card carries one plain
     // sentence about what the component is for (./componentTypeText), in the
@@ -138,7 +145,9 @@ export default function ComponentRibbon({
     useEffect(() => { scopedStorage.setItem(RIBBON_TAB_KEY, activeTab); }, [activeTab]);
 
     const searching = query.trim().length > 0;
-    const groups = useMemo(() => filterGroups(query, t), [query, t]);
+    const simplified = !advanced && !searching && hasVisualComponents(definition);
+    const groups = useMemo(() => filterGroups(query, t, simplified), [query, t, simplified]);
+    const showOwn = searching || ((activeTab === STARTER_TAB || activeTab === ALL_TAB) && !!declaredCodeComponents(definition).length);
     const noMatch = (
         <div className="flex items-center px-3 text-xs italic text-[var(--text-tertiary)]">
             {t('app_studio.palette.no_match', 'No components match “{query}”', { query })}
@@ -241,7 +250,7 @@ export default function ComponentRibbon({
                             </RibbonCluster>
                         ))}
                         {/* The code group shows the "no match" line itself when it shows nothing, so the line never stands beside it. */}
-                        {searching || activeTab === STARTER_TAB || activeTab === ALL_TAB
+                        {showOwn
                             ? <CodePaletteGroup disabled={streamLock} query={query} onAdd={addByClick} orElse={visibleGroups.length === 0 ? noMatch : null} />
                             : (visibleGroups.length === 0 ? noMatch : null)}
                     </div>
@@ -277,7 +286,9 @@ export default function ComponentRibbon({
 
 export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
     const { t } = useTranslation();
-    const { streamLock } = useAppEditor();
+    const { streamLock, definition } = useAppEditor();
+    const appId = useEditorChrome()?.appId;
+    const available = useCodeAvailable(appId || '', componentsEnabled(definition));
     const addByClick = useAddByClick(onCommit);
     const [query, setQuery] = useState('');
     const [expanded, setExpanded] = useState(() => scopedStorage.getItem(RIBBON_EXPANDED_KEY) === '1');
@@ -334,7 +345,9 @@ export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
                 disabled={streamLock}
                 onAdd={addByClick}
             />
-            {aiType ? (
+            {/* One creation entry in the compact row. AI chat is still available in All components. */}
+            {available && appId ? <CustomComponentButton appId={appId} disabled={streamLock || !onCommit} add={addByClick} /> : null}
+            {!available && !hasVisualComponents(definition) && aiType ? (
                 <PaletteChip
                     type={aiType}
                     entry={APP_COMPONENT_TYPES[aiType]}
@@ -376,12 +389,13 @@ function entriesOf(category: string) {
 }
 
 /** Every category with the entries that match `query` (all of them when empty): by the name on screen, the English name or the type. */
-function filterGroups(query: string, t: TranslateFn) {
+function filterGroups(query: string, t: TranslateFn, simplified: boolean) {
     const q = query.trim().toLowerCase();
     return PALETTE_CATEGORIES.map((category) => ({
         category,
         entries: Object.entries(APP_COMPONENT_TYPES)
             .filter(([type, entry]) => entry?.category === category && !NAMED_ONLY_TYPES.has(type))
+            .filter(([type]) => !simplified || (type !== 'react_block' && type !== 'custom_block'))
             .filter(([type, entry]) => !q
                 || componentTypeLabel(type, t).toLowerCase().includes(q)
                 || entry?.label.toLowerCase().includes(q)

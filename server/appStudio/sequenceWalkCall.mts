@@ -11,6 +11,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { calledInput, INVALID_ACTION_INPUT } from '../shared/appDefinition/valueShape.mts';
 import { errorHandlerOf } from '../shared/appDefinition/stepFlow.mjs';
 import { calleeTop, ordinalMap } from './sequencePaths.mts';
 import { NO_RESULT, box, dropFrame, resumeFrame, setFrame, unbox } from './sequenceWalkPause.mts';
@@ -87,8 +88,10 @@ async function enterCall(api: StepApi, fr: Frame, step: Step, ev: StepEvent, at:
     if (refused) { await api.fail(fr, ev, refused, startedAt); return null; }
     const got = await callParams(api, fr, step, ev);
     if ('error' in got) { await api.fail(fr, ev, got, startedAt); return null; }
+    const input = calledInput(callee, got.value);
+    if (!input.ok) { await api.fail(fr, ev, INVALID_ACTION_INPUT, startedAt); return null; }
     const saved: CallSaved = { params: w.params, item: w.item, index: w.index, value: w.value, lastResult: w.lastResult, callChain: w.callChain, failed: w.failed };
-    Object.assign(w, { params: got.value, item: undefined, index: undefined, value: undefined, lastResult: NO_RESULT, callChain: [...w.callChain, id] });
+    Object.assign(w, { params: got.value, item: undefined, index: undefined, value: input.value, lastResult: NO_RESULT, callChain: [...w.callChain, id] });
     return { saved, params: got.value };
 }
 

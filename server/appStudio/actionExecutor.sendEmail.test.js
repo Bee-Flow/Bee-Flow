@@ -519,6 +519,17 @@ test('the reply is recorded in the MESSAGE table and related to its conversation
 
 // ── Attachments ──────────────────────────────────────────────────────────────
 
+test('mail only includes the sender’s own pending upload or an attachment from a readable row', async () => {
+    attachment = { id: 'private', sha256: 'abc', recordId: 'restricted', scanned: true };
+    const mail = step({
+        to: { kind: 'static', value: 'k@example.com' },
+        attachments: { kind: 'field', name: 'file' },
+    });
+    const author = ctx({ viewerId: 'agent1', formValues: { file: { fileId: 'private' } } });
+    await actionExecutor.executeDataStep(APP, MODEL, mail, author);
+    assert.equal(sendCalls[0].attachments, undefined);
+});
+
 test('only ledger-verified, scanned attachments are attached', async () => {
     attachment = { id: 'att1', sha256: 'abc', name: 'bon.pdf', mimeType: 'application/pdf', scanned: false, quarantined: false };
     await actionExecutor.executeDataStep(APP, MODEL, step({
@@ -528,7 +539,7 @@ test('only ledger-verified, scanned attachments are attached', async () => {
     assert.strictEqual(sendCalls[0].attachments, undefined, 'an unscanned file is dropped');
 
     sendCalls.length = 0;
-    attachment = { ...attachment, scanned: true };
+    attachment = { ...attachment, scanned: true, isOwnUpload: true };
     await actionExecutor.executeDataStep(APP, MODEL, step({
         to: { kind: 'static', value: 'k@example.com' },
         attachments: { kind: 'static', value: [{ fileId: 'att1' }] },
@@ -660,7 +671,7 @@ test('outlook without a reply target: a standalone draft via POST /messages', as
 
 test('outlook attachments are added to the draft, one POST each', async () => {
     draftSetup();
-    attachment = { scanned: true, quarantined: false, sha256: 'abc', mimeType: 'application/pdf' };
+    attachment = { isOwnUpload: true, scanned: true, quarantined: false, sha256: 'abc', mimeType: 'application/pdf' };
     const res = await drun(dstep({ attachments: { kind: 'static', value: [{ fileId: 'f1', name: 'offerte.pdf' }] } }), outlookModel());
     assert.strictEqual(res.ok, true, res.error);
     const att = graphCalls.filter((c) => c.path.endsWith('/attachments'));

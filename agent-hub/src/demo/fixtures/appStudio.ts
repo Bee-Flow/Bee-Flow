@@ -666,6 +666,11 @@ export const ROUTES = {
         state.model.modelVersion = (state.model.modelVersion || 1) + 1;
         return { success: true, version: state.model.modelVersion };
     },
+    // The sample app has no project build service. Keep the editor on its built-in controls.
+    'GET /api/studio-apps/:id/code': () => ({
+        off: 'Custom components are unavailable in this demo.', files: [], components: [],
+        build: null, stale: false, current: null,
+    }),
     'GET /api/studio-apps/:id/members': () => ({ members: [] }),
     'GET /api/studio-apps/:id/data/connectors': () => ({ connectors: [] }),
     // A demo app mails no reports, and delivery is off for the demo organisation.

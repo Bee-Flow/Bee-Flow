@@ -80,10 +80,10 @@ export default function UserMenu({ viewer, onExit = null, collapsed = false, dir
                 aria-label={t('studio_apps_runtime.user_menu.account', 'Account: {name}', {
                     name: viewer.name || viewer.email || t('studio_apps_runtime.user_menu.viewer', 'viewer'),
                 })}
-                className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm min-w-0 app-nav-hover [color:var(--text-secondary)]!"
+                className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm min-w-0 app-nav-hover [color:var(--app-nav-identity,var(--text-secondary))]!"
             >
                 <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold shrink-0 [background:var(--app-primary-soft)] [color:var(--app-primary)]!"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold shrink-0 [background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]!"
                     aria-hidden="true"
                 >
                     {initialsOf(viewer)}

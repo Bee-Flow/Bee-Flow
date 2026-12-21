@@ -108,6 +108,14 @@ test('a still-pending row is not a decision', async () => {
     assert.strictEqual(emitted.length, 0);
 });
 
+test('a failed app update keeps the decision visible without starting a subscribed automation', async () => {
+    reset();
+    dispatchApprovalDecided({ ...IN_PROJECT, source: 'app', status: 'approved', decidedBy: 'bob' }, { updateFailed: true });
+    await settle();
+    assert.strictEqual(emitted.length, 1);
+    assert.strictEqual(dispatched.length, 0);
+});
+
 test('a panel decision is fed once, not once per dispatch exit', async () => {
     reset();
     // No votes in hand + approvers present takes the fetch-then-dispatch branch,

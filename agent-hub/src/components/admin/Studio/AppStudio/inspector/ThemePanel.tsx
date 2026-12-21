@@ -10,6 +10,7 @@ import { APP_COLOR_PRESETS } from '../runtime/themeVars';
 import { applyAppPreset } from '@shared/appDefinition/definitionOps.mjs';
 import { updateTheme, updateMeta, updateScreen, updateNav, updateDesign, updateAiBrowsing } from '../state/definitionOps';
 import { updateAiWebSearch } from '../state/aiWebSearchOps';
+import MenuAppearancePanel from './MenuAppearancePanel';
 import DesignPresetGallery from './DesignPresetGallery';
 import { DashboardSettingsPanel } from './DashboardSettingsPanel';
 import AutomaticBehaviour from './AutomaticBehaviour';
@@ -114,9 +115,16 @@ function ScreenSettings({ screen, onCommit: commitScreen, disabled }: ScreenSett
                     disabled={disabled}
                 />
                 <TextField
+                    label={t('studio_menu.menu_label', 'Menu label')}
+                    value={screen.menuLabel || ''}
+                    onChange={(v) => commitScreen({ menuLabel: v?.slice(0, 40) || null })}
+                    placeholder={screen.name}
+                    disabled={disabled}
+                />
+                <TextField
                     label={t('studio_apps_insp.theme.menu_description', 'Menu description')}
                     value={screen.description || ''}
-                    onChange={(v) => commitScreen({ description: v && v.trim() ? v.trim() : null })}
+                    onChange={(v) => commitScreen({ description: v?.slice(0, 120) || null })}
                     placeholder={t('studio_apps_insp.theme.menu_description_placeholder', 'Triage what came in today')}
                     disabled={disabled}
                 />
@@ -258,7 +266,9 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
                 <div className="flex flex-col gap-4">
                     <FormField
                         label={t('studio_apps_insp.theme.nav_style', 'Style')}
-                        hint={nav?.style === 'workspace' ? t('studio_operations.workspace_hint', 'Group screens in a sidebar and use Ctrl+K to find them. The first three screen links appear in the top bar.') : t('studio_apps_insp.theme.nav_style_hint', "Tabs along the top, a sidebar or an icon rail on the left, or Mega — a top bar whose groups open a panel with a description per screen. Group screens via the screen strip's menu; Mega needs at least one group.")}
+                        hint={nav?.style === 'workspace'
+                            ? t('studio_menu.workspace_help', 'The sidebar groups related screens. The top bar can show search and up to three shortcuts.')
+                            : t('studio_menu.style_help', 'Choose where people find screens. Use Manage navigation to group them. The Mega menu opens each group as a panel.')}
                     >
                         <SegmentedControl
                             value={nav?.style && NAV_STYLES.includes(nav.style) ? nav.style : NAV_DEFAULT_STYLE}
@@ -271,6 +281,7 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
                             ariaLabel={t('studio_apps_insp.theme.nav_style_aria', 'Navigation style')}
                         />
                     </FormField>
+                    <MenuAppearancePanel definition={definition} onCommit={onCommit} screenId={screenId} disabled={disabled} />
                 </div>
             </div>
 

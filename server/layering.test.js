@@ -98,6 +98,7 @@ const LAYERS = {
     'version.js': 'platform', 'package.json': 'platform',
     // data: no code.
     data: 'data', assets: 'data', prompts: 'data',
+    vendor: 'data', // optional browser runtime assets staged by Agent Hub for Studio's renderer
 };
 
 /** Never scanned and never classified: not part of the source tree. */

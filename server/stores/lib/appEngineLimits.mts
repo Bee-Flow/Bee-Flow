@@ -14,6 +14,13 @@ type Env = Record<string, string | undefined>;
 /** Statements one `batch()` (one transaction) takes at most; more is refused with an error. */
 export const MAX_BATCH_STATEMENTS = 500;
 
+/** The common migration contract, before either engine opens a write handle. */
+export function migrationStamp(ddl: string[], target?: number | null): number | null {
+    if (!Array.isArray(ddl)) throw Error('applyMigration requires an array of DDL strings');
+    if (ddl.length > 500) throw Error('applyMigration supports at most 500 statements per call');
+    return typeof target === 'number' && Number.isInteger(target) && target >= 0 ? target : null;
+}
+
 /**
  * Rows one statement hands back in an engine that sets no cap of its own: the webpage databases and
  * the automation datatables, whose raw reads go to the model and to published pages. Only App Studio

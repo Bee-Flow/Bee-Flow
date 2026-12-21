@@ -65,6 +65,7 @@ function applyAddScreen(draftWrap, args) {
     // explicit allowlist — a new screen field has to be added here too or the
     // model can set it on update but not on create.
     if (args?.refreshInterval !== undefined) patch.refreshInterval = args.refreshInterval;
+    if (typeof args?.menuLabel === 'string') patch.menuLabel = args.menuLabel;
     if (typeof args?.description === 'string') patch.description = args.description;
     // Not in SCREEN_SPEC (role KEYS are canonicalized against definition.roles,
     // not against a value list), so it needs a line of its own on BOTH paths —
@@ -114,6 +115,8 @@ function applyUpdateScreen(draftWrap, args) {
     const result = adoptCanonical(draftWrap, next, {});
     const screen = ops.findScreen(draftWrap.def, screenId);
     result.screen = { id: screen.id, name: screen.name, icon: screen.icon, showInNav: screen.showInNav, maxWidth: screen.maxWidth };
+    if (screen.menuLabel) result.screen.menuLabel = screen.menuLabel;
+    if (screen.description) result.screen.description = screen.description;
     result.homeScreenId = draftWrap.def.homeScreenId;
     return result;
 }

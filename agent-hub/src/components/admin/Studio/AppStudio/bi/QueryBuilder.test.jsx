@@ -162,8 +162,10 @@ describe('QueryBuilder', () => {
         await user.clear(screen.getByRole('textbox', { name: 'Filter value' }));
         await user.type(screen.getByRole('textbox', { name: 'Filter value' }), '1.234,56');
 
-        await waitFor(() => expect(queryBodies.at(-1).aggregate.filters.length).toBe(1));
-        expect(queryBodies.at(-1).aggregate.filters[0]).toEqual({ field: 'amount', op: 'gt', value: 1234.56 });
+        // The debounced preview can post the empty filter while the user is still typing.
+        await waitFor(() => expect(queryBodies.at(-1).aggregate.filters).toEqual([
+            { field: 'amount', op: 'gt', value: 1234.56 },
+        ]));
     });
 
     it('never saves a series key that the current result no longer has', async () => {

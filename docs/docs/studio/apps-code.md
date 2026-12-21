@@ -4,12 +4,11 @@ title: Code in apps
 
 # Code in apps
 
-An app can hold code in two places. A **React block** (`react_block`, see
-[Free-form surfaces](./apps-look.md#free-form-surfaces-with-the-react-block)) is a component the
-browser draws in a sealed frame. A **code step** of an action (see
-[Logic and steps](./apps-logic.md)) runs on the server in an isolate. This page is about how the
-server builds and checks a React block, the switch that turns code in apps off, and what that
-costs a server.
+Use [interactive parts](./apps-visual.md) to create and change a React component
+or a whole screen in the editor. Studio builds [these components](#code-components)
+together as one project. This page also covers [React blocks](./apps-look.md#free-form-surfaces-with-the-react-block),
+the earlier single-file format. Both run in a sealed frame. An action can also
+run a **code step** on the server in an isolate. See [Logic and steps](./apps-logic.md).
 
 ## The server builds every block
 
@@ -62,7 +61,9 @@ A check that is stopped is not retried in another way: there is no older compile
 
 ## Code components
 
-Choose **Custom with AI** when you want the builder to design an entire workflow.
+Describe what the app should do in **Build with AI**. The assistant can mix
+standard and custom controls. To specify a preference, expand **Component
+preferences**. Select **Custom controls** for a bespoke interaction.
 The same component can fill a screen or appear in several places with different settings.
 To add it to an existing app, ask for a new screen and name the tables, roles and actions
 the screen needs. A blank home page can become the first custom screen.
@@ -71,11 +72,13 @@ If a page contains just one custom component in a single section, choose **Fill 
 **Use in a page** brings back the component bar so you can put content above or below it.
 The component keeps its actions, data and access rules. For a page with several controls,
 create a separate screen or move the other controls first. Choose **Change with AI** to
-prepare an edit for that component. You can read its implementation under **Open code**.
+prepare an edit for that component. On a component created in the visual
+editor, select any exposed part to [edit it directly](./apps-visual.md).
 
 The server setting `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` enables this option when
 `STUDIO_APP_CODE_ENABLED` and the organisation's policy allow it. Code components
-require schema version 4 or later. A code screen requires sign-in. It can run in a
+require schema version 4 or later. Individually editable parts and typed action
+inputs use schema version 9. A code screen requires sign-in. It can run in a
 desktop or phone browser. Open it on the web when using the native mobile client.
 
 ### Connect a custom screen
@@ -154,16 +157,47 @@ still awaits approval. For a classification, an allowed-values check with zero r
 rounds rejects an unexpected category immediately. Additional rounds can use the
 model again and incur costs.
 
+### How the assistant organises a project
+
+Ask for the behaviour you want. The assistant looks for reusable parts in
+the current project and can change a screen, its controls and their styles
+together. The project keeps a screen's entry in
+`components/<Name>/index.tsx` and uses nearby folders for its parts and
+hooks. An app can share helpers in `lib/` and a common layout in
+`app/Root.tsx`. A small control can stay in a single file.
+
+Studio checks the resulting files after every assistant edit, including
+edits to just a few lines. The assistant aims for 60 to 90 lines per module.
+For a larger screen it must use a separate local module, such as a view,
+hook or stylesheet. Studio gives the assistant a chance to split the work
+before accepting the revision.
+
+| Assistant output | Non-empty lines | UTF-8 size |
+| --- | ---: | ---: |
+| Screen or layout without a local import | 90 | 5 KiB |
+| Screen or layout with local imports | 160 | 10 KiB |
+| Other TypeScript or TSX module | 200 | 12 KiB |
+| Stylesheet | 240 | 16 KiB |
+
+Both limits apply. Studio's generated selection identifiers are excluded.
+A larger legacy module can shrink over successive edits. The rules leave
+manual source files, restored releases and imports unchanged. JSON, fonts
+and images still count towards the project storage budget.
+
 ### Build, review and publish
 
 - The builder can declare, write and build a new TSX component in one
   `app_code_component` call. It can also split files across `components/<Name>/` and
   `lib/`. `app_code_screen` connects a page to the navigation and role rules.
-- TypeScript checks the code against the app's model. Imports include React,
+- TypeScript 7 checks the project and its generated app types before Vite
+  builds the component modules, scoped styles, lazy imports and local assets.
+  The project can use a shared layout in `app/Root.tsx` and app-relative imports
+  under `@/`. The server controls plugins, packages and their versions.
+  Imports include React,
   `@beeflow/app`, `@beeflow/ui`, the enabled vendor libraries and the app's own files.
   App variables, navigation and actions use declared names. Bee Flow resolves them for
   the particular instance and viewer.
-- Review the files and build status in **Open code**. Use **Logic** to see events and
+- Use **Logic** to see events and
   their actions without reading source. Ask the builder to test components with
   fictional inputs and mocked actions. Try both a wide and narrow screen in **Preview**.
 - A successful build pins a bundle to the draft version. Existing saved versions retain
@@ -174,6 +208,23 @@ model again and incur costs.
 |----------|---------|---------|
 | `STUDIO_APP_CODE_BYTES` | `16777216` | The most bytes the code files of one app may hold together. `0` = no limit. |
 | `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Vendor libraries this server does not offer to code components. |
+
+### Connecting actions and shared state
+
+The builder can use `useStudio` from `@beeflow/app` with the declared
+component name. Declare queries, variables, events and navigation targets
+on the component and connect them on each placement. A read-only variable
+cannot be written by a component. Route parameters come from the declared
+screen contract. A screen with a numeric parameter receives a number again
+when a viewer opens a saved link.
+
+An event and its receiving sequence must agree on `inputShape`. The action
+uses `value` for the event payload. A nested action gets its own inputs from
+the resolved parameters of `call_action`. Supply a matching name for each field
+of a record or a single parameter named `value` for a scalar. The outer
+action keeps its own input. For a response, declare the matching `resultShape`
+and return the value from the sequence. A [business rule](./apps-rules.md)
+can still refuse the write.
 
 ### Test what happens after a click
 

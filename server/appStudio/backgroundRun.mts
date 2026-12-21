@@ -40,6 +40,7 @@
  * provider's error text.
  */
 
+import { actionAccepts, INVALID_ACTION_INPUT } from '../shared/appDefinition/valueShape.mts';
 import { newWalkState } from './sequenceWalk.mts';
 import type { Obj } from './sequenceWalk.mts';
 import { ownAction } from './actionCalls.mts';
@@ -103,6 +104,7 @@ export async function startBackgroundRun(input: StartInput, given: Partial<Runne
     if (!action || !runsOnServer(action)) {
         return { ok: false, status: 400, code: 'not_background', error: 'This action does not run in the background.' };
     }
+    if (!actionAccepts(input.def, input.actionId, input.scope.value)) return { ok: false, status: 422, ...INVALID_ACTION_INPUT };
     if (isShuttingDown()) return { ok: false, status: 503, code: 'shutting_down', error: 'The server is restarting. Try again in a minute.' };
     const problems = backgroundActionProblems(action, input.actionId, { resolveCalled: (id) => ownAction(actions, id) });
     if (problems.length) return { ok: false, status: 400, code: 'background_not_runnable', error: problems[0].message };

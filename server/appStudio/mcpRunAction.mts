@@ -158,6 +158,8 @@ function readArgs(args: unknown): { appId: string; actionId: string; dryRun: boo
     return { appId, actionId, dryRun: a.dryRun !== false, scope, expectVersion: a.expectVersion, mock: a.mock };
 }
 
+import { actionAccepts, INVALID_ACTION_INPUT } from '../shared/appDefinition/valueShape.mts';
+
 export async function runAction(args: unknown, userId: string, given: RunDeps = defaultDeps()): Promise<RunOutcome> {
     const parsed = readArgs(args);
     if ('error' in parsed) return parsed;
@@ -166,6 +168,7 @@ export async function runAction(args: unknown, userId: string, given: RunDeps = 
     const target = await loadRunTarget(given, appId, userId);
     if ('error' in target) return target;
     const { app, def } = target;
+    if (!actionAccepts(def, actionId, scope.value)) return { error: INVALID_ACTION_INPUT.error };
 
     const test = testJobRequest(args, dryRun);
     if (test && 'error' in test) return test;

@@ -26,6 +26,7 @@
  * row type; a table the model does not have gives BfJson rows.
  */
 
+import { projectWiring, studioTypes } from './studioTypes.mts';
 import { OPERATION_TYPES } from './operationTypes.mts';
 import { measuresInputType } from './measureEnvTypes.mts';
 
@@ -60,6 +61,7 @@ const FIELD_TS: Readonly<Record<string, string>> = Object.freeze({
 });
 
 function fieldType(field: Json): string {
+    if (field.type === 'relation' && isObject(field.relation)) return field.relation.many === true ? 'string[]' : 'string';
     return FIELD_TS[String(field.type)] || 'BfJson';
 }
 
@@ -154,6 +156,8 @@ export const FRAME_MODULE_TYPES = `declare module '@beeflow/app' {
     /** The app look: the --bf-* variables, by name without the dashes ("primary", "surface", ...). */
     export interface Theme { [variable: string]: string }
     export function useTheme(): Theme;
+    export function useRoute(): Readonly<Record<string, string | number | undefined>>;
+    export function useStudio(component: never): never;
     /**
      * Runs the action this instance wires to the event. ok is false when it failed, was refused or
      * is not wired. result is the action's result, only for an event declared with returns: true.
@@ -272,7 +276,8 @@ function componentTypes(name: string, decl: Json, dataModel: unknown, decls: Map
         const optional = d.type !== 'binding' && d.default === undefined && d.required !== true;
         lines.push(`    ${propKey(prop)}${optional ? '?' : ''}: ${propType(name, prop, d, dataModel, decls)};`);
     }
-    lines.push(`    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean; result?: BfJson }>;`);
+    lines.push(decl.visual === true ? `    emit: import('@beeflow/app').${name}Studio['emit'];`
+        : `    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean; result?: BfJson }>;`);
     return [
         `type ${name}EventName = ${nameUnion(namesOf(decl.events))};`,
         ...queryTypes(name, decl, dataModel, decls),
@@ -285,6 +290,7 @@ function componentTypes(name: string, decl: Json, dataModel: unknown, decls: Map
 export interface CodeComponentTypesInput {
     components?: unknown;
     dataModel?: unknown;
+    definition?: unknown;
 }
 
 /**
@@ -293,12 +299,15 @@ export interface CodeComponentTypesInput {
  * and the two modules of Bee Flow. A field with read rights per role is optional; the model is the
  * only source of a row type.
  */
-export function codeComponentEnvTypes({ components, dataModel }: CodeComponentTypesInput): string {
+export function codeComponentEnvTypes({ components, dataModel, definition }: CodeComponentTypesInput): string {
     const decls = new Map<string, string>();
     const parts: string[] = [];
+    const wired = projectWiring(definition);
     for (const name of Object.keys(isObject(components) ? components : {}).sort()) {
         const decl = (components as Json)[name];
-        if (isObject(decl) && isIdentifier(name)) parts.push(componentTypes(name, decl, dataModel, decls));
+        if (!isObject(decl) || !isIdentifier(name)) continue;
+        parts.push(componentTypes(name, decl, dataModel, decls));
+        parts.push(studioTypes(name, decl, wired.get(name) ?? []));
     }
     return [
         '// The types of this app\'s code components, from their schemas and the app\'s data model.',

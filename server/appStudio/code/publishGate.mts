@@ -15,10 +15,17 @@
  */
 
 import { createRequire } from 'node:module';
-import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
-import { expectedBuildId } from './buildWorker.mts';
-import { refreshVendorSettings } from './vendorPackage.mts';
-import { isObject } from './codeComponents.mts';
+import type { BuildRow, CodeStore } from '../../stores/studioAppCode/codeStore.mts';
+import { verifiedManifest } from '../../stores/studioAppCode/treeContent.mts';
+import { expectedBuildId, retainedBuildId } from './buildWorker.mts';
+import { intactProject } from './projectArtifacts.mts';
+import { refreshVendorSettings, VENDORS } from './vendorPackage.mts';
+import { installedRelease } from './vendorCatalog.mts';
+import { hashDefinition } from '../../core/packaging/definitionHash.mts';
+import { isObject, schemaHash } from './codeComponents.mts';
+import { libraryPinsOf, resolveLibraries } from './orgLibraries.mts';
+import { draftOrgId } from '../codePolicy.mts';
+import { designRefusal } from './visualProject.mts';
 import { defaultCodeStore } from './codeTree.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -26,6 +33,8 @@ const nodeRequire = createRequire(import.meta.url);
 export interface GateInput {
     appId: string;
     ownerId: string;
+    orgId?: string | null;
+    libraryStore?: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore;
     def: unknown;
     dataModel?: unknown;
     store?: CodeStore;
@@ -73,17 +82,83 @@ export async function codeBuildRefusal(input: GateInput): Promise<GateRefusal | 
     return out ? inOwnersLanguage(out, input) : null;
 }
 
-async function refusalOf(input: GateInput): Promise<GateRefusal | null> {
+async function librariesAvailable(input: GateInput) {
+    const pins = libraryPinsOf(input.def);
+    if (!Object.keys(pins).length) return true;
+    const orgId = input.orgId === undefined ? await draftOrgId({ userId: input.ownerId }) : input.orgId;
+    const { problems } = await resolveLibraries({ orgId, pins, store: input.libraryStore });
+    return !problems.length;
+}
+
+/** Recheck with the stores and package selection of the publication transaction. No pool reads here. */
+type LockedCode = Required<Pick<GateInput, 'appId' | 'ownerId' | 'orgId' | 'store' | 'libraryStore' | 'dataModel' | 'def'>>;
+export async function lockedCodeMatches(input: LockedCode, packages: string[]): Promise<boolean> {
+    if (await refusalOf(input, packages)) return false;
+    const tree = (input.def as { code?: { tree?: string } }).code?.tree;
+    return !!tree && !!await input.store.treeTexts(input.appId, tree);
+}
+
+function retainedApprovals(manifest: Record<string, unknown>, imports: Set<string>) {
+    const { revisions, dependencies } = manifest;
+    for (const entry of VENDORS) {
+        if (!imports.has(entry.name)) continue;
+        const release = installedRelease(entry);
+        if (!release || !isObject(dependencies) || dependencies[entry.name] !== release.version) return false;
+        // The earliest project manifests recorded only package versions.
+        if (revisions !== undefined && (!isObject(revisions) || revisions[entry.name] !== release.revision)) return false;
+    }
+    return true;
+}
+
+async function retainedArtifact(input: LockedCode, row: BuildRow, publishedModel: unknown, imports: Set<string>) {
+    const { appId, def, store, dataModel } = input;
+    const identity = retainedBuildId(def, dataModel, row.toolchain);
+    if (row.artifacts.manifest) {
+        const manifest = await verifiedManifest(store, appId, row);
+        return !!manifest && identity === row.buildId && retainedApprovals(manifest, imports);
+    }
+    // Earlier component releases predate manifests. Compare their original
+    // and current typed inputs under one schema, then verify the actual bytes.
+    if (publishedModel && identity !== retainedBuildId(def, publishedModel, row.toolchain)) return false;
+    return intactProject(store, appId, row, true);
+}
+
+/** Recovery consumes the original artifact, even if the build worker is offline or has since changed. */
+export async function retainedCodeMatches(input: LockedCode, packages: string[], publishedModel: unknown): Promise<boolean> {
+    const { appId, def, store } = input;
+    if (!isObject(def) || !isObject(def.code)) return false;
+    const pin = def.code;
+    if (typeof pin.build !== 'string' || typeof pin.bundle !== 'string') return false;
+    const row = await store.getBuild(appId, pin.build);
+    if (!row || row.treeHash !== pin.tree || row.artifacts.bundle !== pin.bundle) return false;
+    if (!await store.treeTexts(appId, row.treeHash)) return false;
+    if (!await librariesAvailable(input) || hashDefinition(libraryPinsOf(def)) !== hashDefinition(row.libraries)) return false;
+    const imports = new Set(Object.values(row.imports).flat());
+    if (VENDORS.some(v => imports.has(v.name) && !packages.includes(v.name))) return false;
+    return await retainedArtifact(input, row, publishedModel, imports) && !await designRefusal(def, appId, store, pin.bundle, publishedModel);
+}
+
+async function refusalOf(input: GateInput, packages?: string[]): Promise<GateRefusal | null> {
     if (!usesCode(input.def)) return null;
-    await refreshVendorSettings();
+    if (!packages) await refreshVendorSettings(true);
     const def = input.def as Record<string, unknown>;
     const pin = isObject(def.code) ? def.code : {};
     if (typeof pin.build !== 'string') return refusal('code.not_built', 'The code of this app has not been built yet. Build it, then publish.');
-    const build = await (input.store || defaultCodeStore()).getBuild(input.appId, pin.build);
+    const store = input.store || defaultCodeStore();
+    const build = await store.getBuild(input.appId, pin.build);
     if (!build) return refusal('code.not_built', 'The build this app pins is not there any more. Build the code again, then publish.');
     if (build.status !== 'ok') return refusal('code.build_failed', 'The code of this app does not build. Fix the errors the build shows, then publish.');
-    if (expectedBuildId(def, await dataModelOf(input)) !== pin.build) {
+    const model = await dataModelOf(input);
+    if (pin.schema !== schemaHash(def.codeComponents) || expectedBuildId(def, model, packages) !== pin.build) {
         return refusal('code.build_stale', 'The code was built for an older version of its components or data model. Build it again, then publish.');
     }
+    if (!await librariesAvailable(input)) {
+        return refusal('code.build_stale', 'A pinned library release is unavailable in this organisation. Select an available release and build again.');
+    }
+    if (pin.bundle !== build.artifacts.bundle || pin.tree !== build.treeHash || !await intactProject(store, input.appId, build)) {
+        return refusal('code.build_stale', 'The project files no longer match the tested build. Build the project again, then publish.');
+    }
+    const issue = await designRefusal(def, input.appId, store, build.artifacts.bundle, model);
+    if (issue) return refusal('code.design_changed', issue);
     return null;
 }

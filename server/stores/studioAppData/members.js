@@ -7,6 +7,7 @@
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
 const { mapMemberRow } = require('./rowMappers');
+const { isAssignableRole } = require('./roleAssignment.mts');
 
 /**
  * Ownership gate for the ownerless studio_app_members PK.
@@ -29,6 +30,7 @@ async function ownsApp(appId, ownerId) {
  * @param {string} memberUserId
  */
 async function addMember(appId, ownerId, memberUserId, roleKey = 'member') {
+    if (!isAssignableRole(roleKey)) return null;
     await initDB();
     if (!(await ownsApp(appId, ownerId))) return null;
     const existing = await getOne(
@@ -38,13 +40,13 @@ async function addMember(appId, ownerId, memberUserId, roleKey = 'member') {
         const row = await getOne(
             `UPDATE studio_app_members SET role_key = $1, updated_at = NOW()
              WHERE app_id = $2 AND user_id = $3 RETURNING *`,
-            [roleKey || 'member', appId, memberUserId]
+            [roleKey, appId, memberUserId]
         );
         return row ? mapMemberRow(row) : null;
     }
     const row = await getOne(
         `INSERT INTO studio_app_members (app_id, user_id, role_key) VALUES ($1, $2, $3) RETURNING *`,
-        [appId, memberUserId, roleKey || 'member']
+        [appId, memberUserId, roleKey]
     );
     return row ? mapMemberRow(row) : null;
 }

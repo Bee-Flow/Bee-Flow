@@ -121,7 +121,7 @@ const NO_OVERVIEW: CodeOverview = { off: null, files: [], components: [], build:
  * nothing draws from it). The draft taken is the one when the build answers: an edit made while it
  * ran survives the pin.
  */
-export function useRunCodeBuild(appId: string | null, overview: CodeOverview | undefined): (libraries?: Record<string, string>) => Promise<CodeBuildOutcome> {
+export function useRunCodeBuild(appId: string | null, overview: CodeOverview | undefined, keepPreview = false): (libraries?: Record<string, string>) => Promise<CodeBuildOutcome> {
     const client = useQueryClient();
     const { definition, dispatch } = useAppEditor();
     const latest = useRef(definition);
@@ -129,13 +129,18 @@ export function useRunCodeBuild(appId: string | null, overview: CodeOverview | u
     return useCallback(async (libraries?: Record<string, string>) => {
         if (!appId) throw new Error('No app to build.');
         // The pins of the draft (or the ones this build moves them to): the build reads them from here, not from the stored draft.
-        const pins = libraries ?? librariesOf(latest.current);
-        const out = await buildCode(appId, latest.current || libraries ? pins : undefined);
+        const start = latest.current;
+        const pins = libraries ?? librariesOf(start);
+        const out = await buildCode(appId, start || libraries ? pins : undefined);
         const summary = { buildId: out.buildId, status: out.status, diagnostics: out.diagnostics, createdAt: null, artifact: out.pin.bundle ?? null };
         client.setQueryData<CodeOverview>(codeOverviewKey(appId, out.buildId), { ...(overview ?? NO_OVERVIEW), build: summary, stale: false, current: null });
         const now = latest.current;
-        if (now) dispatch({ type: 'set_definition', definition: withBuildPin(withLibraries(now, pins), out.pin) });
+        // The visual editor keeps the working preview on a failed refresh. Never replace
+        // a newer build (e.g. another edit made while the assistant was updating it).
+        const adopt = !keepPreview || (out.status === 'ok' && draftBuildOf(start) === draftBuildOf(now));
+        if (now && adopt) dispatch({ type: 'set_definition', definition: withBuildPin(withLibraries(now, pins), out.pin) });
         void client.invalidateQueries({ queryKey: ['app-code', appId] });
+        if (out.status === 'ok' && !adopt) throw new Error('Another component revision is already in the draft.');
         return out;
-    }, [appId, client, dispatch, overview]);
+    }, [appId, client, dispatch, overview, keepPreview]);
 }

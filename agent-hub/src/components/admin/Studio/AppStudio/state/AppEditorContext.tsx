@@ -160,6 +160,12 @@ function reducer(state: AppEditorState, action: AppEditorAction): AppEditorState
                 selectedNodeId: sel.selectedNodeId,
             };
         }
+        case 'select_part': {
+            if (state.streamLock) return state;
+            const sel = selectionFor(state.definition, [action.nodeId]);
+            if (!sel.selectedNodeId) return state;
+            return { ...state, ...sel, activePart: action.id ? { nodeId: action.nodeId, id: action.id } : null };
+        }
         case 'select_node': {
             // REPLACE the whole selection with this single node (or clear it).
             const sel = selectionFor(state.definition, action.nodeId ? [action.nodeId] : []);
@@ -282,6 +288,11 @@ export function useAppEditor() {
 }
 
 /** Whether this part is drawn inside an editor (a panel that also opens on its own asks before it reads the editor). */
+/** Optional in a frame host which also renders outside the app editor. */
+export function useOptionalAppEditor() {
+    return useContext(AppEditorContext);
+}
+
 export function useInAppEditor(): boolean {
     return useContext(AppEditorContext) !== null;
 }

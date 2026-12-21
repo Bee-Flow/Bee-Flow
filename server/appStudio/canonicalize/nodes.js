@@ -16,6 +16,7 @@ const { cleanProps } = require('./props');
 const { canonActionSlot } = require('./clientTriggers');
 const { isCssClassName } = require('../appCss.mts');
 const { cleanStyleWhen } = require('./styleWhen.mts');
+const { hasFixedFrameProps } = require('../../shared/appDefinition/codeOps.mjs');
 
 // ---------------------------------------------------------------------------
 // v2 node logic — visibility/enablement flags (boolean | formula), computed
@@ -85,7 +86,9 @@ function attachNodeLogic(out, node, path, push) {
         if (v !== undefined) out[flag] = v;
     }
     if (node.computed !== undefined) {
-        if (isObject(node.computed)) {
+        if (hasFixedFrameProps(node.type)) {
+            push('node.computed_frame', `${path}.computed`, 'Dropped computed frame settings. Bind dynamic values to the declared inputs instead.');
+        } else if (isObject(node.computed)) {
             const computed = {};
             for (const [k, v] of Object.entries(node.computed)) {
                 if (isFormulaObj(v)) computed[k] = cleanFormula(v, `${path}.computed.${k}.expr`, push);

@@ -240,9 +240,11 @@ test('a passed component test keeps the bundle it passed on; another bundle with
     appRow.definition = { ...timelineApp(), code: { tree: sha('a'), build: sha('b'), bundle: sha('c') } };
     await upsert(TITLE_TEST);
     const [report] = (await runAll({ tier: 'full' })).tests;
-    assert.deepEqual(report.touch, { bundle: sha('c') });
+    assert.deepEqual(report.touch, { build: sha('b'), bundle: sha('c') });
     const [row] = await store.listTests('app_1');
-    assert.deepEqual(row.touch, { bundle: sha('c') }, 'kept with the test');
+    assert.deepEqual(row.touch, { build: sha('b'), bundle: sha('c') }, 'kept with the test');
+    assert.equal(ranOnOtherBundle({ bundle: sha('c') }, appRow.definition), true, 'legacy results run once more');
+    assert.equal(ranOnOtherBundle(row.touch, { code: { build: sha('d'), bundle: sha('c') } }), true, 'new rules with identical JS');
     assert.equal(ranOnOtherBundle(row.touch, appRow.definition), false, 'the same bundle: not touched by that');
     assert.equal(ranOnOtherBundle(row.touch, { code: { tree: sha('a'), build: sha('d'), bundle: sha('e') } }), true, 'the same tree, another compiler: runs again');
     assert.equal(ranOnOtherBundle(null, appRow.definition), true, 'never passed: runs');
@@ -373,4 +375,22 @@ test('contains matches a formatted currency label with either kind of non-breaki
     assert.equal(check('west € 15.150'), true);
     assert.equal(check('Zuid € 22.100'), true);
     assert.equal(check('Zuid € 22.101'), false);
+});
+
+test('a component test can select a placement and the fast round notices changes to its local design', async () => {
+    const nodeId = 'cmp_a0000001';
+    const def = timelineApp([{ id: nodeId }, { id: 'cmp_a0000002' }]);
+    def.codeComponents.OrderTimeline.visual = true;
+    appRow.definition = def;
+    const select = (id) => upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, nodeId: id } });
+    assert.match((await select('missing')).error, /nodeId/);
+    const saved = await select(nodeId);
+    assert.ok(saved.ok, JSON.stringify(saved));
+    const [report] = (await runAll({ tier: 'full' })).tests;
+    assert.equal(report.status, 'passed');
+    assert.equal(drawn[0].nodeId, nodeId);
+    const publishedDef = structuredClone(def);
+    def.screens[0].sections[0].children[0].props.design = { heading: { text: 'Custom' } };
+    const changed = componentsTouched({ publishedDef, def, changed: new Set(), imports: null });
+    assert.deepEqual([...changed], ['OrderTimeline']);
 });

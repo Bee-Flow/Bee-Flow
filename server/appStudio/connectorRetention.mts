@@ -61,30 +61,8 @@ const { OWNER_FILTER } = nodeRequire('./connectorSyncKeys') as { OWNER_FILTER: A
 const FILE_ROWS_LIMIT = 5000;
 const MAX_BATCH = 500;
 
-/**
- * The studio-attachment ids stored in the file columns of `rows`. Rows written while descriptors
- * were double-encoded parse to a STRING first (bounded unwrap): skipping them would delete the
- * row but keep the blob and its ledger entry. A pending mailbox descriptor points at the
- * provider and leaves nothing of ours behind.
- */
-export function fileIdsFromRows(fileFields: Array<{ key: string }>, rows: Row[] | undefined): string[] {
-    const ids: string[] = [];
-    for (const row of rows || []) {
-        for (const f of fileFields) {
-            const raw = row[f.key];
-            if (!raw) continue;
-            let parsed: unknown = raw;
-            for (let i = 0; i < 3 && typeof parsed === 'string'; i++) {
-                try { parsed = JSON.parse(parsed); } catch { parsed = null; break; }
-            }
-            if (!parsed || typeof parsed !== 'object') continue;
-            for (const d of (Array.isArray(parsed) ? parsed : [parsed]) as Array<{ kind?: string; fileId?: string } | null>) {
-                if (d && d.kind === 'studio_attachment' && d.fileId) ids.push(d.fileId);
-            }
-        }
-    }
-    return ids;
-}
+import { fileIdsFromRows } from './fileValues.mts';
+export { fileIdsFromRows };
 
 const FILE_PAGE = 5000;
 const qi = (name: string) => '"' + String(name).replace(/"/g, '""') + '"';

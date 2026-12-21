@@ -1,0 +1,10 @@
+{
+    "translations": {
+        "studio_publish_audience.groups": "Wil je de app met een kleinere groep delen? Kies Specifieke groepen en selecteer groepen uit één organisatie.",
+        "studio_publish_audience.missing": "Om iedereen toegang te geven, is een organisatie nodig.",
+        "studio_publish_audience.no_groups": "Hier zijn geen groepen beschikbaar. Vraag een beheerder om de appeigenaar aan een organisatie toe te voegen en de toegang tot groepen te controleren.",
+        "studio_publish_audience.owner": "De appeigenaar heeft geen organisatie. Vraag een beheerder om de eigenaar aan je organisatie toe te voegen.",
+        "studio_publish_audience.recheck": "Opnieuw controleren"
+    },
+    "sameAsEnglish": []
+}

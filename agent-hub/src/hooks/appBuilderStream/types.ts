@@ -34,6 +34,8 @@ export interface ReviewQuestion {
     header?: string;
     /** A confirmation card of a test change: every change it applies, before and after. */
     changes?: ReviewQuestionChange[];
+    /** A partial explanation cannot be approved. Only offer to discuss it. */
+    incomplete?: true;
 }
 
 /** What one turn finished with; the caller adopts the drafts and unlocks. */

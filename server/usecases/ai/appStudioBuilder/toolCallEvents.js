@@ -128,8 +128,10 @@ function addedOf(name, args, result, draftWrap) {
  * @param {import('../../../appStudio/builderTools').BuilderDraft|null|undefined} draftWrap
  */
 function toolCallEvent(name, args, result, ok, draftWrap) {
+    const previewFailed = name === 'app_code_render' && result && typeof result === 'object'
+        && require('../../../appStudio/builderTools/interactionChecks.mts').checkFailed(result);
     /** @type {{ name: string, label: string, ok: boolean, summary: string, added?: AddedItem[], error?: string, hint?: string, arguments?: string, result?: string }} */
-    const payload = { name, label: labelForTool(name), ok, summary: summariseToolResult(name, args, result) };
+    const payload = { name, label: labelForTool(name), ok: ok && !previewFailed, summary: summariseToolResult(name, args, result) };
     const added = addedOf(name, args, result, draftWrap);
     if (added.length) payload.added = added;
     if (result && typeof result === 'object') {

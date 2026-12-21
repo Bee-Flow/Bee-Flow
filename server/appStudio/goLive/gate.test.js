@@ -11,7 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { goLiveGate, previewGoLive, setAppPolicy, requestFullRound, askForSecondPerson, gather, roundRequest } = require('./gate.mts');
-const { rollbackAccessGate } = require('./rollbackGate.mts');
+const { rollbackAccessGate, askForRollbackSecondPerson } = require('./rollbackGate.mts');
 const { runAsRound } = require('./runAsRound.mts');
 const { buildStateOf } = require('./gateReaders.mts');
 const { codeBuildRefusal } = require('../code/publishGate.mts');
@@ -508,6 +508,28 @@ test('the publication snapshot names the version of the draft that went live', a
     assert.equal(w.snapshot.publishedVersion, 7);
 });
 
+test('a later red report needs a new review, and a changed test revision retires the approval and the waiting publish', async () => {
+    const tests = [testRow('t_a', 'approve', 'act_approve')];
+    const w = gateWorld({ tests, state: { policy: 'block' }, roundResult: report('failed', tests) });
+    const app = { id: 'app_1', userId: 'owner', organizationId: 'org_1', isPublished: true, publishedDefinition: w.published };
+    const input = { app, def: variant().def, actorId: 'owner' };
+    const { fingerprint } = await requestFullRound(input, w.deps);
+    await Promise.all(w.rounds);
+    const expected = { ...input, expectedFingerprint: fingerprint };
+    const keys = ['tests_red'];
+    assert.equal((await askForSecondPerson(expected, keys, w.deps)).ok, true);
+    w.deps.secondAcks = async (_, subject) => subject === w.asked[0].subject ? keys : [];
+    assert.equal((await goLiveGate(expected, w.deps)).ok, true);
+    await requestFullRound(input, w.deps);
+    await Promise.all(w.rounds);
+    assert.equal((await goLiveGate(expected, w.deps)).body.code, 'golive.needs_second_person');
+    w.tests[0].revision += 1;
+    assert.equal((await askForSecondPerson(expected, keys, w.deps)).code, 'golive.release_changed');
+    assert.equal((await goLiveGate(expected, w.deps)).body.code, 'golive.release_changed');
+    assert.equal(w.asked.length, 1);
+    assert.equal(w.roundRuns, 2);
+});
+
 test('under block each data model change a publication takes live is a line a second person acknowledges, by the part it names', async () => {
     const { registerImpactSection } = require('./impact.mts');
     const { dataModelSection } = require('../dataModelImpact.mts');
@@ -545,9 +567,21 @@ test('making an older version live that gives more access asks as a publication 
     w.state.policy = 'block';
     const blocked = await rollbackAccessGate(input(wider.def, keys), w.deps);
     assert.equal(blocked.status, 409);
-    assert.equal(blocked.body.goLive.subject, 'rollback:v_old');
-    w.second = keys;
+    const { subject } = blocked.body.goLive;
+    assert.equal((await askForRollbackSecondPerson(input(wider.def), keys, w.deps)).ok, true);
+    assert.equal(w.asked.at(-1).subject, subject);
+    w.deps.secondAcks = async (_, current) => current === subject ? keys : [];
     assert.equal(await rollbackAccessGate(input(wider.def, keys), w.deps), null);
+    for (const change of [
+        { app: { ...app, sharedGroups: ['other_group'] } },
+        { app: { ...app, organizationId: 'other_org' } },
+        { model: { ...sampleModel(), modelVersion: 2 } },
+        { liveDef: { ...w.published, meta: { name: 'Updated' } } },
+    ]) {
+        const fresh = await rollbackAccessGate({ ...input(wider.def, keys), ...change }, w.deps);
+        assert.equal(fresh.body.code, 'golive.needs_second_person');
+        assert.notEqual(fresh.body.goLive.subject, subject);
+    }
 });
 
 test('the check\'s own round keeps its report only for the version it ran on', async () => {

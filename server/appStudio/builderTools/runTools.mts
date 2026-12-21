@@ -32,6 +32,7 @@ import { getRun, listRuns } from '../mcpRunLog.mts';
 import type { RunLogDeps } from '../mcpRunLog.mts';
 import { fitToolResult } from './resultFit.mts';
 import { takeTurnRender } from '../screenRenderer.mts';
+import { proposalChecks } from './visualChecks.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -121,7 +122,8 @@ export async function builderRunAction(draftWrap: unknown, args: unknown, deps: 
     if (denied) return denied;
     const version = (draftWrap as Draft).version;
     const call = { ...mcpArgs(args, String(target.appId), ['actionId', 'scope', 'mock']), dryRun: true, ...(Number.isInteger(version) ? { expectVersion: version } : {}) };
-    return fitToolResult(await runAction(call, String(target.userId), deps.run) as Obj);
+    const run = proposalChecks(draftWrap, { ...deps.tests, run: deps.run }).run;
+    return fitToolResult(await runAction(call, String(target.userId), run) as Obj);
 }
 
 export async function builderSaveTest(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
@@ -129,7 +131,7 @@ export async function builderSaveTest(draftWrap: unknown, args: unknown, deps: B
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_save_test');
     if (denied) return denied;
-    return fitToolResult(await saveTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests));
+    return fitToolResult(await saveTest(writeArgs(args, String(target.appId)), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
 export async function builderRunTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
@@ -139,7 +141,7 @@ export async function builderRunTests(draftWrap: unknown, args: unknown, deps: B
     // runner refuses anyone but the owner on a server without a twin).
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_run_tests');
     if (denied) return denied;
-    return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['tier', 'only', 'actionIds', 'names']), String(target.userId), deps.tests));
+    return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['tier', 'only', 'actionIds', 'names']), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
 /**
@@ -187,7 +189,7 @@ export async function builderListTests(draftWrap: unknown, args: unknown, deps: 
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_list_tests');
     if (denied) return denied;
-    return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), deps.tests));
+    return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
 /** Report just the checks, never the rendered text, sample rows or mock responses. */
@@ -198,7 +200,7 @@ function componentFeedback(result: Obj, id: string): Obj {
     const failed = Array.isArray(test.failures) ? test.failures.filter(isObject).map(({ path, op }) => ({ path, op })) : [];
     const retry = `app_run_tests {only:[${JSON.stringify(id)}]}`;
     const hint = test.status === 'failed'
-        ? `Check the failed interaction or expectation. Repair the component with app_code_edit and rerun ${retry}. Keep the original checks.`
+        ? `Verify exact accessible names via app_code_render. For your new draft test only, correct a failed click or fill label via app_upsert_test. Keep assertions unchanged. Repair the component with app_code_edit if needed, then rerun ${retry}.`
         : `Saved without a passing result. Check renderer availability and build status, then retry ${retry}.`;
     return { status: test.status, ...(test.code ? { code: test.code } : {}), failed, hint };
 }
@@ -225,8 +227,9 @@ export async function builderUpsertTest(draftWrap: unknown, args: unknown, deps:
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_upsert_test');
     if (denied) return denied;
-    const saved = await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai');
-    return fitToolResult(saved.ok && isObject(draftWrap) ? await checkSavedComponent(saved, draftWrap, deps.tests) : saved);
+    const checks = proposalChecks(draftWrap, deps.tests);
+    const saved = await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), checks, 'ai');
+    return fitToolResult(saved.ok && isObject(draftWrap) ? await checkSavedComponent(saved, draftWrap, checks) : saved);
 }
 
 /**

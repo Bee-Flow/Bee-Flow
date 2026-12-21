@@ -5,12 +5,13 @@
  *   await inPool(() => runCompiler(exe, dir, args, { ms, memoryMb }))
  *     -> { exitCode, output, stopped: null | 'timeout' | 'memory', peakKb, truncated }
  *
- * The process gets no environment of the server, only GOMAXPROCS and GOMEMLIMIT. Its output is
- * kept up to OUTPUT_MAX; `truncated` says when there was more (the caller must then not trust it).
+ * A fresh, fixed environment bounds native threads. Linux runs both compilers behind Landlock
+ * and seccomp (scripts/studio-compiler.c), including native file reads and socket calls.
  */
 
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { envInt } from '../../utils/envNumber.mts';
 
 export const OUTPUT_MAX = 2 * 1024 * 1024;
@@ -51,7 +52,7 @@ export interface RunResult {
     output: string;
     stopped: null | 'timeout' | 'memory';
     peakKb: number;
-    /** The compiler printed more than OUTPUT_MAX; `output` is its start only. */
+    /** The compiler printed more than the byte limit. Its output must be discarded. */
     truncated: boolean;
 }
 
@@ -70,26 +71,60 @@ export async function peakResidentKb(pid: number): Promise<number> {
     return 0;
 }
 
-export interface RunLimits { ms: number; memoryMb: number; readPeakKb?: (pid: number) => Promise<number> }
+export interface RunLimits {
+    ms: number;
+    memoryMb: number;
+    readPeakKb?: (pid: number) => Promise<number>;
+    readRoots?: string[];
+    /** Vite exchanges JSON over stdin and stdout. Never mix stderr with that protocol. */
+    input?: string;
+    maxOutput?: number;
+}
 
-/** Run tsc in `dir` with the limits; never throws for the compiler's own failure. */
-export function runCompiler(exe: string, dir: string, args: string[], limits: RunLimits): Promise<RunResult> {
+const LAUNCHER = fileURLToPath(new URL('../../node_modules/.bin/studio-compiler', import.meta.url));
+
+/** Unwrapped runs are only for tests that exercise the raw compiler process. */
+function command(exe: string, dir: string, args: string[], roots?: string[]): [string, string[]] {
+    if (!roots || process.platform !== 'linux') return [exe, args];
+    return [LAUNCHER, [dir, ...roots, '--', exe, ...args]];
+}
+
+function compilerEnv(limits: RunLimits): Record<string, string> {
+    if (limits.input !== undefined) return { NODE_ENV: 'production', RAYON_NUM_THREADS: '2', UV_THREADPOOL_SIZE: '2' };
     const env: Record<string, string> = { GOMAXPROCS: GO_PROCS };
     if (limits.memoryMb > 0) env.GOMEMLIMIT = `${limits.memoryMb}MiB`;
+    return env;
+}
+
+/** Run one compiler in `dir`. Neither process gets the host environment or inherits extra fds. */
+export function runCompiler(exe: string, dir: string, args: string[], limits: RunLimits): Promise<RunResult> {
+    const [bin, params] = command(exe, dir, args, limits.readRoots);
+    const max = limits.maxOutput ?? OUTPUT_MAX;
     const readPeak = limits.readPeakKb || peakResidentKb;
     return new Promise((resolve) => {
-        let output = '';
+        const chunks: Buffer[] = [];
+        let bytes = 0;
         let stopped: RunResult['stopped'] = null;
         let peakKb = 0;
         let done = false;
         let truncated = false;
-        const child = spawn(exe, args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        // Node copies the parent coverage path unless env owns the key. An undefined value omits it from exec.
+        const env = { ...compilerEnv(limits), NODE_V8_COVERAGE: undefined };
+        const child = spawn(bin, params, { cwd: dir, env, stdio: 'pipe', windowsHide: true });
         const take = (chunk: Buffer) => {
-            if (output.length < OUTPUT_MAX) output += chunk.toString('utf8');
-            else truncated = true;
+            bytes += chunk.length;
+            if (bytes <= max) chunks.push(chunk);
+            else if (!truncated) {
+                truncated = true;
+                child.kill('SIGKILL');
+            }
         };
         child.stdout.on('data', take);
-        child.stderr.on('data', take);
+        if (limits.input === undefined) child.stderr.on('data', take);
+        else child.stderr.resume();
+        // A killed process may close stdin before the last source bytes are delivered.
+        child.stdin.on('error', () => child.kill('SIGKILL'));
+        child.stdin.end(limits.input);
         const stop = (why: 'timeout' | 'memory') => {
             if (done || stopped) return;
             stopped = why;
@@ -107,9 +142,9 @@ export function runCompiler(exe: string, dir: string, args: string[], limits: Ru
             done = true;
             if (timer) clearTimeout(timer);
             if (watch) clearInterval(watch);
-            resolve({ exitCode, output, stopped, peakKb, truncated: truncated || output.length > OUTPUT_MAX });
+            resolve({ exitCode, output: Buffer.concat(chunks).toString('utf8'), stopped, peakKb, truncated });
         };
-        child.on('error', (err) => { output += String(err.message); finish(null); });
+        child.on('error', () => finish(null));
         child.on('close', (code) => finish(code));
     });
 }

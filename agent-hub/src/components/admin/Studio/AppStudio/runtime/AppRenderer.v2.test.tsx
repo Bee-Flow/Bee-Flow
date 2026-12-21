@@ -69,6 +69,16 @@ describe('AppRenderer v2 — enabledWhen', () => {
 });
 
 describe('AppRenderer v2 — computed props', () => {
+    it.each(['react_block', 'custom_block'])('keeps the saved %s when a legacy formula supplies another block', async (type) => {
+        const node = {
+            id: 'cmp_frame', type, visible: true, style: { span: 12 }, props: { block: {} },
+            computed: { block: { kind: 'formula', expr: 'vars.alternative' } },
+        };
+        const vars = { alternative: { template: '<span>Other</span>', source: 'Other' } };
+        const { findByRole } = render1(defWith(stub<ReactNode>([node])), { mode: 'edit', vars });
+        expect(await findByRole('note')).toHaveAttribute(`data-app-${type.replace('_', '-')}`, 'empty');
+    });
+
     it('a computed formula overrides the static prop at render', () => {
         const def = defWith(stub<Parameters<typeof defWith>[0]>([
             { id: 'cmp_t', type: 'text', visible: true, props: { text: 'original', muted: false }, computed: { text: 'currentUser.name' }, style: { span: 12 } },

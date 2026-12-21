@@ -57,6 +57,13 @@ const DEFINITION = {
 
 let runtimeLoads = 0;
 
+function mountPage(props: React.ComponentProps<typeof AppRunPage>) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const page = (next: typeof props) => <QueryClientProvider client={client}><AppRunPage {...next} /></QueryClientProvider>;
+    const view = render(page(props));
+    return { ...view, change: (next: typeof props) => view.rerender(page(next)) };
+}
+
 function renderPage(viewer: Viewer = MEMBER, definition: unknown = DEFINITION) {
     const payload = { id: 'app-1', name: 'Route probe', icon: null, accentColor: null, definition, viewer };
     vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
@@ -66,8 +73,7 @@ function renderPage(viewer: Viewer = MEMBER, definition: unknown = DEFINITION) {
         }
         return jsonAnswer({ connectors: [], records: [] });
     }));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    return render(<QueryClientProvider client={client}><AppRunPage appId="app-1" /></QueryClientProvider>);
+    return mountPage({ appId: 'app-1' });
 }
 
 function shownScreen(container: HTMLElement) {
@@ -89,7 +95,145 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('AppRunPage session changes', () => {
+    it.each([
+        { appId: 'app-2' },
+        { appId: 'app-1', draft: true },
+        { appId: 'app-1', identity: 'u-2:org-1' },
+    ])('ignores a late load after switching to %j', async next => {
+        let finish!: (response: ReturnType<typeof jsonAnswer>) => void;
+        const previous = new Promise<ReturnType<typeof jsonAnswer>>(resolve => { finish = resolve; });
+        vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+            if (!String(url).includes('/runtime')) return jsonAnswer({ connectors: [] });
+            if (++runtimeLoads === 1) return previous;
+            return jsonAnswer({ id: next.appId, name: 'Current', viewer: MEMBER, definition: DEFINITION });
+        }));
+        const { change } = mountPage({ appId: 'app-1' });
+        await waitFor(() => expect(runtimeLoads).toBe(1));
+        change(next);
+        await screen.findByRole('heading', { name: 'Main screen' });
+        await act(async () => finish(jsonAnswer({
+            id: 'app-1', name: 'Previous', viewer: OWNER, definition: { ...DEFINITION, homeScreenId: 'scr_admin1' },
+        })));
+        expect(document.title).toBe('Current');
+        expect(screen.queryByText('Admin screen')).toBeNull();
+    });
+
+    it('never restores a previous viewer’s parameters on a switch or via Back', async () => {
+        const user = userEvent.setup();
+        let viewer = MEMBER;
+        vi.stubGlobal('fetch', vi.fn(async (url: unknown) => String(url).includes('/runtime')
+            ? jsonAnswer({ id: 'app-1', definition: DEFINITION, viewer })
+            : jsonAnswer({ connectors: [] })));
+        const { change } = mountPage({ appId: 'app-1', identity: 'u-1:org-1' });
+        await user.click(await screen.findByText('Open record'));
+        expect(await screen.findByText('rec_42')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Main' }));
+        await user.click(await screen.findByText('Open count'));
+        expect(await screen.findByText('43')).toBeTruthy();
+        viewer = { ...MEMBER, id: 'u-2' };
+        change({ appId: 'app-1', identity: 'u-2:org-1' });
+        expect(screen.queryByText('43')).toBeNull();
+        await screen.findByText('Main screen');
+        expect(window.location.hash).toBe('');
+        await traverse('back');
+        await traverse('back');
+        expect(screen.queryByText('rec_42')).toBeNull();
+        expect(window.location.hash).toBe('');
+    });
+
+    it('does not replay the previous organisation’s opened link on an account change', async () => {
+        window.history.replaceState({ shell: 1 }, '', '/app/apps/app-1#/s/scr_detail1?p.recordId=record%207');
+        const { change } = renderPage();
+        await screen.findByText('record 7');
+        change({ appId: 'app-1', identity: 'u-1:org-2' });
+        await screen.findByText('Main screen');
+        expect(window.history.state).toEqual({ shell: 1 });
+        expect(window.location.hash).toBe('');
+    });
+});
+
+function gatedDefinition() {
+    const gated = screenOf('scr_admin1', 'Admin', [{
+        id: 'cmp_grid01', type: 'data_grid', visible: true, style: { span: 12 },
+        props: { source: { kind: 'records', tableId: 'tbl_tick1' } },
+    }], { visibleToRoles: ['admin'], events: { onOpen: 'act_go0002' } });
+    return {
+        ...DEFINITION, schemaVersion: 3,
+        screens: [...DEFINITION.screens.slice(0, -1), gated],
+        actions: {
+            act_go0001: { kind: 'navigate', screenId: 'scr_admin1' },
+            act_go0002: { kind: 'navigate', screenId: 'scr_list01' },
+        },
+    };
+}
+
+describe('AppRunPage screen access', () => {
+    it('keeps the active screen’s variables after a navigation action is refused', async () => {
+        const user = userEvent.setup();
+        const definition = gatedDefinition();
+        definition.screens[0].sections[0].children.push({
+            ...heading('cmp_state', 'State'), computed: { text: 'vars.draft' },
+        });
+        renderPage(MEMBER, {
+            ...definition, variables: [{ name: 'draft', type: 'text', default: 'initial', scope: 'screen' }],
+            actions: { act_go0001: { kind: 'sequence', steps: [
+                { kind: 'set_variable', name: 'draft', value: { kind: 'static', value: 'editing' } },
+                { kind: 'navigate', screenId: 'scr_admin1' },
+            ] } },
+        });
+        await user.click(await screen.findByText('Open record'));
+        expect(await screen.findByText('editing')).toBeTruthy();
+        expect(window.location.hash).toBe('');
+    });
+
+    it('keeps the active screen when an action targets a hidden screen, without firing its onOpen or loading it', async () => {
+        const user = userEvent.setup();
+        const { container } = renderPage(MEMBER, gatedDefinition());
+        await user.click(await screen.findByText('Open record'));
+        expect(shownScreen(container)).toBe('scr_main01');
+        expect(window.location.hash).toBe('');
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('tbl_tick1'))).toBe(false);
+    });
+
+    it('falls back to a visible screen when the home screen is role-restricted', async () => {
+        const { container } = renderPage(MEMBER, { ...gatedDefinition(), homeScreenId: 'scr_admin1' });
+        await screen.findByText('Main screen');
+        expect(shownScreen(container)).toBe('scr_main01');
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('tbl_tick1'))).toBe(false);
+    });
+
+    it('does not start data loads if no screen is available', async () => {
+        const definition = gatedDefinition();
+        const previous = { screenId: 'scr_admin1', params: { count: 4 } };
+        window.history.replaceState({ shell: 1, bfAppScreen: previous }, '', '/app/apps/app-1#/s/scr_admin1?p.count=4');
+        renderPage(MEMBER, { ...definition, homeScreenId: 'scr_admin1', screens: definition.screens.slice(-1) });
+        await screen.findByText(/don’t have access to this page/);
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('tbl_tick1'))).toBe(false);
+        expect(window.location.hash).toBe('');
+        expect(window.history.state).toEqual({ shell: 1 });
+    });
+});
+
 describe('AppRunPage — a URL per screen', () => {
+    it('keeps the session mounted and updates parameters when reopening the same screen', async () => {
+        const user = userEvent.setup();
+        const definition = structuredClone(DEFINITION);
+        const screens = definition.screens;
+        screens[2].sections[0].children.push(screens[0].sections[0].children[2]);
+        renderPage(MEMBER, definition);
+        const nav = await screen.findByRole('navigation', { name: 'App screens' });
+        await user.click(screen.getByText('Open record'));
+        expect(await screen.findByText('rec_42')).toBeTruthy();
+        await user.click(screen.getByText('Open count'));
+        expect(await screen.findByText('43')).toBeTruthy();
+        expect(screen.queryByText('rec_42')).toBeNull();
+        expect(screen.getByRole('navigation', { name: 'App screens' })).toBe(nav);
+        expect(runtimeLoads).toBe(1);
+        await traverse('back');
+        expect(await screen.findByText('rec_42')).toBeTruthy();
+    });
+
     it('opens on the home screen and leaves the URL alone until the viewer moves', async () => {
         const { container } = renderPage();
         await screen.findByRole('heading', { name: 'Main screen' });
@@ -208,15 +352,15 @@ describe('AppRunPage — a URL per screen', () => {
         expect(window.location.hash).toBe('#top');
     });
 
-    it('keeps the host query (the Nextcloud app-menu embed, a draft preview) when it writes a screen', async () => {
-        window.history.replaceState(null, '', '/app/apps/app-1?draft=1');
+    it.each(['?draft=1', '?ncStudioApp=app-1'])('keeps the host query %s when it writes a screen', async query => {
+        window.history.replaceState(null, '', '/app/apps/app-1' + query);
         const user = userEvent.setup();
         renderPage();
         await screen.findByRole('heading', { name: 'Main screen' });
         const nav = screen.getByRole('navigation', { name: 'App screens' });
         await user.click(within(nav).getByRole('button', { name: /List/ }));
         await screen.findByRole('heading', { name: 'List screen' });
-        expect(window.location.search).toBe('?draft=1');
+        expect(window.location.search).toBe(query);
         expect(window.location.hash).toBe('#/s/scr_list01');
     });
 });

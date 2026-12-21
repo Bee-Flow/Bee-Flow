@@ -7,6 +7,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import EmptyState from '@/components/shared/EmptyState';
 import { useMayDo } from '../collab/buildRights';
 import { componentTypeLabel } from '../editor/componentTypeText';
+import { visualNodeName } from '../editor/visualIdentity';
 import { getVisibleToRoles, setVisibleToRoles } from '../state/definitionOps';
 
 /**
@@ -35,10 +36,10 @@ interface MatrixItem {
     depth: number;
 }
 
-function nodeLabel(node: AppNode, t: TranslateFn) {
+function nodeLabel(node: AppNode, t: TranslateFn, def: AppDefinition | null) {
     const props = node.props || {};
     const text = props.label || props.title || props.text || props.heading;
-    const base = componentTypeLabel(node.type, t);
+    const base = visualNodeName(def, node, t) ?? componentTypeLabel(node.type, t);
     if (typeof text === 'string' && text.trim()) return `${base} · ${text.trim().slice(0, 24)}`;
     return base;
 }
@@ -49,7 +50,7 @@ function buildItems(def: AppDefinition | null, t: TranslateFn) {
         items.push({ id: screen.id, kind: 'screen', label: screen.name || t('studio_apps_edit.access_matrix.screen', 'Screen'), depth: 0 });
         for (const section of screen.sections || []) {
             for (const node of section.children || []) {
-                items.push({ id: node.id, kind: 'node', label: nodeLabel(node, t), depth: 1 });
+                items.push({ id: node.id, kind: 'node', label: nodeLabel(node, t, def), depth: 1 });
             }
         }
     }

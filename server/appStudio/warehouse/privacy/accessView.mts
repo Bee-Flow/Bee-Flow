@@ -23,6 +23,7 @@
 import { createRequire } from 'node:module';
 
 import { isModelTable, isRawTable } from '../../../core/dataEngine/dataModel/warehouseWords.mts';
+import { isAssignableRole } from '../../../stores/studioAppData/roleAssignment.mts';
 import { auditWarehouse } from '../audit.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -67,7 +68,7 @@ export function kindOf(t: Obj): TableKind {
 /** The roles of the app a cell is shown for: every role but the owner (who reads everything). */
 export function rolesOf(model: unknown): Array<{ key: string; name: string }> {
     const roles = isObject(model) && Array.isArray(model.roles) ? model.roles.filter(isObject) : [];
-    return roles.filter((r) => typeof r.key === 'string' && r.key && r.key !== 'owner')
+    return roles.filter((r) => isAssignableRole(r.key))
         .map((r) => ({ key: str(r.key), name: str(r.label) || str(r.name) || str(r.key) }));
 }
 
@@ -157,7 +158,7 @@ function dependsOnPerson(cell: GridCell): boolean {
 async function viewerOf(app: ViewApp, model: Obj, input: ViewAsInput, deps: ViewAsDeps): Promise<{ role: string | null; viewerId: string | null; viewer: Obj }> {
     if (input.userId) {
         if (input.userId === app.userId) throw new HttpError(400, 'view_as_owner', 'You read everything of your own app; pick a colleague or a role.');
-        if (!(await deps.memberRole(app.id, input.userId))) throw new HttpError(404, 'member_not_found', 'That person is no member of this app.');
+        if (!isAssignableRole(await deps.memberRole(app.id, input.userId))) throw new HttpError(404, 'member_not_found', 'That person is no member of this app.');
         const attrs = await deps.attributes(input.userId);
         const role = await deps.resolveRole(app, input.userId, model, attrs?.groups ?? []);
         const viewer = await deps.withAttributes({ id: input.userId, role, organizationId: attrs?.orgId ?? null }, model);

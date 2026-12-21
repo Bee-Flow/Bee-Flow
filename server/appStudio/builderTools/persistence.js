@@ -12,6 +12,7 @@ const { canonicalizeAppDefinition } = require('../canonicalize');
 const { validateAppDefinition } = require('../validate');
 const ops = require('../definitionOps');
 const { ensureAppName } = require('./appNaming');
+const { proposalSave } = require('../code/visualDraft.mts');
 const { fallback } = require('../../utils/bestEffort');
 
 /**
@@ -219,14 +220,16 @@ async function createDraftRow(draftWrap) {
  * @param {import('../builderTools').BuilderDraft} draftWrap
  * @param {Record<string, unknown>} def
  * @param {number | null} expectedVersion
+ * @param {import('../../stores/studioAppCode/visualRevision.mts').ProposalGuard} [proposal]
  * @returns {Promise<{ ok?: boolean, version?: number, notFound?: boolean, conflict?: boolean, currentVersion?: number, definition?: Record<string, unknown>, refused?: { error: string } }>}
  */
-async function writeDefinition(draftWrap, def, expectedVersion) {
+async function writeDefinition(draftWrap, def, expectedVersion, proposal) {
     if (draftWrap.partSaves) {
         const out = await draftWrap.partSaves.saveDefinition(draftWrap, def, expectedVersion);
         return { ...out, definition: /** @type {Record<string, unknown> | undefined} */ (out.definition) };
     }
-    return require('../../stores/studioAppStore').saveDefinition(draftWrap.appId, draftWrap.userId, def, { expectedVersion });
+    const opts = proposal ? { expectedVersion, proposal, origin: /** @type {const} */ ('ai') } : { expectedVersion };
+    return require('../../stores/studioAppStore').saveDefinition(draftWrap.appId, draftWrap.userId, def, opts);
 }
 
 /**
@@ -277,22 +280,25 @@ async function saveRebased(draftWrap, conflict, rebase) {
  * so ({ error, stopped: true }). The answer of a save that rebased carries `rebased` (and
  * `idsChanged`) or `adopted`.
  * @param {import('../builderTools').BuilderDraft} draftWrap
- * @param {{ finalize?: boolean, rebase?: PersistRebase | null }} [opts]
+ * @param {{ finalize?: boolean, rebase?: PersistRebase | null, proposal?: import('../../stores/studioAppCode/visualRevision.mts').ProposalGuard }} [opts]
  * @returns {Promise<PersistResult>}
  */
-async function persistDraft(draftWrap, { finalize = false, rebase = null } = {}) {
+async function persistDraft(draftWrap, { finalize = false, rebase = null, proposal } = {}) {
     void finalize; // studio_apps has no draft flag — finalize is validate-then-save.
     try {
+        const deferred = proposalSave(draftWrap, proposal);
+        if (deferred) return deferred;
         // Any tool can write a node's props: every React block is built by the server again
         // (the compile is cached by source), so a `compiled` a tool call made up is never stored.
         await require('../code/reactBlockBuild.mts').buildReactBlocks(draftWrap.def);
         if (!draftWrap.appId) return await createDraftRow(draftWrap);
 
-        let res = await writeDefinition(draftWrap, draftWrap.def, draftWrap.version ?? null);
+        let res = await writeDefinition(draftWrap, draftWrap.def, draftWrap.version ?? null, proposal);
         let saved = draftWrap.def;
         /** @type {Record<string, true>} */
         let note = {};
         if (res.conflict) {
+            if (proposal) return { error: CONFLICT_ERROR, stopped: true };
             const rebased = await saveRebased(draftWrap, { definition: res.definition, currentVersion: Number(res.currentVersion) }, rebase);
             if ('stopped' in rebased) return rebased.stopped;
             ({ res, def: saved, note } = rebased);
@@ -305,11 +311,16 @@ async function persistDraft(draftWrap, { finalize = false, rebase = null } = {})
         }
         return { error: CONFLICT_ERROR };
     } catch (e) {
-        if (e && e.code === 'definition_too_large') {
-            return { error: `The app definition exceeds the ${LIMITS.MAX_DEFINITION_BYTES}-byte limit — trim large static values (bind data from automations instead of inlining it).` };
-        }
-        return { error: `Could not save the draft: ${/** @type {Error} */ (e).message}` };
+        return saveProblem(e);
     }
+}
+
+/** @param {Error & { code?: string }} e */
+function saveProblem(e) {
+    if (e && e.code === 'definition_too_large') {
+        return { error: `The app definition exceeds the ${LIMITS.MAX_DEFINITION_BYTES}-byte limit — trim large static values (bind data from automations instead of inlining it).` };
+    }
+    return { error: `Could not save the draft: ${e.message}` };
 }
 
 /**
@@ -367,5 +378,5 @@ module.exports = {
 /**
  * What a save answers: it landed (`ok`, the version; `created`, `rebased`, `idsChanged` or
  * `adopted` say how), or why not (`error`; `stopped` when the newer version was kept).
- * @typedef {{ ok?: boolean, appId?: string | null, version?: number, created?: boolean, rebased?: true, idsChanged?: true, adopted?: true, error?: string, stopped?: true }} PersistResult
+ * @typedef {{ ok?: boolean, appId?: string | null, version?: number, created?: boolean, staged?: true, rebased?: true, idsChanged?: true, adopted?: true, error?: string, stopped?: true }} PersistResult
  */

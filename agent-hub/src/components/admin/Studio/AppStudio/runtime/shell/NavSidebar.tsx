@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import type { MenuAppearance } from '@shared/appDefinition/menuAppearance.mts';
 import Brand from './Brand';
 import NavLinks from './NavLinks';
 import type { NavModel, NavScreen } from './navModel';
@@ -30,12 +31,13 @@ import { logger } from '@/utils/logger';
  * focus, Enter/Space activate (native button behaviour).
  */
 
-function readCollapsed(storageKey: string | null) {
-    if (!storageKey) return false;
+function readCollapsed(storageKey: string | null, initial: boolean) {
+    if (!storageKey) return initial;
     try {
-        return window.localStorage.getItem(storageKey) === '1';
+        const value = window.localStorage.getItem(storageKey);
+        return value === null ? initial : value === '1';
     } catch {
-        return false;
+        return initial;
     }
 }
 
@@ -57,6 +59,8 @@ interface NavSidebarProps {
      * changes, and neither read nor write the kept preference. Undefined keeps the viewer's.
      */
     collapsedDefault?: boolean;
+    look?: MenuAppearance;
+    search?: React.ReactNode;
 }
 
 /**
@@ -64,23 +68,24 @@ interface NavSidebarProps {
  * (no appId, no persistence); a rail is always folded; a host's `collapsedDefault` replaces the
  * kept choice entirely (see NavSidebarProps).
  */
-function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefault: boolean | undefined) {
+function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefault: boolean | undefined, initial: boolean) {
     const hostDecides = typeof collapsedDefault === 'boolean';
     const storageKey = (appId && !railed && !hostDecides) ? `appStudio.nav.collapsed.${appId}` : null;
-    const [userCollapsed, setCollapsed] = useState(() => (hostDecides ? collapsedDefault : readCollapsed(storageKey)));
+    const [userCollapsed, setCollapsed] = useState(() => (hostDecides ? collapsedDefault : readCollapsed(storageKey, initial)));
     // The host's default moved (the canvas column crossed its width): it wins over a toggle made
     // before, the same way a fresh mount would. Adjusted during render, so no frame shows the old state.
-    const [followedDefault, setFollowedDefault] = useState(collapsedDefault);
-    if (collapsedDefault !== followedDefault) {
-        setFollowedDefault(collapsedDefault);
-        setCollapsed(collapsedDefault ?? readCollapsed(storageKey));
+    const mode = `${storageKey}/${collapsedDefault}/${initial}`;
+    const [followedDefault, setFollowedDefault] = useState(mode);
+    if (mode !== followedDefault) {
+        setFollowedDefault(mode);
+        setCollapsed(collapsedDefault ?? readCollapsed(storageKey, initial));
     }
     const toggleCollapsed = () => {
         setCollapsed((prev) => {
             const next = !prev;
             if (storageKey) {
                 try {
-                    if (next) window.localStorage.setItem(storageKey, '1');
+                    if (next || initial) window.localStorage.setItem(storageKey, next ? '1' : '0');
                     else window.localStorage.removeItem(storageKey);
                 } catch (err) { logger.debug('storage unavailable — collapse stays session-only', err); }
             }
@@ -90,23 +95,44 @@ function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefa
     return { collapsed: railed || userCollapsed, toggleCollapsed };
 }
 
-function useNavigation(model: NavModel, screenId: string | null | undefined, workspace: boolean, collapsed: boolean) {
-    const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-    // Flat focus order (== visual order) for the roving tabindex.
+/** Changing screen through search, actions or browser history must expose the
+ * destination even when the viewer had folded its group. */
+function useGroups(model: NavModel, screenId: string | null | undefined, mode: MenuAppearance['groupStyle']) {
     const [folded, setFolded] = useState<Set<string>>(new Set());
-    const hidden = (id: string) => workspace && !collapsed && folded.has(id);
-    const flat = useMemo(() => workspace && !collapsed && folded.size
-        ? [...model.ungrouped, ...model.groups.flatMap(group => folded.has(group.id) ? [] : group.screens)]
-        : model.flat, [workspace, collapsed, folded, model]);
-    const activeIndex = Math.max(0, flat.findIndex((s) => s.id === screenId));
-    const [focusIndex, setFocusIndex] = useState<number | null>(null);
-    const rovingIndex = focusIndex !== null && focusIndex < flat.length ? focusIndex : activeIndex;
-    const toggleGroup = (id: string) => {
+    const active = model.groups.find(g => g.screens.some(s => s.id === screenId))?.id;
+    const [opened, setOpened] = useState<string | null | undefined>(undefined);
+    const [previous, setPrevious] = useState(screenId);
+    if (previous !== screenId) {
+        setPrevious(screenId);
+        setOpened(undefined);
+        if (active && folded.has(active)) {
+            const next = new Set(folded);
+            next.delete(active);
+            setFolded(next);
+        }
+    }
+    const selected = opened === null || model.groups.some(g => g.id === opened) ? opened : active ?? model.groups[0]?.id;
+    const hidden = (id: string) => mode === 'accordion' ? selected !== id : mode === 'collapsible' && folded.has(id);
+    const toggle = (id: string) => {
+        if (mode === 'accordion') return setOpened(selected === id ? null : id);
         const next = new Set(folded);
         if (next.has(id)) next.delete(id);
         else next.add(id);
         setFolded(next);
+    };
+    return { hidden, toggle };
+}
+
+function useNavigation(model: NavModel, screenId: string | null | undefined, mode: MenuAppearance['groupStyle']) {
+    const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+    const { hidden, toggle } = useGroups(model, screenId, mode);
+    const flat = mode === 'fixed' ? model.flat
+        : [...model.ungrouped, ...model.groups.flatMap(group => hidden(group.id) ? [] : group.screens)];
+    const activeIndex = Math.max(0, flat.findIndex((s) => s.id === screenId));
+    const [focusIndex, setFocusIndex] = useState<number | null>(null);
+    const rovingIndex = focusIndex !== null && focusIndex < flat.length ? focusIndex : activeIndex;
+    const toggleGroup = (id: string) => {
+        toggle(id);
         setFocusIndex(null);
     };
 
@@ -115,23 +141,30 @@ function useNavigation(model: NavModel, screenId: string | null | undefined, wor
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
         e.preventDefault();
         const delta = e.key === 'ArrowDown' ? 1 : -1;
-        const next = (rovingIndex + delta + flat.length) % flat.length;
+        const focused = itemRefs.current.findIndex(el => el === e.target);
+        const start = focused >= 0 ? focused : rovingIndex;
+        const next = (start + delta + flat.length) % flat.length;
         setFocusIndex(next);
         itemRefs.current[next]?.focus();
     };
 
     // index of each screen in the flat focus order
-    const flatIndex = useMemo(() => new Map(flat.map((s, i) => [s.id, i])), [flat]);
+    const flatIndex = new Map(flat.map((s, i) => [s.id, i]));
 
     return { itemRefs, hidden, rovingIndex, toggleGroup, onKeyDown, flatIndex };
 }
 
 const NO_ITEMS: ShellItem[] = [];
 
-export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, workspace = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
+function groupMode(look: MenuAppearance, collapsed: boolean, workspace: boolean) {
+    return collapsed ? 'fixed' : look.groupStyle ?? (workspace ? 'collapsible' : 'fixed');
+}
+
+export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, workspace = false, items = NO_ITEMS, collapsedDefault, look = {}, search }: NavSidebarProps) {
     const { t } = useTranslation();
-    const { collapsed, toggleCollapsed } = useSidebarCollapse(appId, railed, collapsedDefault);
-    const { itemRefs, hidden, rovingIndex, toggleGroup, onKeyDown, flatIndex } = useNavigation(model, screenId, workspace, collapsed);
+    const { collapsed, toggleCollapsed } = useSidebarCollapse(appId, railed, collapsedDefault, look.initialState === 'collapsed');
+    const mode = groupMode(look, collapsed, workspace);
+    const { itemRefs, hidden, rovingIndex, toggleGroup, onKeyDown, flatIndex } = useNavigation(model, screenId, mode);
 
     const renderItem = (screen: NavScreen) => {
         const isActive = screen.id === screenId;
@@ -153,10 +186,15 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
                     : (screen.description || undefined)}
                 className="app-nav-item flex w-full items-center gap-2 px-3 py-2 text-sm font-medium text-left"
             >
-                {screen.icon
+                {look.showIcons === false && !collapsed ? null : screen.icon
                     ? <AppIcon name={screen.icon} className="w-4 h-4 shrink-0" />
-                    : workspace ? <LayoutGrid className="size-4 shrink-0" aria-hidden /> : <span className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                <span className="app-nav-item-label truncate">{screen.name}</span>
+                    : workspace || collapsed ? <LayoutGrid className="size-4 shrink-0" aria-hidden /> : <span className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                <span className="app-nav-item-label truncate">
+                    {screen.name}
+                    {look.showDescriptions && screen.description && (
+                        <span className="block truncate text-xs font-normal opacity-80">{screen.description}</span>
+                    )}
+                </span>
             </button>
         );
     };
@@ -169,6 +207,7 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
         >
             <div className="px-3 shrink-0">
                 <Brand definition={definition} />
+                {search}
             </div>
 
             <nav
@@ -179,10 +218,11 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
                 {model.ungrouped.map(renderItem)}
                 {model.groups.map((group) => (
                     <div key={group.id} className="flex flex-col gap-0.5" data-app-nav-group={group.id}>
-                        {workspace && !collapsed ? (
-                            <button type="button" className="bfw-group app-nav-group-label" data-bfw-group=""
+                        {mode !== 'fixed' ? (
+                            <button type="button" className="bfw-group app-nav-group-label flex items-center gap-1.5 px-3 pt-3 pb-1 text-xs font-medium" data-bfw-group=""
                                 aria-expanded={!hidden(group.id)} onClick={() => toggleGroup(group.id)}>
-                                <span className="truncate">{group.label}</span><ChevronDown size={13} aria-hidden />
+                                {group.icon && look.showIcons !== false && <AppIcon name={group.icon} className="w-3 h-3 shrink-0" />}
+                                <span className="truncate flex-1 text-left">{group.label}</span><ChevronDown size={13} aria-hidden />
                             </button>
                         ) : railed ? (
                             // No room for a word: the group becomes a rule.
@@ -195,14 +235,14 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
                             <div
                                 className="app-nav-group-label flex items-center gap-1.5 px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                             >
-                                {group.icon ? <AppIcon name={group.icon} className="w-3 h-3 shrink-0" /> : null}
+                                {group.icon && look.showIcons !== false ? <AppIcon name={group.icon} className="w-3 h-3 shrink-0" /> : null}
                                 <span className="truncate">{group.label}</span>
                             </div>
                         )}
                         {!hidden(group.id) && group.screens.map(renderItem)}
                     </div>
                 ))}
-                <NavLinks variant="list" items={items} screenId={screenId} onNavigate={onNavigate} />
+                <NavLinks variant="list" collapsed={collapsed} items={items} screenId={screenId} onNavigate={onNavigate} />
             </nav>
 
             <div className="shrink-0 border-t px-2 py-2 flex flex-col gap-1 [border-color:var(--border-subtle)]!">
@@ -219,7 +259,7 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
                             : t('studio_apps_runtime.nav.collapse_navigation', 'Collapse navigation')}
                         className="app-nav-item flex w-full items-center gap-2 px-3 py-1.5 text-sm"
                     >
-                        {collapsed
+                        {collapsed !== (look.side === 'right')
                             ? <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                             : <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />}
                         <span className="app-nav-item-label">{t('studio_apps_runtime.nav.collapse', 'Collapse')}</span>

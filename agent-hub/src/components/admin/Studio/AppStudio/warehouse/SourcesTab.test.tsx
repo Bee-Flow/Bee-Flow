@@ -180,7 +180,7 @@ describe('DataView', () => {
 
     it('gives the owner direct access to sources and transformations', async () => {
         renderWithClient(dataView(fakeApi(VIEW())));
-        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Sources', 'Transform', 'Measures', 'Analysis', 'Variables']));
+        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Business rules', 'Sources', 'Transform', 'Measures', 'Analysis', 'Variables']));
         expect(screen.getByRole('tab', { name: 'Variables' })).toHaveAttribute('aria-selected', 'true');
     });
 
@@ -203,11 +203,11 @@ describe('DataView', () => {
         expect(screen.getByRole('tab', { name: 'Analysis' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('does not advertise owner tools to a builder or when the warehouse is switched off', async () => {
+    it('keeps business rules for the owner when the warehouse is off and hides owner tools from builders', async () => {
         const owner = fakeApi(VIEW({ available: { ok: false, code: 'warehouse_off', message: null } }));
         const page = renderWithClient(dataView(owner));
         await waitFor(() => expect(owner.overview).toHaveBeenCalled());
-        expect(tabs()).toEqual(['Tables', 'Measures', 'Analysis', 'Variables']);
+        expect(tabs()).toEqual(['Tables', 'Business rules', 'Measures', 'Analysis', 'Variables']);
         page.unmount();
         const builder = fakeApi(VIEW());
         renderWithClient(asBuilder(dataView(builder)));
@@ -215,9 +215,9 @@ describe('DataView', () => {
         expect(builder.overview).not.toHaveBeenCalled();
     });
 
-    it('without a query client only the offline tabs show', () => {
+    it('without a query client only the tabs independent of the warehouse show', () => {
         render(dataView(fakeApi(VIEW())));
-        expect(tabs()).toEqual(['Tables', 'Measures', 'Analysis', 'Variables']);
+        expect(tabs()).toEqual(['Tables', 'Business rules', 'Measures', 'Analysis', 'Variables']);
     });
 });
 

@@ -49,6 +49,7 @@ const { z, typeError } = require('../utils/zod');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const rlsGateway = require('../appStudio/rlsGateway');
 const actionExecutor = require('../appStudio/actionExecutor');
+const { stepInput, INVALID_ACTION_INPUT } = require('../shared/appDefinition/valueShape.mts');
 const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope } = require('../appStudio/actionSequence');
 const { LIMITS } = require('../appStudio/componentSpecs/limits');
 const { loadVisibleApp, runsDraft, assertActionRoleAccess, visibleFormValues, wideScopeFor } = require('./studioAppRunGate');
@@ -165,6 +166,8 @@ router.post('/:id/actions/:actionId/step/stream', requireAuth, jsonBody, validat
         const dataModel = (meta && meta.model) ? meta.model : null;
         const role = await rlsGateway.resolveViewerRole(app, userId, dataModel, { userGroups });
         if (!assertActionRoleAccess(res, def, actionId, role, { isOwner })) return;
+        const input = stepInput(def, actionId, ownerActionId, req.body);
+        if (!input.ok) return res.status(422).json(INVALID_ACTION_INPUT);
         // A role-less viewer must not spend the owner's browser slot / model quota.
         if (!isOwner && !role) return res.status(403).json({ error: 'You do not have access to this app yet' });
 
@@ -205,7 +208,7 @@ router.post('/:id/actions/:actionId/step/stream', requireAuth, jsonBody, validat
                 // resolved against undefined before these were forwarded.
                 item: req.body.item,
                 index: req.body.index,
-                value: req.body.value,
+                value: input.value,
                 params: sanitizeBag(req.body.params),
                 ...wideScopeFor(def, role, req.body), // serverScope: 'wide' only; forms without the fields this role does not see
                 error: sanitizeErrorScope(req.body.error),

@@ -1,0 +1,14 @@
+{
+  "translations": {
+    "studio_visual_turn.render": "Ik kon een onderdeel niet openen in Voorbeeld. Je opgeslagen ontwerp is ongewijzigd. Ik kan proberen het te herstellen.",
+    "studio_visual_turn.unavailable": "Je ontwerp is opgeslagen. Ik kon niet alle wijzigingen automatisch controleren. Open Voorbeeld om ze te testen voordat je publiceert.",
+    "studio_visual_turn.interrupted": "Ik ben gestopt voordat de wijzigingen klaar waren. Je opgeslagen ontwerp is ongewijzigd. Je kunt het opnieuw proberen.",
+    "studio_visual_turn.conflict": "Tijdens mijn werk is een nieuwere versie opgeslagen. Die versie is behouden. Vraag me de wijziging daarop toe te passen.",
+    "studio_visual_turn.refused": "Ik kon niet alle gevraagde wijzigingen uitvoeren. Je opgeslagen ontwerp is ongewijzigd. Ik kan het opnieuw proberen.",
+    "studio_visual_turn.invalid": "De wijzigingen kwamen niet door de appcontroles. Je opgeslagen ontwerp is ongewijzigd. Ik kan proberen het probleem op te lossen.",
+    "studio_visual_turn.tests": "Ik kon de nieuwe interacties niet verifiëren. Je opgeslagen ontwerp is ongewijzigd. Ik kan proberen het probleem op te lossen en opnieuw testen.",
+    "studio_visual_turn.held": "Je ontwerp is ongewijzigd. Beantwoord de open vraag voordat je me de wijzigingen laat toepassen.",
+    "studio_visual_turn.save": "Ik kon deze wijzigingen niet opslaan. Het vorige ontwerp is ongewijzigd. Probeer het opnieuw."
+  },
+  "sameAsEnglish": []
+}

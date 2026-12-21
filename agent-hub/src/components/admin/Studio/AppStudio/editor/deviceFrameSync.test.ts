@@ -80,6 +80,29 @@ describe('startFrameSync', () => {
         expect(frame.head.querySelector('meta[name="viewport"]')).not.toBeNull();
     });
 
+    it('keeps the device height independent when the host viewport and theme change', async () => {
+        const frame = frameDocument();
+        const root = document.documentElement.style;
+        root.setProperty('--app-height', '950px');
+        document.documentElement.setAttribute('data-session', 'only-here');
+        const stop = startFrameSync(document, frame);
+        try {
+            expect(frame.documentElement.hasAttribute('data-session')).toBe(false);
+            expect(frame.documentElement.style.getPropertyValue('--app-height')).toBe('');
+            root.setProperty('--app-height', '730px');
+            root.setProperty('--sample-accent', 'red');
+            await flush();
+            expect(frame.documentElement.style.getPropertyValue('--sample-accent')).toBe('red');
+            expect(frame.documentElement.style.getPropertyValue('--app-height')).toBe('');
+            expect(root.getPropertyValue('--app-height')).toBe('730px');
+        } finally {
+            stop();
+            root.removeProperty('--app-height');
+            root.removeProperty('--sample-accent');
+            document.documentElement.removeAttribute('data-session');
+        }
+    });
+
     it('mirrors the theme attributes on <html> and the class on <body>, not the body style', async () => {
         document.documentElement.setAttribute('data-theme', 'dark');
         document.body.className = 'theme-body';

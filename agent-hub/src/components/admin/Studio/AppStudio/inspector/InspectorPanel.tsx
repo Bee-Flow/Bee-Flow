@@ -1,7 +1,9 @@
-import { Copy, Trash2 } from 'lucide-react';
+import { Blocks, Copy, Trash2 } from 'lucide-react';
+import { visualNodeName } from '../editor/visualIdentity';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import BehaviourTab from './BehaviourTab';
+import { hasReusableActions } from './ReusableActions';
 import StudioScopeProvider from './logic/StudioScopeProvider';
 import MultiInspector from './MultiInspector';
 import { nodeLabel, nodeTypeLabel } from './nodeLabel';
@@ -34,6 +36,7 @@ type InspectorTab = 'look' | 'behaviour';
 
 interface InspectorHeaderProps {
     node: AppNode;
+    definition: AppDefinition;
     tab: InspectorTab;
     onTab: (tab: InspectorTab) => void;
     onDuplicate: () => void;
@@ -75,13 +78,13 @@ export interface EditorInspectorPanelProps {
 /** The types that draw numbers of a report: their panel carries the one "Edit" button that talks to the builder about this visual. */
 const VISUAL_TYPES = new Set(['chart', 'stat', 'table', 'data_grid', 'pivot']);
 
-function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: InspectorHeaderProps) {
+function InspectorHeader({ node, definition, tab, onTab, onDuplicate, onDelete, disabled }: InspectorHeaderProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
     const entry = getComponentEntry(node.type);
-    const TypeIcon = entry?.icon || null;
-    const typeLabel = nodeTypeLabel(node, t);
-    const title = nodeLabel(node, t);
+    const TypeIcon = visualNodeName(definition, node, t) ? Blocks : entry?.icon || null;
+    const typeLabel = nodeTypeLabel(node, t, definition);
+    const title = nodeLabel(node, t, definition);
 
     return (
         <header className="flex flex-col gap-2">
@@ -212,6 +215,7 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
         <div className="p-4 flex flex-col gap-3">
             <InspectorHeader
                 node={node}
+                definition={definition}
                 tab={tab}
                 onTab={setTab}
                 onDuplicate={onDuplicate}
@@ -233,6 +237,12 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
                             <StudioScopeProvider definition={definition} node={node}>
                                 <Fragment key={node.id}>
                                     <ContentPanel node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
+                                    {hasReusableActions(definition, node) && (
+                                        <button type="button" className="self-start text-xs font-medium text-[var(--accent-primary)] underline underline-offset-2"
+                                            onClick={() => setTab('behaviour')}>
+                                            {t('studio_component_ui.open_actions', 'Manage actions in Behaviour')}
+                                        </button>
+                                    )}
                                     {coverage ? <MoreOptions node={node} definition={definition} onCommit={onCommit} coverage={coverage} disabled={disabled} /> : null}
                                 </Fragment>
                             </StudioScopeProvider>
@@ -270,7 +280,7 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
                     // Lower-case on purpose — it sits mid-sentence, which is why
                     // it is its own key and not app_studio.shell.component
                     // ("Component", the name of a thing).
-                    label: entry ? nodeTypeLabel(node, t).toLowerCase() : t('app_studio.inspector.component', 'component'),
+                    label: entry ? nodeTypeLabel(node, t, definition).toLowerCase() : t('app_studio.inspector.component', 'component'),
                 })}
                 description={t('app_studio.inspector.delete_desc', 'It contains other components — everything inside it will be deleted too.')}
                 confirmLabel={t('app_studio.canvas.delete', 'Delete')}

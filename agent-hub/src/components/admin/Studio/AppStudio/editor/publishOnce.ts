@@ -27,6 +27,7 @@ export type PublishOutcome =
     | { kind: 'blockers'; findings: Findings }
     /** Refused for the app's code (a build that is missing, red or stale): the dialog offers to build it and publish again. */
     | { kind: 'code'; refusal: CodeRefusalKey }
+    | { kind: 'organization_missing' }
     | { kind: 'failed'; text: string };
 
 /**
@@ -62,6 +63,13 @@ function refusalSentence(body: Record<string, unknown> | null | undefined, t: Tr
     return build ? t(build[0], build[1]) : null;
 }
 
+/** A membership can change after the preview, and older servers omit the hint. The existing
+ * PATCH refusal has no code, so recognise its exact message only for this one audience. */
+function organizationRefused(err: unknown, payload: PublishPayload) {
+    if (!payload.isPublished || payload.sharedGroups?.length || errorStatus(err) !== 400) return false;
+    return (errorBodyRecord(err)?.error ?? messageOf(err, '')) === 'Cannot publish: owner has no organisation';
+}
+
 export async function publishOnce(
     { appId, payload, onFlush }: { appId: string; payload: PublishPayload & Partial<GoLiveAnswers>; onFlush: PublishModalProps['onFlush'] },
     t: TranslateFn,
@@ -72,6 +80,7 @@ export async function publishOnce(
         const res = await studioAppsApi.publish(appId, payload);
         return isGoLivePending(res) ? { kind: 'pending' } : { kind: 'done', res };
     } catch (err) {
+        if (organizationRefused(err, payload)) return { kind: 'organization_missing' };
         // The check refused it: its lines are answered in the dialog.
         const view = goLiveRefusalOf(err);
         if (view) return { kind: 'check', view };

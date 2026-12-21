@@ -28,6 +28,7 @@ const queryCompiler = require('./queryCompiler');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const log = require('../telemetry/log');
 const { isMissingTable } = require('../utils/isMissingTable');
+const { fileIds } = require('./fileValues.mts');
 const { viewerAttributesOf } = require('./viewerAttributes.mts');
 
 /**
@@ -48,20 +49,23 @@ function attachmentProbes(table, attachment, accessFilter) {
     if (attachment.recordId) {
         if (!hidden.length) return [queryCompiler.compileGetById(table, attachment.recordId, accessFilter)];
         if (!readable.length) return [];
-        const holds = (row) => readable.some((f) => String(row[f.key] ?? '').includes(attachment.id));
+        const holds = (row) => readable.some((f) => fileIds(row[f.key], true).includes(attachment.id));
         return [{ ...queryCompiler.compileGetById(table, attachment.recordId, accessFilter), holds }];
     }
-    return readable.map((f) => queryCompiler.compileRecordList(
-        table,
-        { filters: [{ field: f.key, op: 'contains', value: attachment.id }], limit: 1 },
-        accessFilter,
-    ));
+    // Filtering narrows the rows. Only an exact file descriptor can grant
+    // access, never a partial id, a filename or text elsewhere in the JSON.
+    return readable.map((f) => ({
+        ...queryCompiler.compileRecordList(
+            table, { filters: [{ field: f.key, op: 'contains', value: attachment.id }], limit: 1 }, accessFilter,
+        ),
+        holds: (row) => fileIds(row[f.key], true).includes(attachment.id),
+    }));
 }
 
 /**
  * @param {{ id: string, userId: string }} app - the studio app row (userId = owner)
  * @param {NonNullable<Awaited<ReturnType<typeof import('../stores/studioAppDataStore').getAttachment>>>} attachment - a ledger row
- * @param {{ id: string | null, role: string, model: import('./builderTools/dataTools').DataModel | null,
+ * @param {{ id: string | null, role: string | null, model: import('./builderTools/dataTools').DataModel | null,
  *   organizationId?: string | null }} viewer
  * @returns {Promise<boolean>}
  */
@@ -69,7 +73,9 @@ async function viewerMayReadAttachment(app, attachment, { id: viewerId, role, mo
     if (!attachment) return false;
     // The owner's own storage envelope — nothing to scope against.
     if (app.userId === viewerId) return true;
-    if (!model || !Array.isArray(model.tables)) return false;
+    if (!attachment.recordId && (attachment.isOwnUpload || attachment.isVisitorUpload)
+        && !await hasFileReference(app, attachment.id, model)) return true;
+    if (!role || role === 'owner' || !model || !Array.isArray(model.tables)) return false;
 
     // email / groups / orgId ride along when the caller resolved them (viewerAttributes.mts);
     // without them a row rule that reads one matches no row.
@@ -84,9 +90,13 @@ async function viewerMayReadAttachment(app, attachment, { id: viewerId, role, mo
             .some((f) => f && f.key === attachment.fieldKey && f.type === 'file');
     });
 
+    return readableInTable(app, attachment, candidates, viewer);
+}
+
+async function readableInTable(app, attachment, candidates, viewer) {
     for (const table of candidates) {
         try {
-            const accessFilter = rlsGateway.compileAccessFilter(table, role, viewer, 'read');
+            const accessFilter = rlsGateway.compileAccessFilter(table, viewer.role, viewer, 'read');
             for (const { sql, params, holds } of attachmentProbes(table, attachment, accessFilter)) {
                 const { rows } = await studioAppDbStore.query(app.userId, app.id, sql, params);
                 if (rows && rows.length && (!holds || holds(rows[0]))) return true;
@@ -109,4 +119,44 @@ function roleMayWriteSomewhere(model, role) {
         || rlsGateway.resolveScope(t, role, 'update') !== 'none');
 }
 
-module.exports = { viewerMayReadAttachment, attachmentProbes, roleMayWriteSomewhere };
+/**
+ * The upload can predate the record, so an empty record id alone proves
+ * nothing. A discard must check all file fields, including hidden ones. This
+ * conservative test only answers whether to KEEP a file. No row leaves here.
+ * @param {{ id: string, userId: string }} app
+ * @param {string} id
+ * @param {unknown} model
+ */
+async function hasFileReference(app, id, model) {
+    const { tables = [] } = /** @type {{ tables?: Array<Record<string, any>> }} */ (model || {});
+    for (const table of tables) {
+        const owner = { id: app.userId, role: 'owner' };
+        const fileFields = (table.fields || []).filter(f => f.type === 'file');
+        if (!fileFields.length) continue;
+        const access = rlsGateway.compileAccessFilter(table, 'owner', owner, 'read');
+        for (const field of fileFields) {
+            const { sql, params } = queryCompiler.compileRecordList(table, {
+                filters: [{ field: field.key, op: 'contains', value: id }], limit: 1,
+            }, access);
+            const { rows } = await studioAppDbStore.query(app.userId, app.id, sql, params);
+            if (rows.length) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * @param {{ id: string, userId: string }} app
+ * @param {{id: string, recordId?: string|null, uploadRevision?: number}} upload
+ * @param {{userId?: string, visitorId?: string}} actor
+ * @param {unknown} [model]
+ */
+async function discardUpload(app, upload, actor, model) {
+    if (upload.recordId || upload.uploadRevision === undefined) return false;
+    const store = require('../stores/studioAppDataStore');
+    const current = model ?? (await store.getDataModel(app.id, app.userId))?.model;
+    if (await hasFileReference(app, upload.id, current)) return false;
+    return store.discardPendingUpload(upload.id, app.id, app.userId, upload.uploadRevision, actor);
+}
+
+module.exports = { viewerMayReadAttachment, attachmentProbes, roleMayWriteSomewhere, hasFileReference, discardUpload };

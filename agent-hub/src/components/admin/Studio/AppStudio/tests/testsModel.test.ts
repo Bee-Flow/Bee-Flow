@@ -3,7 +3,7 @@ import { tParams } from '@/test/i18n';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { runBody } from './testsApi';
 import type { TestOutcome, TestSummary } from './testsApi';
-import { askAiText, coverageWord, dotOf, indexOutcomes, metaLine, newSpec, outcomeLines, pillOf, readSpec, shownStatus, specText, statusWord } from './testsModel';
+import { askAiText, coverageWord, currentOutcomes, dotOf, indexOutcomes, metaLine, newSpec, outcomeLines, pillOf, readSpec, shownStatus, specText, statusWord } from './testsModel';
 
 const t = tParams as unknown as TranslateFn;
 
@@ -52,6 +52,17 @@ describe('testsModel', () => {
         expect(byId.t1).toBe(outcome);
         expect(shownStatus(TEST(), byId)).toBe('failed');
         expect(shownStatus(TEST({ id: 't9' }), byId)).toBe('passed');
+    });
+
+    it('hides cached results after a release, revision or run changes', () => {
+        const run = { id: 't1', name: 'sends', status: 'passed' as const, failures: [], revision: 2, runId: 'run-1' };
+        const cache = indexOutcomes([run], 'version-1');
+        const list = { tests: [TEST()], releaseId: 'version-1', coverage: { actions: { total: 1, covered: 1, uncovered: [] } } };
+        expect(currentOutcomes(list, cache)).toEqual(cache);
+        expect(currentOutcomes({ ...list, releaseId: 'version-2' }, cache)).toEqual({});
+        for (const test of [TEST({ revision: 3 }), TEST({ stale: true }), TEST({ lastRunId: 'run-2' })]) {
+            expect(currentOutcomes({ ...list, tests: [test] }, cache)).toEqual({});
+        }
     });
 
     it('a failed run lists the error, the hint, then every failed check in words, never as a path and an operator; a pass lists nothing', () => {

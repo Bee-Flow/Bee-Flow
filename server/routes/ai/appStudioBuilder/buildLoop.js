@@ -35,6 +35,8 @@ const {
 const { appendImageReviews } = require('../../../core/media/imageReview.mts');
 const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
 const { startComponentReview, componentReviewNote } = require('../../../usecases/ai/appStudioBuilder/componentReview.mts');
+const { noteTestRun } = require('../../../usecases/ai/appStudioBuilder/testReport.mts');
+const { structureRepairNote, visualRepairNote } = require('../../../appStudio/builderTools/visualPreview.mts');
 const { overDataBudget } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 const log = require('../../../telemetry/log');
 
@@ -118,8 +120,11 @@ async function runRound(turn, iter, ctx, ls) {
     if (!response.toolCalls || !response.toolCalls.length) {
         const settled = settleToolLessRound(response, recoveredRound, thinkingForReplay, iter, ctx, ls);
         if (settled === 'retry') return 'next';
-        if (settled === 'done' && requestReview(turn, ctx, ls, { content: response.content || '', thinking: thinkingForReplay })) return 'next';
-        if (settled === 'done') turn.modelEndedTurn = true; // final prose: turn done
+        if (settled === 'done' && await requestReview(turn, ctx, ls, { content: response.content || '', thinking: thinkingForReplay })) return 'next';
+        if (settled === 'done') {
+            turn.modelEndedTurn = true;
+            if (ctx.compactAnswer) turn.answer = response.content ?? undefined;
+        }
         return 'end';
     }
 
@@ -152,7 +157,7 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
     if (turn.proposedPlan) return 'end';
     if (mutatedThisIter) validateAfterMutation(turn, ctx, ls);
     const reviewPending = appendImageReviews(ctx.messages, ctx.imageReviews);
-    if (turn.lastFinalized && !reviewPending && requestReview(turn, ctx, ls)) return 'next';
+    if (turn.lastFinalized && !reviewPending && await requestReview(turn, ctx, ls)) return 'next';
     return turn.lastFinalized && !reviewPending ? 'end' : 'next';
 }
 
@@ -162,9 +167,13 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
  * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').LoopState} ls
  * @param {{content: string, thinking: ReturnType<typeof thinkingToReplay>}} [reply]
  */
-function requestReview(turn, ctx, ls, reply) {
-    if (turn.iter + 1 >= ctx.iterationBudget || !turn.builtThisTurn || turn.heldChange || turn.persistBroken) return false;
-    const note = componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
+async function requestReview(turn, ctx, ls, reply) {
+    if (turn.iter + 1 >= ctx.iterationBudget || turn.heldChange || turn.persistBroken) return false;
+    const structure = structureRepairNote(ctx.draftWrap);
+    if (!turn.builtThisTurn && !structure) return false;
+    const review = structure ? null : componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
+    const checks = structure ? null : await visualRepairNote(ctx.draftWrap, result => noteTestRun(turn, 'app_run_tests', result));
+    const note = structure || [review, checks].filter(Boolean).join('\n');
     if (!note) return false;
     if (reply) ctx.messages.push({ role: 'assistant', content: reply.content, ...(reply.thinking.length ? { thinking: reply.thinking } : {}) });
     ctx.messages.push({ role: 'user', content: note });

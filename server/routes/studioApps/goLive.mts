@@ -17,15 +17,18 @@
 
 import { createRequire } from 'node:module';
 import type { Request, RequestHandler, Response, Router } from 'express';
-import type { GateApp } from '../../appStudio/goLive/gate.mts';
+import type { GateApp, PublishInput } from '../../appStudio/goLive/gate.mts';
+import { MAX_APPROVAL_LINES } from '../../appStudio/goLive/secondPerson.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../../core/http/validate') as { validate: (schemas: Record<string, unknown>) => RequestHandler };
-const { z, worded, bodyOf, closedObject, choice, idList } = nodeRequire('../../core/http/schemaParts') as {
+const { publicationAudience } = nodeRequire('../../appStudio/appAudience') as typeof import('../../appStudio/appAudience.js');
+const { z, worded, bodyOf, queryOf, closedObject, choice, idList } = nodeRequire('../../core/http/schemaParts') as {
     z: typeof import('zod').z;
     worded: (message: string) => import('zod').ZodString;
     bodyOf: (shape: Record<string, unknown>, subject?: string) => unknown;
+    queryOf: (shape: Record<string, unknown>, subject?: string) => unknown;
     closedObject: (shape: Record<string, unknown>, subject?: string) => unknown;
     choice: (values: string[], message: string) => import('zod').ZodType & { nullable(): import('zod').ZodType };
     idList: (message: string, max?: number) => import('zod').ZodType;
@@ -43,8 +46,13 @@ const AppParams = closedObject({ id: worded(ID_TEXT).min(1, ID_TEXT).max(200, ID
 const PolicyBody = bodyOf({ policy: choice(['off', 'warn', 'block'], 'policy is off, warn or block, or null for the default.').nullable() }, 'The check policy of an app');
 const MODEL_TEXT = 'model is the data model you are about to save, when the request is about that save.';
 const VERSION_TEXT = 'versionId is the id of an older publication of the app to make live again.';
+const SharedGroups = z.array(z.string().min(1).max(200)).optional();
+const PreviewQuery = queryOf({ sharedGroups: z.string().describe('JSON list of group ids, [] for the whole organisation.').optional() }, 'The audience to check');
+const RunBody = bodyOf({ sharedGroups: SharedGroups }, 'Running the full check of an app');
 const ApprovalBody = bodyOf({
-    keys: idList('keys lists the lines a second person acknowledges.', 500),
+    keys: idList('keys lists the lines a second person acknowledges.', MAX_APPROVAL_LINES),
+    sharedGroups: SharedGroups,
+    fingerprint: z.string().length(64).optional(),
     model: z.record(z.string(), z.unknown(), { error: MODEL_TEXT }).optional(),
     versionId: z.string({ error: VERSION_TEXT }).min(1, VERSION_TEXT).max(120, VERSION_TEXT).optional(),
 }, 'A request for a second person');
@@ -72,6 +80,30 @@ export interface GoLiveRouteDeps {
     getApp?: (id: string) => Promise<App | null>;
     canWrite?: (app: App, userId: string) => boolean;
     userOf?: (req: Request) => string;
+    audience?: Parameters<typeof publicationAudience>[2];
+}
+
+/** Preserve the distinction between an omitted audience and an explicit organisation-wide one. */
+function queryGroups(value: unknown): string[] | undefined {
+    if (value === undefined) return undefined;
+    try {
+        return SharedGroups.parse(JSON.parse(String(value)));
+    } catch {
+        throw new HttpError(400, 'invalid_groups', 'sharedGroups must be a JSON list of group ids.');
+    }
+}
+
+/** Re-resolve the organisation and groups exactly as publishing does. A builder can read the stored
+ * check, but only the owner may propose an audience or see whether they have an organisation. */
+async function publicationInput(app: App, actorId: string, sharedGroups: string[] | undefined, deps: GoLiveRouteDeps): Promise<PublishInput> {
+    const input = { app, actorId, def: canonical(app.definition) };
+    if (actorId !== app.userId) {
+        if (sharedGroups !== undefined) throw new HttpError(403, 'owner_only', 'Only the owner can select the audience.');
+        return input;
+    }
+    const audience = await publicationAudience(app, { sharedGroups }, deps.audience);
+    if ('refusal' in audience) throw new HttpError(audience.refusal.status, 'invalid_audience', String(audience.refusal.body.error));
+    return { ...input, organizationId: audience.effectiveOrg, sharedGroups: audience.groups };
 }
 
 function canonical(def: unknown): unknown {
@@ -117,9 +149,12 @@ export function makeGoLiveRouter(deps: GoLiveRouteDeps = {}): Router {
         return app;
     }
 
-    router.get('/:id/golive', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams }), async (req: Request, res: Response) => {
+    router.get('/:id/golive', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams, query: PreviewQuery }), async (req: Request, res: Response) => {
         const app = await ownedApp(req, res);
-        res.json(await gate().previewGoLive({ app, def: canonical(app.definition), actorId: userOf(req) }));
+        const actorId = userOf(req);
+        const input = await publicationInput(app, actorId, queryGroups(req.query.sharedGroups), deps);
+        const hint = actorId === app.userId ? { hasPublishingOrganization: !!input.organizationId } : {};
+        res.set('Cache-Control', 'no-store').json({ ...await gate().previewGoLive(input), ...hint });
     });
 
     router.get('/:id/golive/waiting', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams }), async (req: Request, res: Response) => {
@@ -128,9 +163,10 @@ export function makeGoLiveRouter(deps: GoLiveRouteDeps = {}): Router {
         res.json({ waiting: await gate().waitingPublication(app.id), round: await progress(app.id) });
     });
 
-    router.post('/:id/golive/run', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams, body: bodyOf({}, 'Running the full check of an app') }), async (req: Request, res: Response) => {
+    router.post('/:id/golive/run', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams, body: RunBody }), async (req: Request, res: Response) => {
         const app = await ownedApp(req);
-        const out = await gate().requestFullRound({ app, def: canonical(app.definition), actorId: userOf(req) });
+        const input = await publicationInput(app, userOf(req), (req.body as { sharedGroups?: string[] }).sharedGroups, deps);
+        const out = await gate().requestFullRound(input);
         res.status(out.started ? 202 : 200).json({ ok: true, ...out });
     });
 
@@ -141,15 +177,18 @@ export function makeGoLiveRouter(deps: GoLiveRouteDeps = {}): Router {
 
     router.post('/:id/golive/approval', requireAuth, requireManageApps, gateOwnedApp, validate({ params: AppParams, body: ApprovalBody }), async (req: Request, res: Response) => {
         const app = await ownedApp(req);
-        const { keys, model, versionId } = req.body as { keys: string[]; model?: Obj; versionId?: string };
+        const { keys, model, versionId, sharedGroups, fingerprint } = req.body as { keys: string[]; model?: Obj; versionId?: string; sharedGroups?: string[]; fingerprint?: string };
+        if ((model && versionId) || ((model || versionId) && (sharedGroups || fingerprint))) {
+            throw new HttpError(400, 'invalid_subject', 'Select one publication, data model save or rollback to acknowledge.');
+        }
         // About a data model save (the model the editor is about to save), about making an older
         // publication live again, else about the publication of the draft.
         const out = model
             ? await modelGate().askForModelSecondPerson({ app, actorId: userOf(req), currentModel: await loadModel(app), nextModel: canonicalModel(model), keys })
             : versionId
                 ? await askAboutRollback(nodeRequire('../../appStudio/goLive/rollbackGate.mts') as typeof import('../../appStudio/goLive/rollbackGate.mts'), await loadModel(app), app, { versionId, actorId: userOf(req), keys })
-                : await gate().askForSecondPerson({ app, def: canonical(app.definition), actorId: userOf(req) }, keys);
-        if (!out.ok) throw new HttpError(out.status, out.code, out.error);
+                : await gate().askForSecondPerson({ ...await publicationInput(app, userOf(req), sharedGroups, deps), expectedFingerprint: fingerprint }, keys);
+        if (out.ok !== true) throw new HttpError(out.status, out.code, out.error);
         res.status(201).json(out);
     });
 

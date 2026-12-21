@@ -53,12 +53,14 @@ import type { Request, Response } from 'express';
 import { buildAppCode, expectedBuildId, pinOf as buildPin, trialTypecheck } from '../../appStudio/code/buildWorker.mts';
 import { isHashRef, schemaHash } from '../../appStudio/code/codeComponents.mts';
 import { buildReport, writeCodeFile } from '../../appStudio/code/codeTree.mts';
+import { createVisualComponent } from '../../appStudio/code/visualProject.mts';
 import { codeBuildBudget } from '../../appStudio/code/buildBudget.mts';
 import { CODE_ERROR_KINDS, codeErrorCounter, reporterKey } from '../../appStudio/code/errorCounter.mts';
 import { codeComponentsRefusal } from '../../appStudio/codePolicy.mts';
 import { compileStepCode } from '../../appStudio/code/stepTypescript.mts';
 import { canonLibraryPins } from '../../appStudio/code/libraryPins.mts';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
+import { readProjectBundle } from '../../appStudio/code/projectArtifacts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -98,7 +100,10 @@ const expectedVersion = z.number({ error: () => VERSION_TEXT }).int(VERSION_TEXT
 const WriteBody = z.object({ text: z.string({ error: () => TEXT_TEXT }), expectedVersion }).strict();
 const DeleteBody = z.object({ expectedVersion: expectedVersion.min(1, VERSION_TEXT) }).strict();
 const LIBRARIES_TEXT = 'libraries is { <library name>: "sha256:<hash of a release>" }.';
-const BuildBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({ libraries: z.record(z.string().max(60), z.string().max(80), { error: () => LIBRARIES_TEXT }).optional() }).strict());
+const BuildBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({
+    libraries: z.record(z.string().max(60), z.string().max(80), { error: () => LIBRARIES_TEXT }).optional(),
+    create: z.object({ name: z.string().min(1).max(60), label: z.string().trim().min(1).max(80) }).strict().optional(),
+}).strict());
 const ERRORS_TEXT = 'errors is a list of at most 20 { component, buildId, kind } entries.';
 const COMPONENT_TEXT = 'component is the name of a code component of the app.';
 const ErrorEntry = z.object({
@@ -148,7 +153,7 @@ async function dataModelOf(app: StudioApp): Promise<unknown> {
 async function freshness(app: StudioApp, build: BuildRow): Promise<{ stale: boolean; current: Obj | null }> {
     const def = app.definition || {};
     // The libraries are the ones the build was made with: moving a pin is the editor's own act and makes no build stale.
-    const expected = expectedBuildId({ codeComponents: def.codeComponents, code: { tree: build.treeHash, libraries: build.libraries } }, await dataModelOf(app));
+    const expected = expectedBuildId({ ...def, code: { tree: build.treeHash, libraries: build.libraries } }, await dataModelOf(app));
     if (expected === null || expected === build.buildId) return { stale: false, current: null };
     const now = await store().getBuild(app.id, expected);
     if (!now) return { stale: true, current: null };
@@ -224,6 +229,7 @@ async function allowedBuilds(req: Request, app: StudioApp, digest: string | null
         if (green && !out.includes(green)) out.push(green);
         return out;
     }
+    if (digest && pinOf(app.publishedDefinition).bundle !== digest) return [];
     const { orgIdArr, userGroups } = await audienceFor(req);
     if (app.isPublished && typeof published === 'string' && (await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session))) out.push(published);
     return out;
@@ -237,9 +243,8 @@ async function artifact(req: Request, res: Response): Promise<void> {
     if (!builds.length || (await codeComponentsRefusal(app.organizationId ?? null))) throw notFound();
     for (const id of builds) {
         const build = await store().getBuild(app.id, id);
-        if (!build || build.status !== 'ok' || !Object.values(build.artifacts).includes(sha)) continue;
-        const bytes = await store().getBlob(app.id, sha);
-        if (!bytes) break;
+        const bytes = await readProjectBundle(store(), app.id, build, sha);
+        if (!bytes) continue;
         // Text, never a script: the host reads it and hands it to the sealed frame; same-origin it
         // must not be loadable as code (nosniff holds the type).
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -304,7 +309,16 @@ async function deleteFile(req: Request, res: Response): Promise<void> {
 async function buildTree(req: Request, res: Response): Promise<void> {
     const app = await editableApp(req);
     const dataModel = await dataModelOf(app);
-    const asked = (req.body as { libraries?: Record<string, string> }).libraries;
+    const { libraries: asked, create } = req.body as import('zod').infer<typeof BuildBody>;
+    if (create) {
+        const out = await createVisualComponent({ appId: app.id, orgId: app.organizationId ?? null, def: app.definition ?? {},
+            dataModel, userId: userIdOf(req), store: store() }, create.name, create.label);
+        res.set('Cache-Control', 'no-store');
+        if (!out.ok) throw new HttpError(409, 'component_creation_failed', out.error);
+        await auditCodeFile({ app, actorId: userIdOf(req), path: out.path, change: 'written', fileVersion: 1, origin: 'person' });
+        res.json({ ...out.build, name: out.name, declaration: out.declaration, pin: out.pin });
+        return;
+    }
     let def: Obj = app.definition ?? {};
     let libraries: Record<string, string> | undefined;
     if (asked !== undefined) {

@@ -36,6 +36,11 @@ describe('AppAssistantWelcome', () => {
         expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('Never ask for credentials'));
         view.rerender(welcome('measures'));
         expect(screen.getByText('Compare periods')).toBeTruthy();
+        view.rerender(welcome('business-rules'));
+        await user.click(screen.getByText('Draft a business rule'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('Leave activation to me.'));
+        await user.click(screen.getByText('Review the rules'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('without changing any rules or records'));
         view.rerender(welcome('analysis'));
         await user.click(screen.getByText('Build a planning tool'));
         expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('local optimization action'));
@@ -45,6 +50,10 @@ describe('AppAssistantWelcome', () => {
         </BuildRightsContext.Provider>);
         expect(screen.queryByText('Start with example data')).toBeNull();
         expect(screen.getByText('Check relationships')).toBeTruthy();
+        view.rerender(<BuildRightsContext.Provider value={{ buildRole: 'builder', rights: { ai_builder: true } }}>
+            {welcome('business-rules')}
+        </BuildRightsContext.Provider>);
+        expect(screen.queryByText('Draft a business rule')).toBeNull();
     });
 
     it('an empty app asks what it should do and offers three briefs that send in the chosen mode', async () => {

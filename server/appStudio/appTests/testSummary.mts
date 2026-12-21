@@ -13,13 +13,15 @@ import type { TestRow } from '../../stores/studioApp/tests.mts';
  * A test as lists show it: status, revision and what it counts for. `label` and `coverageLabel`
  * are English (tools and logs); the editor shows `labelKey` / `labelValues` and `coverageKey`.
  */
-export function testSummary(t: TestRow, def: Obj): Obj {
+export function testSummary(t: TestRow, def: Obj, releaseId?: string | null): Obj {
     const kind = testKindOf(t.kind);
+    const stale = !!t.lastStatus && (t.lastRelease?.revision !== t.revision || (releaseId !== undefined && t.lastRelease?.fingerprint !== releaseId));
     const coverage = coverageOf({ origin: t.origin, intent: t.intent, confirmedBy: t.confirmedBy, smoke: kind ? kind.isSmoke(t.spec) : false });
     const about = kind ? kind.describe(t.target, def) : { text: t.targetKey, key: 'studio_tests.label_unknown_kind', values: {} };
     return {
         id: t.id, kind: t.kind, target: t.target, label: about.text, labelKey: about.key, labelValues: about.values, name: t.name,
-        status: t.lastStatus ?? 'not_run', revision: t.revision, origin: t.origin, intent: t.intent,
+        status: stale ? 'not_run' : (t.lastStatus ?? 'not_run'), revision: t.revision, origin: t.origin, intent: t.intent,
+        ...(stale ? { stale: true, previousStatus: t.lastStatus } : {}),
         confirmed: !!t.confirmedBy, coverage, coverageLabel: COVERAGE_LABELS[coverage], coverageKey: COVERAGE_KEYS[coverage],
         lastRunAt: t.lastRunAt, lastRunId: t.lastRunId, updatedAt: t.updatedAt,
     };

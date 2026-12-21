@@ -14,6 +14,7 @@ const {
 } = require('./pgAppEngineHelpers');
 const { DEFAULT_STATEMENT_ROW_CAP, isAppTxKind, statementTimeoutMs } = require('./appEngineLimits.mts');
 const { bestEffort } = require('../../utils/bestEffort');
+const { captureAfter, enforcePg } = require('./appRuleTransactions.mts');
 const { runTransaction } = require('../../utils/txRollback');
 
 /**
@@ -125,7 +126,7 @@ async function readAppRow(client, appId, { ownershipQuery, withLocation, entityL
 }
 
 /** Ownership/interlock check + the app-scoped transaction wrapper. */
-function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCache, engineMigratingFn, timeZoneFn, zoneCache, ownershipQuery, dataLocationFn }) {
+function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCache, engineMigratingFn, timeZoneFn, zoneCache, ownershipQuery, dataLocationFn, businessRules = false }) {
     function schemaIdent(appId) {
         return quoteIdent(schemaFor(appId));
     }
@@ -204,7 +205,7 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
      * @param {string} ownerId
      * @param {string} appId
      * @param {{ readOnly?: boolean, kind?: unknown, fresh?: boolean }} opts `fresh`: see assertOwnership
-     * @param {(client: any) => Promise<any>} fn
+     * @param {(client: any, captures?: import('./appRuleTransactions.mts').Captures<Promise<void>>) => Promise<any>} fn
      */
     async function withAppTx(ownerId, appId, { readOnly = false, kind = undefined, fresh = false } = {}, fn) {
         const zone = await zoneFor(appId);
@@ -215,6 +216,7 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
                 await assertOwnership(client, ownerId, appId, { fresh });
                 await applyTxSettings(client, timeoutMs, zone);
                 await client.query(`SET LOCAL search_path = ${schemaIdent(appId)}, pg_temp`);
+                if (businessRules && !readOnly && !fresh) return enforcePg(client, appId, captures => fn(client, captures));
                 return fn(client);
             }, { begin: readOnly ? 'BEGIN READ ONLY' : 'BEGIN' });
         } catch (err) {
@@ -297,7 +299,7 @@ function makeStatements({ withAppTx, rowCap = () => DEFAULT_STATEMENT_ROW_CAP })
         if (statements.length > MAX_BATCH_STATEMENTS) {
             throw new Error(`batch() supports at most ${MAX_BATCH_STATEMENTS} statements per call`);
         }
-        return withAppTx(ownerId, appId, { kind: opts.kind }, async (client) => {
+        return withAppTx(ownerId, appId, { kind: opts.kind }, async (client, captures) => {
             const results = [];
             const cap = rowCap();
             for (let i = 0; i < statements.length; i++) {
@@ -307,8 +309,11 @@ function makeStatements({ withAppTx, rowCap = () => DEFAULT_STATEMENT_ROW_CAP })
                 const converted = toDollarParams(s.sql, safeParams.length);
                 const result = await client.query(converted, safeParams);
                 if (result.command === 'SELECT') {
-                    const rows = normalizeRows(result);
-                    results.push({ rows: rows.length > cap ? rows.slice(0, cap) : rows });
+                    const snapshot = { rows: normalizeRows(result).slice(0, cap) };
+                    captureAfter(captures, s.captureAfter, async () => {
+                        snapshot.rows = normalizeRows(await client.query(converted, safeParams)).slice(0, cap);
+                    });
+                    results.push(snapshot);
                 } else {
                     const changes = typeof result.rowCount === 'number' ? result.rowCount : 0;
                     // A statement that MUST change a row (a transaction step's update/delete):

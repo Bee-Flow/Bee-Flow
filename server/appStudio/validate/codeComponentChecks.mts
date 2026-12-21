@@ -29,8 +29,9 @@
  */
 
 import { createRequire } from 'node:module';
+import { tableFieldType } from '../../shared/appDefinition/visualSources.mts';
 import { BINDING_SHAPE_KINDS, codeComponentNodes, componentDecl, isObject, schemaHash } from '../code/codeComponents.mts';
-import { checkPublicDeclaration, checkPublicInstance, checkQueries, checkResultShapes } from './codeCapabilityChecks.mts';
+import { checkPorts, checkPublicDeclaration, checkPublicInstance, checkQueries, checkResultShapes } from './codeCapabilityChecks.mts';
 import { checkCodeScreens, publicScreenIds } from '../code/codeScreen.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -48,14 +49,8 @@ export interface CodeCheckCtx {
     pushW: (f: Finding) => void;
     actionIds: Set<string>;
     screenIds: Set<string>;
+    varReads?: Set<string>;
 }
-
-/** A field type of the data model as a shape type (code/codeComponents.mts SHAPE_FIELD_TYPES). */
-export const SHAPE_OF_FIELD: Readonly<Record<string, string>> = Object.freeze({
-    text: 'string', richtext: 'string', select: 'string', user: 'string', relation: 'string',
-    number: 'number', autonumber: 'number', rollup: 'number',
-    bool: 'boolean', date: 'date', datetime: 'date', multiselect: 'string[]',
-});
 
 function tableOf(dataModel: unknown, tableId: unknown): Obj | null {
     if (!isObject(dataModel) || !Array.isArray(dataModel.tables)) return null;
@@ -70,7 +65,7 @@ function finding(code: string, path: string, message: string, hint: string, seve
 function fieldsMiss(table: Obj, fields: Obj): string | null {
     const have = new Map<string, string>();
     for (const f of Array.isArray(table.fields) ? table.fields : []) {
-        if (isObject(f) && typeof f.key === 'string') have.set(f.key, SHAPE_OF_FIELD[String(f.type)] || 'json');
+        if (isObject(f) && typeof f.key === 'string') have.set(f.key, tableFieldType(f));
     }
     for (const [name, type] of Object.entries(fields)) {
         if (name === 'id') continue;
@@ -197,6 +192,7 @@ function checkNamed(kind: 'events' | 'vars' | 'targets', decl: Obj, props: Obj, 
             ctx.pushE(finding(code, where, `The component declares no ${kind === 'events' ? 'event' : kind === 'vars' ? 'variable' : 'target'} "${name}".`, `Declared: ${Object.keys(declared).join(', ') || 'none'}.`));
             continue;
         }
+        if (kind === 'vars' && typeof ref === 'string') ctx.varReads?.add(ref);
         if (ref !== null) checkRef(kind, name, ref, where, ctx);
     }
 }
@@ -242,6 +238,7 @@ export function checkCodeComponents(def: Obj, dataModel: unknown, ctx: CodeCheck
         checkNamed('targets', decl, props, path, ctx);
         checkQueries(decl, props, path, ctx, bindingCheck);
         checkResultShapes(def, decl, props, path, ctx);
+        checkPorts(def, decl, props, path, ctx);
         if (pub.has(screenId) && decl.public !== true) {
             ctx.pushE(finding('code_component.public_screen', path, `The component ${String(props.component)} is not public, and this screen is on a public page.`, 'Move it to a screen behind sign-in, or declare it public (a public component gets props only).'));
         }

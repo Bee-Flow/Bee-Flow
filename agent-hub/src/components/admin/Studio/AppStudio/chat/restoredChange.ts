@@ -5,6 +5,7 @@
  * resolves them against the draft as it is now. Null when the last reply changed nothing, or
  * carries no record of it (a conversation saved before this existed).
  */
+import { savedDesignAreas } from '@shared/appDefinition/designChanges.mts';
 import type { BuilderMessage } from '@/hooks/builderStream';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { DraftDiff, TurnChange } from './WhatChanged';
@@ -36,13 +37,21 @@ function idsOf(definition: AppDefinition): Set<string> {
 /** The ids of a saved list that are still in the draft: one removed or undone since is left out. */
 const idList = (v: unknown, now: Set<string>): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && now.has(x)) : []);
 
+function latestReply(messages: readonly BuilderMessage[]) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i]?.role === 'assistant') return messages[i];
+    }
+}
+
 export function restoredTurnChange(messages: readonly BuilderMessage[], definition: AppDefinition | null | undefined): TurnChange | null {
     if (!definition) return null;
-    let last: BuilderMessage | undefined;
-    for (let i = messages.length - 1; i >= 0 && !last; i -= 1) if (messages[i]?.role === 'assistant') last = messages[i];
-    const changes = last?.changes as { added?: unknown; changed?: unknown } | undefined;
+    const changes = latestReply(messages)?.changes as { added?: unknown; changed?: unknown; areas?: unknown; menu?: unknown } | undefined;
     if (!changes || typeof changes !== 'object') return null;
     const now = idsOf(definition);
     const diff: DraftDiff = { addedIds: new Set(idList(changes.added, now)), changedIds: new Set(idList(changes.changed, now)) };
-    return diff.addedIds.size || diff.changedIds.size ? { diff, finalDef: definition } : null;
+    const { menu } = changes;
+    if (menu === 'menu' || menu === 'order' || menu === 'both') diff.menu = menu;
+    const areas = savedDesignAreas(changes.areas);
+    if (areas.length) diff.areas = areas;
+    return diff.menu || areas.length || diff.addedIds.size || diff.changedIds.size ? { diff, finalDef: definition } : null;
 }

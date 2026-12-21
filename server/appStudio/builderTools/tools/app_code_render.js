@@ -8,6 +8,7 @@ module.exports = {
     schema: {
         "type": "object",
         "properties": {
+            "nodeId": { "type": "string", "description": "Use this placement's local visual settings." },
             "component": { "type": "string", "description": "A component declared with app_code_component." },
             "values": { "type": "object" },
             "mocks": {

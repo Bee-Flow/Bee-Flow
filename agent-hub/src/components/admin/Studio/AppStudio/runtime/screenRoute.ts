@@ -36,6 +36,7 @@ interface ScreenRoute {
 
 interface RouteScreen {
     id?: string | null;
+    showInNav?: boolean;
     visibleToRoles?: string[];
 }
 
@@ -93,29 +94,32 @@ export function previewRoleFor(viewer: { isOwner?: boolean; roleKey?: string | n
     return viewer?.roleKey || '__no_role__';
 }
 
-/** Whether a screen exists in this definition at all. */
-export function hasScreen(definition: RouteDefinition | null | undefined, screenId: string): boolean {
-    return (definition?.screens || []).some((s) => s?.id === screenId);
-}
-
 /**
- * Whether a route from the URL may be shown as is. The definition a host has
+ * Whether an internal navigation or a URL may open this screen. The definition a host has
  * is already the viewer's surface (the public page only receives its public
  * screens), so "exists here and the role gate lets this viewer in" is the
  * whole test.
  */
-function reachable(definition: RouteDefinition | null | undefined, screenId: string, previewRole: string): boolean {
+export function reachable(definition: RouteDefinition | null | undefined, screenId: string | null | undefined, previewRole: string): boolean {
+    if (!screenId) return false;
     const screen = (definition?.screens || []).find((s) => s?.id === screenId);
     return !!screen && roleAllows(screen, previewRole);
 }
 
-function stateRoute(state: unknown): ScreenRoute | null {
+/** If the configured home is restricted, prefer a visible nav entry over a detail page. */
+function landingScreen(definition: RouteDefinition | null | undefined, home: string | null, role: string) {
+    if (reachable(definition, home, role)) return home;
+    const available = (definition?.screens || []).filter(s => s?.id && roleAllows(s, role));
+    return available.find(s => s.showInNav !== false)?.id || available[0]?.id || null;
+}
+
+function stateRoute(state: unknown): (ScreenRoute & { scope?: unknown }) | null {
     if (!state || typeof state !== 'object') return null;
     const saved = (state as Record<string, unknown>)[STATE_KEY];
     if (!saved || typeof saved !== 'object') return null;
-    const { screenId, params } = saved as { screenId?: unknown; params?: unknown };
+    const { screenId, params, scope } = saved as { screenId?: unknown; params?: unknown; scope?: unknown };
     if (typeof screenId !== 'string') return null;
-    return { screenId, params: params && typeof params === 'object' ? params as ScreenParams : {} };
+    return { screenId, params: params && typeof params === 'object' ? params as ScreenParams : {}, scope };
 }
 
 interface LocationRoute extends ScreenRoute {
@@ -133,42 +137,52 @@ export function routeFromLocation(
     definition: RouteDefinition | null | undefined,
     homeScreenId: string | null,
     previewRole: string,
+    historyScope?: string,
 ): LocationRoute | null {
     const hash = window.location.hash;
     const parsed = parseScreenHash(hash);
-    const home = homeScreenId ? { screenId: homeScreenId, params: {} } : null;
+    const landing = landingScreen(definition, homeScreenId, previewRole);
+    const home = landing ? { screenId: landing, params: {} } : null;
     if (!parsed) return home ? { ...home, refused: false } : null;
-    if (!reachable(definition, parsed.screenId, previewRole)) {
+    // Discard another viewer's entire entry, including text from a differently encoded URL.
+    const saved = stateRoute(window.history.state);
+    if (!reachable(definition, parsed.screenId, previewRole) || (saved && saved.scope !== historyScope)) {
         return home ? { ...home, refused: true } : null;
     }
-    const saved = stateRoute(window.history.state);
     if (saved && formatScreenHash(saved.screenId, saved.params) === hash) {
-        return { ...saved, refused: false };
+        return { screenId: saved.screenId, params: saved.params, refused: false };
     }
     return { ...parsed, refused: false };
 }
 
 /**
  * The screen a host opens first: what the URL names when this viewer may
- * see it, the home screen otherwise (`screenId` null only when the app has
- * no screen at all — the renderer then shows nothing, as before).
+ * see it, a reachable landing screen otherwise. No available screen means no live session.
  */
 export function openingRoute(
     definition: RouteDefinition | null | undefined,
     homeScreenId: string | null,
     previewRole: string,
+    historyScope?: string,
 ): { screenId: string | null; params: ScreenParams } {
-    return routeFromLocation(definition, homeScreenId, previewRole) || { screenId: homeScreenId, params: {} };
+    return routeFromLocation(definition, homeScreenId, previewRole, historyScope) || { screenId: null, params: {} };
 }
 
-/** The history.state for a pushed screen: what was there, plus our route. */
-export function screenHistoryState(route: ScreenRoute, withParams: boolean): Record<string, unknown> {
+/** Keep other routers' state intact when writing or dropping our entry. */
+export function screenHistoryState(route: ScreenRoute | null, scope?: string): Record<string, unknown> {
     const current = window.history.state;
-    const base = current && typeof current === 'object' ? current as Record<string, unknown> : {};
-    return { ...base, [STATE_KEY]: { screenId: route.screenId, params: withParams ? route.params : {} } };
+    const base = current && typeof current === 'object' ? { ...current } : {};
+    if (route) base[STATE_KEY] = { ...route, scope };
+    else delete base[STATE_KEY];
+    return base;
 }
 
 /** The current URL without any fragment. */
 export function urlWithoutHash(): string {
     return `${window.location.pathname}${window.location.search}`;
+}
+
+/** Leave the shell's path, query, unrelated fragments and state untouched. */
+export function clearScreenRoute(): void {
+    if (parseScreenHash(window.location.hash)) window.history.replaceState(screenHistoryState(null), '', urlWithoutHash());
 }

@@ -26,6 +26,8 @@
  *   navigate(name, params)    the screen the instance wires to the target
  */
 
+import { acceptsShape, acceptsValue, jsonValueBytes } from '@shared/appDefinition/valueShape.mts';
+
 type CallOp = 'emit' | 'query' | 'setVar' | 'navigate';
 type CallError = 'bad_call' | 'unknown' | 'too_large' | 'rate' | 'busy' | 'failed' | 'unknown_measure' | 'denied';
 export type Reply = { ok: true; value: unknown } | { ok: false; error: { code: CallError } };
@@ -65,20 +67,10 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !
 const own = (map: unknown, key: string): unknown => (isObj(map) && Object.hasOwn(map, key) ? map[key] : null);
 const fail = (code: CallError): Reply => ({ ok: false, error: { code } });
 
-/** The UTF-8 size of `v` as JSON; Infinity when it is not JSON (a cycle, a BigInt). */
-function jsonBytes(v: unknown): number {
-    try {
-        const text = JSON.stringify(v === undefined ? null : v);
-        return typeof text === 'string' ? new TextEncoder().encode(text).length : Infinity;
-    } catch {
-        return Infinity;
-    }
-}
-
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 type FieldCheck = (v: unknown) => boolean;
 const isName: FieldCheck = (v) => typeof v === 'string' && NAME.test(v);
-const anyJson: FieldCheck = () => true;
+const anyJson: FieldCheck = () => true; // checked for the entire message in checkedCall
 const optionalObj: FieldCheck = (v) => v === null || v === undefined || isObj(v);
 
 /** The fields of a call per op: exactly these, each passing its check. */
@@ -100,11 +92,18 @@ function matchesSchema(data: Obj, schema: Readonly<Record<string, FieldCheck>>):
     return Object.entries(schema).every(([key, check]) => check(data[key]));
 }
 
-/** A `bf-call` message as a call, or null when it does not match its op's schema. */
-export function parseCall(data: unknown): Call | null {
+/** Only query parameters and the optional args member may be omitted. */
+function checkedCall(data: unknown): { call: Call; bytes: number } | null {
     if (!isObj(data) || data.type !== 'bf-call' || !isId(data.id) || !isOp(data.op)) return null;
     if (!matchesSchema(data, CALL_SCHEMAS[data.op])) return null;
-    return { id: data.id, op: data.op, name: data.name as string, args: data.args ?? null };
+    const bytes = jsonValueBytes(data, data.op === 'query' || data.args === undefined);
+    if (bytes === null) return null;
+    return { call: { id: data.id, op: data.op, name: data.name as string, args: data.args ?? null }, bytes };
+}
+
+/** A `bf-call` message as a call, or null when it does not match its op's schema. */
+export function parseCall(data: unknown): Call | null {
+    return checkedCall(data)?.call ?? null;
 }
 
 const PARAM_CHECKS: Readonly<Record<string, FieldCheck>> = Object.freeze({
@@ -159,6 +158,7 @@ async function emitCall({ decl, props, ports }: Scope, name: string, value: unkn
     const event = own(own(decl, 'events'), name);
     const actionId = own(own(props, 'events'), name);
     if (!isObj(event) || typeof actionId !== 'string' || !actionId) return fail('unknown');
+    if (!acceptsShape(event.inputShape, value)) return fail('bad_call');
     const run = await ports.runAction(actionId, value);
     return { ok: true, value: event.returns === true && run.ok ? { ok: true, result: run.result ?? null } : { ok: run.ok } };
 }
@@ -196,6 +196,7 @@ function setVarCall({ decl, props, ports }: Scope, name: string, value: unknown)
     const target = own(own(props, 'vars'), name);
     if (!isObj(declared) || typeof target !== 'string' || !target) return fail('unknown');
     if (declared.write !== true) return fail('denied');
+    if (declared.type && value !== null && !acceptsValue(declared.type, value)) return fail('bad_call');
     ports.setVar(target, value);
     return { ok: true, value: null };
 }
@@ -204,7 +205,9 @@ const isParamValue = (v: unknown): v is string | number => (typeof v === 'string
 
 function navigateCall({ decl, props, ports }: Scope, name: string, args: unknown): Reply {
     const screenId = own(own(props, 'targets'), name);
-    if (!isObj(own(own(decl, 'targets'), name)) || typeof screenId !== 'string' || !screenId) return fail('unknown');
+    const target = own(own(decl, 'targets'), name);
+    if (!isObj(target) || typeof screenId !== 'string' || !screenId) return fail('unknown');
+    if (target.params && !acceptsShape({ fields: target.params }, args ?? {})) return fail('bad_call');
     const params: Record<string, string | number> = {};
     for (const [k, v] of Object.entries(isObj(args) ? args : {})) {
         if (!NAME.test(k) || !isParamValue(v)) return fail('bad_call');
@@ -246,9 +249,8 @@ export function createBroker({ decl, props, limits, ports, now = Date.now }: Bro
     let inFlight = 0;
 
     /** Why the call may not run now, or null. */
-    const refusal = (data: Obj, call: Call | null): CallError | null => {
-        if (lim.maxInBytes > 0 && jsonBytes(data) > lim.maxInBytes) return 'too_large';
-        if (!call) return 'bad_call';
+    const refusal = (bytes: number): CallError | null => {
+        if (lim.maxInBytes > 0 && bytes > lim.maxInBytes) return 'too_large';
         if (overRate()) return 'rate';
         return lim.callsInFlight > 0 && inFlight >= lim.callsInFlight ? 'busy' : null;
     };
@@ -257,7 +259,10 @@ export function createBroker({ decl, props, limits, ports, now = Date.now }: Bro
         inFlight += 1;
         try {
             const reply = await OPS[call.op](scope, call.name, call.args);
-            return reply.ok && lim.maxOutBytes > 0 && jsonBytes(reply.value) > lim.maxOutBytes ? fail('too_large') : reply;
+            if (!reply.ok) return reply;
+            const bytes = jsonValueBytes(reply.value);
+            if (bytes === null) return fail('failed');
+            return lim.maxOutBytes > 0 && bytes > lim.maxOutBytes ? fail('too_large') : reply;
         } catch (e) {
             return thrown(e);
         } finally {
@@ -268,9 +273,10 @@ export function createBroker({ decl, props, limits, ports, now = Date.now }: Bro
     return {
         async handle(data) {
             if (!isObj(data) || data.type !== 'bf-call' || !isId(data.id)) return null;
-            const call = parseCall(data);
-            const refused = refusal(data, call);
-            return { id: data.id, reply: refused || !call ? fail(refused ?? 'bad_call') : await runCall(call) };
+            const checked = checkedCall(data);
+            if (!checked) return { id: data.id, reply: fail('bad_call') };
+            const refused = refusal(checked.bytes);
+            return { id: data.id, reply: refused ? fail(refused) : await runCall(checked.call) };
         },
     };
 }

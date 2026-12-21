@@ -410,6 +410,9 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `libraries` | object |  |  |
+| `create` | object |  | no other keys |
+| `create.name` | string | yes | min length 1; max length 60 |
+| `create.label` | string | yes | min length 1; max length 80 |
 
 ### `POST /api/studio-apps/:id/code/check-model`
 
@@ -1342,6 +1345,12 @@ No request schema.
 |-------|------|:--------:|-------|
 | `id` | string | yes | min length 1; max length 200 |
 
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `sharedGroups` | string |  | JSON list of group ids, \[\] for the whole organisation. |
+
 ### `POST /api/studio-apps/:id/golive/approval`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
@@ -1356,7 +1365,9 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `keys` | array of string | yes | max items 500 |
+| `keys` | array of string | yes | max items 200 |
+| `sharedGroups` | array of string |  |  |
+| `fingerprint` | string |  | min length 64; max length 64 |
 | `model` | object |  |  |
 | `versionId` | string |  | min length 1; max length 120 |
 
@@ -1386,7 +1397,11 @@ No request schema.
 |-------|------|:--------:|-------|
 | `id` | string | yes | min length 1; max length 200 |
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `sharedGroups` | array of string |  |  |
 
 ### `GET /api/studio-apps/:id/golive/waiting`
 
@@ -1602,6 +1617,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `isPublished` | boolean | yes |  |
+| `expectedFingerprint` | string |  | min length 64; max length 64 |
 | `sharedGroups` | array of string |  |  |
 | `goLiveAcks` | array of string |  | max items 1000 |
 | `removedNameReasons` | array of object |  | max items 500 |
@@ -1685,6 +1701,7 @@ No request schema.
 |-------|------|:--------:|-------|
 | `model` | object | yes |  |
 | `expectedVersion` | integer or null |  |  |
+| `activateBusinessRules` | boolean |  |  |
 | `dryRun` | boolean |  |  |
 | `onUnconvertible` | one of `"refuse"`, `"clear"` |  |  |
 | `goLiveAcks` | array of string |  | max items 1000 |
@@ -1988,7 +2005,11 @@ No request schema.
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedVersion` | integer |  | min 0; max 9007199254740991 |
 
 ### `GET /api/studio-apps/:id/warehouse`
 

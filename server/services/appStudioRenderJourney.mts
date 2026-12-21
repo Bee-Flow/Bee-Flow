@@ -76,3 +76,26 @@ export async function playComponentJourney(page: Page, journey: readonly ProbeSt
     }
     return null;
 }
+
+/** Hints for an isolated component only. The assistant otherwise sees no
+ * names for icon-only buttons. Never collect field values, element ids or
+ * HTML. The actual journey still resolves each target with strict matching. */
+export async function visibleControlNames(page: Pick<Page, 'frameLocator'>): Promise<string[]> {
+    const root = componentFrame(page).locator('html');
+    return root.evaluate(el => {
+        if (!el?.querySelectorAll) return [];
+        const names: string[] = [];
+        const controls = el.querySelectorAll('button, input, textarea, select, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"]');
+        for (const control of Array.from(controls).slice(0, 100)) {
+            if (names.length >= 24) break;
+            if (control.closest('[hidden], [inert], [aria-hidden=true]') || !control.getClientRects().length) continue;
+            if (control.ownerDocument.defaultView?.getComputedStyle(control).visibility !== 'visible') continue;
+            const field = control.matches('input, textarea, select');
+            const label = control.getAttribute('aria-label') || (field
+                ? control.getAttribute('placeholder') : control.textContent);
+            const text = label?.trim().replace(/\s+/gu, ' ');
+            if (text && text.length <= 96) names.push(text);
+        }
+        return names;
+    }, undefined, { timeout: STEP_TIMEOUT }).catch(() => []);
+}

@@ -68,6 +68,8 @@ const MIGRATIONS = Object.freeze([
     { from: 6, to: 7, run: (def) => def },
     // Message selectors and PDF page windows are optional.
     { from: 7, to: 8, run: (def) => def },
+    // Visual React designs are opt-in. Existing trees keep their original code pins.
+    { from: 8, to: 9, run: (def) => def },
 ]);
 
 /**

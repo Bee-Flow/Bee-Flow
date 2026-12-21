@@ -10,7 +10,8 @@
  * appended to the approval's audit trail and belled to the owner, so a
  * renamed column is a visible bug, not a silently stale status.
  *
- * The write goes through actionExecutor.writeRecord acts-as-owner — the one
+ * Protected rows require the deciding person's role and a current reviewed version.
+ * The write goes through actionExecutor.writeRecord, the one
  * choke point every app write takes (RLS, quota, data-version bump), so the
  * app's viewers see the flip on their next refetch with zero push machinery.
  *
@@ -104,7 +105,7 @@ const APPROVAL_WAITS = '../appStudio/approvalWaits.mts';
  */
 async function runOnDecidedHook(approval) {
     const out = await runRecordHook(approval);
-    await require(APPROVAL_WAITS).continueWaitingRuns(approval);
+    await require(APPROVAL_WAITS).continueWaitingRuns(approval, {}, out.ran);
     return out;
 }
 
@@ -142,10 +143,11 @@ async function runRecordHook(approval) {
         for (const [col, tmpl] of Object.entries(set)) values[col] = resolveTemplate(tmpl, scope);
 
         const res = await actionExecutor.writeRecord(app, model, table, values, {
-            viewer: { id: app.userId, role: 'owner' },
+            ...await actionExecutor.decisionWrite({ app, model, table, hook, decidedBy: approval.decidedBy }),
             recordId,
         });
-        if (!res || res.updated === false) throw new Error('the record no longer exists');
+        if (!res || res.updated === false) throw new Error(hook.reviewedUpdatedAt
+            ? 'The record changed or is no longer available. Ask for approval again.' : 'the record no longer exists');
 
         await automationStore.appendApprovalAudit({
             approvalId: approval.id, decidedBy: null,

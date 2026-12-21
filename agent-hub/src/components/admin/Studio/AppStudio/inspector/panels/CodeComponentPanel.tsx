@@ -1,4 +1,7 @@
+import VisualPartInspector from './VisualPartInspector';
 import { useMayDo } from '../../collab/buildRights';
+import { useAdvancedMode } from '../../editor/advancedMode';
+import { visualDeclaration } from '../../editor/visualIdentity';
 import { declared, acceptsAction } from '../../state/codeWiring';
 import { isObject as isObj } from '../../state/actionSteps';
 import { Code2 } from 'lucide-react';
@@ -34,6 +37,7 @@ interface CodeComponentValue {
     vars?: unknown;
     targets?: unknown;
     enabled?: unknown;
+    design?: unknown;
 }
 
 type Obj = Record<string, unknown>;
@@ -100,7 +104,8 @@ function Wiring({ node, definition, name, patch, disabled }: WiringProps) {
         { part: 'events' as const, title: t('studio_code.wire_events', 'Action per event'), none: t('studio_code.wire_none_action', 'No action') },
         { part: 'targets' as const, title: t('studio_code.wire_targets', 'Screens it opens'), none: t('studio_code.wire_none_screen', 'No screen') },
         { part: 'vars' as const, title: t('studio_code.wire_vars', 'Variables it uses'), none: t('studio_code.wire_none_var', 'No variable') },
-    ].map((p) => ({ ...p, decls: declared(definition, name, p.part) })).filter((p) => p.decls.length > 0);
+    ].filter(p => p.part !== 'events' || !visualDeclaration(definition, name))
+        .map((p) => ({ ...p, decls: declared(definition, name, p.part) })).filter((p) => p.decls.length > 0);
     if (!parts.length) return null;
     return (
         <div className="flex flex-col gap-2" data-code-component-wiring="true">
@@ -211,29 +216,52 @@ function OpenCode({ appId, name }: { appId: string; name: string }) {
     );
 }
 
-function CodeComponentPanel({ node, definition, onCommit, disabled = false }: PanelProps<CodeComponentValue>) {
+function PlacementOptions({ definition, name, props, patch, disabled, visual }: PickerProps & { visual: boolean }) {
     const { t } = useTranslation();
-    const appId = useEditorChrome()?.appId ?? null;
-    const patch = usePatch(node, definition, onCommit);
-    const props = node.props || {};
-    const name = typeof props.component === 'string' ? props.component : '';
-    const shared = { node, definition, name, appId, patch, disabled };
+    const [advanced] = useAdvancedMode();
+    if (visual && !advanced && props.enabled !== false) return null;
     return (
-        <div className="flex flex-col gap-3" data-code-component-panel="true">
+        <>
             <Toggle
-                label={t('studio_code.inspector_enabled', 'Show this instance')}
+                label={visual ? t('studio_component_ui.visible', 'Show on this screen') : t('studio_code.inspector_enabled', 'Show this instance')}
                 checked={props.enabled !== false}
                 onChange={(on) => patch({ enabled: on })}
                 disabled={disabled}
             />
-            <ComponentPicker definition={definition} props={props as Obj} name={name} patch={patch} disabled={disabled} />
+            {!visual && <ComponentPicker definition={definition} props={props} name={name} patch={patch} disabled={disabled} />}
+        </>
+    );
+}
+
+function previewBundle(definition: AppDefinition) {
+    const code = definition.code;
+    return isObj(code) && typeof code.bundle === 'string' ? code.bundle : null;
+}
+
+function CodeComponentPanel({ node, definition, onCommit, disabled: locked = false }: PanelProps<CodeComponentValue>) {
+    const appId = useEditorChrome()?.appId ?? null;
+    const canEdit = useMayDo('code_write');
+    const patch = usePatch(node, definition, onCommit);
+    const props = node.props || {};
+    const name = typeof props.component === 'string' ? props.component : '';
+    const declaration = visualDeclaration(definition, name);
+    const bundle = previewBundle(definition);
+    const visual = !!declaration;
+    const disabled = locked || (visual && !canEdit);
+    const shared = { node, definition, name, appId, patch, disabled };
+    return (
+        <div className="flex flex-col gap-3" data-code-component-panel="true">
+            {appId && visual && bundle ? <VisualPartInspector key={node.id} nodeId={node.id} local={props.design}
+                declaration={declaration} appId={appId} bundle={bundle} name={name}
+                definition={definition} onCommit={onCommit} patch={patch} disabled={disabled} /> : null}
+            <PlacementOptions {...shared} props={props as Obj} visual={visual} />
             <Inputs {...shared} part="values" />
             <Inputs {...shared} part="queries" />
             <Wiring node={node} definition={definition as Obj} name={name} patch={patch} disabled={disabled} />
-            <BlockSummary node={node} definition={definition} block={{ inputs: props.values, events: props.events }} disabled={disabled} />
-            {appId ? <OpenCode appId={appId} name={name} /> : null}
+            {!visual && <BlockSummary node={node} definition={definition} block={{ inputs: props.values, events: props.events }} disabled={disabled} />}
+            {appId && !visual ? <OpenCode appId={appId} name={name} /> : null}
         </div>
     );
 }
 
-registerInspector('code_component', CodeComponentPanel, { props: ['component', 'values', 'events', 'queries', 'vars', 'targets', 'enabled'] });
+registerInspector('code_component', CodeComponentPanel, { props: ['component', 'values', 'events', 'queries', 'vars', 'targets', 'enabled', 'design'] });

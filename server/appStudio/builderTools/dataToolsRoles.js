@@ -3,6 +3,7 @@ const { KEY_RE: DATA_KEY_RE } = require('../dataModel');
 const { adoptCanonical } = require('./shared');
 const { pickClosestId, currentDataModel, tableIdHint, persistDataModel, dataModelPersistError } = require('./dataToolsShared');
 const { sourceTableRefusal } = require('./sourceTable.mts');
+const { isAssignableRole, roleMappingError } = require('../../stores/studioAppData/roleAssignment.mts');
 
 const MAX_ROLES = 20;
 
@@ -100,12 +101,12 @@ async function applySetRoles(draftWrap, args) {
             return { error: 'roleMapping must be an object { default?, byGroup? }.' };
         }
         const nextDefault = rm.default !== undefined ? rm.default : roleMapping.default;
-        // '' is the explicit "no access" default — rlsGateway.resolveViewerRole
+        // '' and null are explicit "no access" defaults — rlsGateway.resolveViewerRole
         // reads a blank default as "no role, so no data", and the editor's role
         // manager persists exactly that. Rejecting it here would make every
         // set_roles call fail on an app the owner deliberately locked down.
-        if (typeof nextDefault !== 'string' || (nextDefault !== 'app' && nextDefault !== '' && !seen.has(nextDefault))) {
-            return { error: `roleMapping.default ${JSON.stringify(rm.default)} must be one of the role keys (${roles.map((x) => x.key).join(', ')}), "app", or "" for no access.` };
+        if (nextDefault !== null && nextDefault !== 'app' && nextDefault !== '' && !seen.has(nextDefault)) {
+            return { error: `roleMapping.default ${JSON.stringify(rm.default)} must be one of the assignable roles (${[...seen].filter(isAssignableRole).join(', ')}), "app", or "" for no access.` };
         }
         const byGroup = (rm.byGroup && typeof rm.byGroup === 'object' && !Array.isArray(rm.byGroup)) ? rm.byGroup : roleMapping.byGroup || {};
         for (const [group, roleKey] of Object.entries(byGroup)) {
@@ -115,6 +116,8 @@ async function applySetRoles(draftWrap, args) {
         }
         roleMapping = { default: nextDefault, byGroup };
     }
+    const mappingError = roleMappingError(roleMapping);
+    if (mappingError) return { error: mappingError };
 
     // Whether the app may read the organisation's member list — the switch that
     // makes `input_person` and the reserved `sys_org_members` dataset work. It

@@ -31,7 +31,7 @@ export default function Brand({ definition }: { definition?: BrandDefinition }) 
                 <AssetImage value={logoUrl} alt={name} className="h-6 max-w-[120px] object-contain" />
             ) : (
                 <span
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md shrink-0 [background:var(--app-primary-soft)] [color:var(--app-primary)]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md shrink-0 [background:var(--app-nav-badge,var(--app-primary-soft))] [color:var(--app-nav-identity,var(--app-primary))]"
                 >
                     <AppIcon name={meta.icon || 'LayoutGrid'} className="w-4 h-4" />
                 </span>

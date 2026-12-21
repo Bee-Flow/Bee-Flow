@@ -1,10 +1,8 @@
-import { Redo2, Undo2 } from 'lucide-react';
+import DraftHistory from './DraftHistory';
 import ScreenLayoutTools from './ScreenLayoutTools';
 import ScreenTabs from './ScreenTabs';
 import BreakpointSwitch from './BreakpointSwitch';
-import IconButton from '@/components/shared/IconButton';
 import { useAppEditor } from '../state/AppEditorContext';
-import useTranslation from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { AppEditorValue } from '../state/appEditorState';
 
@@ -34,21 +32,13 @@ interface EditorToolRowProps {
  * unfolds is a `basis-full` child that takes the next line.
  */
 export default function EditorToolRow({ onCommit, canUndo, canRedo, onUndo, onRedo }: EditorToolRowProps) {
-    const { t } = useTranslation();
     const { streamLock } = useAppEditor() as AppEditorValue;
     return (
         <div
             className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs border-[var(--border-default)] bg-[var(--bg-primary)]"
             data-testid="editor-tool-row"
         >
-            <div className="flex shrink-0 items-center gap-0.5">
-                <IconButton ariaLabel={t('app_studio.header.undo', 'Undo')} size="sm" disabled={!canUndo || streamLock} onClick={onUndo}>
-                    <Undo2 />
-                </IconButton>
-                <IconButton ariaLabel={t('app_studio.header.redo', 'Redo')} size="sm" disabled={!canRedo || streamLock} onClick={onRedo}>
-                    <Redo2 />
-                </IconButton>
-            </div>
+            <DraftHistory canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} />
             <BreakpointSwitch disabled={streamLock} />
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--border-default)]" />
             <ScreenTabs onCommit={onCommit} inline />

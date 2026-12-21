@@ -22,6 +22,8 @@ import { physicalTables, plainFieldOf } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelField, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
 import { problemsOf } from './studioPgMoveProblems.mts';
 import type { MoveProblem } from './studioPgMoveProblems.mts';
+import { prepareRuleSave } from '../../stores/lib/businessRules/lifecycle.mts';
+import { ruleRefusal } from '../../stores/lib/businessRules/state.mts';
 import { hasOwnColumn } from './dataModel/computedDeps.mts';
 
 export type UnmovableChange = {
@@ -174,6 +176,8 @@ async function loadForSave(io: SaveAndMoveIo, client: Queryable, input: SaveAndM
     if (input.expectedVersion != null && current.version !== input.expectedVersion) {
         throw new SaveStop({ ok: false, conflict: true, currentVersion: current.version, model: current.model });
     }
+    const prepared = prepareRuleSave(current.model, input.model, { ownerId, currentVersion: current.version, expectedVersion: input.expectedVersion });
+    if ('error' in prepared) throw ruleRefusal(prepared.error);
     const unmovable = unmovableChanges(current.model, input.model);
     if (unmovable.length) throw new SaveStop({ ok: false, unmovable });
     return current;

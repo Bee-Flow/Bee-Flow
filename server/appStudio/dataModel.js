@@ -181,7 +181,8 @@ module.exports = {
     // measures: dataModel/measureCanonical.mts).
     withNeededVersion: (/** @type {Record<string, unknown>} */ m) => {
         const model = require('../core/dataEngine/dataModel/warehouseWords.mts').withNeededVersion(m);
-        const needed = require('./dataModel/measureCanonical.mts').measuresModelVersion(model);
+        const needed = Math.max(require('./dataModel/measureCanonical.mts').measuresModelVersion(model),
+            require('../stores/lib/businessRules/schema.mts').rulesVersion(model));
         return needed > 1 && !(Number(model.modelVersion) >= needed) ? { ...model, modelVersion: needed } : model;
     },
     // A save that adds or changes warehouse words (warehouse/saveGate.mts): the switch, the consent, the engine.

@@ -22,6 +22,7 @@ export type PreviewDevice = 'fit' | 'desktop' | 'tablet' | 'phone';
 
 export type AppEditorAction =
     | { type: 'set_definition'; definition: AppDefinition | null; version?: number | string | null }
+    | { type: 'select_part'; nodeId: string; id: string | null }
     | { type: 'select_node'; nodeId: string | null }
     | { type: 'toggle_node'; nodeId: string }
     | { type: 'select_many'; ids: string[] }
@@ -41,6 +42,7 @@ export interface AppEditorValue {
     definition: AppDefinition | null;
     version: number | string | null;
     screenId: string | null;
+    activePart?: { nodeId: string; id: string } | null;
     selectedNodeIds: Set<string>;
     selectedNodeId: string | null;
     mode: EditorMode;

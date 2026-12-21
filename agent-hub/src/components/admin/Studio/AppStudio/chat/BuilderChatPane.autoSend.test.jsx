@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -10,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * work modes, ideas and questions.
  */
 
-vi.mock('@/components/MarkdownRenderer', () => ({ default: ({ content }) => <div>{content}</div> }));
 vi.mock('../studioAppsApi', () => {
     const api = { getBuilderSession: vi.fn() };
     return { studioAppsApi: api, default: api };
@@ -24,55 +22,17 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
     return { ...actual, resizeImageForUpload: vi.fn(async () => { throw new Error('no canvas in jsdom'); }) };
 });
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authFetch } from '@/utils/helpers';
-import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
-import BuilderChatPane, { canAutoSendApp } from './BuilderChatPane';
-import { EditorChromeContext } from '../editor/EditorChromeContext';
-import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
+import scopedStorage from '@/utils/scopedStorage';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
-
+import { canAutoSendApp } from './BuilderChatPane';
+import { createPaneDriver, ctxRef, resetPane } from './builderPane.testkit';
 import { gatedStream, sse, sseResponse } from './builderStream.testkit';
 
-const streamCalls = () => authFetch.mock.calls.filter(([u]) => String(u).includes('/builder/stream'));
 const streamBody = (i) => JSON.parse(streamCalls()[i][1].body);
-
-const ctxRef = { current: null };
-function Probe() { const ctx = useAppEditor(); useEffect(() => { ctxRef.current = ctx; }); return null; }
-
-function mountPane(props, streams) {
-    let i = 0;
-    authFetch.mockImplementation((url) => {
-        if (String(url).includes('/data/tables')) return Promise.resolve({ ok: true, status: 200, json: async () => ({ tables: [] }) });
-        if (String(url).includes('/ai/config/tiers-for-user')) return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
-        return Promise.resolve(streams[Math.min(i++, streams.length - 1)]);
-    });
-    const chrome = { commitTurn: vi.fn(), markSaved: vi.fn(), publishBuildCue: vi.fn() };
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const ui = (p) => (
-        <QueryClientProvider client={qc}>
-            <AppEditorProvider app={{ id: 'app-1', definition: KITCHEN_SINK, version: 3 }}>
-                <EditorChromeContext.Provider value={chrome}>
-                    <BuilderChatPane appId="app-1" {...p} />
-                    <Probe />
-                </EditorChromeContext.Provider>
-            </AppEditorProvider>
-        </QueryClientProvider>
-    );
-    const r = render(ui(props));
-    return { ...r, rerenderWith: (p) => r.rerender(ui(p)), chrome };
-}
-
-beforeEach(() => {
-    vi.clearAllMocks();
-    setCurrentUser('u1');
-    scopedStorage.removeItem?.('appBuilderTier');
-    scopedStorage.removeItem?.('appBuilderWorkMode');
-    scopedStorage.removeItem?.('appBuilderPlanLarge');
-    const notFound = new Error('no session'); notFound.status = 404;
-    studioAppsApi.getBuilderSession.mockRejectedValue(notFound);
-});
+const { mockAuthFetchStreams, mountPane, renderPane, sendMessage, streamCalls } = createPaneDriver(authFetch);
+beforeEach(resetPane);
 
 describe('canAutoSendApp', () => {
     it('fires only for a non-empty brief on a fresh, idle pane', () => {
@@ -81,6 +41,37 @@ describe('canAutoSendApp', () => {
         expect(canAutoSendApp({ autoSend: 'Build it', messageCount: 0, busy: true })).toBe(false);
         expect(canAutoSendApp({ autoSend: '  ', messageCount: 0, busy: false })).toBe(false);
         expect(canAutoSendApp({ autoSend: null, messageCount: 0, busy: false })).toBe(false);
+    });
+});
+
+describe('BuilderChatPane — app and decision changes', () => {
+    it('clears the previous conversation and approval when another app opens in the same pane', async () => {
+        studioAppsApi.getBuilderSession.mockResolvedValueOnce({ snapshot: {
+            messages: [{ role: 'user', content: 'First request' }],
+            pendingPlan: { planId: 'earlier', plan: { title: 'First plan' } },
+        } });
+        mockAuthFetchStreams();
+        const { rerenderWith } = mountPane({});
+        expect(await screen.findByText('First request')).toBeVisible();
+        expect(screen.getByText('Build it')).toBeVisible();
+        rerenderWith({ appId: 'app-2' });
+        expect(screen.queryByText('First request')).toBeNull();
+        expect(screen.queryByText('Build it')).toBeNull();
+    });
+
+    it.each(['stream', 'snapshot'])('only offers discussion when a %s omits part of a proposed test change', async (source) => {
+        const change = { test: 'Balance', path: 'vars.total', before: '10', after: '20' };
+        const questions = [{ id: 'confirm', prompt: 'Change totals?', options: ['Apply', 'Keep'], changes: [change, { test: 'Tax' }] }];
+        if (source === 'snapshot') studioAppsApi.getBuilderSession.mockResolvedValue({ snapshot: { reviewQuestions: questions } });
+        mockAuthFetchStreams(sseResponse([sse('review_questions', { questions }), sse('done', { appId: 'app-1' })]));
+        renderPane();
+        if (source === 'stream') await sendMessage('Check the totals');
+        const discuss = await screen.findByRole('button', { name: 'Discuss the proposal' });
+        expect(screen.queryByText('Apply')).toBeNull();
+        expect(screen.queryByTestId('question-change')).toBeNull();
+        await userEvent.click(discuss);
+        expect(screen.getByLabelText('Message the AI builder')).toHaveFocus();
+        expect(streamCalls()).toHaveLength(source === 'stream' ? 1 : 0);
     });
 });
 
@@ -133,7 +124,7 @@ describe('BuilderChatPane — autoSend / forcedTier / onTurnEnd', () => {
     it('a pinned-tier mount keeps today\'s typed turn: no workMode, no planMode, and no mode picker', async () => {
         const user = userEvent.setup();
         mountPane({ forcedTier: 'fast' }, [sseResponse([sse('done', { appId: 'app-1', finalized: false })])]);
-        expect(screen.queryByRole('button', { name: /change it right away/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /edit app/i })).not.toBeInTheDocument();
         await user.type(screen.getByLabelText('Message the AI builder'), 'Add a footer{Enter}');
         await waitFor(() => expect(streamCalls().length).toBe(1));
         expect(streamBody(0)).not.toHaveProperty('workMode');
@@ -141,60 +132,107 @@ describe('BuilderChatPane — autoSend / forcedTier / onTurnEnd', () => {
     });
 });
 
-// The pane fetches /ai/config/tiers-for-user on mount (model tier selector),
-// so order-based once-mocks would be consumed by the tier fetch. Route by URL
-// instead: tier calls get an empty tier list; /builder/stream calls are served
-// `streams` in order (the last one repeats).
-function mockAuthFetchStreams(...streams) {
-    let i = 0;
-    authFetch.mockImplementation((url) => {
-        if (String(url).includes('/data/tables')) return Promise.resolve({ ok: true, status: 200, json: async () => ({ tables: [] }) });
-        if (String(url).includes('/ai/config/tiers-for-user')) {
-            return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
-        }
-        return Promise.resolve(streams[Math.min(i++, streams.length - 1)]);
-    });
-}
-
-function renderPane({ chrome, queryClient, onAppUpdated, definition } = {}) {
-    const c = chrome || { commitTurn: vi.fn(), markSaved: vi.fn() };
-    const qc = queryClient || new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-        <QueryClientProvider client={qc}>
-            <AppEditorProvider app={{ id: 'app-1', definition: definition || KITCHEN_SINK, version: 3 }}>
-                <EditorChromeContext.Provider value={c}>
-                    <BuilderChatPane appId="app-1" onAppUpdated={onAppUpdated || null} />
-                    <Probe />
-                </EditorChromeContext.Provider>
-            </AppEditorProvider>
-        </QueryClientProvider>,
-    );
-    return c;
-}
-
-async function sendMessage(text) {
-    const user = userEvent.setup();
-    const textarea = screen.getByLabelText('Message the AI builder');
-    await user.clear(textarea);
-    await user.type(textarea, text);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    // The turn waits for the pre-turn flush, so the request (and the lock that
-    // rides with it) lands a microtask later — resolve once it is really away.
-    await waitFor(() => expect(streamCalls().length).toBeGreaterThan(0));
-    return textarea;
-}
-
 describe('BuilderChatPane — work modes, ideas and questions', () => {
-    it('an idea click sends a small targeted ask: workMode build + planMode never, whatever the chosen mode', async () => {
+    it.each([['describe', 'always'], ['discuss', 'never'], ['plan', 'always'], ['build', 'auto']])('a suggested idea respects the chosen %s mode', async (workMode, planMode) => {
         const user = userEvent.setup();
-        scopedStorage.setItem('appBuilderWorkMode', 'describe');
+        scopedStorage.setItem('appBuilderWorkMode', workMode);
+        scopedStorage.setItem('appBuilderPlanLarge', 'true');
         authFetch.mockResolvedValue(sseResponse([sse('done', { appId: 'app-1', finalized: true })]));
         renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
 
         await user.click((await screen.findAllByTestId('app-assistant-idea'))[0]);
 
         await waitFor(() => expect(streamCalls().length).toBe(1));
-        expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode: 'build', planMode: 'never' });
+        expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode, planMode });
+    });
+
+    it('sends safe task and draft labels to the canvas without losing the target or failure outcome', async () => {
+        const { stream, release } = gatedStream([
+            sse('plan', { todos: [{ text: 'Write src/Orders.tsx', done: false }] }),
+            sse('tool_call', { name: 'app_add_screen', ok: true, added: [{ id: 'scr_shop', type: 'screen', label: 'src/Hidden.tsx' }] }),
+            sse('tool_draft', { name: 'app_add_components', parentId: 'sec_shop', count: 1, items: [{ kind: 'component', label: 'const secret = 2' }] }),
+        ], [sse('error', { code: 'model_unavailable', message: 'Hidden.tsx' })]);
+        mockAuthFetchStreams({ ok: true, status: 200, body: stream });
+        const publishBuildCue = vi.fn();
+        renderPane({ chrome: { publishBuildCue } });
+        const current = () => publishBuildCue.mock.lastCall?.[0];
+        await sendMessage('Make the shop');
+        await waitFor(() => expect(current()?.toolDraft?.parentId).toBe('sec_shop'));
+        expect(current().lastCall.added).toEqual([{ id: 'scr_shop', type: 'screen' }]);
+        expect(current().lastCall.detail).toBeNull();
+        expect(current().todos).toEqual([{ text: 'Step 1', done: false }]);
+        expect(current().toolDraft.items[0].label).toBeNull();
+        release();
+        await waitFor(() => expect(current()?.outcome).toMatchObject({ failed: true, saved: false }));
+        expect(screen.getByRole('alert')).toHaveTextContent('The assistant is unavailable');
+    });
+
+    it('combines many private steps, a passing test and a screen change into one readable result', async () => {
+        const user = userEvent.setup();
+        const draft = structuredClone(KITCHEN_SINK);
+        draft.screens[0].sections[0].children.push({
+            id: 'cmp_trial', type: 'button', props: { label: 'Ping' },
+        });
+        const openTests = vi.fn();
+        const content = [
+            'The **overview** is ready.',
+            '<think>private thoughts</think>',
+            'I edited src/Shop.tsx.',
+            '```jsx', '<h1>Source content</h1>', '```',
+            'Select `Ping` to try it.',
+        ].join('\n');
+        mockAuthFetchStreams(sseResponse([
+            sse('model_selected', { modelId: 'internals', tier: 'thinking' }),
+            ...Array.from({ length: 11 }, () => sse('tool_call', { name: 'app_code_component', ok: true, summary: 'private summary', arguments: '{"source":"secret"}' })),
+            sse('draft', { appId: 'app-1', definition: draft, version: 4 }),
+            sse('message', { content }),
+            sse('test_report', { verdict: 'passed', summary: { total: 1, passed: 1 }, scope: 'full' }),
+            sse('done', { appId: 'app-1', finalized: true }),
+        ]));
+        renderPane({ chrome: { commitTurn: vi.fn(), markSaved: vi.fn(), openTests } });
+        await sendMessage('Make an overview');
+        const thread = screen.getByRole('region', { name: 'Conversation' });
+        const changes = await screen.findByRole('button', { name: 'What changed' });
+        expect(thread).toHaveTextContent('The overview is ready.');
+        expect(thread).toHaveTextContent('Select Ping to try it.');
+        expect(screen.getAllByTestId('builder-activity')).toHaveLength(1);
+        await user.click(screen.getByRole('button', { name: /Test passed.*Open tests/ }));
+        expect(openTests).toHaveBeenCalledOnce();
+        await user.click(changes);
+        expect(screen.getByRole('button', { name: /Added Ping/ })).toBeVisible();
+        expect(thread).not.toHaveTextContent(/secret|Source content|\.tsx|app_code|private|internals|Auto →|Built|11 steps/);
+        expect(thread.querySelector('code, pre')).toBeNull();
+    });
+
+    it('restores a legacy brief with just the author’s paragraphs, the result and permitted history', async () => {
+        const openVersions = vi.fn();
+        const user = userEvent.setup();
+        const request = 'Help me track orders.\n\nShow overdue orders first.';
+        const content = [
+            'Build one screen using table tbl_private. Preserve existing screens and permissions.',
+            request,
+            'Write custom React screens. Use Bee Flow bindings and role checks. Test the interactions, empty states and narrow layout.',
+        ].join('\n\n');
+        studioAppsApi.getBuilderSession.mockResolvedValue({
+            snapshot: {
+                messages: [{ role: 'user', content }, {
+                    role: 'assistant', content: 'The menu is ready.', changes: { menu: 'menu' },
+                    autoSelectedTier: 'thinking', thinkingParts: [{ text: 'internal thoughts' }],
+                }],
+                sessionId: 'old_session', checkpoints: [{ versionId: 55 }],
+            },
+        });
+        renderPane({ chrome: { openVersions, undoTurn: vi.fn() } });
+        const thread = screen.getByRole('region', { name: 'Conversation' });
+        await user.click(await screen.findByText('What changed'));
+        expect(thread).toHaveTextContent('Help me track orders. Show overdue orders first.');
+        expect(thread).toHaveTextContent('Includes your design instructions');
+        expect(thread).toHaveTextContent('The menu is ready.');
+        expect(thread).not.toHaveTextContent(/React|internal thoughts|tbl_private|Auto →|bindings/);
+        expect(screen.queryByRole('button', { name: 'Undo change' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Version history' }));
+        expect(openVersions).toHaveBeenCalledOnce();
+        expect(streamCalls()).toHaveLength(0);
     });
 
     it('an example brief on the blank app is sent in the chosen mode', async () => {
@@ -248,15 +286,15 @@ describe('BuilderChatPane — work modes, ideas and questions', () => {
         expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode: mode, planMode });
     });
 
-    it('defaults to "Change it right away" with the big-change check on, and remembers a new choice per user', async () => {
+    it('defaults to "Edit app" with the big-change check on, and remembers a new choice per user', async () => {
         const user = userEvent.setup();
         renderPane();
-        const trigger = screen.getByRole('button', { name: /change it right away/i });
+        const trigger = screen.getByRole('button', { name: /edit app/i });
         await user.click(trigger);
-        expect(screen.getByRole('checkbox', { name: /check with me for big changes/i })).toBeChecked();
+        expect(screen.getByRole('menuitemcheckbox', { name: /check with me for big changes/i })).toBeChecked();
         await user.click(screen.getByRole('menuitemradio', { name: /just advise/i }));
         await user.click(screen.getByRole('button', { name: /just advise/i }));
-        await user.click(screen.getByRole('checkbox', { name: /check with me for big changes/i }));
+        await user.click(screen.getByRole('menuitemcheckbox', { name: /check with me for big changes/i }));
         expect(scopedStorage.getItem('appBuilderWorkMode')).toBe('discuss');
         expect(scopedStorage.getItem('appBuilderPlanLarge')).toBe('false');
     });

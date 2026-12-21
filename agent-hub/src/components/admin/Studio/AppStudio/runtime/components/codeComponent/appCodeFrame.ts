@@ -32,6 +32,24 @@ export function instanceModule(bundle: string, name: string): string {
     return `${bundle}\n;module.exports = { default: module.exports[${JSON.stringify(name)}] };\n`;
 }
 
+/** Keep the reactor and optional app/Root.tsx across routes. Only the screen is keyed.
+ * The app page provides the entry and placement, never a URL or imported module specifier. */
+export function projectModule(bundle: string): string {
+    return `${bundle}
+;module.exports = { default: (function (entries) {
+    const React = require('react');
+    return function StudioScreen({ __bfScreen, ...values }) {
+        if (!__bfScreen) return null;
+        const { name, instance, screenId } = __bfScreen;
+        const child = React.createElement(entries[name], { ...values, key: instance });
+        return entries.__bfRoot
+            ? React.createElement(entries.__bfRoot, { screen: name, screenId }, child)
+            : child;
+    };
+})(module.exports) };
+`;
+}
+
 let runtimeText: string | null = null;
 let pending: Promise<string> | null = null;
 

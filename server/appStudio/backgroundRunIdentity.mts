@@ -108,7 +108,7 @@ function defaultDeps(): IdentityDeps {
 }
 
 /** Rules 1 to 3: the app, its owner, the starter and their way into the app. */
-async function whoContinues(row: ActionRunRow, deps: IdentityDeps): Promise<{ app: AppRow; starter: UserRow; userGroups: string[] } | ResumeRefusal> {
+async function whoContinues(row: Pick<ActionRunRow, 'appId' | 'viewerUserId'>, deps: IdentityDeps): Promise<{ app: AppRow; starter: UserRow; userGroups: string[] } | ResumeRefusal> {
     const app = await deps.getApp(row.appId);
     if (!app) return refuse('app_gone', GONE);
     if (!deps.isActiveAccount(await deps.getUser(app.userId))) return refuse('owner_inactive', 'The account that owns the app is not active, so the run that was waiting was ended.');
@@ -118,6 +118,18 @@ async function whoContinues(row: ActionRunRow, deps: IdentityDeps): Promise<{ ap
     const { userGroups, orgIds } = await deps.audienceOf(starter);
     if (!(await deps.canReadApp(app, starter.id, userGroups, orgIds))) return refuse(app.isPublished ? 'no_access' : 'unpublished', app.isPublished ? PERSON : GONE);
     return { app, starter, userGroups };
+}
+
+/** A delayed decision on a protected record runs with the deciding person's current rights. */
+export async function resolveDecisionViewer(appId: string, userId: string, model: unknown, given: Partial<IdentityDeps> = {}) {
+    const deps = { ...defaultDeps(), ...given };
+    const who = await whoContinues({ appId, viewerUserId: userId }, deps);
+    if ('ok' in who) return null;
+    const { app, starter, userGroups } = who;
+    if (starter.id !== app.userId && !app.isPublished) return null;
+    const role = await deps.resolveRole(app, starter.id, model, { userGroups });
+    if (!role || (role === 'owner' && app.userId !== starter.id)) return null;
+    return { id: starter.id, role };
 }
 
 /** Rules 4 and 5: the definition the run belongs to, with its action still in it. */

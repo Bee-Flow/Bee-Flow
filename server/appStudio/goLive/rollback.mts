@@ -24,17 +24,19 @@ import type { NameBook } from './names.mts';
 import { englishOf, msg } from './say.mts';
 import type { Msg } from './say.mts';
 import { restorePointDays } from './restorePoints.mts';
-import { fingerprintOf } from './fingerprint.mts';
+import { fingerprintOf, releaseModel } from './fingerprint.mts';
+import { recoveryGuard, recoveryRefusal } from './recovery.mts';
+import type { RollbackInput } from './rollbackGate.mts';
 import { buildReport, reportTests } from './report.mts';
 import type { RoundResult } from './report.mts';
 import type { GoLiveReportStore, PublicationSnapshot, PublishedRow } from '../../stores/studioApp/goLiveReports.mts';
-import type { RepublishResult } from '../../stores/studioApp/republish.mts';
+import type { RecoveryReason, RepublishOptions, RepublishResult } from '../../stores/studioApp/republish.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
 
-export type RollbackApp = { id: string; userId: string; name?: string | null; organizationId?: string | null; isPublished?: boolean; sharedGroups?: string[] | null; publishedDefinition?: unknown };
+export type RollbackApp = { id: string; userId: string; name?: string | null; organizationId?: string | null; isPublished?: boolean; sharedGroups?: string[] | null; publishedDefinition?: unknown; publishedVersion?: number | null };
 
 /**
  * A field an old version reads that the model lacks; `restorePoint` when a restore point still holds
@@ -148,7 +150,7 @@ function idsOf(model: unknown, m: MissingField): { tableId: string; fieldId: str
 
 /** The refusal with the restore points that still hold its missing fields. */
 async function withRestorePoints(appId: string, readModel: unknown, refused: RepublishAnswer, deps: RollbackDeps): Promise<RepublishAnswer> {
-    if (refused.ok || !refused.missingFields?.length || !deps.restorePoint) return refused;
+    if (refused.ok !== false || !refused.missingFields?.length || !deps.restorePoint) return refused;
     const missing: MissingField[] = [];
     for (const m of refused.missingFields) {
         const ids = idsOf(readModel, m);
@@ -173,7 +175,7 @@ export type RollbackDeps = {
     reports: () => Pick<GoLiveReportStore, 'publicationById' | 'publishedRows' | 'saveReport'> & Partial<Pick<GoLiveReportStore, 'publishedTables'>>;
     loadModel: (appId: string, ownerId: string) => Promise<unknown>;
     schemaRefusal: (def: unknown) => string | null;
-    republish: (appId: string, versionId: string, ownerId: string) => Promise<RepublishResult>;
+    republish: (appId: string, versionId: string, ownerId: string, options?: RepublishOptions) => Promise<RepublishResult>;
     syncTriggers: (appId: string) => Promise<unknown>;
     syncWebhooks: (appId: string) => Promise<unknown>;
     audit: (entry: { app: RollbackApp; actorId: string; details: Obj }) => Promise<void>;
@@ -212,7 +214,7 @@ export function goneTables(was: unknown, now: unknown): string[] {
 export async function publishedHistory(app: RollbackApp, deps: Pick<RollbackDeps, 'reports' | 'loadModel'> = defaultRollbackDeps()): Promise<HistoryRow[]> {
     const model = await deps.loadModel(app.id, app.userId);
     const store = deps.reports();
-    const rows = await store.publishedRows(app.id, model);
+    const rows = await store.publishedRows(app.id, releaseModel(model));
     const other = rows.filter((r) => !r.sameModel).slice(0, GONE_TABLES_ROWS).map((r) => r.id);
     // Only the table names of those publications, in one query (never their whole snapshots).
     const tablesOf = other.length && store.publishedTables ? await store.publishedTables(app.id, other) : new Map<string, unknown[]>();
@@ -238,6 +240,10 @@ const REFUSED: Record<'not_published' | 'unversioned', RepublishAnswer> = {
     },
 };
 
+function refusalFor(reason: keyof typeof REFUSED | RecoveryReason) {
+    return reason === 'unversioned' || reason === 'not_published' ? REFUSED[reason] : recoveryRefusal(reason);
+}
+
 function refusalOf(snap: PublicationSnapshot, model: unknown, deps: RollbackDeps): RepublishAnswer | null {
     const schema = deps.schemaRefusal(snap.definition);
     if (schema) return { ok: false, status: 409, code: 'schema_newer', error: schema };
@@ -250,9 +256,9 @@ function refusalOf(snap: PublicationSnapshot, model: unknown, deps: RollbackDeps
  * The access check of the version that comes back (deps.accessGate): both versions run on the data
  * model of now (it is never rolled back), so what each gives to whom is compared there.
  */
-async function accessRefusal(who: { app: RollbackApp; actorId: string; acks: string[] }, snap: PublicationSnapshot, model: unknown, deps: RollbackDeps): Promise<RepublishAnswer | null> {
+async function accessRefusal(who: { app: RollbackApp; actorId: string; acks: string[] }, snap: PublicationSnapshot, model: unknown, deps: RollbackDeps, onApproval: RollbackInput['onApproval']): Promise<RepublishAnswer | null> {
     const gated = await deps.accessGate?.({
-        app: who.app, actorId: who.actorId, snapshotId: snap.id, acks: who.acks,
+        app: who.app, actorId: who.actorId, snapshotId: snap.id, acks: who.acks, onApproval,
         liveDef: who.app.publishedDefinition ?? null, liveModel: model, def: snap.definition ?? {}, model,
     });
     if (!gated) return null;
@@ -271,16 +277,19 @@ export async function republish(input: { app: RollbackApp; versionId: string; ac
     if (!snap) return NOT_FOUND;
     const refused = refusalOf(snap, model, deps);
     if (refused) return withRestorePoints(app.id, snap.dataModel ?? model, refused, deps);
-    const gated = await accessRefusal({ app, actorId, acks: input.acks ?? [] }, snap, model, deps);
+    const options: RepublishOptions = {};
+    const gated = await accessRefusal({ app, actorId, acks: input.acks ?? [] }, snap, model, deps, (policy, decisions) => {
+        options.guard = recoveryGuard(app, snap, model, policy, decisions);
+    });
     if (gated) return gated;
-    const out = await deps.republish(app.id, versionId, app.userId);
+    const out = await deps.republish(app.id, versionId, app.userId, options);
     if (!out) return NOT_FOUND;
-    if (!('ok' in out)) return REFUSED[out.refused];
+    if (!('ok' in out)) return refusalFor(out.refused);
     await deps.syncTriggers(app.id);
     await deps.syncWebhooks(app.id);
     await deps.audit({ app, actorId, details: { fromVersion: out.before.publishedVersion, toVersion: snap.publishedVersion, snapshotId: snap.id } });
     await deps.startWatch(app, { version: snap.publishedVersion, previousVersion: out.before.publishedVersion, previousLiveAt: out.before.publishedAt });
-    const row = (await deps.reports().publishedRows(app.id, model)).find((r) => r.id === snap.id);
+    const row = (await deps.reports().publishedRows(app.id, releaseModel(model))).find((r) => r.id === snap.id);
     const smoke = deps.runSmoke(app, snap.definition ?? {}, model);
     return {
         ok: true, publishedVersion: snap.publishedVersion, snapshotId: snap.id,
@@ -317,7 +326,7 @@ export function runSmokeTests(app: RollbackApp, def: Obj, model: unknown, deps: 
         const out = await t.runTests({ appId: app.id, tier: 'full', only: list.map((x) => x.id) }, app.userId, {
             ...t.defaultTestDeps(), run: live, store: () => ({ ...store, recordTestStatuses: async () => 0 }),
         });
-        const revisions = new Map(list.map((x) => [x.id, x.revision]));
+        const revisions = new Map(list.map((x) => [x.id, x.revision] as const));
         const verdict = (typeof out.error === 'string' ? 'infra' : out.verdict) as RoundResult['verdict'];
         const round: RoundResult = { verdict, tests: reportTests(Array.isArray(out.tests) ? out.tests as Obj[] : [], revisions, new Set()), retried: false };
         const { fingerprint, parts } = fingerprintOf({ def, model, tests: list });
@@ -375,7 +384,10 @@ function realRollbackDeps(): RollbackDeps {
             const gate = gateDefinition(def);
             return gate.refused === 'schema_newer' ? gate.errors[0]?.message ?? 'This version was saved by a newer Bee Flow.' : null;
         },
-        republish: (appId, versionId, ownerId) => (nodeRequire('../../stores/studioAppStore') as { republishVersion: RollbackDeps['republish'] }).republishVersion(appId, versionId, ownerId),
+        republish: async (...args) => {
+            if (!args[3]?.guard) return { refused: 'release_changed' };
+            return (nodeRequire('../../stores/studioAppStore') as { republishVersion: RollbackDeps['republish'] }).republishVersion(...args);
+        },
         syncTriggers: (appId) => (nodeRequire('../triggers/triggerSync.mts') as typeof import('../triggers/triggerSync.mts')).syncAppTriggers(appId),
         syncWebhooks: (appId) => (nodeRequire('../triggers/webhook/webhookEndpoints.mts') as typeof import('../triggers/webhook/webhookEndpoints.mts')).syncWebhookEndpoints(appId),
         audit: (entry) => (nodeRequire('../publicationAudit') as { auditRepublish: RollbackDeps['audit'] }).auditRepublish(entry),

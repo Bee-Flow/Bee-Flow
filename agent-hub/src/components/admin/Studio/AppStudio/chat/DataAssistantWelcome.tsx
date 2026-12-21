@@ -13,6 +13,10 @@ type Idea = [icon: LucideIcon, label: string, text: string];
 
 function ideasFor(tab: string, hasTables: boolean, canSeed: boolean, t: TranslateFn): Idea[] {
     switch (tab) {
+        case 'business-rules': return !canSeed ? ideasFor('tables', hasTables, false, t) : [
+            [Workflow, t('studio_business_rules.ask_rule', 'Draft a business rule'), t('studio_business_rules.ask_rule_hint', 'Help me define a business rule for an app table. Ask which records it applies to and what should be refused. Save a draft with an allowed example and a refused example. Leave activation to me.')],
+            [ScanSearch, t('studio_business_rules.ask_check', 'Review the rules'), t('studio_business_rules.ask_check_hint', 'Explain the active rules and pending changes for this app. Identify missing test cases without changing any rules or records.')],
+        ];
         case 'sources': return [
             [Cable, t('studio_workspace.ask_connection', 'Choose a connection'), t('studio_workspace.ask_connection_text', 'Help me connect a source. Ask what I use and explain where to set it up in Bee Flow. Never ask for credentials in the chat.')],
             [Database, t('studio_workspace.ask_refresh', 'Review the latest loads'), t('studio_workspace.ask_refresh_text', 'Explain the latest source loads, including skipped rows and errors. Suggest what to check next. Do not start a new load.')],

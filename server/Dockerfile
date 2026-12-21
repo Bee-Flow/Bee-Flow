@@ -21,6 +21,7 @@ RUN apt-get update \
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 COPY package*.json ./
+COPY scripts/build-studio-compiler.mjs scripts/studio-compiler.c ./scripts/
 
 # `npm ci` never rewrites the lockfile, so this layer is only rebuilt when
 # package*.json changes; a lockfile out of sync with package.json fails loudly.

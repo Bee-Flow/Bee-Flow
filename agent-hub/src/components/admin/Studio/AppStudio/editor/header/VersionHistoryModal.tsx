@@ -32,6 +32,20 @@ function errorText(err: unknown): string | undefined {
     return typeof message === 'string' && message ? message : undefined;
 }
 
+function restoreDraft(app: HeaderApp, entry: VersionEntry, saved: FlushResult) {
+    const version = Number(saved?.version ?? app.version ?? app.definitionVersion ?? NaN);
+    const id = versionIdOf(entry);
+    if (Number.isSafeInteger(version)) return studioAppsApi.restoreVersion(app.id, id, version);
+    return studioAppsApi.restoreVersion(app.id, id);
+}
+
+function restoreMessage(err: unknown, t: ReturnType<typeof useTranslation>['t']) {
+    const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
+    if (code === 'definition_changed') return t('studio_release.restore_changed', 'The draft changed. Reload the latest version before restoring.');
+    if (code === 'project_changed') return t('studio_release.restore_files', 'The project changed or a saved file is unavailable. The draft is unchanged.');
+    return errorText(err) || t('app_studio.header.restore_failed', 'Restore failed.');
+}
+
 /** The version history: listed while open, any entry restorable unless managed. */
 export default function VersionHistoryModal({
     open, onClose, app, isManaged, noteRefusal, onServerDefinition, onAppUpdated, onFlush,
@@ -94,7 +108,7 @@ export default function VersionHistoryModal({
                 toast.error(`${flushFailureText(flushed, t)} ${t('studio_editor.versions.restore_not_saved', 'Nothing was restored, so those changes are not lost.')}`);
                 return;
             }
-            await studioAppsApi.restoreVersion(app.id, versionId);
+            await restoreDraft(app, versionEntry, flushed);
             const fresh = await studioAppsApi.getApp(app.id);
             const freshApp: HeaderApp = fresh?.app || fresh;
             // The app row exposes the optimistic-concurrency version as
@@ -107,7 +121,7 @@ export default function VersionHistoryModal({
             toast.success(t('app_studio.header.version_restored', 'Version restored.'));
         } catch (err) {
             noteRefusal(err);
-            toast.error(errorText(err) || t('app_studio.header.restore_failed', 'Restore failed.'));
+            toast.error(restoreMessage(err, t));
         } finally {
             setRestoringId(null);
         }

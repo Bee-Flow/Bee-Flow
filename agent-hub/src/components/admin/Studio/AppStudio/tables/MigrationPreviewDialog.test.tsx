@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import MigrationPreviewDialog, { GoLiveSaveDialog } from './MigrationPreviewDialog';
+import MigrationPreviewDialog, { CodeCheckDialog, GoLiveSaveDialog } from './MigrationPreviewDialog';
+import { codeApp, inCodeEditor } from '../code/codeEditor.testkit';
 import { asBuilder } from '../collab/buildRights.testkit';
 
 /**
@@ -14,6 +15,23 @@ const IN_PLACE = /Live as soon as you save: the live app gets this change at onc
 const TABLES = [{ id: 'tbl_o', key: 'orders', name: 'Deals', fields: [{ id: 'fld_a', key: 'amount', name: 'Amount' }] }];
 
 describe('the dialogs around a save', () => {
+    it('shows affected components by name and keeps the original diagnostic available on request', async () => {
+        const user = userEvent.setup();
+        const onSaveAnyway = vi.fn();
+        const definition = codeApp({ codeComponents: { PartA: { visual: true, label: 'Weekly overview' } } });
+        const errors = [{ file: 'components/PartA/index.tsx', line: 12, col: 7, code: 'TS2339', message: 'Unknown field' }];
+        render(inCodeEditor(<CodeCheckDialog errors={errors} saving={false} onCancel={vi.fn()} onSaveAnyway={onSaveAnyway} />, definition));
+        expect(screen.getByText(/Affected components include Weekly overview/)).toBeVisible();
+        const detail = screen.getByTestId('code-check-errors');
+        expect(detail).not.toBeVisible();
+        await user.click(screen.getByText('Technical details'));
+        expect(detail).toBeVisible();
+        expect(detail).toHaveTextContent('TS2339');
+        expect(onSaveAnyway).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Save anyway' }));
+        expect(onSaveAnyway).toHaveBeenCalledTimes(1);
+    });
+
     it('under the off policy the conversion dialog says a save is live at once', () => {
         const conversions = [{ table: 'orders', field: 'amount', unconvertible: 2, rows: 10, to: 'number' }];
         const { rerender } = render(<MigrationPreviewDialog conversions={conversions} saving={false} policy="off" onCancel={() => {}} onClearAndSave={() => {}} />);

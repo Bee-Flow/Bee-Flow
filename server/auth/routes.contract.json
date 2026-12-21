@@ -8078,6 +8078,10 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-code-admin/vendors/test": {
+      "gate": "platform",
+      "via": "superAdmin"
+    },
     "POST /api/studio-documents": {
       "gate": "auth"
     },

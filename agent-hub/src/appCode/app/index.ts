@@ -64,5 +64,10 @@ export function makeAppModule(bridge: Bridge) {
         return [value, (next) => { void bridge.call('setVar', name, next); }];
     };
     const navigate = (target: string, params?: Record<string, string | number>): void => { void bridge.call('navigate', target, params ?? {}); };
-    return Object.freeze({ emit: brokerEmit, query, useQuery, useVariable, navigate, useTheme });
+    const noRoute = Object.freeze({});
+    const useRoute = () => useSyncExternalStore(bridge.subscribe, () => bridge.state().route ?? noRoute);
+    // The string literal passed to useStudio selects an overload, never a new capability.
+    // The authority is always the current placement's broker.
+    const studio = Object.freeze({ emit: brokerEmit, query, useQuery, useVariable, navigate, useTheme, useRoute });
+    return Object.freeze({ ...studio, useStudio: () => studio });
 }

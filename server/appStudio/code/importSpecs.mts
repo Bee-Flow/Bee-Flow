@@ -11,7 +11,7 @@
  * changes the answer: the compiler does not run on a file that names another module.
  */
 
-import { joinTreePath } from '../../shared/appCode/build.mjs';
+import { joinTreePath, localImportProblem } from '../../shared/appCode/build.mjs';
 
 export type Specifier = { spec: string; line: number; col: number };
 
@@ -115,7 +115,8 @@ export function importSpecifiers(text: string): Specifier[] {
  * code, or a module the frame offers (`modules`), may be. One sentence for every other specifier.
  */
 export function importRefusal(file: string, spec: string, modules: readonly string[]): string | null {
-    if ((spec.startsWith('./') || spec.startsWith('../')) && joinTreePath(file, spec) !== null && !spec.includes('\\')) return null;
+    const local = spec.startsWith('./') || spec.startsWith('../') || (spec.startsWith('@/') && modules.includes('@/*'));
+    if (local && joinTreePath(file, spec) !== null && !spec.includes('\\')) return localImportProblem(file, spec);
     if (modules.includes(spec)) return null;
     if (libraryFileOf(spec, modules)) return null;
     return `"${spec}" cannot be imported: app code imports its own files with a relative path ('./Row') and these modules: ${modules.join(', ')}.`;

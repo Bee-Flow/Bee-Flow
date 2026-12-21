@@ -10,6 +10,7 @@ import { useEditorChrome } from './EditorChromeContext';
 import CodeDrawer from '../code/CodeDrawer';
 import AskAiButton from '../inspector/AskAiButton';
 import { CompactComponentBar } from './ComponentRibbon';
+import { visualComponentName } from './visualIdentity';
 
 type Props = { onCommit?: (def: AppDefinition) => void };
 
@@ -25,7 +26,10 @@ function CustomTools({ definition, screen, component, onCommit, disabled }: Scre
     const chrome = useEditorChrome();
     const [open, setOpen] = useState(false);
     const full = screen.kind === 'code';
-    const prompt = t('studio_workspace.custom_screen_ask', 'Update the custom screen “{name}”. Keep its data connections, actions and access rules. Make the following change', { name: screen.name || component.name });
+    const visual = visualComponentName(definition, component.name, t);
+    const prompt = visual
+        ? t('studio_component_ui.change', 'Update “{name}” on this screen. Keep the existing data, actions and permissions. Make the following change', { name: visual })
+        : t('studio_workspace.custom_screen_ask', 'Update the custom screen “{name}”. Keep its data connections, actions and access rules. Make the following change', { name: screen.name || component.name });
     return (
         <div className="flex flex-wrap items-center gap-1">
             {chrome?.hasAssistant && chrome.askAi && (
@@ -38,7 +42,7 @@ function CustomTools({ definition, screen, component, onCommit, disabled }: Scre
                 desc={full ? t('studio_workspace.on_page_hint', 'Keep this screen as a component and add other content above or below it.') : t('studio_workspace.full_screen_hint', 'Let this component use the full screen inside the app. All data, actions and access rules stay connected.')}
                 disabled={!onCommit || disabled}
                 onClick={() => onCommit?.(changeCodeLayout(definition, screen.id))} />
-            {chrome?.appId && (
+            {chrome?.appId && !visual && (
                 <>
                     <CmdButton icon={Code2} label={t('studio_code.open_code', 'Open code')} disabled={disabled} onClick={() => setOpen(true)} />
                     {open && <CodeDrawer appId={chrome.appId} focus={component.name} open onClose={() => setOpen(false)} />}

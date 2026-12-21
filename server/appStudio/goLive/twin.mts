@@ -36,6 +36,7 @@ import { DEFAULT_SET, checkRows, findTable, isObject, seedHashOf, testDataOf } f
 import type { Clock, Obj, Row, TestData } from './fixtures.mts';
 import { checkPersonas, installPersonas, personaViewer } from './personas.mts';
 import type { Persona, Viewer } from './personas.mts';
+import { settingsOf } from '../../stores/lib/businessRules/schema.mts';
 import { runInTwin } from '../triggers/wouldFire.mts';
 import type { Hook, TwinRun } from '../triggers/wouldFire.mts';
 import { twinOwnerOf } from '../../stores/studioApp/testFixtures.mts';
@@ -89,6 +90,13 @@ export type TwinDeps = {
 export function twinModelOf(model: unknown): Obj {
     const m = structuredClone(isObject(model) ? model : {}) as Obj;
     if (Array.isArray(m.connectors)) m.connectors = [];
+    // The test copy enforces the same active revision. Its schema has no
+    // draft rules, author identification or builder fixtures.
+    const rules = settingsOf(m);
+    if (rules) m.businessRules = {
+        activeVersion: rules.activeVersion,
+        active: rules.active.map(({ examples: _tests, ...rule }) => rule),
+    };
     const tables = (Array.isArray(m.tables) ? m.tables : []).filter(isObject);
     const ids = new Set(tables.map((t) => String(t.id ?? '')));
     m.tables = tables.map((t) => {

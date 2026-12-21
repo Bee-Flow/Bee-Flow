@@ -7,7 +7,7 @@
 import { Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
 import { errorMessage } from '@/utils/caughtError';
@@ -206,6 +206,10 @@ function useLookWaiting(api: TestsApi, appId: string, test: (TestSummary & { spe
     return { storedBaseline, lookWaiting: storedBaseline && !!look.data && !look.data.approved && !!look.data.proposed };
 }
 
+function runWord(test: TestSummary, t: TranslateFn) {
+    return test.stale ? t('studio_release.rerun', 'Run again') : t('studio_tests.run', 'Run');
+}
+
 function TestDrawer({ api, appId, testId, actions, words, outcome, running, disabled, onRun, onClose, onOpenRun, rows, components, data, screens, personas }: TestDetailProps & { testId: string }) {
     const { t } = useTranslation();
     const q = useTestDetail(api, appId, testId);
@@ -221,7 +225,9 @@ function TestDrawer({ api, appId, testId, actions, words, outcome, running, disa
         <TestFooter api={api} appId={appId} test={test} about={about} disabled={disabled} onClose={onClose} leave={guard.run}>
             <Button onClick={() => d.saveEdit()} busy={d.saving} disabled={disabled || !d.dirty}>{t('studio_tests.save', 'Save')}</Button>
             {mayRun
-                ? <Button variant="primary" icon={Play} onClick={run} busy={running} disabled={disabled || d.saving}>{t('studio_tests.run', 'Run')}</Button>
+                ? <Button variant="primary" icon={Play} onClick={run} busy={running} disabled={disabled || d.saving}>
+                    {runWord(test, t)}
+                </Button>
                 : <OwnerPart text={runOwnerOnly(t)} />}
         </TestFooter>
     ) : undefined;

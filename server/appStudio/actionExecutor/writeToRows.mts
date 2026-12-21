@@ -15,7 +15,8 @@
  *                                         with nothing changed.
  *
  * Atomicity: a plain insert with replaceWhere is ONE batch (replaceRecords.mts). With a key
- * the replace runs first and the rows are upserted one by one: not atomic, documented in the guide.
+ * the replace runs first and the rows are upserted one by one. Refuse this path before
+ * the first write if a business rule needs the final state of the batch.
  * A row with an empty key value has no identity: it is inserted (or reported as unmatched with
  * insertMissing:false), never matched against the row whose key happens to be empty too.
  */
@@ -24,6 +25,8 @@ import { createRequire } from 'node:module';
 import { resolveWriteTarget, resolveStrictFilters, countMatching, WriteFilterError } from './writeTarget.mts';
 import type { Filter } from './writeTarget.mts';
 import { eraseMatching } from './bulkRecords.mts';
+import { settingsOf } from '../../stores/lib/businessRules/schema.mts';
+import { ruleRefusal } from '../../stores/lib/businessRules/state.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -33,6 +36,13 @@ type Table = Obj & { key: string; id?: string; fields?: Obj[] };
 type WriteRecord = (app: App, model: unknown, table: Table, values: Obj, o: Obj) => Promise<Obj>;
 
 const { LIMITS } = nodeRequire('../componentSpecs/limits') as { LIMITS: Record<string, number> };
+
+/** Some interactive imports look up each key under RLS immediately before
+ * writing it. A dependent second write cannot roll the first one back. */
+export function requireAtomicWrite(model: unknown, table: Table, count: number) {
+    if (count < 2 || table.source || !settingsOf(model)?.active.length) return;
+    throw ruleRefusal('This keyed import saves one row at a time. Use one transaction or an insert batch while business rules are active. Nothing was saved.');
+}
 
 export type UpsertKey = { columns: string[]; narrowBy: [string, unknown][] };
 export type RunCtx = { ctx: Obj; resolveValue: (b: unknown) => unknown; viewer: Obj };
@@ -111,6 +121,7 @@ export type UpsertOpts = {
  * Returns `{ written, unmatched, ids }` (ids per input row, null for an unmatched one).
  */
 export async function upsertRows(app: App, model: unknown, table: Table, rows: Obj[], o: UpsertOpts): Promise<{ written: number; unmatched: string[]; ids: (string | null)[] }> {
+    requireAtomicWrite(model, table, rows.length);
     const constantCols = new Set(Object.keys(o.constants || {}));
     let written = 0;
     const unmatched: string[] = [];
@@ -173,6 +184,7 @@ export async function prepareReplace(app: App, table: Table, replaceWhere: unkno
  * `model`: the app's data model; with it the details rows of the deleted rows go along (detailsDeletes.mts).
  */
 export async function replaceBefore(app: App, table: Table, filters: Filter[], run: RunCtx, { source, model }: { source?: unknown; model?: unknown } = {}): Promise<number> {
+    requireAtomicWrite(model, table, 2);
     const writer = writerOf(run);
     const target = await resolveWriteTarget(app, table, writer, 'delete');
     const by = source === undefined || source === null ? undefined : { app, source, viewer: writer };

@@ -1,3 +1,4 @@
+import { controlPart } from '../controlPart';
 import { ListSearch } from './ListSearch';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -118,7 +119,7 @@ export function WorkQueue(props: WorkQueueProps) {
     const find = t('studio_operations.search_work', 'Find a task');
     const name = t('studio_operations.queue', 'Work queue');
     return (
-        <section className="bfo bfo-queue bfa-work_queue__root" aria-label={name} aria-busy={ctx.busy}>
+        <section {...controlPart(props)} className="bfo bfo-queue bfa-work_queue__root" aria-label={name} aria-busy={ctx.busy}>
             <div className="bfo-tools">
                 <div className="bfo-filters">
                     {filterLabels(t).map(([key, label]) => <button key={key} type="button" data-filter={key}

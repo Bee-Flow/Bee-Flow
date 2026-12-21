@@ -13,6 +13,15 @@ import { mapAllNodes } from './tree.mjs';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
+ * A frame's props define the reviewed module, inputs and capability wiring.
+ * Bind data inside those inputs. An outer formula must never replace them.
+ * @param {unknown} type
+ */
+export function hasFixedFrameProps(type) {
+    return type === 'code_component' || type === 'react_block' || type === 'custom_block';
+}
+
+/**
  * `obj` with the key `from` renamed to `to`, keeping the key order; the same object when there is
  * nothing to move.
  * @param {unknown} obj @param {string} from @param {string} to

@@ -24,8 +24,8 @@ export default function BehaviourSummary({ node, definition, lookups, standalone
     const { t } = useTranslation();
     const events = TYPE_EVENT_LISTS[node.type] || [];
     const rules = nodeLogicSummary(node, definition, lookups.titleFor, t).filter((mark) => mark.kind !== 'action');
-    const type = nodeTypeLabel(node, t).toLowerCase();
-    const label = nodeLabel(node, t);
+    const type = nodeTypeLabel(node, t, definition).toLowerCase();
+    const label = nodeLabel(node, t, definition);
     if (!events.length && !rules.length) {
         return standalone ? (
             <p className="text-[11px] text-[var(--text-secondary)]">

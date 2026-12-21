@@ -121,7 +121,8 @@ export function NodeToolbar({ nodeType, label, setActivatorNodeRef, listeners, o
                 the component's type in the app kind's own colour, so the
                 toolbar names what it acts on. */}
             <span
-                className="px-1 text-[10px] font-semibold uppercase tracking-wide select-none"
+                className="max-w-44 truncate px-1 text-[10px] font-semibold uppercase tracking-wide select-none"
+                title={label}
                 style={{ color: kindColorVar('app') }}
                 data-node-kicker={nodeType}
             >

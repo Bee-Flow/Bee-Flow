@@ -96,6 +96,20 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('EditorHeader — the segments are one control', () => {
+    it('can undo and redo a draft change while staying in Preview', async () => {
+        const user = userEvent.setup();
+        const onUndo = vi.fn();
+        const onRedo = vi.fn();
+        renderHeader({ canUndo: true, canRedo: true, onUndo, onRedo });
+        const preview = screen.getByRole('radio', { name: 'Preview' });
+        await user.click(preview);
+        await user.click(screen.getByRole('button', { name: 'Undo' }));
+        await user.click(screen.getByRole('button', { name: 'Redo' }));
+        expect(onUndo).toHaveBeenCalledOnce();
+        expect(onRedo).toHaveBeenCalledOnce();
+        expect(preview).toHaveAttribute('aria-checked', 'true');
+    });
+
     it('keeps the logic overview and wired-action count available in basic mode', () => {
         renderHeader();
         expect(screen.getByRole('radio', { name: 'Edit' })).toHaveAttribute('aria-checked', 'true');

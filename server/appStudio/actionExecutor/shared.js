@@ -11,6 +11,7 @@
 const { CURRENT_USER_KEYS, seedVariableDefaults } = require('../componentSpecs');
 const { tryEvaluate } = require('../../shared/expr/index.mjs');
 const { applyDerivedVariables } = require('../../shared/appDefinition/variableScopes.mjs');
+const { uploadAuthor } = require('../actionFileAccess.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 
 // Hygiene ceiling on how many column bindings one record write resolves. Far
@@ -257,6 +258,7 @@ async function storeStudioAttachment({ app, step, ctx, scope, buffer, contentTyp
     try {
         ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
             recordId: attachToRecordId || null,
+            ...uploadAuthor(ctx),
             fieldKey: attachToRecordId ? fieldKey : null,
             mimeType: contentType,
             sha256,

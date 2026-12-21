@@ -231,7 +231,9 @@ export default function useAppAutosave({ appId, definition, version, enabled = t
             clearTimeout(timerRef.current ?? undefined);
             timerRef.current = null;
         }
-        return doSave();
+        // Destructive follow-up actions compare against this exact revision,
+        // including a second edit saved while the original request was in flight.
+        return doSave().then(outcome => outcome.ok ? { ...outcome, version: baseVersionRef.current } : outcome);
     }, [doSave]);
 
     /** Adopt a server-confirmed definition/version without re-saving it. */

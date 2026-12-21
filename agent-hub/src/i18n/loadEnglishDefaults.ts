@@ -1,5 +1,4 @@
 import { namespacesForPath } from '../demo/demoNamespaces';
-import { loadEnNamespaces } from './enNamespaces';
 
 /**
  * The English catalogue for the document that is open. A public feature demo
@@ -8,6 +7,7 @@ import { loadEnNamespaces } from './enNamespaces';
  */
 export function loadEnglishDefaults(): Promise<Record<string, unknown>> {
     const scoped = typeof window !== 'undefined' ? namespacesForPath(window.location.pathname) : undefined;
-    if (scoped) return loadEnNamespaces(scoped);
+    // The full namespace loader map is only needed inside a scoped demo.
+    if (scoped) return import('./enNamespaces').then(({ loadEnNamespaces }) => loadEnNamespaces(scoped));
     return import('./en-defaults').then((m) => m.default || {});
 }

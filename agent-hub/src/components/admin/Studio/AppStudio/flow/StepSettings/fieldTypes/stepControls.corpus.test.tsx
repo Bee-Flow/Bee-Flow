@@ -281,3 +281,63 @@ describe('write filters offer OR groups', () => {
         expect(await screen.findByRole('button', { name: 'Add an either/or group' })).toBeTruthy();
     });
 });
+
+describe('binding a reviewed record', () => {
+    function edit(initial: AppAction) {
+        const definition = { ...INVOICES.definition, variables: [
+            { name: 'chosen', type: 'record', label: 'Selection' },
+            { name: 'request', type: 'text', label: 'Request' },
+        ] };
+        const formFields = [{ name: 'reference', type: 'input_text', multiple: false }];
+        let current: AppAction = initial;
+        function Edit() {
+            const [step, set] = useState(current);
+            return <StepSettings step={step} onChange={next => { current = next; set(next); }}
+                definition={definition} formFields={formFields} />;
+        }
+        wrap(<Edit />);
+        return () => current;
+    }
+
+    it('can assign a stable transaction reference without a formula and explicitly remove it', async () => {
+        const user = userEvent.setup();
+        const transaction = { kind: 'transaction', steps: [{ kind: 'create_record', tableId: 'tbl_iainv', values: {} }] };
+        const current = edit(transaction);
+        const select = await screen.findByRole('combobox', { name: 'Prevent duplicate submissions' });
+        expect(current()).toBe(transaction);
+        for (const expr of ['form.reference', 'vars.request']) {
+            await user.selectOptions(select, expr);
+            expect(canon(current()).idempotencyKey).toEqual({ kind: 'formula', expr });
+        }
+        await user.selectOptions(select, 'custom');
+        expect(screen.getByText('Submission reference')).toBeInTheDocument();
+        expect(current().idempotencyKey).toEqual({ kind: 'formula', expr: 'vars.request' });
+        await user.selectOptions(select, '');
+        expect(current()).toEqual(transaction);
+    });
+
+    it.each(['item', 'form', 'value', 'vars.chosen'])('pairs the id and version from %s for a standalone or transactional change', async path => {
+        const user = userEvent.setup();
+        const initial = {
+            kind: 'update_record', tableId: 'tbl_iainv', recordId: { kind: 'static', value: '' },
+            values: { status: { kind: 'static', value: 'approved' } },
+        };
+        const current = edit(initial);
+        const choice = await screen.findByRole('combobox', { name: 'Record and version' });
+        expect(current()).toBe(initial);
+        await user.selectOptions(choice, path);
+        const update = {
+            ...initial, recordId: { kind: 'formula', expr: path + '.id' },
+            expectedUpdatedAt: { kind: 'formula', expr: path + '.updated_at' },
+        };
+        expect(current()).toEqual(update);
+        expect(canon(current())).toMatchObject(update);
+        expect(canon({ kind: 'transaction', steps: [current()] }).steps).toMatchObject([update]);
+        await user.selectOptions(choice, '');
+        expect(current()).toEqual(update);
+        expect(screen.getByText('Loaded record version')).toBeInTheDocument();
+        await user.click(screen.getByRole('radio', { name: 'Rows matching a filter' }));
+        expect(current()).toEqual({ kind: 'update_record', tableId: initial.tableId, values: initial.values, filter: [] });
+        expect(screen.queryByText('Loaded record version')).toBeNull();
+    });
+});

@@ -88,11 +88,11 @@ function doSelect(s, params) {
     const m = s.match(/^SELECT\s+([\s\S]+?)\s+FROM\s+(\w+)\s*([\s\S]*)$/i);
     if (!m) throw new Error(`fake db: unparseable SELECT: ${s}`);
     const [, colsRaw, tableName, rest] = m;
-    const whereM = rest.match(/\bWHERE\b([\s\S]*?)(?:\bORDER BY\b|\bLIMIT\b|\bOFFSET\b|\bFOR UPDATE\b|$)/i);
+    const whereM = rest.match(/\bWHERE\b([\s\S]*?)(?:\bORDER BY\b|\bLIMIT\b|\bOFFSET\b|\bFOR (?:UPDATE|SHARE)\b|$)/i);
     let rows = whereM
         ? tables[tableName].filter(r => evalExpr(r, whereM[1], params))
         : [...tables[tableName]];
-    const orderM = rest.match(/\bORDER BY\b\s+([\s\S]*?)(?:\bLIMIT\b|\bOFFSET\b|\bFOR UPDATE\b|$)/i);
+    const orderM = rest.match(/\bORDER BY\b\s+([\s\S]*?)(?:\bLIMIT\b|\bOFFSET\b|\bFOR (?:UPDATE|SHARE)\b|$)/i);
     if (orderM) {
         const keys = orderM[1].split(',').map(k => {
             const [col, dir] = k.trim().split(/\s+/);

@@ -38,7 +38,13 @@ export type TestReport = {
 
 export type TestDeps = {
     run: RunDeps;
+    release?: import('../goLive/release.mts').ReleaseDeps;
+    /** A pending publication checks its requested audience, never an audience from the test request body. */
+    checkScope?: import('../goLive/release.mts').Scope;
     store: () => TestStore;
+    /** Local to a single builder proposal, never a request option or a stored test property. */
+    recordProposalResult?: (report: TestReport) => void;
+    failedDraftControl?: (row: TestRow) => { index: number; release: string } | undefined;
     audit: (event: string, entry: Obj, app: App, userId: string) => Promise<void>;
     /** Told after each test of a round: how many are done of how many (the check's progress). */
     onProgress?: (done: number, total: number) => void;

@@ -63,6 +63,7 @@ export async function pgliteCodeStore(): Promise<{
     store: import('../../stores/studioAppCode/codeStore.mts').CodeStore;
     /** The organisation libraries on the same database. */
     libraries: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore;
+    transact: NonNullable<import('../../stores/studioAppCode/codeStore.mts').Queryable['withTransaction']>;
     writeAll: (appId: string, files: Record<string, string>) => Promise<void>;
     query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
     close: () => Promise<void>;
@@ -78,14 +79,15 @@ export async function pgliteCodeStore(): Promise<{
     const { LIBRARY_DDL } = nodeRequire('../../stores/ddl/studio-org-libraries-2026-12.js') as { LIBRARY_DDL: readonly string[] };
     for (const sql of LIBRARY_DDL) await pg.exec(sql);
     const { makeOrgLibraryStore } = nodeRequire('../../stores/studioAppCode/orgLibraries.mts') as typeof import('../../stores/studioAppCode/orgLibraries.mts');
-    const store = makeCodeStore(db);
+    const connection = db as typeof db & { tx: NonNullable<typeof db.withTransaction> };
+    const store = makeCodeStore({ query: db.query, withTransaction: connection.tx });
     const writeAll = async (appId: string, files: Record<string, string>): Promise<void> => {
         for (const [path, text] of Object.entries(files)) await store.writeFile({ orgId: 'org_a', appId, path, text, userId: 'u_owner', origin: 'ai' });
     };
-    return { store, libraries: makeOrgLibraryStore(db), writeAll, query: (sql: string, params?: unknown[]) => db.query(sql, params), close: () => pg.close() };
+    return { store, libraries: makeOrgLibraryStore(db), writeAll, transact: connection.tx, query: (sql: string, params?: unknown[]) => db.query(sql, params), close: () => pg.close() };
 }
 
-export interface Placement { id: string; values?: Obj; events?: Obj; queries?: Obj; enabled?: boolean }
+export interface Placement { id: string; values?: Obj; events?: Obj; queries?: Obj; vars?: Obj; targets?: Obj; enabled?: boolean }
 
 /** A canonical app with OrderTimeline declared and placed once per entry of `instances`. */
 export function timelineApp(instances: Placement[] = [], extra: Obj = {}): Obj {
@@ -97,7 +99,11 @@ export function timelineApp(instances: Placement[] = [], extra: Obj = {}): Obj {
     for (const p of instances) {
         def.screens[0].sections[0].children.push({
             id: p.id, type: 'code_component', style: { span: 12 }, visible: true,
-            props: { component: 'OrderTimeline', ...(p.values ? { values: p.values } : {}), ...(p.events ? { events: p.events } : {}), ...(p.queries ? { queries: p.queries } : {}), ...(p.enabled === false ? { enabled: false } : {}) },
+            props: {
+                component: 'OrderTimeline', ...(p.values ? { values: p.values } : {}), ...(p.events ? { events: p.events } : {}),
+                ...(p.queries ? { queries: p.queries } : {}), ...(p.vars ? { vars: p.vars } : {}), ...(p.targets ? { targets: p.targets } : {}),
+                ...(p.enabled === false ? { enabled: false } : {}),
+            },
         });
     }
     Object.assign(def, extra);

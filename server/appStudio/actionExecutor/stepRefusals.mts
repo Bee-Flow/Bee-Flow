@@ -21,8 +21,8 @@ export type StepRefusal = { ok: false; error: string; code: string };
  * AccessError (403), CompileError (422) and the quota form (409).
  */
 export function sourceRefusal(e: unknown): StepRefusal | null {
-    const err = e as { safe?: unknown; message?: unknown } | null;
-    if (!err || err.safe !== true) return null;
+    const err = e as { safe?: unknown; message?: unknown; code?: unknown } | null;
+    if (!err || err.safe !== true || err.code === 'business_rule') return null;
     return { ok: false, error: String(err.message), code: 'datatable_source' };
 }
 

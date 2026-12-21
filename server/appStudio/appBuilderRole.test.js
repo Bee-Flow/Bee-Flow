@@ -13,6 +13,7 @@ const { appBuilderIds } = require('./appBuilderRole.mts');
 const secondPerson = require('./goLive/secondPerson.mts');
 
 const APP = { id: 'app_1', userId: 'owner' };
+const reviewed = keys => ({ subject: 'fp1', keys, lines: keys.map(key => ({ key, text: key })) });
 const builders = { listBuilders: async () => [{ userId: 'bea' }, { userId: 'bo' }, { userId: 'owner' }] };
 // Everyone listed holds the role and may build apps, unless a test says otherwise.
 const holds = { roleOf: async (app, id) => (id === app.userId ? 'owner' : 'builder'), mayBuild: async () => true };
@@ -23,7 +24,7 @@ test('the role: the owner and every builder, each once', async () => {
 
 test('under block only someone with the role is the second person, and never the one who made the change', async () => {
     secondPerson.setAppBuilderResolver((app) => appBuilderIds(app, builders, holds));
-    const approval = (decidedBy, keys, requestedBy = 'bea') => ({ id: `a_${decidedBy}`, status: 'approved', context: { subject: 'fp1', keys }, requestedBy, decidedBy });
+    const approval = (decidedBy, keys, requestedBy = 'bea') => ({ id: `a_${decidedBy}`, status: 'approved', context: reviewed(keys), requestedBy, decidedBy });
     const port = {
         listApprovals: async () => [
             approval('outsider', ['k_outsider']),
@@ -35,7 +36,7 @@ test('under block only someone with the role is the second person, and never the
     };
     // Bea made the change: her own acknowledgement and one from outside the role do not count.
     assert.deepEqual((await secondPerson.secondAcks(APP, 'fp1', 'bea', port)).sort(), ['k_builder', 'k_owner']);
-    const asked = await secondPerson.askSecondPerson(APP, 'bea', { subject: 'fp1', keys: ['k'], codes: {} }, port);
+    const asked = await secondPerson.askSecondPerson(APP, 'bea', { ...reviewed(['k']), codes: {} }, port);
     assert.equal(asked.ok, true);
     assert.equal(asked.approvers, 2, 'the owner and the other builder are asked, not the one who changed it');
     secondPerson.setAppBuilderResolver(null);
@@ -48,10 +49,10 @@ test('a listed builder who left the organisation or may no longer build apps is 
     };
     assert.deepEqual(await appBuilderIds(APP, builders, checks), ['owner']);
     secondPerson.setAppBuilderResolver((app) => appBuilderIds(app, builders, checks));
-    const approval = (decidedBy, keys) => ({ id: `a_${decidedBy}`, status: 'approved', context: { subject: 'fp1', keys }, requestedBy: 'x', decidedBy });
+    const approval = (decidedBy, keys) => ({ id: `a_${decidedBy}`, status: 'approved', context: reviewed(keys), requestedBy: 'x', decidedBy });
     const port = { listApprovals: async () => [approval('bea', ['k_left']), approval('bo', ['k_lost'])], createApproval: async () => ({ id: 'new' }) };
     assert.deepEqual(await secondPerson.secondAcks(APP, 'fp1', 'owner', port), [], 'their acknowledgements do not count');
-    const asked = await secondPerson.askSecondPerson(APP, 'owner', { subject: 'fp1', keys: ['k'], codes: {} }, port);
+    const asked = await secondPerson.askSecondPerson(APP, 'owner', { ...reviewed(['k']), codes: {} }, port);
     assert.equal(asked.ok, false, 'nobody else holds the role now');
     secondPerson.setAppBuilderResolver(null);
 });

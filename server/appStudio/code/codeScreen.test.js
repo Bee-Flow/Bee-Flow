@@ -33,7 +33,7 @@ function withCodeScreen(screenArgs = {}) {
 
 test('a code screen is a real screen of version 5, holding one code component that fills it', () => {
     const { def, screenId, nodeId } = withCodeScreen();
-    assert.equal(SCHEMA_VERSION_CURRENT, 8);
+    assert.equal(SCHEMA_VERSION_CURRENT, 9);
     assert.equal(def.schemaVersion, 5, 'the word "code" of screen.kind belongs to version 5');
     const screen = def.screens.find((s) => s.id === screenId);
     assert.ok(isCodeScreen(screen));

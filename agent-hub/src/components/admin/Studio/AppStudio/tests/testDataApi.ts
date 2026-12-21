@@ -7,6 +7,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiJson } from '@/api/typedRequest';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import { readOrgGroups } from '@/api/queries/orgGroups';
+import { invalidateTestResults } from './testsApi';
 
 export type TestRow = Record<string, unknown> & { $key?: string; $by?: string };
 
@@ -98,7 +99,10 @@ export function useSaveTestData(api: TestDataApi, appId: string) {
     const { client } = useOptionalQueryClient();
     return useMutation({
         mutationFn: (body: Parameters<TestDataApi['write']>[1]) => api.write(appId, body),
-        onSuccess: (data) => { client.setQueryData(testDataKey(appId), data); },
+        onSuccess: (data) => {
+            client.setQueryData(testDataKey(appId), data);
+            return invalidateTestResults(client, appId);
+        },
     }, client);
 }
 

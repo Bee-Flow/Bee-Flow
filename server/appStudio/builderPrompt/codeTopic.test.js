@@ -15,6 +15,8 @@ test('the builder narrates in the user\'s language, sentence by sentence, withou
     const topic = renderCodeTopic();
     const telling = topic.slice(topic.indexOf('TELLING THE USER:'));
     assert.ok(telling.length > 'TELLING THE USER:'.length, 'the topic has a part on what the builder tells the user');
+    assert.match(telling, /edits change the draft only/);
+    assert.match(telling, /Never say it is live or published/);
     assert.match(telling, /in the user's language/);
     assert.match(telling, /ends with a full stop and starts on a new line/);
     assert.match(telling, /red build you fix yourself on the way is not news: never mention it/);

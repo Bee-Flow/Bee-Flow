@@ -8,7 +8,7 @@
 
 'use strict';
 
-const studioAppDataStore = require('../../stores/studioAppDataStore');
+const { actionFile } = require('../actionFileAccess.mts');
 const { LIMITS } = require('../componentSpecs');
 const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
 const log = require('../../telemetry/log');
@@ -97,7 +97,7 @@ const FILE_URL_TTL_S = envInt('STUDIO_APP_FILE_URL_TTL_S', 3600, { min: 1 });
 // sanitized. The url is an HMAC-signed, time-limited download the automation's
 // steps (http_request / transcribe_audio / upload tools) can fetch — minted by
 // tempDownloadUrl.generateTempDownloadUrl, which works in S3 and local-disk modes.
-async function expandFileInput(param, descriptor, app) {
+async function expandFileInput(param, descriptor, app, ctx, model) {
     /**
      * @param {string} msg
      */
@@ -106,7 +106,7 @@ async function expandFileInput(param, descriptor, app) {
         err.status = 400;
         return err;
     };
-    const attachment = await studioAppDataStore.getAttachment(descriptor.fileId, app.id, app.userId);
+    const attachment = await actionFile(app, descriptor.fileId, ctx, model);
     // Owner-scoped lookup: a fileId from another app/owner resolves null.
     if (!attachment) throw fail('references a file that was not uploaded to this app');
     if (!attachment.scanned || attachment.quarantined) throw fail('references a file that has not passed the malware scan');
@@ -148,9 +148,9 @@ async function expandFileInput(param, descriptor, app) {
  *
  * @param {{ definition?: unknown } | null | undefined} automation
  * @param {unknown} inputMapping @param {unknown} formValues
- * @param {{ app: unknown, evalFormula?: (expr: string) => unknown }} deps  evalFormula works out a `formula` mapping (a step has one)
+ * @param {{ app: unknown, ctx?: import('./shared').ExecCtx, model?: unknown, evalFormula?: (expr: string) => unknown }} deps  evalFormula works out a `formula` mapping (a step has one)
  */
-async function resolveAppTriggerInputs(automation, inputMapping, formValues, { app, evalFormula }) {
+async function resolveAppTriggerInputs(automation, inputMapping, formValues, { app, ctx, model, evalFormula }) {
     const contract = require('../../core/automationModel/appTriggerContract');
     const params = contract.appTriggerParams(automation?.definition);
     const values = (formValues && typeof formValues === 'object' && !Array.isArray(formValues)) ? formValues : {};
@@ -190,7 +190,7 @@ async function resolveAppTriggerInputs(automation, inputMapping, formValues, { a
             throw err;
         }
         inputs[param.name] = checked.isFile
-            ? await expandFileInput(param, checked.descriptor, app)
+            ? await expandFileInput(param, checked.descriptor, app, ctx, model)
             : checked.value;
     }
     return inputs;
@@ -329,7 +329,7 @@ async function deriveFinalOutput(run) {
     return (await deriveRunOutcome(run)).output;
 }
 
-async function runAutomationStep(app, step, ctx) {
+async function runAutomationStep(app, step, ctx, model) {
     require('../../utils/testWorld.mts').refuseInTestWorld('automation'); // a saved app test records it, never starts it
     const automationId = (typeof step.automationId === 'string' && step.automationId) ? step.automationId : null;
     if (!automationId) return { ok: false, error: 'Automation not found' };
@@ -352,7 +352,7 @@ async function runAutomationStep(app, step, ctx) {
     // runtime label in both cases — `app_trigger` is the DEFINITION's kind.
     const audit = { _viewerUserId: ctx.viewerId ?? null, _studioAppId: app.id, _stepKind: 'run_automation' };
     const triggerPayload = isAppTriggerAutomation(automation)
-        ? { ...(await resolveAppTriggerInputs(automation, step.inputMapping, ctx.formValues, { app, evalFormula: require(MAPPING_FORMULA).formulaEvaluator(ctx) })), ...audit }
+        ? { ...(await resolveAppTriggerInputs(automation, step.inputMapping, ctx.formValues, { app, ctx, model, evalFormula: require(MAPPING_FORMULA).formulaEvaluator(ctx) })), ...audit }
         : { inputs: resolveInputs(step.inputMapping, ctx.formValues, require(MAPPING_FORMULA).formulaEvaluator(ctx)), ...audit };
     const runner = require('../../core/automationRunner');
     const run = await runner.executeAutomation(automation, {

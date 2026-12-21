@@ -8,6 +8,7 @@ import type { BuildCueValue } from '../editor/BuildCueContext';
 import type { SaveFailureKind } from '../editor/saveFailure';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { findNode } from '../state/definitionOps';
+import { plainLine } from './conversationCopy';
 
 /** What a drafted request points at; each part of the editor that drafts one adds its kind. */
 type DraftKind = 'test' | 'measure' | 'codeFile' | 'source' | 'visual' | 'recipeStep';
@@ -44,6 +45,9 @@ export interface EditorChrome {
     /** Adopt a definition the server rewrote in another save; false when the tab kept unsaved edits. */
     adoptServerDefinition?: (definition: AppDefinition, version: number | string) => boolean;
     undoTurn?: () => void;
+    /** Open the same version history as the editor header, with its normal permission and restore gates. */
+    openVersions?: () => void;
+    registerOpenVersions?: (open: () => void) => () => void;
     publishBuildCue?: (cue: BuildCueValue | null) => void;
     focusAiChat?: () => void;
     /** "Change with AI": draft a request in the composer (the person sends it). */
@@ -108,19 +112,18 @@ interface ErrorCopy {
 // Wave 6c: map the builder route's SSE error-taxonomy `code` to product copy
 // and a retry affordance. `canRetry` gates a "Try again" button on the error
 // item (only for the codes where re-sending the same turn can plausibly work).
-// Unknown/absent codes fall back to the raw server/drop message (existing
-// behaviour) so nothing regresses.
+// Unknown codes may carry human-readable guidance or a raw diagnostic.
 // Keyed, not bare: every code's copy lives in both dictionaries so the pane
 // answers in Dutch with the rest of the editor (i18nGuard check 8 hunts the
 // bare-English table this used to be).
 const ERROR_COPY: Record<string, ErrorCopy> = {
     subscription_limit: { key: 'app_studio.builder.chat.err_subscription_limit', en: "You've reached your plan's AI limit. Upgrade your plan to keep building with AI.", canRetry: false },
     rate_limited: { key: 'app_studio.builder.chat.err_rate_limited', en: "You're sending build requests too quickly. Wait a moment, then try again.", canRetry: true },
-    model_unavailable: { key: 'app_studio.builder.chat.err_model_unavailable', en: 'The AI model is unavailable right now. Try again shortly, or pick a different model tier.', canRetry: true },
+    model_unavailable: { key: 'studio_conversation.unavailable', en: 'The assistant is unavailable. Try again in a moment.', canRetry: true },
     transient_upstream: { key: 'app_studio.builder.chat.err_transient_upstream', en: 'The AI provider had a brief hiccup. Your progress is saved — try again in a moment.', canRetry: true },
-    model_rejected: { key: 'app_studio.builder.chat.err_model_rejected', en: 'The AI model rejected the request. Your progress is saved — check the model or tier settings before trying again.', canRetry: false },
-    model_truncated: { key: 'app_studio.builder.chat.err_model_truncated', en: 'The model ran out of room while reasoning and never got to building. Switch to a tier with thinking off, or shorten the request.', canRetry: false },
-    model_empty_reply: { key: 'app_studio.builder.chat.err_model_empty_reply', en: 'The model stopped twice without calling a tool or saying anything — it wrote its next step as text instead of a call. Your draft is saved; send the message again, or switch to another tier.', canRetry: true },
+    model_rejected: { key: 'studio_conversation.rejected', en: 'The assistant couldn’t accept this request. Try rephrasing it or ask your administrator for help.', canRetry: false },
+    model_truncated: { key: 'studio_conversation.shorten', en: 'The assistant couldn’t finish this request. Try asking for one change at a time.', canRetry: false },
+    model_empty_reply: { key: 'studio_conversation.empty', en: 'The assistant didn’t reply. Try again or describe the change in fewer words.', canRetry: true },
     budget_exhausted: { key: 'app_studio.builder.chat.err_budget_exhausted', en: "I ran out of build turns for this request, but your progress is saved. Send another message and I'll keep going.", canRetry: true },
     validation_failed: { key: 'app_studio.builder.chat.err_validation_failed', en: "The app had validation errors the AI couldn't clear. Review the issues below and try again.", canRetry: false },
     save_conflict: { key: 'app_studio.builder.chat.err_save_conflict', en: 'The app changed in another tab while the AI was building. Reopen it and try again.', canRetry: false },
@@ -133,11 +136,16 @@ const ERROR_COPY: Record<string, ErrorCopy> = {
     team_run_active: { key: 'studio_team.busy', en: 'Several agents are already building this app. Wait until that run has ended.', canRetry: true },
 };
 
-/** Friendly copy + retry flag for a builder error `code`; falls back to `raw`. */
+/** Only messages intended for the reader belong in the pane or error toast. */
 export function friendlyBuilderError(code: string | null | undefined, raw: string | null | undefined, t: TranslateFn | null = null): { message: string; canRetry: boolean } {
-    const c: ErrorCopy | undefined = code ? ERROR_COPY[code] : undefined;
+    // The proposal gate already sends a translated, user-facing explanation.
+    // Generic validation copy would lose the distinction between an interrupted
+    // save, a render error and a failed interaction check.
+    const explanation = plainLine(raw);
+    if (code === 'validation_failed' && explanation) return { message: explanation, canRetry: false };
+    const c: ErrorCopy | undefined = code && Object.hasOwn(ERROR_COPY, code) ? ERROR_COPY[code] : undefined;
     if (c) return { message: t ? t(c.key, c.en) : c.en, canRetry: c.canRetry };
-    return { message: raw || (t ? t('app_studio.builder.chat.err_generic', 'The AI builder ran into a problem.') : 'The AI builder ran into a problem.'), canRetry: false };
+    return { message: explanation || (t ? t('app_studio.builder.chat.err_generic', 'The AI builder ran into a problem.') : 'The AI builder ran into a problem.'), canRetry: false };
 }
 
 interface CountableNode {

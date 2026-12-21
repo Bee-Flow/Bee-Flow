@@ -27,7 +27,7 @@ beforeEach(() => {
     vi.restoreAllMocks();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockImplementation(async (url: unknown) => {
-        const path = String(url);
+        const path = String(url).split('?')[0];
         if (path.endsWith('/public-pages')) return jsonAnswer({ pages: [], publicAccess: null, blockers: [] });
         if (path.endsWith('/schema')) return jsonAnswer({ model: { tables: [] }, modelVersion: 1 });
         if (path.endsWith('/members')) return jsonAnswer({ members: [] });

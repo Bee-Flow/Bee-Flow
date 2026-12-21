@@ -19,15 +19,16 @@
  * arrives as `db`, the init as `ready`.
  */
 
-import { createHash } from 'node:crypto';
+import { asBuffer, readTreeTexts, replaceFiles, sha256Of, treeHashOf, type TreeEntry } from './treeContent.mts';
+export { sha256Of, treeHashOf, type TreeEntry };
 
 export interface Queryable {
+    withTransaction?<T>(fn: (client: Queryable) => Promise<T>): Promise<T>;
     query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
 }
 
 export type FileOrigin = 'person' | 'ai' | 'import';
 export interface CodeFile { path: string; sha256: string; fileVersion: number; size: number; updatedBy: string | null; origin: FileOrigin; updatedAt: string | null }
-export interface TreeEntry { path: string; sha256: string }
 export type BuildStatus = 'ok' | 'failed';
 export interface BuildRow {
     buildId: string; treeHash: string; status: BuildStatus; diagnostics: unknown[];
@@ -48,16 +49,6 @@ const json = <T,>(v: unknown, fallback: T): T => {
     return (parsed ?? fallback) as T;
 };
 
-export function sha256Of(data: string | Buffer): string {
-    return `sha256:${createHash('sha256').update(data).digest('hex')}`;
-}
-
-/** The hash of a tree: its entries sorted by path, as JSON. */
-export function treeHashOf(entries: TreeEntry[]): string {
-    const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((e) => [e.path, e.sha256]);
-    return sha256Of(JSON.stringify(sorted));
-}
-
 function toFile(row: Record<string, unknown>): CodeFile {
     return {
         path: String(row.path), sha256: String(row.sha256), fileVersion: Number(row.file_version), size: Number(row.size ?? 0),
@@ -75,10 +66,17 @@ function toBuild(row: Record<string, unknown>): BuildRow {
     };
 }
 
-const asBuffer = (v: unknown): Buffer => (Buffer.isBuffer(v) ? v : v instanceof Uint8Array ? Buffer.from(v) : Buffer.from(String(v ?? '')));
-
 interface Ctx { db: Queryable; ready: () => Promise<unknown> }
 
+/** Definition saves, file edits, restores and retention all lock the same app first. */
+async function withProjectLock<T>(c: Ctx, appId: string, work: (locked: Ctx) => Promise<T>): Promise<T> {
+    await c.ready();
+    if (!c.db.withTransaction) return work(c);
+    return c.db.withTransaction(async db => {
+        await db.query('SELECT id FROM studio_apps WHERE id = $1 FOR UPDATE', [appId]);
+        return work({ db, ready: async () => {} });
+    });
+}
 
 async function putBlob(c: Ctx, orgId: string | null, appId: string, content: Buffer | string): Promise<string> {
     await c.ready();
@@ -86,7 +84,9 @@ async function putBlob(c: Ctx, orgId: string | null, appId: string, content: Buf
     const sha = sha256Of(bytes);
     await c.db.query(
         `INSERT INTO studio_app_code_blobs (organization_id, app_id, sha256, content, size) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (app_id, sha256) DO NOTHING`,
+         ON CONFLICT (app_id, sha256) DO UPDATE SET content = EXCLUDED.content, size = EXCLUDED.size, created_at = NOW()
+         WHERE studio_app_code_blobs.content IS DISTINCT FROM EXCLUDED.content
+            OR studio_app_code_blobs.created_at < NOW() - INTERVAL '15 minutes'`,
         [orgId, appId, sha, bytes, bytes.length],
     );
     return sha;
@@ -179,9 +179,18 @@ async function deleteFile(c: Ctx, appId: string, path: string, expectedVersion?:
 async function snapshotTree(c: Ctx, appId: string): Promise<{ treeHash: string; entries: TreeEntry[] }> {
     const files = await listFiles(c, appId);
     const entries = files.map((f) => ({ path: f.path, sha256: f.sha256 }));
+    return snapshotVariant(c, appId, entries);
+}
+
+/** Save a private candidate for compilation, leaving both draft and working files alone. */
+async function snapshotVariant(c: Ctx, appId: string, entries: TreeEntry[]) {
+    await c.ready();
     const treeHash = treeHashOf(entries);
     await c.db.query(
-        'INSERT INTO studio_app_code_trees (app_id, tree_hash, entries) VALUES ($1, $2, $3::jsonb) ON CONFLICT (app_id, tree_hash) DO NOTHING',
+        `INSERT INTO studio_app_code_trees (app_id, tree_hash, entries) VALUES ($1, $2, $3::jsonb)
+         ON CONFLICT (app_id, tree_hash) DO UPDATE SET entries = EXCLUDED.entries, created_at = NOW()
+         WHERE studio_app_code_trees.created_at < NOW() - INTERVAL '15 minutes'
+            OR studio_app_code_trees.entries IS DISTINCT FROM EXCLUDED.entries`,
         [appId, treeHash, JSON.stringify(entries)],
     );
     return { treeHash, entries };
@@ -193,47 +202,30 @@ async function getTree(c: Ctx, appId: string, treeHash: string): Promise<TreeEnt
     return rows[0] ? json<TreeEntry[]>(rows[0].entries, []) : null;
 }
 
-/** The texts of a stored tree, path -> text; null when the tree or one of its blobs is gone. */
-async function treeTexts(c: Ctx, appId: string, treeHash: string): Promise<Record<string, string> | null> {
-    const entries = await getTree(c, appId, treeHash);
-    if (!entries) return null;
-    const out: Record<string, string> = {};
-    for (const e of entries) {
-        const blob = await getBlob(c, appId, e.sha256);
-        if (!blob) return null;
-        out[e.path] = blob.toString('utf8');
-    }
-    return out;
-}
-
 /** Make the working tree equal to a stored tree (a version restore). False when the tree is gone. */
 async function restoreTree(c: Ctx, appId: string, treeHash: string, userId: string | null): Promise<boolean> {
     const entries = await getTree(c, appId, treeHash);
-    if (!entries) return false;
-    await c.db.query('DELETE FROM studio_app_code_files WHERE app_id = $1 AND NOT (path = ANY($2::text[]))', [appId, entries.map((e) => e.path)]);
-    for (const e of entries) {
-        await c.db.query(
-            `INSERT INTO studio_app_code_files (app_id, path, sha256, updated_by, origin) VALUES ($1, $2, $3, $4, 'person')
-             ON CONFLICT (app_id, path) DO UPDATE SET file_version = CASE WHEN studio_app_code_files.sha256 = $3 THEN studio_app_code_files.file_version ELSE studio_app_code_files.file_version + 1 END,
-                 sha256 = $3, updated_by = $4, updated_at = NOW()`,
-            [appId, e.path, e.sha256, userId],
-        );
-    }
+    if (!entries || !await readTreeTexts(c.db, appId, treeHash, entries)) return false;
+    await replaceFiles(c.db, { appId, userId, origin: 'person' }, await listFiles(c, appId), entries);
     return true;
 }
 
 /** What a build is saved with: the libraries are left out by a caller that has none. */
 export type BuildInput = Omit<BuildRow, 'createdAt' | 'libraries'> & { libraries?: Record<string, string> };
 
-async function saveBuild(c: Ctx, appId: string, b: BuildInput): Promise<void> {
+async function saveBuild(c: Ctx, appId: string, b: BuildInput): Promise<boolean> {
     await c.ready();
-    await c.db.query(
+    const result = await c.db.query(
         `INSERT INTO studio_app_code_builds (app_id, build_id, tree_hash, status, diagnostics, artifacts, sourcemaps, imports, libraries, toolchain, created_by)
          VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11)
          ON CONFLICT (app_id, build_id) DO UPDATE SET status = EXCLUDED.status, diagnostics = EXCLUDED.diagnostics, artifacts = EXCLUDED.artifacts,
-             sourcemaps = EXCLUDED.sourcemaps, imports = EXCLUDED.imports, libraries = EXCLUDED.libraries`,
+             sourcemaps = EXCLUDED.sourcemaps, imports = EXCLUDED.imports, libraries = EXCLUDED.libraries, created_at = NOW()
+         WHERE studio_app_code_builds.status <> 'ok' OR (
+             EXCLUDED.status = 'ok' AND studio_app_code_builds.artifacts->>'bundle' IS NOT DISTINCT FROM EXCLUDED.artifacts->>'bundle'
+         ) RETURNING build_id`,
         [appId, b.buildId, b.treeHash, b.status, JSON.stringify(b.diagnostics), JSON.stringify(b.artifacts), JSON.stringify(b.sourcemaps), JSON.stringify(b.imports), JSON.stringify(b.libraries ?? {}), b.toolchain, b.createdBy],
     );
+    return result.rows.length > 0;
 }
 
 async function getBuild(c: Ctx, appId: string, buildId: string): Promise<BuildRow | null> {
@@ -252,24 +244,46 @@ async function greenBuildOf(c: Ctx, appId: string, sha: string): Promise<string 
     return rows[0] && typeof rows[0].build_id === 'string' ? rows[0].build_id : null;
 }
 
-/**
- * Drop every build and tree of the app that is not kept, then every blob nothing refers to
- * any more (the working tree, a kept tree, a kept build's artifacts and source maps). The
- * caller lists what is kept: whatever a stored definition (draft, published, a saved version)
- * pins, so a version restore always finds its build.
- */
-// stepwise: a cleanup; a prune cut short leaves only unreferenced rows, and the next prune drops them.
-async function prune(c: Ctx, appId: string, keep: { builds: string[]; trees: string[] }): Promise<{ builds: number; trees: number; blobs: number }> {
-    await c.ready();
-    const builds = await c.db.query('DELETE FROM studio_app_code_builds WHERE app_id = $1 AND NOT (build_id = ANY($2::text[])) RETURNING build_id', [appId, keep.builds]);
-    const trees = await c.db.query(
+type KeepRefs = { builds: string[]; trees: string[]; history?: boolean; grace?: boolean };
+
+/** The editor has fifty undo entries. Keep a window for concurrent compilations too:
+ * another request may be writing blobs, with the corresponding tree still to follow. */
+async function recentBuilds(c: Ctx, appId: string): Promise<string[]> {
+    const { rows } = await c.db.query(
+        `SELECT build_id FROM (
+            SELECT build_id, status, row_number() OVER (PARTITION BY status ORDER BY created_at DESC, build_id) AS n
+            FROM studio_app_code_builds WHERE app_id = $1
+         ) recent WHERE n <= CASE WHEN status = 'ok' THEN 51 ELSE 5 END`, [appId],
+    );
+    return rows.map(r => String(r.build_id));
+}
+
+/** Refresh every pin after taking the app lock. A stale list must never delete a publication. */
+async function prune(c: Ctx, appId: string, keep: KeepRefs) {
+    return withProjectLock(c, appId, async locked => {
+        const refs = await pinnedRefs(locked, appId);
+        return deleteOrphans(locked.db, appId, {
+            builds: [...keep.builds, ...refs.builds, ...(keep.history ? await recentBuilds(locked, appId) : [])],
+            trees: [...keep.trees, ...refs.trees], grace: keep.grace || keep.history,
+        });
+    });
+}
+
+/** Only called inside the project transaction or with a caller-provided client. */
+async function deleteOrphans(client: Queryable, appId: string, keep: KeepRefs) {
+    const builds = await client.query(
+        `DELETE FROM studio_app_code_builds WHERE app_id = $1 AND NOT (build_id = ANY($2::text[]))
+            AND (NOT $3::boolean OR created_at < NOW() - INTERVAL '15 minutes') RETURNING build_id`, [appId, keep.builds, !!keep.grace]);
+    const trees = await client.query(
         `DELETE FROM studio_app_code_trees t WHERE t.app_id = $1 AND NOT (t.tree_hash = ANY($2::text[]))
+            AND (NOT $3::boolean OR t.created_at < NOW() - INTERVAL '15 minutes')
             AND NOT EXISTS (SELECT 1 FROM studio_app_code_builds b WHERE b.app_id = t.app_id AND b.tree_hash = t.tree_hash)
          RETURNING tree_hash`,
-        [appId, keep.trees],
+        [appId, keep.trees, !!keep.grace],
     );
-    const blobs = await c.db.query(
+    const blobs = await client.query(
         `DELETE FROM studio_app_code_blobs x WHERE x.app_id = $1
+            AND (NOT $2::boolean OR x.created_at < NOW() - INTERVAL '15 minutes')
             AND NOT EXISTS (SELECT 1 FROM studio_app_code_files f WHERE f.app_id = x.app_id AND f.sha256 = x.sha256)
             AND NOT EXISTS (SELECT 1 FROM studio_app_code_trees t, jsonb_array_elements(t.entries) e
                              WHERE t.app_id = x.app_id AND e->>'sha256' = x.sha256)
@@ -277,36 +291,23 @@ async function prune(c: Ctx, appId: string, keep: { builds: string[]; trees: str
                              WHERE b.app_id = x.app_id AND (x.sha256 IN (SELECT value FROM jsonb_each_text(b.artifacts))
                                                          OR x.sha256 IN (SELECT value FROM jsonb_each_text(b.sourcemaps))))
          RETURNING sha256`,
-        [appId],
+        [appId, !!keep.grace],
     );
     return { builds: builds.rows.length, trees: trees.rows.length, blobs: blobs.rows.length };
 }
 
-/**
- * What every stored definition of the app pins (the draft, the published copy, each saved
- * version): the builds and trees a prune must keep. A database without the version table
- * (a test's) answers with the app row alone.
- */
+/** A read error must cancel cleanup, including errors reading checkpoints. */
 async function pinnedRefs(c: Ctx, appId: string): Promise<{ builds: string[]; trees: string[] }> {
     await c.ready();
-    const pins = ["definition->'code'", "published_definition->'code'"];
     const { rows } = await c.db.query(
-        `SELECT ${pins.map((p, i) => `${p}->>'build' AS b${i}, ${p}->>'tree' AS t${i}`).join(', ')} FROM studio_apps WHERE id = $1`,
-        [appId],
+        `SELECT pin->>'build' AS build, pin->>'tree' AS tree FROM (
+             SELECT definition->'code' AS pin FROM studio_apps WHERE id = $1
+             UNION ALL SELECT published_definition->'code' FROM studio_apps WHERE id = $1
+             UNION ALL SELECT definition->'code' FROM studio_app_versions WHERE app_id = $1
+         ) refs WHERE pin IS NOT NULL`, [appId],
     );
-    const builds = new Set<string>();
-    const trees = new Set<string>();
-    const add = (b: unknown, t: unknown) => {
-        if (typeof b === 'string' && b) builds.add(b);
-        if (typeof t === 'string' && t) trees.add(t);
-    };
-    for (const r of rows) { add(r.b0, r.t0); add(r.b1, r.t1); }
-    const versions = await c.db.query(
-        `SELECT definition->'code'->>'build' AS b, definition->'code'->>'tree' AS t FROM studio_app_versions WHERE app_id = $1`,
-        [appId],
-    ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
-    for (const r of versions.rows) add(r.b, r.t);
-    return { builds: [...builds], trees: [...trees] };
+    const keys = (key: string) => [...new Set(rows.flatMap(r => typeof r[key] === 'string' && r[key] ? [r[key]] : []))];
+    return { builds: keys('build'), trees: keys('tree') };
 }
 
 /** The published code of an app and the build of the version it replaced (undefined: that version is not kept). */
@@ -346,16 +347,17 @@ export function makeCodeStore(db: Queryable, opts: { ready?: () => Promise<unkno
         listFiles: (appId: string) => listFiles(c, appId),
         readFile: (appId: string, path: string) => readFile(c, appId, path),
         totalBytes: (appId: string) => totalBytes(c, appId),
-        writeFile: (input: WriteInput) => writeFile(c, input),
-        deleteFile: (appId: string, path: string, expectedVersion?: number) => deleteFile(c, appId, path, expectedVersion),
-        snapshotTree: (appId: string) => snapshotTree(c, appId),
+        writeFile: (input: WriteInput) => withProjectLock(c, input.appId, locked => writeFile(locked, input)),
+        deleteFile: (appId: string, path: string, expectedVersion?: number) => withProjectLock(c, appId, locked => deleteFile(locked, appId, path, expectedVersion)),
+        snapshotVariant: (appId: string, entries: TreeEntry[]) => snapshotVariant(c, appId, entries),
+        snapshotTree: (appId: string) => withProjectLock(c, appId, locked => snapshotTree(locked, appId)),
         getTree: (appId: string, treeHash: string) => getTree(c, appId, treeHash),
-        treeTexts: (appId: string, treeHash: string) => treeTexts(c, appId, treeHash),
-        restoreTree: (appId: string, treeHash: string, userId: string | null) => restoreTree(c, appId, treeHash, userId),
+        treeTexts: async (appId: string, treeHash: string) => readTreeTexts(c.db, appId, treeHash, await getTree(c, appId, treeHash)),
+        restoreTree: (appId: string, treeHash: string, userId: string | null) => withProjectLock(c, appId, locked => restoreTree(locked, appId, treeHash, userId)),
         saveBuild: (appId: string, b: BuildInput) => saveBuild(c, appId, b),
         getBuild: (appId: string, buildId: string) => getBuild(c, appId, buildId),
         greenBuildOf: (appId: string, sha: string) => greenBuildOf(c, appId, sha),
-        prune: (appId: string, keep: { builds: string[]; trees: string[] }) => prune(c, appId, keep),
+        prune: (appId: string, keep: KeepRefs) => prune(c, appId, keep),
         pinnedRefs: (appId: string) => pinnedRefs(c, appId),
         liveCode: (appId: string, previousVersion: number) => liveCode(c, appId, previousVersion),
     };

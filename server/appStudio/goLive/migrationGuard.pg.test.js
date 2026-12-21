@@ -87,6 +87,29 @@ test('a restore is refused while another field holds the key, or when the point 
     assert.equal(restoreFieldPlan(await modelOf('g1'), null, 'tbl_g00001', 'fld_g00002').refused.code, 'restore_point_not_found');
 });
 
+test('a saved restore point cannot bring back a value that violates a later rule', async () => {
+    const { model: base, totalWithTests, parent } = require('../../stores/lib/businessRules/rules.testkit');
+    const id = 'protected';
+    const save = (next, expectedVersion, options = {}) => kit.save(id, OWNER, next, { expectedVersion, goLive: { actorId: OWNER }, ...options });
+    await kit.app(id, OWNER, base);
+    await kit.inSchema(id, "INSERT INTO tasks (id, amount) VALUES ('old', 11)");
+    const without = structuredClone(base);
+    const amount = parent.fields.find(f => f.key === 'amount');
+    without.tables[0].fields = parent.fields.filter(f => f !== amount);
+    assert.equal((await save(without, 1)).ok, true);
+    const point = () => points.pointOfField(kit.client, id, parent.id, amount.id);
+    const plan = restoreFieldPlan(await modelOf(id), await point(), parent.id, amount.id);
+    // Reintroduce the field with a new amount before trying to restore the stale value.
+    const draft = { ...base, businessRules: { active: [], draft: [totalWithTests] } };
+    assert.equal((await save(draft, 2)).ok, true);
+    await kit.inSchema(id, 'UPDATE tasks SET amount=1');
+    assert.equal((await save(await modelOf(id), 3, { activateBusinessRules: true })).ok, true);
+    await assert.rejects(save(await modelOf(id), 4, { restore: plan.restore }), { code: 'business_rule' });
+    assert.equal(await versionOf(id), 4);
+    assert.equal((await kit.inSchema(id, 'SELECT amount FROM tasks'))[0].amount, 1);
+    assert.ok(await point(), 'the rejected restore did not consume the point');
+});
+
 test('values a type change clears are kept like a removed field, and come back with the old type', async () => {
     const CODE = field('fld_g00031', 'code');
     const ITEMS = (code) => ({ id: 'tbl_g00031', key: 'items', name: 'Items', fields: [field('fld_g00032', 'label'), code] });

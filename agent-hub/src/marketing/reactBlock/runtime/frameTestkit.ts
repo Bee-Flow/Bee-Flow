@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 import { buildReactFrameDoc, themeCss, readSiteTheme, type FrameMode, type FramePolicy } from '../frameDoc';
 
-export type Posted = { type?: string; height?: number; message?: string; stack?: string; event?: string; value?: unknown; level?: string; text?: string };
+export type Posted = { type?: string; args?: unknown; height?: number; message?: string; stack?: string; event?: string; value?: unknown; level?: string; text?: string };
 
 // jsdom ships no types of its own; this is the part the tests use.
 interface JsdomOptions { runScripts: 'dangerously'; pretendToBeVisual: boolean; beforeParse: (w: Window) => void }

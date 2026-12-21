@@ -23,7 +23,8 @@
  *
  * Set-based per call: one indexed lookup per LOOKUP_CHUNK keys, the inserts as one batch (one
  * transaction), the changed rows' updates through guardedUpdates.mts (set-based on Postgres, split
- * to the engine's batch limit). A caller hands rows in batches of about a thousand. `ensureKeyIndex` lays the index the lookup needs.
+ * to the engine's batch limit). With business rules the whole upsert is one transaction or refused
+ * before its first write. `ensureKeyIndex` lays the index the lookup needs.
  *
  * No record trigger fires: like the rest of a bulk import it writes without an origin
  * (recordWriteExec.mts), so a weekly list of 300,000 rows never becomes 300,000 trigger runs.
@@ -38,7 +39,9 @@
 
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { compileGuardedUpdate, runGuardedUpdates, type GuardedFailure } from './guardedUpdates.mts';
+import { compileGuardedUpdate, planGuardedUpdates, runGuardedUpdates, type GuardedFailure } from './guardedUpdates.mts';
+import { asWriter } from '../../stores/lib/businessRules/actor.mts';
+import { settingsOf } from '../../stores/lib/businessRules/schema.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -48,6 +51,7 @@ type Field = { key: string; type?: string; name?: string };
 export type UpsertTable = { id: string; key: string; fields?: Field[] } & Obj;
 type Statement = { sql: string; params: unknown[] };
 type Viewer = { id: string; role: string };
+type Prefix = { before: Statement[]; onBeforeResults: (results: unknown) => void };
 
 export type UpsertDeps = {
     dialect: () => string;
@@ -55,7 +59,7 @@ export type UpsertDeps = {
     batch: (ownerId: string, appId: string, statements: Statement[]) => Promise<Array<{ changes?: number }> | unknown>;
     exec: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
     /** Insert rows that already hold their derived values (writeRecordBatch with `derive: false`). */
-    insertRows: (app: App, model: unknown, table: UpsertTable, rows: Obj[], viewer: Viewer) => Promise<string[]>;
+    insertRows: (app: App, model: unknown, table: UpsertTable, rows: Obj[], viewer: Viewer & { prefix?: Prefix }) => Promise<string[]>;
     bumpVersion: (app: App, tableKey: string) => Promise<void>;
     /** The table's derive rules for one write (appStudio/derive/deriveSync.mts openWriteDerive). */
     openDerive?: (ctx: { app: App; model: unknown; table: UpsertTable }, opts: { detailsOnly?: boolean }) => WriteDerive;
@@ -101,8 +105,8 @@ function defaultDeps(): UpsertDeps {
         query: (...a) => db().query(...a),
         batch: (...a) => db().batch(...a),
         exec: (...a) => db().exec(...a),
-        insertRows: (app, model, table, rows, viewer) => (nodeRequire('./records') as { writeRecordBatch: (a: App, m: unknown, t: UpsertTable, r: Obj[], o: Obj) => Promise<string[]> })
-            .writeRecordBatch(app, model, table, rows, { viewer, multiRow: true, derive: false }),
+        insertRows: (app, model, table, rows, { prefix, ...viewer }) => (nodeRequire('./records') as { writeRecordBatch: (a: App, m: unknown, t: UpsertTable, r: Obj[], o: Obj) => Promise<string[]> })
+            .writeRecordBatch(app, model, table, rows, { viewer, multiRow: true, derive: false, ...prefix }),
         bumpVersion: (app, key) => (nodeRequire('./bookkeeping.mts') as { bumpVersion: (a: App, k: string) => Promise<void> }).bumpVersion(app, key),
     };
 }
@@ -256,6 +260,8 @@ async function deriveBatch(handle: WriteDerive, byKey: Map<string, Obj>, found: 
 
 /** Upsert `rows` into `table` by `keyFields` (see the header for the contract). */
 export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTable, rows: Obj[], opts: UpsertOpts): Promise<UpsertResult> {
+    // This indexed lookup sees every row. Interactive writes use the RLS-aware path in writeToRows.
+    if (opts.viewer.role !== 'owner') throw Object.assign(Error('Only the app owner may run a keyed table import.'), { status: 403, code: 'forbidden' });
     const d = { ...defaultDeps(), ...(opts.deps || {}) };
     const fields = base.fieldMap(table);
     const keyFields = opts.keyFields.filter((k) => fields.has(k));
@@ -274,10 +280,10 @@ export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTab
         };
         if (opts.dryRun) return result;
         if (opts.beforeWrite) await opts.beforeWrite(plan.news.length);
-        const written = await writeChanges(app, table, plan.changes, opts.viewer, d);
+        const written = await commitUpsert({ app, model, table, viewer: opts.viewer, d }, plan);
         result.updated = written.updated;
         result.unchanged = plan.unchanged + written.unchanged;
-        result.inserted = plan.news.length ? await d.insertRows(app, model, table, plan.news, opts.viewer) : [];
+        result.inserted = written.inserted;
         result.keyIds = idsByKey(folding.byKey, found, plan.news, result.inserted);
         if (after) await after(result.keyIds);
         return result;
@@ -298,6 +304,7 @@ function idsByKey(byKey: Map<string, Obj>, found: Map<string, Obj>, news: Obj[],
 }
 
 type Change = { id: string; values: Obj; repeat: boolean };
+type Target = { app: App; model: unknown; table: UpsertTable; viewer: Viewer; d: UpsertDeps };
 
 /** Which rows are new, which changed and which are as stored; a key an earlier call wrote is a repeat. */
 function sortRows(byKey: Map<string, Obj>, found: Map<string, Obj>, fields: Map<string, Field>, keyFields: string[], seen?: Set<string>) {
@@ -320,19 +327,46 @@ function sortRows(byKey: Map<string, Obj>, found: Map<string, Obj>, fields: Map<
     return { news, changes, matchedIds, unchanged, repeats };
 }
 
-/**
- * The guarded updates of the changed rows (guardedUpdates.mts: set-based on Postgres, split to the
- * engine's batch limit); how many really changed (repeats not counted).
- */
-async function writeChanges(app: App, table: UpsertTable, changes: Change[], viewer: Viewer, d: UpsertDeps): Promise<{ updated: number; unchanged: number }> {
-    if (!changes.length) return { updated: 0, unchanged: 0 };
+function updateSets(table: UpsertTable, changes: Change[], viewer: Viewer) {
     const { applyFieldRulesToRows } = nodeRequire('../../core/dataEngine/fieldRules.mts') as { applyFieldRulesToRows: (t: unknown, r: Obj[], o: Obj) => Obj[] };
     const ruled = applyFieldRulesToRows(table, changes.map((c) => c.values), { op: 'update', viewerId: viewer.id, role: viewer.role });
     const rows = changes.map((change, i) => ({ id: change.id, values: ruled[i], repeat: change.repeat }));
-    const firsts = rows.filter((r) => !r.repeat);
+    return [rows.filter(r => !r.repeat), rows.filter(r => r.repeat)];
+}
+
+/** Prefix the insert batch with the same guarded updates. Both engines cap the number of
+ * statements before execution. A late refusal cannot leave the updates behind. */
+async function commitUpsert(target: Target, { changes, news }: ReturnType<typeof sortRows>) {
+    const { app, model, table, viewer, d } = target;
+    const sets = updateSets(table, changes, viewer);
+    if (!changes.length || !settingsOf(model)?.active.length) {
+        const updated = await writeChanges(target, sets);
+        const inserted = news.length ? await d.insertRows(app, model, table, news, viewer) : [];
+        return { ...updated, inserted };
+    }
+    const plan = planGuardedUpdates(table, sets, d.dialect());
+    const before = plan.map(p => p.statement);
+    let updated = 0;
+    const onBeforeResults = (results: unknown) => {
+        if (!Array.isArray(results)) return;
+        plan.forEach((p, index) => {
+            if (!p.set) updated += Number(results[index]?.changes) || 0;
+        });
+    };
+    const inserted = news.length ? await d.insertRows(app, model, table, news, { ...viewer, prefix: { before, onBeforeResults } }) : [];
+    if (!news.length && before.length) {
+        onBeforeResults(await asWriter(app.id, viewer, [], () => d.batch(app.userId, app.id, before)));
+        await d.bumpVersion(app, table.key);
+    }
+    return { inserted, updated, unchanged: sets[0].length - updated };
+}
+
+/** Without business rules large imports may split into several engine batches. */
+async function writeChanges({ app, table, d }: Target, sets: ReturnType<typeof updateSets>) {
+    if (!sets[0].length && !sets[1].length) return { updated: 0, unchanged: 0 };
     let changed = [0, 0];
     try {
-        changed = await runGuardedUpdates(table, [firsts, rows.filter((r) => r.repeat)], { dialect: d.dialect(), batch: (statements) => d.batch(app.userId, app.id, statements) });
+        changed = await runGuardedUpdates(table, sets, { dialect: d.dialect(), batch: (statements) => d.batch(app.userId, app.id, statements) });
     } catch (e) {
         changed = (e as GuardedFailure).changed ?? changed;
         throw e;
@@ -340,5 +374,5 @@ async function writeChanges(app: App, table: UpsertTable, changes: Change[], vie
         // A batch that committed before a later one failed changed the table all the same.
         if (changed[0] + changed[1] > 0) await d.bumpVersion(app, table.key);
     }
-    return { updated: changed[0], unchanged: firsts.length - changed[0] };
+    return { updated: changed[0], unchanged: sets[0].length - changed[0] };
 }

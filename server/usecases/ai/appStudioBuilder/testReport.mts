@@ -23,7 +23,7 @@ const { TEST_REPORT_PREFIX } = nodeRequire('./turnLoop') as { TEST_REPORT_PREFIX
 type Obj = Record<string, unknown>;
 
 /** The last test round of the turn, as the loop saw it. */
-export type TurnTestRun = { verdict: string; scope?: 'component' | 'full'; summary: Record<string, number>; failures: string[]; mutationsBefore: number };
+export type TurnTestRun = { proposal?: 'saved' | 'discarded'; verdict: string; scope?: 'component' | 'full'; summary: Record<string, number>; failures: string[]; mutationsBefore: number };
 type TurnLike = { testRun?: TurnTestRun | null; mutatingToolCalls: number; builtThisTurn: boolean };
 
 const MAX_FAILURES = 5;
@@ -79,6 +79,7 @@ function reportLines(turn: TurnLike, framed: boolean): string[] | null {
     if (!run) return turn.builtThisTurn ? ['The app changed this turn and no test ran after the change.'] : null;
     const scope = run.scope === 'component' ? 'Latest isolated component check' : run.scope === 'full' ? 'Full-tier test selection' : 'The fast round ran this turn';
     const lines = [`${scope}: ${run.verdict} (${counts(run.summary)}).`];
+    if (run.proposal) lines.push('This check covered an isolated proposal (' + run.proposal + '). It is not a publication check.');
     if (run.failures.length) {
         const failures = run.failures.map((f) => `- ${f}`).join('\n');
         lines.push(framed ? `The first failures:\n${frameAppData('app_run_tests', failures)}` : failures);
@@ -89,7 +90,7 @@ function reportLines(turn: TurnLike, framed: boolean): string[] | null {
 
 /** Only the verdict and counts go into the saved chat entry. */
 export function testOutcome(run: TurnTestRun, mutations: number): Obj {
-    return { scope: run.scope || 'fast', verdict: run.verdict, summary: run.summary, changed: mutations > run.mutationsBefore };
+    return { ...(run.proposal ? { proposal: run.proposal } : {}), scope: run.scope || 'fast', verdict: run.verdict, summary: run.summary, changed: mutations > run.mutationsBefore };
 }
 
 /** What the chat shows of it (`test_report` event): the same report, without the frame tags. */

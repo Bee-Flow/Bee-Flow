@@ -19,6 +19,8 @@ import { makeMount, REACT_MODULES } from '@/marketing/reactBlock/runtime/mountCo
 import { makeAppModule } from '../app';
 import { createBridge } from '../app/bridge';
 import * as ui from '../ui';
+import { projectRoot, visualJsx } from './parts';
+import type { ElementType } from 'react';
 
 /** Every module a code component may require in this frame. Nothing is exported: the bundle is a bare IIFE. */
 const APP_CODE_FRAME_MODULES: readonly string[] = Object.freeze([
@@ -27,6 +29,7 @@ const APP_CODE_FRAME_MODULES: readonly string[] = Object.freeze([
 
 const STATIC: Readonly<Record<string, unknown>> = Object.freeze({
     ...REACT_MODULES,
+    'react/jsx-runtime': visualJsx,
     '@beeflow/ui': ui,
     '@tanstack/react-virtual': ReactVirtual,
 });
@@ -46,4 +49,11 @@ function resolveAppCodeModule(name: string): unknown {
     return name === '@beeflow/app' ? app : STATIC[name];
 }
 
-window.__bfReactMount = makeMount(resolveAppCodeModule, app.emit);
+const mount = makeMount(resolveAppCodeModule, app.emit);
+window.__bfReactMount = (factory, props, opts) => mount((record, exports, resolve) => {
+    factory(record, exports, resolve);
+    const component = record.exports.default;
+    if (typeof component === 'function' || (component && typeof component === 'object' && '$$typeof' in component)) {
+        record.exports = { default: projectRoot(component as ElementType, app) };
+    }
+}, props, opts);

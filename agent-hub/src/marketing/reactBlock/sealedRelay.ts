@@ -45,10 +45,12 @@ interface RelayFrame {
 
 type Message = {
     message?: unknown; type?: unknown; props?: unknown; height?: unknown; event?: unknown; value?: unknown; id?: unknown; ok?: unknown; level?: unknown; text?: unknown;
-    css?: unknown; op?: unknown; name?: unknown; args?: unknown; error?: unknown; vars?: unknown; strings?: unknown;
+    css?: unknown; op?: unknown; name?: unknown; args?: unknown; error?: unknown; vars?: unknown; strings?: unknown; route?: unknown; compiled?: unknown; placement?: unknown; force?: unknown; attempt?: unknown;
 };
 
-export function installRelay(win: RelayWindow, frame: RelayFrame): void {
+/** The host is the one window running ReactFrame. The device preview's
+ * intermediate document has no controller and never receives app data. */
+export function installRelay(win: RelayWindow, frame: RelayFrame, host = win.parent): void {
     const MAX_HEIGHT = 20000;
     const MAX_EVENT_NAME = 40;
     const MAX_LOG_LINES = 50;
@@ -66,7 +68,8 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
     const call = (data: Message): Message | null => {
         if (!isId(data.id) || typeof data.op !== 'string' || CALL_OPS.indexOf(data.op) < 0) return null;
         if (typeof data.name !== 'string' || data.name === '' || data.name.length > MAX_CALL_NAME) return null;
-        return { type: 'bf-call', id: data.id, op: data.op, name: data.name, args: data.args === undefined ? null : data.args };
+        const placement = typeof data.placement === 'string' && data.placement.length <= 120 ? { placement: data.placement } : {};
+        return { type: 'bf-call', id: data.id, op: data.op, name: data.name, args: data.args === undefined ? null : data.args, ...placement };
     };
     /** The broker's answer to one call: a value, or an error code and nothing else. */
     const reply = (data: Message): Message | null => {
@@ -77,7 +80,7 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
         return { type: 'bf-reply', id: data.id, ok: false, error: { code } };
     };
     /** What a code component reads of the app: the variables and texts it declared. */
-    const state = (data: Message): Message => ({ type: 'bf-state', vars: isPlain(data.vars) ? data.vars : {}, strings: isPlain(data.strings) ? data.strings : {} });
+    const state = (data: Message): Message => ({ type: 'bf-state', vars: isPlain(data.vars) ? data.vars : {}, strings: isPlain(data.strings) ? data.strings : {}, ...(isPlain(data.route) ? { route: data.route } : {}) });
     /**
      * A console line, or a failed draw of the component (its message only, never its stack); each
      * cut to MAX_LOG_TEXT characters and at most MAX_LOG_LINES of a kind per document.
@@ -111,6 +114,11 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
     };
     /** What the app page may say to the inner frame, rebuilt the same way. */
     const incoming = (data: Message): Message | null => {
+        // One-way, authoring only. Never accept a project from a child frame.
+        if (data.type === 'bf-project-update' && typeof data.compiled === 'string' && data.compiled.length <= 32 * 1024 * 1024) {
+            const attempt = isId(data.attempt) ? { attempt: data.attempt } : {};
+            return { type: 'bf-project-update', compiled: data.compiled, force: data.force === true, ...attempt };
+        }
         if (data.type === 'bf-react-fonts') return fonts(data.css);
         if (data.type === 'bf-react-props') return { type: 'bf-react-props', props: data.props };
         if (data.type === 'bf-react-result' && isId(data.id)) return { type: 'bf-react-result', id: data.id, ok: data.ok === true };
@@ -122,7 +130,7 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
         const data = e.data as Message | null;
         if (!data || typeof data !== 'object') return;
         const inner = frame.contentWindow;
-        if (e.source === win.parent) {
+        if (e.source === host) {
             const down = inner ? incoming(data) : null;
             // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the inner sandboxed srcdoc frame has an opaque origin; it gets the props the app page handed this frame, or one boolean answer
             if (down && inner) inner.postMessage(down, '*');
@@ -131,6 +139,6 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
         if (!inner || e.source !== inner) return;
         const out = outgoing(data);
         // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- this frame is opaque to its parent, so '*' is the only target; the app page checks an event against the block's wired events and caps its size
-        if (out) win.parent.postMessage(out, '*');
+        if (out) host.postMessage(out, '*');
     });
 }

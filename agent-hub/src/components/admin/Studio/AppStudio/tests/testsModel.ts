@@ -3,7 +3,7 @@
  * status, the line under a test's name, the spec text of the form and what "Bewerken" drafts.
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { Coverage, TestOutcome, TestStatus, TestSummary } from './testsApi';
+import type { Coverage, TestOutcome, TestsList, TestStatus, TestSummary } from './testsApi';
 import { isUnary, shownValue } from './specForm';
 import { opWord, pathLabel } from './specWords';
 import { sayMsg } from './sayMsg';
@@ -27,7 +27,8 @@ const STATUS_WORD: Record<TestStatus, [string, string]> = {
     not_run: ['studio_tests.status_not_run', 'Not run'],
 };
 
-export function statusWord(status: TestStatus, t: TranslateFn): string {
+export function statusWord(status: TestStatus, t: TranslateFn, stale?: boolean): string {
+    if (stale) return t('studio_release.stale', 'Out of date');
     const [key, english] = STATUS_WORD[status] ?? STATUS_WORD.not_run;
     return t(key, english);
 }
@@ -99,9 +100,22 @@ export function askAiText(test: Pick<TestSummary, 'name' | 'label'>, t: Translat
 }
 
 /** The outcomes of a round by test id, so each row and the open panel find their own. */
-export function indexOutcomes(tests: readonly TestOutcome[] | null | undefined): Record<string, TestOutcome> {
+export function indexOutcomes(tests: readonly TestOutcome[] | null | undefined, releaseId?: string): Record<string, TestOutcome> {
     const out: Record<string, TestOutcome> = {};
-    for (const x of tests ?? []) if (x?.id) out[x.id] = x;
+    for (const x of tests ?? []) if (x?.id) out[x.id] = releaseId ? { ...x, releaseId } : x;
+    return out;
+}
+
+/** A run in this tab can be older than a saved edit, a policy change or another person's run. */
+export function currentOutcomes(list: TestsList | undefined, cache: Record<string, TestOutcome>): Record<string, TestOutcome> {
+    const out: Record<string, TestOutcome> = {};
+    for (const test of list?.tests ?? []) {
+        const run = cache[test.id];
+        if (!run || test.stale || run.releaseId !== list?.releaseId) continue;
+        if (run.revision !== undefined && run.revision !== test.revision) continue;
+        if (test.lastRunId && run.runId && test.lastRunId !== run.runId) continue;
+        out[test.id] = run;
+    }
     return out;
 }
 

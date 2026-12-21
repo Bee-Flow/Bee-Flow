@@ -9,6 +9,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import type { RefOption } from './stepReferences';
 import { componentTypeLabel } from '../editor/componentTypeText';
+import { visualNodeName } from '../editor/visualIdentity';
 
 /** A node pick: the RefOption plus the component type the narrowing reads. */
 export interface NodeOption extends RefOption {
@@ -22,8 +23,8 @@ const UI_STATE_TYPES: Readonly<Record<string, string>> = Object.freeze({ activeT
  * What the author wrote on the node with the type's name ("Save · Button"); a node without text of
  * its own is named by its type and its screen ("Data grid · Orders"), never by its id.
  */
-function nodeLabel(node: AppNode, screenName: string, t: TranslateFn | null): string {
-    const type = componentTypeLabel(node.type, t);
+function nodeLabel(node: AppNode, screenName: string, t: TranslateFn | null, definition?: AppDefinition | null): string {
+    const type = visualNodeName(definition, node, t) ?? componentTypeLabel(node.type, t);
     const props = (node.props || {}) as Record<string, unknown>;
     for (const key of ['label', 'title', 'heading', 'text', 'name', 'placeholder']) {
         const v = props[key];
@@ -37,7 +38,7 @@ export function collectNodes(definition: AppDefinition | null | undefined, t: Tr
     const out: NodeOption[] = [];
     const walk = (nodes: AppNode[] | null | undefined, screenName: string) => {
         for (const n of nodes || []) {
-            if (n && typeof n.id === 'string' && typeof n.type === 'string') out.push({ id: n.id, label: nodeLabel(n, screenName, t), type: n.type });
+            if (n && typeof n.id === 'string' && typeof n.type === 'string') out.push({ id: n.id, label: nodeLabel(n, screenName, t, definition), type: n.type });
             if (Array.isArray(n?.children)) walk(n.children, screenName);
         }
     };

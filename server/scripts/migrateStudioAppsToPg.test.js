@@ -557,6 +557,31 @@ function buildNotesFixture(body = 'hello') {
     });
 }
 
+test('a move preserves the active policy and prevents resubmitting a committed transaction', async (t) => {
+    if (skipNoSqlite(t)) return;
+    const { installSqlite, enforceSqlite } = require('../stores/lib/appRuleTransactions.mts');
+    const { migrationPolicy } = require('../stores/lib/businessRules/lifecycle.mts');
+    const { pgRulesEngine } = require('../stores/lib/businessRules/rules.testkit');
+    const { asWriter } = require('../stores/lib/businessRules/actor.mts');
+    const id = 'app-aaaa7777-bbbb-8888-cccc-000000000022';
+    const rule = { kind: 'check', id: 'rule_a', tableId: 'tbl_notes1', field: 'body', op: 'ne', value: 'blocked', message: 'Refused', name: 'Check' };
+    const model = { ...NOTES_MODEL, modelVersion: 3, businessRules: { active: [rule], activeVersion: 1 } };
+    const operation = require('../core/packaging/definitionHash.mts').hashDefinition(['request']);
+    const file = sqliteFile('protected', (db, sys) => {
+        db.exec(`CREATE TABLE "notes" (${SYS}, "body" TEXT)`);
+        installSqlite(db, migrationPolicy(undefined, model));
+        enforceSqlite(db, { operation }, () => db.prepare('INSERT INTO notes VALUES (?,?,?,?,?,?)').run(...sys('one'), 'saved'));
+    });
+    await addApp(id, 'Protected', { sha: sha256File(file) });
+    await client.query('BEGIN');
+    await _migrateOne(deps({ loadModel: async () => model, streamBlob: async () => file }), { id, user_id: OWNER, engine: 'sqlite' });
+    await client.query('COMMIT');
+    const db = pgRulesEngine(async () => ({ query: client.query.bind(client), release() {} }), { assertAccess: async () => {} });
+    const update = value => db.exec(OWNER, id, 'UPDATE notes SET body=?', [value]);
+    await assert.rejects(() => update('blocked'), { code: 'business_rule' });
+    await assert.rejects(() => asWriter(id, {}, [], () => update('duplicate'), { operation }), { code: 'transaction_duplicate' });
+});
+
 test('a second mover that waited for the lock finds the app moved and leaves it', async (t) => {
     if (skipNoSqlite(t)) return;
     const RACE = 'app-aaaa7777-bbbb-8888-cccc-000000000001';

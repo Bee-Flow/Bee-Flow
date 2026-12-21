@@ -30,6 +30,8 @@
  * The one-row path (recordId) stays in records.js, unchanged.
  */
 
+import { withRecordUploads } from '../recordUploads.mts';
+import { asWriter } from '../../stores/lib/businessRules/actor.mts';
 import { createRequire } from 'node:module';
 import { resolveWriteTarget, resolveStrictFilters, matchIds, countMatching, WriteFilterError } from './writeTarget.mts';
 import type { Filter, WriteTarget } from './writeTarget.mts';
@@ -71,7 +73,7 @@ export type BulkOutcome = { matched: number; changed: number; remaining: number;
 export const blockedNote = (field: string): string => `The filter value for "${field}" was empty, so no rows were changed.`;
 
 /** Who a filter-scoped write is by, for the record triggers of its table: the app, the write's origin and the writer. */
-export type BulkBy = { app: App; source?: unknown; viewer?: unknown };
+export type BulkBy = { app: App; source?: unknown; viewer?: unknown; model?: unknown };
 
 type Statement = { sql: string; params: unknown[] };
 type Results = Array<{ changes?: number } | null | undefined>;
@@ -128,7 +130,8 @@ export async function updateMatching(app: App, target: WriteTarget, filters: Fil
         // Updates need byte headroom on the app's own storage, as a one-row update does.
         if (target.kind === 'app') await (nodeRequire('../studioAppQuota') as { assertDbByteQuota(a: App): Promise<void> }).assertDbByteQuota(app);
         const c = bulk.compileUpdateIds(target.tableMeta, ids, values, filters, target.access, { dialect: target.dialect });
-        changed = changesOf(await execOnIds(target, 'update', ids, c, { by }));
+        changed = changesOf(await withRecordUploads(app, by || {}, [{ table: target.table, values }], () =>
+            asWriter(app.id, by?.viewer, [], () => execOnIds(target, 'update', ids, c, { by }))));
     }
     if (changed) await target.bump(0);
     return { matched, changed, remaining: Math.max(0, matched - ids.length), ids };
@@ -198,7 +201,7 @@ async function runBulk(app: App, model: unknown, step: Obj, ctx: Obj, op: Op): P
     try {
         const p = await prepare(app, model, step, ctx, op);
         if ('result' in p) return p.result;
-        const by: BulkBy = { app, source: ctx.writeSource, viewer: shared.writeViewer(ctx) };
+        const by: BulkBy = { app, model, source: ctx.writeSource, viewer: shared.writeViewer(ctx) };
         const values = op === 'update' ? applyFieldRules(p.target.table, shared.resolveValues(step.values, ctx, p.scope), { op: 'update', role: shared.writeViewer(ctx).role ?? null }) : {};
         const out = op === 'update' ? await updateMatching(app, p.target, p.filters, values, p.limit, by) : await eraseMatching(p.target, p.filters, p.limit, by, { app, model, viewer: shared.writeViewer(ctx) });
         if (op === 'update') await deriveUpdated(app, model, p.target, values, out);

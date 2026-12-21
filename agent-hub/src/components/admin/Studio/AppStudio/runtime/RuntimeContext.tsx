@@ -113,6 +113,9 @@ export interface RuntimeValue {
     linkHosts?: readonly string[] | null;
     /** definition.code (schema 4): the pin on the code tree and its build; a code_component draws from it. */
     appCode?: unknown;
+    /** One sealed renderer for a project's full screens, only on the active viewer's surface. */
+    projectScreen?: boolean;
+    previewRole?: string | null;
     /** definition.codeComponents (schema 4): the declared components; a code_component reads its defaults there. */
     appCodeComponents?: unknown;
     /** Action result projections for code events with returns enabled. */

@@ -517,6 +517,26 @@
             "why": "Keep the step paths in the Logic view aligned, including conditional branches and error handlers."
         },
         {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/editor/visualIdentity.ts",
+            "target": "mobile/src/features/app-studio/mirror/visualIdentity.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../inspector/appDefinition",
+                    "../core/types"
+                ],
+                [
+                    "../state/actionSteps",
+                    "./actionSteps"
+                ]
+            ],
+            "why": "Show the same human-readable name for reusable components in both editors."
+        },
+        {
             "source": "agent-hub/src/components/admin/Studio/AppStudio/editor/logicTriggers.ts",
             "target": "mobile/src/features/app-studio/mirror/logicTriggers.ts",
             "transform": "none",

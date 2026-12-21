@@ -93,6 +93,8 @@ export type BuilderEvent =
           error: string | null;
           hint: string | null;
       }
+    | { type: 'proposal_status'; edits: { name: string; index: number }[]; reason: string | null; clearReply: boolean }
+    | { type: 'receipt'; inputTokens: number; outputTokens: number; cachedTokens: number; toolCalls: number; ms: number }
     | { type: 'draft'; appId: string | null; definition: AppDefinition | null; version: number | null }
     | {
           type: 'data_model';

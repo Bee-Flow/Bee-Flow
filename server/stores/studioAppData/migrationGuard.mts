@@ -11,6 +11,18 @@ export type GuardFn = (input: Record<string, unknown>) => Promise<MigrationGuard
 
 let guard: GuardFn | null = null;
 
+type ModelClient = { query: (sql: string, values: string[]) => Promise<{ rows: { project_id: string | null }[] }> };
+
+/** Publication takes FOR UPDATE. SQLite persists its blob checksum through another
+ * connection during this transaction. FOR KEY SHARE excludes publication and
+ * deletion but lets that non-key update finish. The advisory lock serialises
+ * simultaneous SQLite saves even before the first metadata row exists. */
+export async function lockModelOwner(client: ModelClient, appId: string, ownerId: string, pg: boolean) {
+    if (!pg) await client.query("SELECT pg_advisory_xact_lock(hashtext('studio/model'), hashtext($1))", [appId]);
+    const lock = pg ? 'FOR UPDATE' : 'FOR KEY SHARE';
+    return client.query(`SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 ${lock}`, [appId, ownerId]);
+}
+
 export function setMigrationGuard(fn: GuardFn | null): void {
     guard = fn;
 }

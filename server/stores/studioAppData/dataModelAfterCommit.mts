@@ -26,6 +26,7 @@ export type CommittedSave = {
     planned: Planned;
     applied: { probed?: Parameters<typeof buildMigrationReport>[1] };
     nextVersion: number;
+    activateBusinessRules?: boolean;
     model: { tables?: unknown } | null;
     rewritten: { version: number; definition: Record<string, unknown> } | null;
     goLiveAfter?: (() => Promise<unknown>) | null;
@@ -65,5 +66,5 @@ export async function afterCommit(io: AfterCommitIo, appId: string, ownerId: str
     }
     const guarded = saved.guarded?.restorePoints.length || saved.guarded?.restored
         ? { restorePoints: saved.guarded.restorePoints, restored: saved.guarded.restored } : {};
-    return { ok: true, version: nextVersion, report, ...guarded, ...(rewritten ? { definitionVersion: rewritten.version, definition: rewritten.definition } : {}) };
+    return { ok: true, version: nextVersion, report, ...(saved.activateBusinessRules ? { model: saved.model } : {}), ...guarded, ...(rewritten ? { definitionVersion: rewritten.version, definition: rewritten.definition } : {}) };
 }

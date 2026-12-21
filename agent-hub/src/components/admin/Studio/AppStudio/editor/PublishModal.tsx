@@ -1,5 +1,4 @@
 import { Suspense, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import { lazy } from '@/utils/lazyWithReload';
 import AudiencePicker from './AudiencePicker';
 import dryRunIssues, { type DryRunIssue } from './dryRunIssues';
@@ -13,7 +12,7 @@ import toast from '@/components/shared/Toast';
 import { studioAppsApi } from '../studioAppsApi';
 import { audienceOf, sharedGroupsOf, formatWhen, resolveIssueTarget, resolveNodeScreen, ncMenuToast } from './PublishModal.helpers';
 import { BlockerList } from './BlockerList';
-import { CheckPanel, NcMenuOption, NotSavedLine, PendingPanel, PublishFooter, PublishModalSection, RefusedList } from './PublishModalParts';
+import { CheckPanel, NotSavedLine, PendingPanel, PublishFooter, PublishModalSection, PublishTab, RefusedList } from './PublishModalParts';
 import Tabs from '@/components/shared/Tabs';
 import { useGoLiveAnswers } from './useGoLiveAnswers';
 import { notSaved, publishOnce } from './publishOnce';
@@ -148,43 +147,27 @@ function issueTargetFor(resolveAgainst: Parameters<typeof resolveIssueTarget>[0]
     return (target && (target.nodeId || target.screenId)) ? target : null;
 }
 
-interface PublishTabProps {
-    t: TranslateFn;
-    blockers: ReactNode;
-    status: ReactNode;
-    picker: ReactNode;
-    audience: string;
-    ncMenu: boolean;
-    onNcMenu: (on: boolean) => void;
-    /** What the check found (absent for a private draft and a managed app). */
-    check: ReactNode;
-    /** The dry run on request ("Check this app"). */
-    tryIt: ReactNode;
-}
-
-/** What goes live, in order: who can open it, the Nextcloud menu, what the check found, and the dry run. */
-function PublishTab({ t, blockers, status, picker, audience, ncMenu, onNcMenu, check, tryIt }: PublishTabProps) {
-    return (
-        <>
-            {blockers}
-            {status}
-            {picker}
-            {/*
-              * Nextcloud app menu — only meaningful for a published app. The entry's ICON is visible
-              * to everyone on the connected Nextcloud (AppAPI's top-menu entries are instance-wide);
-              * opening the app still enforces the audience above. The copy says exactly that.
-              */}
-            {audience !== PRIVATE ? <NcMenuOption t={t} checked={ncMenu} onChange={onNcMenu} /> : null}
-            {check}
-            {tryIt}
-        </>
-    );
+/** Keep a server refusal for this opening, even when switching to another audience and back. */
+function useAudience(app: HeaderApp) {
+    const [audience, setAudience] = useState(audienceOf(app));
+    const [selectedGroups, setSelectedGroups] = useState<Set<string>>(() => new Set(sharedGroupsOf(app)));
+    const [organizationRefused, setOrganizationRefused] = useState(false);
+    const toggleGroup = (id: string) => setSelectedGroups((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
+    const reset = () => {
+        setAudience(audienceOf(app));
+        setSelectedGroups(new Set(sharedGroupsOf(app)));
+        setOrganizationRefused(false);
+    };
+    return { audience, setAudience, selectedGroups, toggleGroup, organizationRefused, setOrganizationRefused, reset };
 }
 
 /** The dialog's state that each opening starts afresh. */
 function useDialogState(open: boolean, app: HeaderApp) {
-    const [audience, setAudience] = useState(audienceOf(app));
-    const [selectedGroups, setSelectedGroups] = useState<Set<string>>(() => new Set(sharedGroupsOf(app)));
+    const target = useAudience(app);
     // Nextcloud app-menu opt-in (stored per app; applied after the publish).
     const [ncMenu, setNcMenu] = useState(!!app?.nextcloudMenu);
     const [busy, setBusy] = useState(false);
@@ -204,8 +187,7 @@ function useDialogState(open: boolean, app: HeaderApp) {
     if (seen.open !== open || seen.app !== app) {
         setSeen({ open, app });
         if (open) {
-            setAudience(audienceOf(app));
-            setSelectedGroups(new Set(sharedGroupsOf(app)));
+            target.reset();
             setNcMenu(!!app?.nextcloudMenu);
             setBusy(false);
             setBlockers(null);
@@ -215,7 +197,19 @@ function useDialogState(open: boolean, app: HeaderApp) {
             setCodeRefusal(null);
         }
     }
-    return { audience, setAudience, selectedGroups, setSelectedGroups, ncMenu, setNcMenu, busy, setBusy, blockers, setBlockers, checking, setChecking, checkResult, setCheckResult, notSaved, setNotSaved, codeRefusal, setCodeRefusal, tab, setTab };
+    return { ...target, ncMenu, setNcMenu, busy, setBusy, blockers, setBlockers, checking, setChecking, checkResult, setCheckResult, notSaved, setNotSaved, codeRefusal, setCodeRefusal, tab, setTab };
+}
+
+function usePublicationCheck(d: ReturnType<typeof useDialogState>, open: boolean, appId: string, managed: boolean, t: TranslateFn) {
+    const payload = publishPayloadFor(d.audience, d.selectedGroups);
+    const { sharedGroups } = payload;
+    // `managed`: a Solution stage manages the app, so its deploys publish it and the stage's
+    // operator decides only WHO opens it: no check of a draft there is no way to change.
+    const checked = !managed && d.audience !== PRIVATE && !!appId;
+    const preview = useGoLivePreview(goLiveApi, appId, open && checked, sharedGroups);
+    const check = JSON.stringify([d.audience, sharedGroups, preview.data?.fingerprint, preview.data?.round?.reportId]);
+    const goLive = useGoLiveAnswers(appId, open, t, check);
+    return { payload, sharedGroups, checked, preview, goLive };
 }
 
 export default function PublishModal({ open, onClose, app, onPublished, definition, onRevealNode, managed = false, onCommit, onFlush, pending = null, onPending, onPendingSeen }: PublishModalProps) {
@@ -224,12 +218,12 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
     const currentAudience = audienceOf(app);
     const currentGroups = useMemo(() => sharedGroupsOf(app), [app]);
     const d = useDialogState(open, app);
-    const goLive = useGoLiveAnswers(app?.id, open, t);
-    // `managed`: a Solution stage manages the app, so its deploys publish it and the stage's
-    // operator decides only WHO opens it: no check of a draft there is no way to change.
-    const checked = !managed && d.audience !== PRIVATE && !!app?.id;
-    const preview = useGoLivePreview(goLiveApi, app?.id ?? '', open && checked);
-    const { groupsIncomplete, view, readinessOf, readiness } = readinessIn({ d, goLive, preview, checked, managed, currentAudience }, t);
+    const { payload, sharedGroups, checked, preview, goLive } = usePublicationCheck(d, open, app?.id ?? '', managed, t);
+    const { groupsIncomplete, organizationMissing, audienceBlocked, view, readinessOf, readiness } = readinessIn({ d, goLive, preview, checked, managed, currentAudience }, t);
+    const recheckOrganization = async () => {
+        const fresh = await preview.refetch();
+        if (fresh.isSuccess && fresh.data.hasPublishingOrganization !== false) d.setOrganizationRefused(false);
+    };
     const waiting = !!pending?.following;
     // Closing the dialog on how a waiting publication ended is having seen it: the header forgets it.
     const close = () => {
@@ -265,11 +259,6 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
 
     // A different audience is a different attempt — the previous refusal no longer describes it.
     const chooseAudience = (next: string) => { d.setAudience(next); d.setBlockers(null); d.setCodeRefusal(null); };
-    const toggleGroup = (id: string) => d.setSelectedGroups((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id); else next.add(id);
-        return next;
-    });
 
     // The Nextcloud menu choice of this dialog, applied once the publication is live.
     const applyNcMenu = (publishing: boolean) => settledNcMenu({ appId: app.id, current: !!app?.nextcloudMenu, wanted: d.ncMenu, publishing }, t);
@@ -285,8 +274,14 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
         else if (out.kind === 'check') goLive.takeRefusal(out.view);
         else if (out.kind === 'blockers') d.setBlockers(out.findings);
         else if (out.kind === 'code') d.setCodeRefusal(out.refusal);
-        else if (out.kind === 'failed') toast.error(out.text);
+        else if (out.kind === 'organization_missing') d.setOrganizationRefused(true);
+        else if (out.kind === 'failed') {
+            if (checked) void preview.refetch();
+            toast.error(out.text);
+        }
         else {
+            // Publishing to a group can give the app its organisation. Recheck on the next opening.
+            void client.invalidateQueries({ queryKey: goLivePreviewKey(app.id), refetchType: 'none' });
             const nextNcMenu = await applyNcMenu(payload.isPublished);
             onPublished?.(publishedApp(app, { nextPublished: out.res?.isPublished ?? payload.isPublished, nextGroups: out.res?.sharedGroups ?? payload.sharedGroups ?? [], nextNcMenu, publishedVersion: out.res?.publishedVersion }));
             toast.success(publishedToast(t, payload.isPublished, d.audience, overriddenFailures(view, goLive.answers().goLiveAcks)));
@@ -296,10 +291,9 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
         }
     };
 
-    const publishNow = async () => {
-        const payload = publishPayloadFor(d.audience, d.selectedGroups);
-        // The owner's acknowledgements and reasons for the check before publication.
-        const body = payload.isPublished && !managed ? { ...payload, ...goLive.answers() } : payload;
+    const publishNow = async (current = view) => {
+        const answers = current?.fingerprint === view?.fingerprint ? goLive.answers() : {};
+        const body = checked ? { ...payload, ...answers, expectedFingerprint: current?.fingerprint } : payload;
         await settle(await publishOnce({ appId: app.id, payload: body, onFlush }, t), payload);
     };
 
@@ -314,21 +308,25 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
      * check asks nothing more; else the dialog stays on what the fresh check asks.
      */
     const publishAfterBuild = async () => {
-        if (!app?.id || d.busy) return;
+        if (!app?.id || d.busy || audienceBlocked) return;
         goLive.clearRefusal();
         if (pending?.status && !pending.following) onPendingSeen?.();
         await attemptIn(d, async () => {
             if (checked) {
                 const unsaved = await notSaved(onFlush, t);
                 if (unsaved) { d.setNotSaved(unsaved); return; }
-                if (!readinessOf(await freshCheck(client, app.id), false).ready) return;
+                const current = await freshCheck(client, app.id, sharedGroups);
+                if (!current || !readinessOf(current, false).ready) return;
+                return publishNow(current);
             }
             await publishNow();
         });
     };
 
     const { endedForCode, codeRefused } = codeRefusalOf(d.codeRefusal, pending, view);
-    const askSecond = () => { void goLive.askSecondPerson((goLive.refused ?? preview.data)?.missingAcks); };
+    const askSecond = () => {
+        if (view && sharedGroups) void goLive.askSecondPerson(view.missingAcks, { sharedGroups, fingerprint: view.fingerprint });
+    };
     return (
         <Modal
             open={open}
@@ -342,14 +340,14 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
                 <PublishFooter
                     t={t} busy={d.busy || goLive.asking} ready={readiness.ready} reason={readiness.reason} closeOnly={waiting}
                     primaryLabel={d.audience === PRIVATE ? t('studio_golive.unpublish_button', 'Make private') : t('studio_golive.publish_button', 'Publish')}
-                    onCancel={close} onApply={doApply} onAnyway={readiness.needsSecond || goLive.needsSecond ? askSecond : null}
+                    onCancel={close} onApply={doApply} onAnyway={!audienceBlocked && (readiness.needsSecond || goLive.needsSecond) ? askSecond : null}
                 />
             )}
         >
             <div className="space-y-4">
                 {pending && (pending.following || pending.status) && !endedForCode ? <PendingPanel t={t} pending={pending} /> : null}
                 {d.notSaved ? <NotSavedLine t={t} text={d.notSaved} onRetry={() => { void doApply(); }} /> : null}
-                {codeRefused && app?.id ? <CodePublishRefusal key={codeRefused} appId={app.id} messageKey={codeRefused} canBuild={!managed && d.audience !== PRIVATE} onPublishAgain={publishAfterBuild} /> : null}
+                {codeRefused && app?.id ? <CodePublishRefusal key={codeRefused} appId={app.id} messageKey={codeRefused} canBuild={!managed && d.audience !== PRIVATE && !audienceBlocked} onPublishAgain={publishAfterBuild} /> : null}
                 {waiting ? null : (
                     <>
                         <Tabs
@@ -375,19 +373,21 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
                                     </RefusedList>
                                 ) : null}
                                 status={<PublishModalSection t={t} currentAudience={currentAudience} currentGroups={currentGroups} isPublished={!!(app?.isPublished ?? app?.is_published)} publishedAt={formatWhen(app?.publishedAt ?? app?.published_at)} liveHref={app?.id ? `/app/apps/${app.id}` : null} />}
-                                picker={<AudiencePicker open={open} appId={app?.id} audience={d.audience} onChoose={chooseAudience} selectedGroups={d.selectedGroups} onToggleGroup={toggleGroup} incomplete={groupsIncomplete} />}
-                                audience={d.audience}
+                                picker={<AudiencePicker open={open} appId={app?.id} audience={d.audience} onChoose={chooseAudience}
+                                    selectedGroups={d.selectedGroups} onToggleGroup={d.toggleGroup} incomplete={groupsIncomplete}
+                                    organizationMissing={organizationMissing} onRecheck={checked ? recheckOrganization : null} checking={preview.isFetching} />}
+                                showMenu={d.audience !== PRIVATE && !(organizationMissing && d.audience === ORG)}
                                 ncMenu={d.ncMenu}
                                 onNcMenu={d.setNcMenu}
                                 check={checked ? (
                                     <Suspense fallback={null}>
                                         <section className="space-y-3 border-t pt-3 border-[var(--border-subtle)]" data-testid="publish-check">
-                                            <GoLiveTab appId={app.id} refused={goLive.refused} acks={goLive.acks} reasons={goLive.reasons} onAck={goLive.onAck} onReason={goLive.onReason} />
-                                            <ModelChangesByWhom appId={app.id} />
+                                            <GoLiveTab appId={app.id} sharedGroups={sharedGroups} audienceBlocked={audienceBlocked} componentAlert={!!codeRefused} refused={goLive.refused} acks={goLive.acks} reasons={goLive.reasons} onAck={goLive.onAck} onReason={goLive.onReason} />
+                                            <ModelChangesByWhom appId={app.id} sharedGroups={sharedGroups} />
                                         </section>
                                     </Suspense>
                                 ) : null}
-                                tryIt={managed ? null : <CheckPanel t={t} checking={d.checking} canCheck={!!app?.id} onCheck={doCheck} checkResult={d.checkResult} revealTarget={revealTarget} onReveal={doReveal} />}
+                                tryIt={managed ? null : <CheckPanel t={t} readyToPublish={!checked || readiness.ready} checking={d.checking} canCheck={!!app?.id} onCheck={doCheck} checkResult={d.checkResult} revealTarget={revealTarget} onReveal={doReveal} />}
                             />
                         )}
                     </>

@@ -36,6 +36,8 @@ vi.mock('@/hooks/useTranslation', () => {
     const NL: Record<string, string> = {
         'app_studio.publish.title': 'App publiceren',
         'studio_golive.publish_button': 'Publiceren',
+        'studio_publish_audience.owner': 'De appeigenaar heeft geen organisatie. Vraag een beheerder om de eigenaar aan je organisatie toe te voegen.',
+        'studio_publish_audience.missing': 'Om iedereen toegang te geven, is een organisatie nodig.',
         'app_studio.publish.currently': 'Nu:',
         'app_studio.publish.audience_org': 'Iedereen in je organisatie',
         'app_studio.publish.check': 'Controleer deze app',
@@ -126,6 +128,17 @@ beforeEach(() => {
 });
 
 describe('PublishModal — translated', () => {
+    it('replaces an organization refusal from the server with a localized explanation and next step', async () => {
+        const error = 'Cannot publish: owner has no organisation';
+        asMock(studioAppsApi.publish).mockRejectedValueOnce(Object.assign(new Error(error), { status: 400, body: { error } }));
+        openAndApply();
+        expect(await screen.findByText(/De appeigenaar heeft geen organisatie/)).toHaveTextContent('Vraag een beheerder');
+        const publish = screen.getByRole('button', { name: 'Publiceren' });
+        expect(publish).toBeDisabled();
+        expect(publish).toHaveAccessibleDescription('Om iedereen toegang te geven, is een organisatie nodig.');
+        expect(screen.queryByText(error)).toBeNull();
+    });
+
     it('translates the dialog chrome and the status line', () => {
         render(<PublishModal open app={orgApp} definition={partial<ComponentProps<typeof PublishModal>['definition']>(DEFINITION)} onClose={vi.fn()} onPublished={vi.fn()} />);
         expect(screen.getByText('App publiceren')).toBeInTheDocument();

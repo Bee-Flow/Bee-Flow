@@ -754,7 +754,7 @@ describe('PublishModal — the check before publication', () => {
         await user.click(screen.getByRole('checkbox', { name: /Acknowledge/ }));
         await user.click(screen.getByRole('button', { name: 'Publish' }));
         await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(2));
-        expect(studioAppsApi.publish).toHaveBeenLastCalledWith('app-1', { isPublished: true, sharedGroups: [], goLiveAcks: ['table_wider:sales:orders.read'] });
+        expect(studioAppsApi.publish).toHaveBeenLastCalledWith('app-1', { isPublished: true, sharedGroups: [], expectedFingerprint: view.fingerprint, goLiveAcks: ['table_wider:sales:orders.read'] });
     });
 
     it('the primary button is Publish, and it is the last thing in the footer', () => {

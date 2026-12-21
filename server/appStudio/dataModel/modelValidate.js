@@ -32,6 +32,9 @@ const { warehouseModelErrors } = require('./warehouseValidate.mts');
 const { isLayerTable } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
 const { measureErrors } = require('./measureValidate.mts');
 const { measuresModelVersion } = require('./measureCanonical.mts');
+const { rulesVersion } = require('../../stores/lib/businessRules/schema.mts');
+const { businessRuleErrors } = require('../../stores/lib/businessRules/validate.mts');
+const { roleMappingError } = require('../../stores/studioAppData/roleAssignment.mts');
 
 /**
  * The SHAPE of `table.source` — where the rows of this table live.
@@ -154,7 +157,7 @@ function validateDataModel(model) {
     // A model a newer installation wrote is never stored here (dataModel/modelVersion.mts).
     if (isDataModelNewer(model)) return { errors: [dataModelNewerMessage(model)], warnings };
     // Any version this installation reads, at least the one the model's words need (measures: 2).
-    const needed = measuresModelVersion(model);
+    const needed = Math.max(measuresModelVersion(model), rulesVersion(model));
     if (model.modelVersion !== undefined && !(Number.isInteger(model.modelVersion) && model.modelVersion >= needed && model.modelVersion <= DATA_MODEL_VERSION)) {
         errors.push(`unsupported modelVersion ${model.modelVersion} (expected ${needed}${needed < DATA_MODEL_VERSION ? ` to ${DATA_MODEL_VERSION}` : ''})`);
     }
@@ -163,6 +166,7 @@ function validateDataModel(model) {
     }
     // The warehouse words (layer, subjectFields, load): silent when absent.
     errors.push(...warehouseModelErrors(model));
+    errors.push(...businessRuleErrors(model));
     const appTables = model.tables.filter((t) => !isLayerTable(t)).length;
     if (appTables > DATA_LIMITS.MAX_TABLES_PER_APP) {
         errors.push(`too many tables: ${appTables} > ${DATA_LIMITS.MAX_TABLES_PER_APP}`);
@@ -286,7 +290,7 @@ function validateDataModel(model) {
     // Measures (`model.measures`): silent when absent.
     errors.push(...measureErrors(model));
 
-    // roles / roleMapping — shape checks only (RLS gateway enforces semantics).
+    // A role label may describe the owner. A mapping cannot grant ownership.
     if (model.roles !== undefined) {
         if (!Array.isArray(model.roles)) errors.push('model.roles must be an array');
         else for (const [ri, role] of model.roles.entries()) {
@@ -297,6 +301,9 @@ function validateDataModel(model) {
     }
     if (model.roleMapping !== undefined && !isPlainObject(model.roleMapping)) {
         errors.push('model.roleMapping must be an object');
+    } else {
+        const mappingError = roleMappingError(model.roleMapping);
+        if (mappingError) errors.push(mappingError);
     }
 
     validateConnectors(model, errors);

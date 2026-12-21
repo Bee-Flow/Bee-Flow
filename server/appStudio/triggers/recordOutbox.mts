@@ -47,7 +47,7 @@ const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' &
 
 type App = { id: string; userId: string };
 type Table = Obj & { id?: string; key: string };
-type Statement = { sql: string; params: unknown[]; expectChanges?: boolean };
+type Statement = { sql: string; params: unknown[]; expectChanges?: boolean; captureAfter?: string };
 /** The app's database, as records.js holds it (stores/studioAppDbStore). */
 type AppDb = { batch: (ownerId: string, appId: string, statements: Statement[]) => Promise<Array<{ rows?: Obj[]; changes?: number }>> };
 
@@ -262,7 +262,8 @@ export async function writeThrough(app: App, table: unknown, rawSource: unknown,
     return {
         async exec(event, rowId, statement, links = []) {
             const read = d.compileRead(t, rowId);
-            const statements = event === 'create' ? [statement, ...links, read] : event === 'update' ? [read, statement, ...links, read] : [read, statement];
+            const afterWrite = { ...read, captureAfter: t.id };
+            const statements = event === 'create' ? [statement, ...links, afterWrite] : event === 'update' ? [read, statement, ...links, afterWrite] : [read, statement];
             const results = await db.batch(app.userId, app.id, statements);
             const writeAt = event === 'create' ? 0 : 1;
             const changes = Number(results[writeAt]?.changes) || 0;

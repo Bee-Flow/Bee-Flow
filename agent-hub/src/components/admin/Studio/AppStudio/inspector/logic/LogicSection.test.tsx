@@ -24,6 +24,11 @@ function defWith(node: unknown) {
 
 function renderLogic(node: unknown) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['studio-apps', 'catalog'], { components: {
+        react_block: { props: { block: { type: 'object' } } },
+        custom_block: { props: { block: { type: 'object' } } },
+        code_component: { props: { component: { type: 'string' }, enabled: { type: 'boolean' } } },
+    } });
     const definition = defWith(node);
     const onCommit = vi.fn();
     const utils = render(
@@ -47,6 +52,20 @@ function writeAllAsFormula(utils: RenderResult) {
 }
 
 describe('LogicSection', () => {
+    it.each(['code_component', 'react_block', 'custom_block'])('does not offer computed frame settings on %s', (type) => {
+        const { queryByText, getAllByText } = renderLogic({ id: 'cmp_frame', type, props: {} });
+        expect(queryByText('Compute a value')).toBeNull();
+        expect(getAllByText('Write a formula')).toHaveLength(2);
+    });
+
+    it('lets the author remove a legacy frame formula without editing it', async () => {
+        const computed = { block: { kind: 'formula', expr: 'item.label' } };
+        const view = renderLogic({ id: 'cmp_frame', type: 'react_block', props: {}, computed });
+        expect(view.getByRole('combobox', { name: 'Computed property' })).toBeDisabled();
+        await userEvent.setup().click(view.getByRole('button', { name: /Remove computed/ }));
+        expect(findNode(view.lastDef(), 'cmp_frame').node.computed).toBeUndefined();
+    });
+
     it('offers "Only show when" as a clickable condition, not a code box', () => {
         const node = { id: 'cmp_b1', type: 'button', props: { label: 'Go' }, style: {} };
         const { queryByPlaceholderText, getAllByText } = renderLogic(node);

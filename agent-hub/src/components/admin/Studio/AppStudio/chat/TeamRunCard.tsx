@@ -21,6 +21,8 @@ import type { ReactNode } from 'react';
 import type { TeamAgentRow, TeamAgentState, TeamCheck, TeamMsg, TeamRunView } from '@/hooks/appBuilderStream/team';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { assistantText, containsSource, plainLine } from './conversationCopy';
+import ApprovalNotice from './ApprovalNotice';
 
 const STATE_WORDS: Readonly<Record<TeamAgentState, { key: string; en: string }>> = {
     waiting: { key: 'studio_team.state_waiting', en: 'Waiting' },
@@ -35,7 +37,7 @@ const STATE_WORDS: Readonly<Record<TeamAgentState, { key: string; en: string }>>
 const KIND_WORDS: Readonly<Record<TeamAgentRow['kind'], { key: string; en: string }>> = {
     coordinator: { key: 'studio_team.kind_coordinator', en: 'Coordinator' },
     data: { key: 'studio_team.kind_data', en: 'Data model' },
-    code: { key: 'studio_team.kind_code', en: 'Code' },
+    code: { key: 'studio_conversation.team_parts', en: 'Custom components' },
     build: { key: 'studio_team.kind_build', en: 'Screens' },
     tests: { key: 'studio_team.kind_tests', en: 'Tests' },
 };
@@ -52,7 +54,7 @@ const CHECK_WORDS: Readonly<Record<TeamCheck['id'], { key: string; en: string }>
     validation: { key: 'studio_team.check_validation', en: 'Validation' },
     planned_screens: { key: 'studio_team.check_planned_screens', en: 'Planned screens' },
     dry_run: { key: 'studio_team.check_dry_run', en: 'Data check' },
-    code_build: { key: 'studio_team.check_code_build', en: 'Code build' },
+    code_build: { key: 'studio_conversation.team_check', en: 'Component check' },
     tests: { key: 'studio_team.check_tests', en: 'Tests' },
 };
 
@@ -75,19 +77,33 @@ const STATE_MARKS: Readonly<Record<TeamAgentState, { Icon: LucideIcon; tone: str
 
 const UNFINISHED: readonly TeamAgentState[] = ['waiting', 'working', 'saving'];
 
+const EVERYDAY_WORDS: Readonly<Record<string, { key: string; en: string }>> = {
+    'studio_team.kind_code': { key: 'studio_conversation.team_parts', en: 'Custom components' },
+    'studio_team.why_model': { key: 'studio_conversation.team_error', en: 'the assistant stopped responding' },
+    'studio_team.left_code_back': { key: 'studio_conversation.team_restored', en: 'The team couldn’t finish the custom components. The previous versions were restored.' },
+    'studio_team.left_code_off': { key: 'studio_conversation.team_disabled', en: 'Custom components are turned off here. The team left them out.' },
+    'studio_team.left_code_owner': { key: 'studio_conversation.team_owner', en: 'Only the owner can change custom components. The team left them out.' },
+    'studio_team.left_code_stays': { key: 'studio_conversation.team_restore_failed', en: 'The team couldn’t restore unfinished components. Ask the owner to review them before publishing.' },
+    'studio_team.left_code_unplaced': { key: 'studio_conversation.team_unplaced', en: 'The team made a custom component that isn’t on a screen yet.' },
+};
+
 /** A sentence of the run in the person's language; a value that is a sentence itself is said first. */
 function sayMsg(t: TranslateFn, message: TeamMsg): string {
     const vars: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(message.vars ?? {})) vars[name] = typeof value === 'object' ? sayMsg(t, value) : value;
-    return t(message.key, message.key, vars);
+    const alternate = Object.hasOwn(EVERYDAY_WORDS, message.key) ? EVERYDAY_WORDS[message.key] : undefined;
+    if (alternate) return t(alternate.key, alternate.en, vars);
+    const fallback = t('studio_conversation.team_problem', 'The assistant couldn’t finish this part.');
+    return plainLine(t(message.key, fallback, vars)) || fallback;
 }
 
 /**
  * The name a row shows: a part by the title its plan gave it (the model wrote it in the person's
  * language), the coordinator and the agents of one kind (data, code, tests) by their kind.
  */
-function agentTitle(agent: Pick<TeamAgentRow, 'kind' | 'title'>, t: TranslateFn): string {
-    return agent.kind === 'build' ? agent.title : t(KIND_WORDS[agent.kind].key, KIND_WORDS[agent.kind].en);
+function agentTitle(agent: Pick<TeamAgentRow, 'kind' | 'title' | 'id'>, t: TranslateFn): string {
+    const name = agent.kind === 'build' && agent.title !== agent.id && plainLine(agent.title);
+    return name || t(KIND_WORDS[agent.kind].key, KIND_WORDS[agent.kind].en);
 }
 
 /**
@@ -125,6 +141,8 @@ function AgentRow({ agent, run, waitsFor, t }: RowProps) {
     const state = STATE_WORDS[shown];
     const kind = KIND_WORDS[agent.kind];
     const spinning = !!mark.spin && run.live;
+    const screens = agent.screens.map(plainLine).filter(Boolean);
+    const activity = plainLine(agent.activity);
     return (
         <li className="flex items-start gap-2 py-1" data-testid="team-agent-row" data-agent-state={shown}>
             <mark.Icon size={13} aria-hidden="true" className={`mt-0.5 shrink-0 ${mark.tone} ${spinning ? 'animate-spin motion-reduce:animate-none' : ''}`} />
@@ -135,14 +153,14 @@ function AgentRow({ agent, run, waitsFor, t }: RowProps) {
                     <TierLabel agent={agent} t={t} />
                     <span className={`ml-auto text-[11px] ${mark.tone}`}>{t(state.key, state.en)}</span>
                 </div>
-                {agent.screens.length ? (
-                    <div className="truncate text-[11px] text-[var(--text-tertiary)]">{t('studio_team.screens', 'Screens: {names}', { names: agent.screens.join(', ') })}</div>
+                {screens.length ? (
+                    <div className="text-xs text-[var(--text-tertiary)]">{t('studio_team.screens', 'Screens: {names}', { names: screens.join(', ') })}</div>
                 ) : null}
                 {waitsFor.length && UNFINISHED.includes(shown) ? (
-                    <div className="truncate text-[11px] text-[var(--text-tertiary)]">{t('studio_team.waits_for', 'Waits for: {names}', { names: waitsFor.join(', ') })}</div>
+                    <div className="text-xs text-[var(--text-tertiary)]">{t('studio_team.waits_for', 'Waits for: {names}', { names: waitsFor.join(', ') })}</div>
                 ) : null}
-                {run.live && agent.state === 'working' && agent.activity ? (
-                    <div className="truncate text-[11px] text-[var(--text-secondary)]">{agent.activity}</div>
+                {run.live && agent.state === 'working' && activity ? (
+                    <div className="text-xs text-[var(--text-secondary)]">{activity}</div>
                 ) : null}
                 {agent.steps > 0 && shown !== 'working' ? (
                     <div className="text-[11px] text-[var(--text-tertiary)]">{t('studio_team.steps', 'Steps: {count}', { count: agent.steps })}</div>
@@ -179,25 +197,32 @@ function Checks({ checks, t }: { checks: TeamCheck[]; t: TranslateFn }) {
 function Block({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="mt-2 border-t border-[var(--border-default)] pt-2">
-            <h4 className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">{title}</h4>
+            <h4 className="mb-0.5 text-xs font-medium text-[var(--text-secondary)]">{title}</h4>
             {children}
         </section>
     );
 }
 
-function Result({ run, t }: { run: TeamRunView; t: TranslateFn }) {
+function RunDetails({ run, t }: { run: TeamRunView; t: TranslateFn }) {
     const result = run.result;
     if (!result) return null;
     const lines = [
         result.agents ? t('studio_team.card_result', '{finished} of {agents} agents finished', { finished: result.finished, agents: result.agents }) : null,
-        result.finalized ? t('studio_team.card_saved', 'The app is saved.') : t('studio_team.card_not_saved', 'The app was not saved as finished.'),
         result.rounds ? t('studio_team.card_rounds', 'Rounds of fixes: {rounds}', { rounds: result.rounds }) : null,
         result.waitsForOwner ? t('studio_team.card_waits_owner', 'Waiting for the owner: {count}', { count: result.waitsForOwner }) : null,
         run.tokens ? t('studio_team.card_tokens', 'Tokens used: {tokens}', { tokens: run.tokens.toLocaleString() }) : null,
     ].filter((line): line is string => !!line);
+    return <p className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="team-result">{lines.join(' · ')}</p>;
+}
+
+function Result({ run, t }: { run: TeamRunView; t: TranslateFn }) {
+    const result = run.result;
+    if (!result) return null;
     return (
         <>
-            <div className="mt-2 border-t border-[var(--border-default)] pt-2 text-[var(--text-secondary)]" data-testid="team-result">{lines.join(' · ')}</div>
+            <p className="font-medium text-[var(--text-primary)]">
+                {result.finalized ? t('studio_team.card_saved', 'The app is saved.') : t('studio_team.card_not_saved', 'The app was not saved as finished.')}
+            </p>
             {result.left.length ? (
                 <Block title={t('studio_team.card_left', 'Left for you')}>
                     <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[var(--text-secondary)]" data-testid="team-left">
@@ -241,7 +266,7 @@ function WaitingPlan({ agents, disabled, onStart, onChange, t }: WaitingProps) {
                     {t('studio_team.change', 'Change the plan')}
                 </button>
             </div>
-            <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">{t('studio_team.change_hint', 'Say in the message box what should be different; the coordinator plans again.')}</p>
+            <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">{t('studio_conversation.team_change', 'Tell me what you’d like to change and I’ll update the plan.')}</p>
         </div>
     );
 }
@@ -258,21 +283,43 @@ export interface TeamRunCardProps {
     onChangePlan?: (() => void) | null;
 }
 
-export default function TeamRunCard({ run, running = false, waiting = false, busy = false, onStartPlan = null, onChangePlan = null }: TeamRunCardProps) {
-    const { t } = useTranslation();
-    const live = running && !run.result && !run.awaiting;
+function TeamStatus({ run, live, t }: { run: TeamRunView; live: boolean; t: TranslateFn }) {
+    const failed = run.agents.some(a => a.state === 'failed') || run.checks.some(c => c.status === 'failed' || c.reason === 'error');
+    const stopped = !live && !run.awaiting && (!run.result || run.result.stopped);
+    if (stopped || failed) return (
+        <p role="alert" className="flex items-start gap-1.5 text-[var(--ui-warning)]">
+            <TriangleAlert size={15} aria-hidden className="mt-0.5 shrink-0" />
+            {stopped ? t('studio_conversation.team_stopped', 'The team stopped before finishing.')
+                : t('studio_conversation.team_issue', 'Some work needs attention. Review the team activity below.')}
+        </p>
+    );
+    return live ? (
+        <p role="status" className="flex items-start gap-1.5">
+            <Loader2 aria-hidden size={15} className="mt-0.5 shrink-0 motion-safe:animate-spin" />
+            {t('studio_conversation.team_busy', 'The team is working on your app. Stopping keeps completed work.')}
+        </p>
+    ) : null;
+}
+
+interface TeamDetailsProps {
+    run: TeamRunView;
+    t: TranslateFn;
+    live: boolean;
+    waiting: boolean;
+    plan: string;
+}
+
+function TeamDetails({ run, live, waiting, plan, t }: TeamDetailsProps) {
     const state = { live, ended: !!run.result, planned: !!run.awaiting };
     const titles = new Map(run.agents.map((agent) => [agent.id, agentTitle(agent, t)]));
-    const builders = run.agents.filter((agent) => agent.kind !== 'coordinator').length;
-    const planId = run.awaiting;
-    const tierMissing = missingTiers(run);
+    const tierMissing = plainLine(missingTiers(run));
     return (
-        <div className="mt-1.5 w-full max-w-3xl rounded-lg border border-[var(--border-default)] p-2.5 text-xs" data-testid="team-run-card" aria-live="polite">
-            <div className="mb-1 flex items-center gap-1.5 text-[var(--text-secondary)]">
-                <Users size={13} className="shrink-0" aria-hidden="true" />
-                <span className="font-medium">{t('studio_team.card_title', 'Team run')}</span>
-            </div>
-            {run.plan ? <p className="mb-1 text-[var(--text-secondary)]" data-testid="team-plan">{run.plan}</p> : null}
+        <details className="text-xs leading-5" open={!!run.awaiting && waiting}>
+            <summary className="min-h-8 cursor-pointer py-1.5 font-medium">
+                <Users size={14} className="mr-1 inline-block" aria-hidden />
+                {t('studio_conversation.team_details', 'Team activity')}
+            </summary>
+            {plan && run.result && <p data-testid="team-plan">{plan}</p>}
             <ul className="flex flex-col" aria-label={t('studio_team.card_agents', 'Agents')}>
                 {run.agents.map((agent) => (
                     <AgentRow key={agent.id} agent={agent} run={state} t={t} waitsFor={agent.after.map((id) => titles.get(id)).filter((title): title is string => !!title)} />
@@ -283,12 +330,37 @@ export default function TeamRunCard({ run, running = false, waiting = false, bus
                     {t('studio_team.tier_missing', 'The tier set for the agents ({tier}) cannot be used here, so they work on your tier.', { tier: tierMissing })}
                 </p>
             ) : null}
-            {live ? <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">{t('studio_team.card_running', 'The agents are at work. Stop ends the run: finished parts stay, unfinished parts are left as they were.')}</p> : null}
-            {planId && waiting && onStartPlan && onChangePlan ? (
-                <WaitingPlan agents={builders} disabled={busy} onStart={() => onStartPlan(planId)} onChange={onChangePlan} t={t} />
-            ) : null}
             <Checks checks={run.checks} t={t} />
+            <RunDetails run={run} t={t} />
+        </details>
+    );
+}
+
+function unclearPlan(run: TeamRunView) {
+    return containsSource(run.plan) || run.agents.some(agent => containsSource(agent.title) || agent.screens.some(containsSource));
+}
+
+function TeamApproval({ run, waiting, busy = false, onStartPlan, onChangePlan }: TeamRunCardProps) {
+    const { t } = useTranslation();
+    const id = run.awaiting;
+    if (!id || !waiting || !onStartPlan || !onChangePlan) return null;
+    const builders = run.agents.filter(agent => agent.kind !== 'coordinator').length;
+    return <WaitingPlan agents={builders} disabled={busy} onStart={() => onStartPlan(id)} onChange={onChangePlan} t={t} />;
+}
+
+export default function TeamRunCard(props: TeamRunCardProps) {
+    const { run, running = false, waiting = false, busy = false, onChangePlan } = props;
+    const { t } = useTranslation();
+    if (waiting && onChangePlan && unclearPlan(run)) return <ApprovalNotice disabled={busy} discuss={onChangePlan} />;
+    const live = running && !run.result && !run.awaiting;
+    const plan = assistantText(run.plan);
+    return (
+        <div className="w-full space-y-1.5 text-[13px] leading-5 text-[var(--text-secondary)]" data-testid="team-run-card">
+            {plan && !run.result && <p data-testid="team-plan">{plan}</p>}
             <Result run={run} t={t} />
+            <TeamStatus run={run} live={live} t={t} />
+            <TeamDetails run={run} t={t} live={live} waiting={waiting} plan={plan} />
+            <TeamApproval {...props} />
         </div>
     );
 }
