@@ -15,12 +15,17 @@ type Doc = Record<string, unknown>;
  * (server: core/privacy/toolPiiExemptions.mts). appId → category ids.
  */
 export type AppExemptions = Record<string, string[]>;
+export interface AppPiiPolicy {
+    scanEnabled: boolean;
+    blockCategories: string[];
+}
 
 /** One tool class: what it holds back, and the per-app exceptions to that. */
 export interface ToolClassPolicy {
     blockCategories: string[];
     /** Absent on a class the page did not load from a document (a test, the own-data bench). */
     appExemptions?: AppExemptions;
+    appPolicies?: Record<string, AppPiiPolicy>;
 }
 
 export interface ToolPiiPolicy {
@@ -38,8 +43,20 @@ function normaliseAppExemptions(v: unknown): AppExemptions {
     return out;
 }
 
+function normaliseToolClass(cls: ToolClassPolicy | undefined, keep: (id: unknown) => id is string): ToolClassPolicy {
+    const appPolicies = Object.fromEntries(Object.entries(cls?.appPolicies ?? {})
+        .filter(([, rule]) => typeof rule?.scanEnabled === 'boolean' && Array.isArray(rule.blockCategories))
+        .map(([id, rule]) => [id, { ...rule, blockCategories: rule.blockCategories.filter(keep) }]));
+    return {
+        blockCategories: asList(cls?.blockCategories).filter(keep),
+        appExemptions: normaliseAppExemptions(cls?.appExemptions),
+        appPolicies,
+    };
+}
+
 export interface ShieldFields {
     enabled: boolean;
+    scanChatModel: boolean;
     euModeEnabled: boolean;
     webSearchGuard: boolean;
     disableSearchOnUpload: boolean;
@@ -96,6 +113,7 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
     return {
         enabled: !!data.enabled,
         euModeEnabled: !!data.euModeEnabled,
+        scanChatModel: data.scanChatModel !== false,
         webSearchGuard: !!data.webSearchGuardEnabled,
         disableSearchOnUpload: !!data.disableSearchOnUpload,
         monitorIntegrations: !!data.monitorIntegrations,
@@ -116,8 +134,8 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
         // the server means "keep the stored ones", for clients that do not
         // know them).
         toolPiiPolicy: {
-            external: { blockCategories: asList(tpp.external?.blockCategories).filter(keep), appExemptions: normaliseAppExemptions(tpp.external?.appExemptions) },
-            internal: { blockCategories: asList(tpp.internal?.blockCategories).filter(keep), appExemptions: normaliseAppExemptions(tpp.internal?.appExemptions) },
+            external: normaliseToolClass(tpp.external, keep),
+            internal: normaliseToolClass(tpp.internal, keep),
         },
         piiCategories: asList(data.piiDetectionCategories).filter(keep),
         piiConfidenceThreshold: typeof data.piiDetectionConfidenceThreshold === 'number' ? data.piiDetectionConfidenceThreshold : 0.7,
@@ -163,6 +181,7 @@ export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
     const payload: Doc = {
         ...base,
         enabled: f.enabled,
+        scanChatModel: f.scanChatModel,
         euModeEnabled: f.euModeEnabled,
         webSearchGuardEnabled: f.webSearchGuard,
         disableSearchOnUpload: f.disableSearchOnUpload,

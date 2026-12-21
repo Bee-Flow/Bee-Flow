@@ -13,15 +13,18 @@ import type { ChecksFields, TranslateFn } from './checksTypes';
  * it once the check is on.
  */
 export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: boolean; t: TranslateFn }) {
+    const active = f.scanChatModel && f.dlpEnabled;
     return (
         <ToggleCard
             title={t('admin.shield_dlp_preflight', 'One last check before an outside AI')}
-            description={t('shield_checks.dlp_desc', 'Just before a message goes to an outside AI, it is checked once more for personal data and handled the way you choose.')}
-            checked={f.dlpEnabled}
+            description={f.scanChatModel
+                ? t('shield_checks.dlp_desc', 'Just before a message goes to an outside AI, it is checked once more for personal data and handled the way you choose.')
+                : t('shield_checks.scan_chat_model_off', 'Scanning messages and uploads sent to AI is off.')}
+            checked={active}
             onChange={f.setDlpEnabled}
-            disabled={readOnly}
+            disabled={readOnly || !f.scanChatModel}
         >
-            {f.dlpEnabled && (
+            {active && (
                 <div className="flex flex-col gap-3">
                     <ChoiceCards
                         appearance="radio"

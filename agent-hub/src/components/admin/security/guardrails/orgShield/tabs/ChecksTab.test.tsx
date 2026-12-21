@@ -25,6 +25,7 @@ const t = (key: string, fallbackOrParams?: string | Params, paramsArg?: Params):
 
 function fields(over: Partial<ChecksFields> = {}): ChecksFields {
     return {
+        scanChatModel: true, setScanChatModel: vi.fn(),
         // One of the org's own types: not a "kind" in the strip's n of 21.
         piiCategories: ['Email', 'PhoneNumber', 'cdt_0123456789'],
         piiAction: 'tokenize', setPiiAction: vi.fn(),
@@ -75,7 +76,7 @@ function setup({ step = 'processing', f = {}, licence = {}, env = {}, ev = null 
 describe('ChecksTab — one step per pane', () => {
     it('step 3 shows the every-message card alone, numbered as on the strip', () => {
         setup({ step: 'processing' });
-        expect(screen.getByRole('region', { name: 'On every message' })).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Checks before sending to AI' })).toBeInTheDocument();
         expect(screen.getByText('When we find personal data')).toBeInTheDocument();
         expect(screen.queryByRole('region', { name: 'Before it leaves your organisation' })).toBeNull();
         expect(screen.queryByText('One last check before an outside AI')).toBeNull();
@@ -86,7 +87,7 @@ describe('ChecksTab — one step per pane', () => {
         setup({ step: 'outbound' });
         expect(screen.getByRole('region', { name: 'Before it leaves your organisation' })).toBeInTheDocument();
         expect(screen.getByText('One last check before an outside AI')).toBeInTheDocument();
-        expect(screen.queryByRole('region', { name: 'On every message' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Checks before sending to AI' })).toBeNull();
         expect(screen.queryByText('When we find personal data')).toBeNull();
         expect(screen.getByText('4')).toBeInTheDocument();
     });

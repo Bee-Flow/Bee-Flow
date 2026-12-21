@@ -145,8 +145,7 @@ function applyPiiTokens(g, piiResult) {
 async function detectPii(g, existingTokenMap) {
     const { messages, orgShield, userId, send, chatSignal } = g;
     const { validateInputForPii } = require('../../../core/privacy/piiDetection');
-    // The org Privacy Shield's master `enabled` flag is the only switch
-    // needed: detectPii() calls the PII Guard service.
+    // The model scan opt-out is handled by runPiiGate before reaching here.
     const orgPiiEnabled = !!orgShield?.enabled;
     // Shape only: never a slice of the message, which is what the shield is
     // about to protect.
@@ -222,13 +221,13 @@ function handlePiiError(g, piiError) {
  */
 async function runPiiGate(g) {
     const { convId, orgShield, shieldSource } = g;
-    const dlpWillHandleHere = !!(orgShield?.enabled && orgShield?.dlpEnabled);
-    if (dlpWillHandleHere) {
-        log.info('[DirectChat] DLP enabled — deferring PII handling to pre-flight DLP gate');
-    }
-    // Diagnostic on every turn, so support can correlate to a convId.
-    log.info(`[DirectChat] PII gate: convId=${convId} shield=${orgShield ? 'present' : 'NULL'} source=${shieldSource} enabled=${orgShield?.enabled} action=${orgShield?.piiDetectionAction || 'default'} dlpWillHandleHere=${dlpWillHandleHere}`);
     const existingTokenMap = await hydrateTokenMap(convId);
+    if (orgShield?.scanChatModel === false) {
+        if (g.chatSignal) g.chatSignal.pii.status = 'disabled';
+        return {};
+    }
+    const dlpWillHandleHere = !!(orgShield?.enabled && orgShield?.dlpEnabled);
+    log.info(`[DirectChat] PII gate: convId=${convId} source=${shieldSource} enabled=${orgShield?.enabled} action=${orgShield?.piiDetectionAction || 'default'} dlpWillHandleHere=${dlpWillHandleHere}`);
     if (dlpWillHandleHere) return {};
     try {
         const piiResult = await detectPii(g, existingTokenMap);

@@ -89,12 +89,9 @@ async function shieldIncomingMessages({ messages, agent, userId, userAuth, conve
     // back to that user's personal Privacy Shield so PII detection still runs
     // (agent-path twin of BFSF-290).
     const orgShield = await resolveShieldFor({ orgId: agent.organization_id, userId });
-    // PII gate: the shield's master `enabled` flag is the only switch.
-    // detectPii() in piiDetection.js routes between the in-process
-    // Transformers.js detector and the optional GLiNER guard service.
     const orgPiiEnabled = !!orgShield?.enabled;
     const existingTokenMap = conversation?.id ? await dlpRunner.getConversationTokenMapAsync(conversation.id) : null;
-    if (aiConfigForPii?.piiDetectionEnabled || orgPiiEnabled) {
+    if (orgShield?.scanChatModel !== false && (aiConfigForPii?.piiDetectionEnabled || orgPiiEnabled)) {
         try {
             const piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, userAuth?.piiActionOverride || null, existingTokenMap, { vaultUserId: userAuth?.userId || null });
 

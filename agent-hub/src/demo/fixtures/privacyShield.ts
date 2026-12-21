@@ -166,6 +166,13 @@ export const ROUTES = {
     'GET /api/org-privacy-shield/user/guard-status': () => ({ configured: true, reachable: true }),
 
     'GET /api/org-privacy-shield/:orgId': ({ state }: Ctx) => state.shield,
+    'GET /api/org-privacy-shield/:orgId/app-exemption-apps': () => ({ apps: [
+        { id: 'agent-search', label: 'Web Search', classes: ['external'] },
+        { id: 'fireflies', label: 'Fireflies.ai', classes: ['external'] },
+        { id: 'nmbrs', label: 'NMBRS', classes: ['external'] },
+        { id: 'scaleway-billing', label: 'Scaleway Billing', classes: ['external'] },
+        { id: 'nextcloud-files', label: 'Nextcloud Files', classes: ['internal'] },
+    ] }),
 
     // The "Your own data" test bench, answered in the browser.
     ...OWN_DATA_ROUTES,

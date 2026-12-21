@@ -123,6 +123,18 @@ test('guardrail rows: regex, PII block, PII monitor; read_url guard text', async
     ]);
 });
 
+test('turning scans off for web search bypasses legacy PII checks and preserves metadata logging', async () => {
+    const orgShield = { enabled: true, toolPiiPolicy: { external: {
+        blockCategories: ['Email'],
+        appPolicies: { 'agent-search': { scanEnabled: false, blockCategories: ['Email'] } },
+    } } };
+    const { ctx } = mkCtx({ orgShield, webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['Email'] });
+    await executeDirectChatToolCall(call('agent_search', { query: 'example@example.test' }), ctx);
+    assert.strictEqual(h.dispatch.length, 1);
+    assert.deepStrictEqual(h.guard, []);
+    assert.strictEqual(h.egress[0].skipPiiScan, true);
+});
+
 test('the first browse_web call of a turn is not dispatched and leaves no step; the ask of a later round runs', async () => {
     const { newBrowseAsk, roundEnded, BROWSER_NOT_STARTED_NOTE } = require('./browseAskTwice.mts');
     const browseAsk = newBrowseAsk();

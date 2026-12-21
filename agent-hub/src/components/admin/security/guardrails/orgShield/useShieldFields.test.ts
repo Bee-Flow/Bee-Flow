@@ -23,8 +23,8 @@ describe('per-app exceptions in the form', () => {
         expect(f.toolPiiPolicy.external.appExemptions).toEqual({ outlook: ['Person', 'Email'] });
         expect(f.toolPiiPolicy.internal.appExemptions).toEqual({});
         expect(buildPayload(DOC, f).toolPiiPolicy).toEqual({
-            external: { blockCategories: ['Person', 'Email'], appExemptions: { outlook: ['Person', 'Email'] } },
-            internal: { blockCategories: [], appExemptions: {} },
+            external: { blockCategories: ['Person', 'Email'], appExemptions: { outlook: ['Person', 'Email'] }, appPolicies: {} },
+            internal: { blockCategories: [], appExemptions: {}, appPolicies: {} },
         });
     });
 
@@ -37,6 +37,7 @@ describe('per-app exceptions in the form', () => {
         expect(result.current.values.toolPiiPolicy.external).toEqual({
             blockCategories: ['Person', 'InternationalBankingAccountNumber'],
             appExemptions: { outlook: ['Person'] },
+            appPolicies: {},
         });
     });
 

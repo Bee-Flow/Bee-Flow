@@ -5,11 +5,14 @@
  */
 
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { ShieldFields } from '../../orgShieldDoc';
+import type { ShieldFields, ToolPiiPolicy } from '../../orgShieldDoc';
 
 type Setter<T> = (next: T) => void;
 
 export interface ChecksFields {
+    toolPiiPolicy?: ToolPiiPolicy;
+    scanChatModel: boolean;
+    setScanChatModel: Setter<boolean>;
     piiCategories?: string[];
     piiAction: string;
     setPiiAction: Setter<string>;

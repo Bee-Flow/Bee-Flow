@@ -92,7 +92,7 @@ async function runTurnPreflight({
     /** @type {Awaited<ReturnType<typeof runAgentDlpPreflight>> | null} */
     let dlp = null;
     const _recordSignal = () => recordChatSignal({ userId, messageMetadata, agent, config, dlpShield, dlp, piiReport: guardrailsResult?.piiReport || null });
-    if (dlpShield?.dlpEnabled) {
+    if (dlpShield?.dlpEnabled && dlpShield.scanChatModel !== false) {
         dlp = await runAgentDlpPreflight({ messages, dlpShield, agent, agentId, conversation, userId, modelToUse, messageMetadata, config, onEvent }, STEP_DEPS);
         if (dlp.blocked) {
             // Agent path aborts the turn by throwing; the caller turns it into a

@@ -223,6 +223,7 @@ test('T2 PII guard blocks agent_search when enabled', async () => {
     const { ctx, events } = mkCtx({
         webSearchGuardPiiCategories: ['Person', 'Email'],
         webSearchGuardEnabled: true,
+        orgShield: { enabled: true, scanChatModel: false },
     });
     const out = await executeDirectChatToolCall(mkToolCall('agent_search', { query: 'find a@b.c' }), ctx);
 
@@ -684,9 +685,9 @@ const emailDetector = () => async (text, categories) => {
     return { hasPii: true, entities: [{ text: SYNTH_EMAIL, category: 'Email', label: 'Email Address', offset: i, length: SYNTH_EMAIL.length }] };
 };
 
-test('BFSF-354 an own-server block category in the arguments refuses the tool', async () => {
+test('BFSF-354 an own-server block category still refuses an app call with model scanning off', async () => {
     toolPiiGate._deps.detectPii = emailDetector();
-    const { ctx, events } = mkCtx({ orgShield: OWN_SERVER_EMAIL });
+    const { ctx, events } = mkCtx({ orgShield: { ...OWN_SERVER_EMAIL, scanChatModel: false } });
     const out = await executeDirectChatToolCall(mkToolCall('notebook_read', { note: `mail ${SYNTH_EMAIL}` }), ctx);
 
     assert.strictEqual(dispatcher.calls.length, 0, 'a refused tool must not be dispatched');
