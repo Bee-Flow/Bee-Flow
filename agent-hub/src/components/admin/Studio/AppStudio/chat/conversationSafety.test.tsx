@@ -17,6 +17,12 @@ describe('the visible conversation', () => {
         const label = (text: string) => taskLabel(text, 0, (_key, fallback) => String(fallback));
         expect(label('Build MoodSelector component with four mood choices')).toBe('Set up the interactive part');
         expect(label('Use the React hook')).toBe('Set up the interactive part');
+        expect(label('Adjust CSS modules')).toBe('Set up the interactive part');
+        expect(label('Check the CSS module')).toBe('Try the controls in Preview');
+        expect(label('Check the price of a reactor')).toBe('Check the price of a reactor');
+        expect(label('Finalise!')).toBe('Review the draft');
+        expect(label('app_finalize')).toBe('Review the draft');
+        expect(label('A'.repeat(513))).toBe('Step {n}');
         expect(label('Test MoodSelector with render and journey')).toBe('Try the controls in Preview');
         expect(label('Verify the mobile viewport')).toBe('Try the controls in Preview');
         expect(label('Test selecting and clearing an option')).toBe('Test selecting and clearing an option');

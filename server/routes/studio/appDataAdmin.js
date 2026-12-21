@@ -179,6 +179,27 @@ function rowFilterCheck(model) {
 }
 
 /**
+ * Report the effect of saving without writing anything. Rule previews can
+ * include record data, so only the owner may request them.
+ * @param {import('express').Response} res
+ * @param {{ id: string, userId: string }} app
+ * @param {Record<string, unknown>} model
+ * @param {{ onUnconvertible: 'clear' | 'refuse', includeRules: boolean }} options
+ */
+async function previewSchema(res, app, model, { onUnconvertible, includeRules }) {
+    const preview = await studioAppDataStore.previewDataModelChange(app.id, app.userId, model, { onUnconvertible });
+    if (!preview.ok) return res.status(422).json({ error: 'Data model failed validation', errors: preview.errors || [] });
+    if (preview.report && preview.report.unsupported.length) {
+        migrationRefusal(res, { conversionUnsupported: true, conversions: preview.report.unsupported });
+        return;
+    }
+    const rulePreview = includeRules
+        ? await previewRuleChanges(app, model, studioAppDataStore.getDataModel)
+        : undefined;
+    return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report, rulePreview });
+}
+
+/**
  * @param {import('express').Request<{ id: string }>} req
  * @param {import('express').Response} res
  */
@@ -215,19 +236,9 @@ async function putSchema(req, res) {
         if (moved === ANSWERED) return;
 
         const onUnconvertible = body.onUnconvertible === 'clear' ? 'clear' : 'refuse';
-        // A dry run answers what the save would do to the rows; nothing is written.
         if (!moved && body.dryRun === true) {
-            const preview = await studioAppDataStore.previewDataModelChange(app.id, app.userId, model, { onUnconvertible });
-            if (!preview.ok) return res.status(422).json({ error: 'Data model failed validation', errors: preview.errors || [] });
-            // The dry run answers what the save would: a type change it cannot convert is refused.
-            if (preview.report && preview.report.unsupported.length) {
-                migrationRefusal(res, { conversionUnsupported: true, conversions: preview.report.unsupported });
-                return;
-            }
-            const rulePreview = body.model.businessRules && sessionUser(req).id === app.userId
-                ? await previewRuleChanges(app, model, studioAppDataStore.getDataModel)
-                : undefined;
-            return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report, rulePreview });
+            const includeRules = !!body.model.businessRules && sessionUser(req).id === app.userId;
+            return await previewSchema(res, app, model, { onUnconvertible, includeRules });
         }
         const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion : null;
         const goLive = { acks: body.goLiveAcks || [], reasons: body.removedNameReasons || [], actorId: sessionUser(req).id };

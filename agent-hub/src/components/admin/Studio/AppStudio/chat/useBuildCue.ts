@@ -135,18 +135,43 @@ export function useBuildCue({
     return { waitingForFirstToken };
 }
 
-/** Model checklist lines can name an internal module even without a file
- * path. Keep the checklist in the same vocabulary as the visual editor. */
+const technicalWords = new Set([
+    'react', 'tsx', 'jsx', 'typescript', 'hook', 'hooks', 'render', 'rendering', 'assertion', 'assertions', 'viewport',
+]);
+const checkWords = new Set(['test', 'verify', 'check', 'preview', 'journey', 'controleer', 'testen']);
+const setupWords = new Set(['component', 'build', 'wire', 'implement', 'refactor']);
+
+function namedPart(word: string) {
+    if (word.length < 3 || word[0] < 'A' || word[0] > 'Z') return false;
+    for (let i = 1; i < word.length; i++) {
+        const c = word[i];
+        if (c < 'a' || c > 'z') return i > 1 && c >= 'A' && c <= 'Z';
+    }
+    return false;
+}
+
+function isTechnical(word: string, index: number, words: string[]) {
+    return technicalWords.has(word) || (words[index - 1] === 'css' && (word === 'module' || word === 'modules'));
+}
+
+/** Only short checklist labels belong on the canvas. Match complete words
+ * so ordinary instructions such as “Preview the customer list” stay intact. */
 export function taskLabel(value: unknown, index: number, t: TranslateFn) {
-    const line = plainLine(value);
+    const raw = typeof value === 'string' && value.length <= 512 ? value.trim() : '';
+    const action = raw.endsWith('.') || raw.endsWith('!') ? raw.slice(0, -1) : raw;
+    if (['finalize', 'finalise', 'app_finalize'].includes(action.toLowerCase())) {
+        return t('studio_conversation.check_draft', 'Review the draft');
+    }
+    const line = plainLine(raw);
     if (!line) return t('studio_conversation.canvas_step', 'Step {n}', { n: index + 1 });
-    if (/^(?:finali[sz]e|app_finalize)[.!]?$/i.test(line)) return t('studio_conversation.check_draft', 'Review the draft');
-    const technical = /\b(?:React|TSX|JSX|TypeScript|hooks?|CSS modules?|render(?:ing)?|assertions?|viewport)\b/i.test(line);
-    const namedPart = /\b[A-Z][a-z]+[A-Z]\w*/.test(line);
-    if ((technical || namedPart) && /\b(?:test|verify|check|preview|journey|controleer|testen)\b/i.test(line)) {
+    const tokens = line.split(/\W+/);
+    const words = tokens.map(word => word.toLowerCase());
+    const technical = words.some(isTechnical);
+    const named = tokens.some(namedPart);
+    if ((technical || named) && words.some(word => checkWords.has(word))) {
         return t('studio_conversation.try_part', 'Try the controls in Preview');
     }
-    if (technical || (namedPart && /\b(?:component|build|wire|implement|refactor)\b/i.test(line))) {
+    if (technical || (named && words.some(word => setupWords.has(word)))) {
         return t('studio_conversation.prepare_part', 'Set up the interactive part');
     }
     return line;
