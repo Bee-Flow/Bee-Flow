@@ -19,6 +19,8 @@ export interface TeamAgentRow {
     state: TeamAgentState;
     /** What it is doing now: the label of its last step. */
     activity: string | null;
+    /** Live only. Never copy a tool's arguments, results or provider data. */
+    activityStep?: { name: string; ok: boolean };
     steps: number;
     /** The parts of the app its work changed. */
     parts: number;
@@ -103,6 +105,12 @@ function oneOf<T extends string>(value: unknown, allowed: readonly string[], fal
 /** The names an event carries, else the ones the row had (the plan gives them once; later events leave them out). */
 const namesOr = (raw: unknown, before: string[] | undefined): string[] => (Array.isArray(raw) ? names(raw) : before ?? []);
 
+function readActivity(step: unknown): Pick<TeamAgentRow, 'activityStep'> {
+    if (!isObj(step) || typeof step.ok !== 'boolean' || typeof step.name !== 'string'
+        || !/^app_[a-z0-9_]{1,90}$/.test(step.name)) return {};
+    return { activityStep: { name: step.name, ok: step.ok } };
+}
+
 /** The tier fields of a row event; a field the event leaves out keeps what the row had. */
 function readTiers(raw: Record<string, unknown>, before?: TeamAgentRow): Pick<TeamAgentRow, 'tier' | 'tierMissing'> {
     const field = (name: 'tier' | 'tierMissing'): string | null => (name in raw ? text(raw[name]) || null : before ? before[name] : null);
@@ -118,6 +126,7 @@ function readAgent(raw: unknown, before?: TeamAgentRow): TeamAgentRow | null {
         state: oneOf<TeamAgentState>(raw.state, STATES, before?.state ?? 'waiting'),
         title: text(raw.title) || before?.title || text(raw.id),
         activity: text(raw.activity) || null,
+        ...readActivity(raw.activityStep),
         steps: count(raw.steps),
         parts: count(raw.parts),
         error: readMsg(raw.error),

@@ -41,7 +41,7 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
             sse('round_start', { iter: 0, modelId: 'gemma-4-26b-a4b', promptChars: 90000, effort: 'none', local: true, providerType: 'llamacpp' }),
             sse('prompt_progress', { iter: 0, total: 24000, cache: 20000, processed: 12000, timeMs: 800 }),
             sse('thinking_start', { partId: 'p0' }),
-            sse('thinking', { delta: 'hm', partId: 'p0' }),
+            sse('thinking', { delta: 'private reasoning', partId: 'p0' }),
             sse('thinking_stop', { partId: 'p0' }),
             sse('usage', { iter: 0, effort: 'none', prompt_tokens: 24000, completion_tokens: 300, timings: { prompt_n: 4000, prompt_ms: 8000, predicted_n: 300, predicted_ms: 15000 }, totals: { prompt: 24000, completion: 300 }, inputTokens: 24000, outputTokens: 300 }),
             sse('done', { appId: 'app-1', finalized: false }),
@@ -60,6 +60,8 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         expect(turn.providerType).toBe('llamacpp');
         expect(turn.progress).toMatchObject({ total: 24000, cache: 20000, processed: 12000, timeMs: 800 });
         expect(turn.firstEventAt).toBeTypeOf('number');
+        expect(result.current.thinkingParts).toEqual([]);
+        expect(JSON.stringify(result.current.messages)).not.toContain('private reasoning');
         expect(turn.phase).toBe('writing');
         // The engine line: where it runs and how fast it read/wrote this round.
         expect(engine.modelId).toBe('gemma-4-26b-a4b');

@@ -25,6 +25,8 @@ import type { TestOutcome, TestRunRequest, TestsApi, TestsList, TestsRun, TestSu
 import { runBody, testsApi, useAppTests, useRefreshTests, useRunTests } from './testsApi';
 import { currentOutcomes, indexOutcomes, metaLine, outcomeLines, pillOf, runAllSentence, shownStatus, statusWord, storedIssue } from './testsModel';
 import { actionsOfList, testAbout, testErrorText } from './actionWords';
+import AskAiButton from '../inspector/AskAiButton';
+import { useEditorChrome } from '../editor/EditorChromeContext';
 import { useMayDo } from '../collab/buildRights';
 import { useOptionalAppEditor } from '../state/AppEditorContext';
 import { visualComponentName, visualKind } from '../editor/visualIdentity';
@@ -224,15 +226,23 @@ function RunOfTest({ test, outcome }: { test: TestSummary; outcome: TestOutcome 
 
 function TestsEmpty({ canAdd, disabled, onNew }: { canAdd: boolean; disabled: boolean; onNew: () => void }) {
     const { t } = useTranslation();
-    if (!canAdd) {
-        return <EmptyState icon={FlaskConical} title={t('studio_tests.empty_title', 'No tests yet')} message={t('studio_tests.no_actions', 'This app has no actions yet. Add an action first; a test runs one.')} />;
-    }
+    const chrome = useEditorChrome();
+    const ask = chrome?.hasAssistant === false ? undefined : chrome?.askAi;
+    const draft = () => ask?.(t('studio_tests.first_draft', 'Suggest a test for the main task in this app and one for when something goes wrong. Use fictional examples. Explain what each test checks and what the app still needs. Wait for my approval before making changes.'));
+    const controls = canAdd || ask ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+            {canAdd && <Button variant="primary" icon={Plus} onClick={onNew} disabled={disabled}>{t('studio_tests.add', 'New test')}</Button>}
+            {ask && <AskAiButton disabled={disabled} onClick={draft}>{t('studio_tests.first_ai', 'Suggest tests')}</AskAiButton>}
+        </div>
+    ) : undefined;
     return (
         <EmptyState
             icon={FlaskConical}
             title={t('studio_tests.empty_title', 'No tests yet')}
-            message={t('studio_tests.empty_desc', 'A test runs an action in a test copy of the app: it starts from your test data, rows are written only in that copy, nothing is sent, and outside services answer with the mock you give. Save one to keep a check you can repeat.')}
-            action={<Button variant="primary" icon={Plus} onClick={onNew} disabled={disabled}>{t('studio_tests.add', 'New test')}</Button>}
+            message={canAdd
+                ? t('studio_tests.first_choices', 'Check a user journey, a calculation or a permission with repeatable examples. Use test data to keep real records unchanged.')
+                : t('studio_tests.first_missing', 'Start by adding something to check, such as a screen, an action or a calculation. You can then save a test and repeat it after each change.')}
+            action={controls}
         />
     );
 }

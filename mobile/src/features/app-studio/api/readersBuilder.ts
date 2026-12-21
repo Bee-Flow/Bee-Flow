@@ -45,7 +45,8 @@ export function readBuilderSession(raw: unknown): BuilderSession | null {
 type Payload<T extends BuilderEvent['type']> = Omit<Extract<BuilderEvent, { type: T }>, 'type'>;
 type EventReaders = { [T in Exclude<BuilderEvent['type'], 'unknown'>]: (raw: unknown) => Payload<T> };
 
-const partId = { partId: field.strOrNull };
+// Discard private deltas from older servers, including when a proxy replays a stream.
+const retiredEvents = new Set(['thinking_start', 'thinking', 'thinking_stop']);
 
 const readAdded = shapeListOf({ id: field.str(''), type: field.str(''), label: field.strOrNull });
 
@@ -79,9 +80,17 @@ export const BUILDER_EVENT_READERS: EventReaders = {
     }),
     prompt_progress: shapeOf({ iter: field.num(0), total: field.num(0), processed: field.num(0) }),
     tool_draft: shapeOf({ iter: field.num(0), name: field.str(''), items: readRecordList }),
-    thinking_start: shapeOf(partId),
-    thinking: shapeOf({ delta: field.str(''), ...partId }),
-    thinking_stop: shapeOf(partId),
+    context_window: shapeOf({
+        iter: field.num(0),
+        estimatedInput: field.num(0),
+        inputLimit: field.num(0),
+        window: field.num(0),
+        maxOutput: field.num(0),
+        offered: field.num(0),
+        available: field.num(0),
+        removedHistory: field.num(0),
+        removedRounds: field.num(0),
+    }),
     message: shapeOf({ content: field.str('') }),
     tool_call: shapeOf({
         name: field.str(''),
@@ -137,7 +146,7 @@ function isKnown(event: string): event is keyof EventReaders {
 
 /** One SSE frame → a typed builder event. `ping` and the like read as `unknown`. */
 export function readBuilderEvent(event: string, data: unknown): BuilderEvent {
-    if (!isKnown(event)) return { type: 'unknown', event, data };
+    if (!isKnown(event)) return { type: 'unknown', event, data: retiredEvents.has(event) ? null : data };
     const reader = BUILDER_EVENT_READERS[event] as (raw: unknown) => object;
     return { type: event, ...reader(data) } as BuilderEvent;
 }

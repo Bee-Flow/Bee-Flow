@@ -210,9 +210,9 @@ export class TeamRun {
         return row;
     }
 
-    emit(row: AgentRow, patch: Partial<AgentRow> = {}): void {
+    emit(row: AgentRow, patch: Partial<AgentRow> = {}, activityStep?: { name: string; ok: boolean }): void {
         Object.assign(row, patch);
-        this.input.send('team_agent', { ...row });
+        this.input.send('team_agent', { ...row, ...(activityStep ? { activityStep } : {}) });
     }
 
     snapshot(result: TeamSummary | null = null): TeamSnapshot {
@@ -249,7 +249,11 @@ export class TeamRun {
     private noteStep(row: AgentRow, data: Obj, saved?: Set<string>): void {
         if (typeof data.result === 'string' && data.result.includes('"waitsForOwner"')) this.waitsForOwner += 1;
         if (saved && data.ok !== false && TEST_SAVES.has(String(data.name))) saved.add(savedTestName(data.arguments));
-        this.emit(row, { steps: row.steps + 1, activity: typeof data.label === 'string' ? data.label : row.activity });
+        // Share the verb and outcome for translation, never the specialist's
+        // arguments or results. The legacy label still works on older clients.
+        const step = typeof data.name === 'string' && /^app_[a-z0-9_]{1,90}$/.test(data.name)
+            ? { name: data.name, ok: data.ok !== false } : undefined;
+        this.emit(row, { steps: row.steps + 1, activity: typeof data.label === 'string' ? data.label : row.activity }, step);
     }
 
     private noteUsage(loopKey: string, data: Obj, modelId: string, row: AgentRow): void {

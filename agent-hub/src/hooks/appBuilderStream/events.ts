@@ -1,4 +1,4 @@
-import type { BuilderMessage, BuilderStreamData, BuilderTodo, ThinkingPart } from '../builderStream';
+import type { BuilderStreamData, BuilderTodo } from '../builderStream';
 import { rateOf } from '../builderStream';
 import type { AppBuilderEventCtx } from './types';
 import { cleanReviewQuestions } from './session';
@@ -131,47 +131,10 @@ function onThinkingSummary(ctx: AppBuilderEventCtx, data: BuilderStreamData): vo
     });
 }
 
-function freshThinkingPart(parts: ThinkingPart[]): ThinkingPart {
-    return { id: `t${parts.length}`, text: '', startedAt: Date.now(), endedAt: null };
-}
-
-// The message with its reasoning parts replaced, still streaming.
-function withThinkingParts(m: BuilderMessage, parts: ThinkingPart[]): BuilderMessage {
-    return { ...m, thinkingParts: parts, isStreaming: true, thinkingStartedAt: m.thinkingStartedAt || Date.now() };
-}
-
-function onThinkingStart(ctx: AppBuilderEventCtx): void {
+// Older servers can still send raw provider deltas. They signal that the
+// request is alive, but their text must never enter the Studio transcript.
+function onLegacyProgress(ctx: AppBuilderEventCtx): void {
     ctx.markFirstEvent();
-    ctx.patchAssistant((m) => {
-        const parts = Array.isArray(m.thinkingParts) ? [...m.thinkingParts] : [];
-        parts.push(freshThinkingPart(parts));
-        return withThinkingParts(m, parts);
-    });
-}
-
-function onThinking(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
-    ctx.markFirstEvent();
-    ctx.patchAssistant((m) => {
-        const parts = Array.isArray(m.thinkingParts) ? [...m.thinkingParts] : [];
-        let part = null;
-        for (let i = parts.length - 1; i >= 0; i--) {
-            if (!parts[i].endedAt) { part = { ...parts[i] }; parts[i] = part; break; }
-        }
-        if (!part) {
-            part = freshThinkingPart(parts);
-            parts.push(part);
-        }
-        part.text = (part.text || '') + (data.delta || '');
-        return withThinkingParts(m, parts);
-    });
-}
-
-function onThinkingStop(ctx: AppBuilderEventCtx): void {
-    ctx.patchAssistant((m) => {
-        const parts = (Array.isArray(m.thinkingParts) ? m.thinkingParts : [])
-            .map((p) => (p.endedAt ? p : { ...p, endedAt: Date.now() }));
-        return { ...m, thinkingParts: parts, thinkingEndedAt: Date.now() };
-    });
 }
 
 // On the assistant message it belongs to — one typed activity timeline per
@@ -351,9 +314,9 @@ const HANDLERS: Record<string, Handler> = {
     tool_draft: onToolDraft,
     message: onMessage,
     thinking_summary: onThinkingSummary,
-    thinking_start: onThinkingStart,
-    thinking: onThinking,
-    thinking_stop: onThinkingStop,
+    thinking_start: onLegacyProgress,
+    thinking: onLegacyProgress,
+    thinking_stop: onLegacyProgress,
     tool_call: onToolCall,
     proposal_status: onProposalStatus,
     draft: onDraft,

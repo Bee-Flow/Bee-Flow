@@ -4,11 +4,15 @@ title: Tests of an app
 
 # Tests of an app
 
-A test runs one action of your app with an input you choose and checks what came out. You can run
-it again after every change, so you see at once when a change breaks something that worked. A test
-never reaches outside Bee Flow and never touches the app itself: it runs in a **test copy** of the
-app with its own **test data**, nothing is sent, and a step that would ask an outside service
-answers with the reply you give it.
+A saved test checks an outcome you care about. It can cover an action, a screen, a component,
+a calculation or a permission. Run it again after a change to find out what still works.
+Action tests run in a **test copy** with their own **test data**. They leave live records alone.
+A step that would contact an outside service uses the example reply you give it.
+
+In an empty test list, choose **Suggest tests** to prepare a request for the assistant.
+Edit the request before sending. It asks for a typical task and a case where something goes
+wrong. You can also choose **New test** as soon as the app has something to check. A team
+reports when saved tests did not run, even if its other checks passed.
 
 You find the tests in the **Tests** view of the editor (the segment after Roles). A dot next to the
 save status shows how they stand: red when a test fails, green when every test passes, hollow when

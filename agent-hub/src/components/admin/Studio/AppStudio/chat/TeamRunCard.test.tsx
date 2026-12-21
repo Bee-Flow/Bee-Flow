@@ -11,8 +11,7 @@ import type { TeamRunView } from '@/hooks/appBuilderStream/team';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
 
 // The card of a team run in the assistant's transcript (the plan, a row per agent, the checks of
-// the whole app, the summary, and the start of a plan that waits), and "Team" in the composer's
-// picker of the depths.
+// the whole app, the summary, and the start of a plan that waits), and the independent Team choice.
 
 const build = (events: Array<[string, unknown]>): TeamRunView => {
     let run: TeamRunView | null = null;
@@ -40,6 +39,22 @@ const rowOf = (title: string): HTMLElement => {
 };
 
 describe('TeamRunCard', () => {
+    it('uses the translated verb for a team step and never shows a refused edit as complete', () => {
+        const run = (ok: boolean) => build([...AT_WORK, ['team_agent', {
+            id: 'build_orders', state: 'working', steps: 4, activity: 'Legacy English label',
+            activityStep: { name: 'app_add_components', ok, arguments: 'private value' },
+        }]]);
+        const working = run(true);
+        expect(working.agents.find(a => a.id === 'build_orders')?.activityStep)
+            .toEqual({ name: 'app_add_components', ok: true });
+        const { rerender } = render(<TeamRunCard run={working} running />);
+        expect(within(rowOf('Bestellingen')).getByText('Added components')).toBeTruthy();
+        expect(screen.queryByText('Legacy English label')).toBeNull();
+        rerender(<TeamRunCard run={run(false)} running />);
+        expect(within(rowOf('Bestellingen')).getByText('Not applied')).toBeTruthy();
+        expect(screen.queryByText('Added components')).toBeNull();
+    });
+
     it('shows the coordinator\'s plan and a row per agent: what it builds, what it waits for, what it is doing and its state', async () => {
         render(<TeamRunCard run={build(AT_WORK)} running />);
         expect(screen.getByTestId('team-plan').textContent).toBe('Two agents build the shop.');

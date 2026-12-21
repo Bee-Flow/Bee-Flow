@@ -140,7 +140,12 @@ test('three agents build their own screen at the same moment, and all three land
 
     const plan = res.events.find((e) => e.event === 'team_plan').data;
     assert.deepEqual(plan.agents.map((a) => a.title), ['Orders', 'Customers', 'Reports']);
-    const last = new Map(res.events.filter((e) => e.event === 'team_agent').map((e) => [e.data.id, e.data]));
+    const activityRows = res.events.filter((e) => e.event === 'team_agent').map(e => e.data);
+    const step = activityRows.find(row => row.activityStep?.name === 'app_add_components' && row.title === 'Orders');
+    assert.deepEqual(step?.activityStep, { name: 'app_add_components', ok: true });
+    assert.equal(step.arguments, undefined);
+    assert.equal(step.result, undefined);
+    const last = new Map(activityRows.map(row => [row.id, row]));
     assert.deepEqual([...last.values()].map((r) => r.state), ['done', 'done', 'done', 'done'], 'the coordinator and its three agents are done');
     const summary = res.events.find((e) => e.event === 'team_summary').data;
     assert.equal(summary.agents, 3);
@@ -156,7 +161,8 @@ test('three agents build their own screen at the same moment, and all three land
     assert.equal(reply.teamRun.agents.length, 4);
     assert.match(reply.content, /Three agents are building the shop\./);
     assert.match(reply.content, /Agents that worked on this: 3\. Finished: 3\./, 'the summary is in the saved reply, in the person\'s language');
-    assert.match(reply.content, /The checks of the whole app passed\./);
+    assert.match(reply.content, /The checks that ran passed\./);
+    assert.match(reply.content, /No saved tests ran\./);
 
     // The cost of the run is read as one roll-up: a usage row per agent, all under the run's id.
     const db = require('../../../db');

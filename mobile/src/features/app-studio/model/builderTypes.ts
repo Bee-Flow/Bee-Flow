@@ -79,9 +79,18 @@ export type BuilderEvent =
     | { type: 'round_start'; iter: number; modelId: string | null; effort: string | null; local: boolean }
     | { type: 'prompt_progress'; iter: number; total: number; processed: number }
     | { type: 'tool_draft'; iter: number; name: string; items: OpenRecord[] }
-    | { type: 'thinking_start'; partId: string | null }
-    | { type: 'thinking'; delta: string; partId: string | null }
-    | { type: 'thinking_stop'; partId: string | null }
+    | {
+          type: 'context_window';
+          iter: number;
+          estimatedInput: number;
+          inputLimit: number;
+          window: number;
+          maxOutput: number;
+          offered: number;
+          available: number;
+          removedHistory: number;
+          removedRounds: number;
+      }
     | { type: 'message'; content: string }
     | {
           type: 'tool_call';

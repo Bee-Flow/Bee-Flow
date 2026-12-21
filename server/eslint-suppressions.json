@@ -5083,7 +5083,7 @@
       "count": 3
     },
     "max-depth": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 1
@@ -5131,7 +5131,7 @@
       "count": 3
     },
     "max-depth": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 2

@@ -23,6 +23,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { assistantText, containsSource, plainLine } from './conversationCopy';
 import ApprovalNotice from './ApprovalNotice';
+import { describeAppToolCall, verbFor } from './appToolCallDisplay';
 import { AgentUsage, TeamProgress } from './TeamProgress';
 
 const STATE_WORDS: Readonly<Record<TeamAgentState, { key: string; en: string }>> = {
@@ -136,6 +137,17 @@ function missingTiers(run: TeamRunView): string | null {
     return [...new Set(run.agents.map((agent) => agent.tierMissing).filter((name): name is string => !!name))].join(', ') || null;
 }
 
+function activityLabel(agent: TeamAgentRow, t: TranslateFn) {
+    const step = agent.activityStep;
+    if (!step) return plainLine(agent.activity);
+    // The row never receives arguments, so it cannot infer a rename from
+    // app_set_meta or describe the contents of an unrecognised operation.
+    if (step.ok && (step.name === 'app_set_meta' || !verbFor(step.name))) {
+        return t('studio_team.steps', 'Steps: {count}', { count: agent.steps });
+    }
+    return describeAppToolCall(step, t).title;
+}
+
 function AgentRow({ agent, run, waitsFor, t }: RowProps) {
     const shown = shownState(agent.state, run);
     const mark = STATE_MARKS[shown];
@@ -143,7 +155,7 @@ function AgentRow({ agent, run, waitsFor, t }: RowProps) {
     const kind = KIND_WORDS[agent.kind];
     const spinning = !!mark.spin && run.live;
     const screens = agent.screens.map(plainLine).filter(Boolean);
-    const activity = plainLine(agent.activity);
+    const activity = run.live && shown === 'working' ? activityLabel(agent, t) : '';
     return (
         <li className="studio-agent-row flex items-start gap-2 py-2" data-testid="team-agent-row" data-agent-state={shown}>
             <mark.Icon size={13} aria-hidden="true" className={`mt-0.5 shrink-0 ${mark.tone} ${spinning ? 'animate-spin motion-reduce:animate-none' : ''}`} />
@@ -160,7 +172,7 @@ function AgentRow({ agent, run, waitsFor, t }: RowProps) {
                 {waitsFor.length && UNFINISHED.includes(shown) ? (
                     <div className="text-xs text-[var(--text-tertiary)]">{t('studio_team.waits_for', 'Waits for: {names}', { names: waitsFor.join(', ') })}</div>
                 ) : null}
-                {run.live && agent.state === 'working' && activity ? (
+                {activity ? (
                     <div className="text-xs text-[var(--text-secondary)]">{activity}</div>
                 ) : null}
                 <AgentUsage agent={agent} />
