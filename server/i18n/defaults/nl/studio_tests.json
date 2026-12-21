@@ -76,7 +76,6 @@
     "studio_tests.count_writes": "Gesimuleerde gegevenswijzigingen",
     "studio_tests.delete_failed": "De test kon niet worden verwijderd.",
     "studio_tests.discard_reload": "Mijn wijzigingen verwerpen en de opgeslagen test laden",
-    "studio_tests.elapsed": "{ms} ms",
     "studio_tests.event_create": "Rij toevoegen",
     "studio_tests.event_delete": "Rij verwijderen",
     "studio_tests.event_update": "Rij wijzigen",
@@ -790,6 +789,7 @@
   "sameAsEnglish": [
     "studio_tests.action_described",
     "studio_tests.action_numbered",
+    "studio_tests.elapsed",
     "studio_tests.failure_reason",
     "studio_tests.field_component",
     "studio_tests.field_spec",

@@ -19,7 +19,7 @@ interface Props {
 }
 
 /** Previewing a saved version is read-only; only the separate button writes it as a new version. */
-export function TestRevisions({ currentRevision, revisions, preview, disabled, dirty, saving, onPreview, onSaveAsNew }: Props) {
+function TestRevisions({ currentRevision, revisions, preview, disabled, dirty, saving, onPreview, onSaveAsNew }: Props) {
     const { t, locale } = useTranslation();
     const earlier = revisions.filter((item) => item.revision < currentRevision);
     if (!earlier.length) return null;

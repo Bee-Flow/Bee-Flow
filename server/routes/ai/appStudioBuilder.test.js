@@ -775,44 +775,7 @@ async function buildOnTiers(user, tiers, modelTier) {
     }
 }
 
-test('auto selects the most capable configured model and offers the full allowed menu', async () => {
-    const { model, toolNames, turn } = await buildOnTiers('u-auto1', {
-        fast: { modelId: 'claude-haiku-4-5' },
-        standard: { modelId: 'claude-sonnet-4-6' },
-        thinking: { modelId: 'claude-opus-4-8' },
-        smart: { modelId: 'claude-sonnet-5' },
-    });
-    assert.deepStrictEqual(model, { modelId: 'claude-sonnet-5', tier: 'smart' });
-    assert.ok(toolNames.includes('app_screenshot'));
-    assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'));
-    const { TOOL_SCHEMAS } = require('../../appStudio/builderTools/schemas');
-    const { RECIPE_TOOL_NAMES } = require('../../appStudio/warehouse/recipeMenu.mts');
-    const allowed = TOOL_SCHEMAS.map(tool => tool.function.name).filter(name => !name.startsWith('app_code_') && !RECIPE_TOOL_NAMES.includes(name));
-    assert.deepStrictEqual([...toolNames].sort(), [...allowed, 'app_crop_image', 'app_view_image'].sort());
-    assert.match(turn, /Code components are OFF for this app/);
-});
-
-test('an explicit small tier gets native app editing without screenshots or disabled code tools', async () => {
-    const tiers = { fast: { modelId: 'claude-haiku-4-5' }, smart: { modelId: 'claude-sonnet-5' } };
-    const { model, toolNames, turn } = await buildOnTiers('u-auto2', tiers, 'fast');
-    assert.deepStrictEqual(model, { modelId: 'claude-haiku-4-5', tier: 'fast' });
-    const { APP_CORE_TOOL_NAMES } = require('../../appStudio/builderModelProfiles');
-    const { MEASURE_TOOL_NAMES } = require('../../appStudio/builderPrompt/measuresMenu.mts');
-    const expected = [
-        ...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image',
-        'app_preview_analysis', 'app_add_analysis',
-        'app_get_data_model', 'app_upsert_dataset', 'app_set_variables', 'app_get_action', 'app_update_step',
-        'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_reorder_screens', 'app_dry_run',
-    ];
-    assert.deepStrictEqual([...toolNames].sort(), expected.sort());
-    assert.match(turn, /Code components are OFF for this app/);
-    assert.match(turn, /LANGUAGE — machine-generated/, 'the turn names the language the person reads in');
-});
-
-test('auto on a small-only org keeps the configured small model', async () => {
-    const { model } = await buildOnTiers('u-auto3', { fast: { modelId: 'claude-haiku-4-5' } });
-    assert.deepStrictEqual(model, { modelId: 'claude-haiku-4-5', tier: 'fast' });
-});
+require('./appStudioBuilder/modelMenus.testkit.mts').checkModelMenus(buildOnTiers);
 
 // ── Wave 2A: editor context + data-aware turn ───────────────────────
 

@@ -274,7 +274,7 @@ async function runToolCall(turn, tc, ctx, ls) {
         // A team run answers its own tools and refusals first (team/agentGate.mts); a normal turn has no such gate.
         const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || heldWait(turn) || workModeCall(name, args, turn, ctx)
             || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx)
-            || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name));
+            || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name), !turn.builtThisTurn);
         toolResult = refusal || await dispatchCall(name, args, turn, ctx);
         toolResult = holdProposal(name, toolResult, turn, ctx) ?? toolResult; // a checked test change waits for the user, one card per cause
     }
