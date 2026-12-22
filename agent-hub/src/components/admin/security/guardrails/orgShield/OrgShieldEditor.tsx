@@ -15,6 +15,7 @@ import ShieldPipeline from './parts/ShieldPipeline';
 import ShieldSaveBar from './parts/ShieldSaveBar';
 import { toolGapCount } from './tabs/checks/checksModel';
 import useOrgShield, { type ShieldSaveResult } from './useOrgShield';
+import useShieldEnvironment, { type ShieldEnvironment } from './useShieldEnvironment';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { useUrlQueryParam } from '@/hooks/useUrlTab';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
@@ -101,7 +102,30 @@ function hasSaveNotes(result: ShieldSaveResult) {
     return !!(result.clamped?.length || result.termErrors?.length || result.typeErrors?.length);
 }
 
-const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = false, onSaved, urlParam = 'tab', showActivityTab = false, activityOrgId = null }: OrgShieldEditorProps) => {
+function OrgShieldEditor(props: OrgShieldEditorProps) {
+    if (!props.orgId && !props.allowOrgPicker) return null;
+    return <ShieldTarget {...props} />;
+}
+
+// The environment is shared across the picker. Each organisation owns a
+// separate form, including its raw document, test examples and pending edits.
+function ShieldTarget(props: OrgShieldEditorProps) {
+    const environment = useShieldEnvironment();
+    const [picked, setPicked] = React.useState('');
+    const target = props.orgId || picked || environment.orgList[0]?.id || '';
+    return <ShieldForm key={target} {...props} target={target} onSelect={setPicked} environment={environment} />;
+}
+
+interface ShieldFormProps extends OrgShieldEditorProps {
+    target: string;
+    onSelect: (id: string) => void;
+    environment: ShieldEnvironment;
+}
+
+const ShieldForm = ({
+    target, onSelect, environment, orgId = null, allowOrgPicker = false,
+    readOnly = false, onSaved, urlParam = 'tab', showActivityTab = false, activityOrgId = null,
+}: ShieldFormProps) => {
     const { t } = useTranslation();
     // 'pii_tokenize' unlocks the Tokenize action; 'web_search_guard' unlocks the
     // Web Search Guard block and external tool-call blocking. Both Enterprise —
@@ -127,7 +151,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     const tab = urlParam ? activeTab : localTab;
     const setTab = urlParam ? (id: string) => setRawTab(id) : setLocalTab;
 
-    const shield = useOrgShield({ orgId, allowOrgPicker });
+    const shield = useOrgShield({ selectedOrgId: target, onSelect, env: environment });
     const { isMobile, goToCompliance, afterDisable } = useShieldNavigation(shield.selectedOrgId);
     const {
         loading, shieldLoading, saving, message,
@@ -177,7 +201,9 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
             confirmLabel: t('privacy_compliance.disable_save', 'Turn off and save'),
             destructive: true,
         })) return;
+        if (!shield.isCurrent()) return;
         const result = await save();
+        if (!shield.isCurrent()) return;
         setTypeErrors((result.typeErrors || []) as TypeErrorEntry[]);
         if (result.ok) {
             // A clamp or a rejected type means the save landed but not exactly
@@ -237,8 +263,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
         <div className="w-full h-full flex flex-col min-h-0 animate-fadeIn">
             <OrgShieldEditorShieldHeader orgList={orgList} selectedOrgId={selectedOrgId} guardStatus={guardStatus} guardCheckedAt={guardCheckedAt} strip={strip} t={t} allowOrgPicker={allowOrgPicker} orgId={orgId} selectOrg={selectOrg} setHowItWorks={setHowItWorks} />
 
-            {/* The empty state must not paint over a PINNED org: when the caller
-                supplies an id we never fetch the org list, so it stays empty. */}
+            {/* A pinned organisation remains editable when the picker list is empty. */}
             {noOrgs ? (
                 <div className="m-6">
                     <EmptyState

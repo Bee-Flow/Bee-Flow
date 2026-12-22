@@ -1,12 +1,10 @@
 import { useState, useEffect, useEffectEvent, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
-import { queryClient } from '@/api/queryClient';
-import { shieldStatusKeys } from '@/api/queries/shieldStatus';
+import { refreshShieldAccess, useOrgShieldPolicyQuery } from '@/api/queries/orgShieldPolicy';
 import { describeClampsOnLoad, describeSaveResult } from './orgShieldClamps';
 import { dirtyStages as computeDirtyStages } from './orgShieldDirty';
 import { buildPayload, normaliseDoc } from './orgShieldDoc';
 import type { ShieldFields, ToolPiiPolicy } from './orgShieldDoc';
-import useShieldEnvironment from './useShieldEnvironment';
-import type { ShieldOrg } from './useShieldEnvironment';
+import type { ShieldEnvironment } from './useShieldEnvironment';
 import useShieldFields, { type ShieldFieldsState } from './useShieldFields';
 import { piiCategoriesLocalized } from '@/config/piiCategories';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -37,10 +35,9 @@ export interface ShieldSaveResult {
 type ShieldMeta = { updatedAt: string | null; updatedBy: string | null };
 
 interface UseOrgShieldOptions {
-    /** Pinned organisation. Wins over everything. */
-    orgId?: string | null;
-    /** May default to the first org (admin view only). */
-    allowOrgPicker?: boolean;
+    selectedOrgId: string;
+    onSelect: (orgId: string) => void;
+    env: ShieldEnvironment;
 }
 
 /**
@@ -100,64 +97,55 @@ interface FetchShieldArgs {
     setMessage: Dispatch<SetStateAction<ShieldMessage | null>>;
 }
 
-/** Load one organisation's shield: the document becomes the baseline and the form; a refusal or failure leaves no document to save over. */
-function useFetchShield({ categories, applyFields, t, bump, loadedDocRef, snapshotRef, setShieldLoading, setLoadError, setMeta, setMessage }: FetchShieldArgs) {
-    return useCallback(async (orgId: string) => {
-        if (!orgId) return;
-        setShieldLoading(true);
-        setLoadError(null);
-        try {
-            let res: Response;
-            try {
-                res = await apiRequest('GET /api/org-privacy-shield/{orgId}', { params: { orgId } });
-            } catch (err) {
-                if (!(err instanceof RefusedError)) throw err;
-                loadedDocRef.current = null;
-                snapshotRef.current = null;
-                setLoadError({ status: err.status });
-                return;
-            }
-            const data = await res.json();
-            const f = normaliseDoc(data, new Set(categories.map(c => c.id)));
-
-            loadedDocRef.current = data;
-            snapshotRef.current = buildPayload(data, f);
-
-            applyFields(f);
-            setMeta({ updatedAt: data.updatedAt || null, updatedBy: data.updatedBy || null });
-
-            // The server clamps fields the org's plan doesn't allow and reports
-            // them in `clamped_fields`. Surface WHY the shown value differs from
-            // what was picked — otherwise the setting looks like it "didn't save".
-            if (Array.isArray(data.clamped_fields) && data.clamped_fields.length > 0) {
-                setMessage({ type: 'warning', text: describeClampsOnLoad(data.clamped_fields, t) });
-            } else {
-                setMessage(null);
-            }
-        } catch (e) {
-            console.error('[OrgShield] Failed to fetch shield', e);
-            loadedDocRef.current = null;
-            snapshotRef.current = null;
-            setLoadError({ status: 0 });
-        } finally {
-            setShieldLoading(false);
-            bump();
-        }
-    }, [categories, applyFields, t, bump, loadedDocRef, snapshotRef, setShieldLoading, setLoadError, setMeta, setMessage]);
+function applyLoadedPolicy(data: Doc, state: FetchShieldArgs) {
+    const fields = normaliseDoc(data, new Set(state.categories.map(c => c.id)));
+    state.loadedDocRef.current = data;
+    state.snapshotRef.current = buildPayload(data, fields);
+    state.applyFields(fields);
+    state.setMeta({
+        updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+        updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
+    });
+    // Explain any changes the server made to match the organisation's plan.
+    if (Array.isArray(data.clamped_fields) && data.clamped_fields.length > 0) {
+        state.setMessage({ type: 'warning', text: describeClampsOnLoad(data.clamped_fields, state.t) });
+    } else {
+        state.setMessage(null);
+    }
 }
 
-/**
- * Follow an explicitly-supplied organisation, including one that arrives
- * after mount. Guarded on `pinnedOrgId` alone so a picker selection in the
- * admin view is never overridden by a stale prop.
- */
-function useFollowPinnedOrg(pinnedOrgId: string | null, selectedOrgId: string, setSelectedOrgId: (id: string) => void, fetchShield: (orgId: string) => Promise<void>) {
-    const followPinnedOrg = useEffectEvent(() => {
-        if (!pinnedOrgId || pinnedOrgId === selectedOrgId) return;
-        setSelectedOrgId(pinnedOrgId);
-        fetchShield(pinnedOrgId);
+// The parent keys the form by organisation. React Query cancels its read
+// on exit. A submitted write still belongs to the original organisation.
+function useFetchShield(orgId: string, state: FetchShieldArgs) {
+    const { data, error, isPending } = useOrgShieldPolicyQuery(orgId);
+    const mounted = useRef(false);
+    const adopt = useEffectEvent(() => {
+        try {
+            if (data) applyLoadedPolicy(data, state);
+            else state.setLoadError({ status: error instanceof RefusedError ? error.status : data === null ? 404 : 0 });
+        } catch {
+            state.setLoadError({ status: 0 });
+        } finally {
+            state.setShieldLoading(false);
+            state.bump();
+        }
     });
-    useEffect(() => { followPinnedOrg(); }, [pinnedOrgId]);
+    useEffect(() => {
+        mounted.current = true;
+        if (!isPending) adopt();
+        return () => { mounted.current = false; };
+    }, [isPending]);
+    return useCallback(() => mounted.current, []);
+}
+
+function refuseSave(error: RefusedError, setLoadError: FetchShieldArgs['setLoadError'], setMessage: FetchShieldArgs['setMessage']): ShieldSaveResult {
+    if (error.status === 403 || error.status === 404) {
+        setLoadError({ status: error.status });
+        refreshShieldAccess();
+    }
+    const text = errorBody(error)?.error || 'Failed to save.';
+    setMessage({ type: 'error', text });
+    return { ok: false, error: text };
 }
 
 /**
@@ -181,18 +169,17 @@ function useFollowPinnedOrg(pinnedOrgId: string | null, selectedOrgId: string, s
  *   - `allowOrgPicker`      → the caller renders a VISIBLE picker, so defaulting
  *                             to the first org is something the admin can see
  *                             and change. Only then may we choose one.
- * Neither → fetch nothing and say so. Pinned by OrgShieldEditor.orgscope.test.jsx.
+ * Neither → render nothing and make no requests. Pinned by OrgShieldEditor.orgscope.test.jsx.
  */
-function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: UseOrgShieldOptions = {}) {
+function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
     const { confirm, confirmDialog } = useConfirm();
     const { t } = useTranslation();
-    const [selectedOrgId, setSelectedOrgId] = useState('');
     const { loadedDocRef, snapshotRef, snapshotVersion, bump } = useShieldBaseline();
     const [loadError, setLoadError] = useState<{ status: number } | null>(null);
     const { values, fields, applyFields, toggleToolPiiCat, setToolPiiCats } = useShieldFields();
     const { setCustomDataTypes, setCustomDataTests, setPiiAction } = fields;
     const [saving, setSaving] = useState(false);
-    const [shieldLoading, setShieldLoading] = useState(false);
+    const [shieldLoading, setShieldLoading] = useState(!!selectedOrgId);
     const [message, setMessage] = useState<ShieldMessage | null>(null);
     // Provenance the server writes and this page only reads: who last saved
     // this policy and when. State rather than a read through `loadedDocRef`,
@@ -255,25 +242,9 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
         setMessage(null);
     }, [applyFields, categories, loadedDocRef]);
 
-    const fetchShield = useFetchShield({
+    const isCurrent = useFetchShield(selectedOrgId, {
         categories, applyFields, t, bump, loadedDocRef, snapshotRef, setShieldLoading, setLoadError, setMeta, setMessage,
     });
-
-    // Mount: environment flags + the org list. `pinnedOrgId` is handled by its
-    // own effect — the embedding page resolves its org asynchronously and
-    // usually has not done so yet at this point.
-    const env = useShieldEnvironment((orgs: ShieldOrg[]) => {
-        if (orgs.length === 0 || pinnedOrgId) return;
-        if (allowOrgPicker) {
-            setSelectedOrgId(orgs[0].id);
-            fetchShield(orgs[0].id);
-        } else {
-            console.warn('[OrgShield] no orgId and no visible picker — refusing to guess which organisation to edit');
-            setShieldLoading(false);
-        }
-    });
-
-    useFollowPinnedOrg(pinnedOrgId, selectedOrgId, setSelectedOrgId, fetchShield);
 
     // Switching organisation reloads the form, discarding edits. It is the one
     // in-component navigation that can silently throw away work, so it is the
@@ -283,10 +254,8 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
             const ok = await confirm({ title: 'You have unsaved changes.', description: 'Switching organisation will discard them.', confirmLabel: 'Switch anyway', destructive: true });
             if (!ok) return;
         }
-        setSelectedOrgId(orgId);
-        setMessage(null);
-        fetchShield(orgId);
-    }, [fetchShield, isDirty, confirm]);
+        if (isCurrent()) onSelect(orgId);
+    }, [onSelect, isDirty, confirm, isCurrent]);
 
     /**
      * Make a saved document the new baseline.
@@ -310,8 +279,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
             snapshotRef.current = sentPayload;
         }
         bump();
-        void queryClient.invalidateQueries({ queryKey: shieldStatusKeys.all });
-        void queryClient.invalidateQueries({ queryKey: ['auth', 'my-entitlements'] });
+        refreshShieldAccess();
     }, [categories, setCustomDataTypes, setCustomDataTests, bump, loadedDocRef, snapshotRef]);
 
     const save = useCallback(async (): Promise<ShieldSaveResult> => {
@@ -332,10 +300,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
                     body: currentPayload as ApiBody<'PUT /api/org-privacy-shield/{orgId}'> });
             } catch (err) {
                 if (!(err instanceof RefusedError)) throw err;
-                const data = errorBody(err) ?? {};
-                const text = data.error || 'Failed to save.';
-                setMessage({ type: 'error', text });
-                return { ok: false, error: text };
+                return refuseSave(err, setLoadError, setMessage);
             }
             const data = await res.json().catch(() => ({}));
 
@@ -364,7 +329,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
         hasEuModelsConfigured: env.hasEuModelsConfigured, hasWebSearchEnabled: env.hasWebSearchEnabled,
         guardStatus: env.guardStatus, guardCheckedAt: env.guardCheckedAt, meta,
         categories,
-        save, discard,
+        save, discard, isCurrent,
         toggleToolPiiCat, setToolPiiCats,
         confirm, confirmDialog,
         fields,

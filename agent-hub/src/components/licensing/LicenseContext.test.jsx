@@ -1,7 +1,8 @@
+import { focusManager } from '@tanstack/react-query';
 import { render, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { queryWrapper } from '@/test/queryWrapper';
+import { queryWrapper, testQueryClient } from '@/test/queryWrapper';
 import { EntitlementsProvider, useEntitlements } from './EntitlementsContext';
 import { LicenseProvider, useLicenseContext } from './LicenseContext';
 import { TIER_HIERARCHY, TIER_RANK } from './licenseTiers';
@@ -84,6 +85,33 @@ describe('LicenseContext', () => {
         await waitFor(() => expect(current.loading).toBe(false));
         expect(current.privacyShieldOrgId).toBeNull();
         expect(current.can('compliance_hub_gdpr')).toBe(false);
+    });
+
+    it('refreshes old access on returning to the app without a request on every tab switch', async () => {
+        const client = testQueryClient();
+        const key = ['auth', 'my-entitlements', 0];
+        const both = { effective: { ...EMPTY, beta: ['compliance_hub_gdpr'] }, privacyShieldOrgId: 'org-a' };
+        global.fetch = mockFetch({ entitlements: both });
+        const focus = async () => {
+            await act(async () => {
+                focusManager.setFocused(false);
+                focusManager.setFocused(true);
+            });
+        };
+        try {
+            render(<EntitlementsProvider><span /></EntitlementsProvider>, { wrapper: queryWrapper(client) });
+            await waitFor(() => expect(client.getQueryData(key)).toEqual(both));
+            await focus();
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            client.setQueryData(key, both, { updatedAt: Date.now() - 61_000 });
+            global.fetch = mockFetch({ entitlements: { effective: EMPTY, privacyShieldOrgId: null } });
+            await focus();
+            await waitFor(() => expect(client.getQueryData(key).privacyShieldOrgId).toBeNull());
+            expect(client.getQueryData(key).effective.beta).toEqual([]);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+        } finally {
+            focusManager.setFocused(undefined);
+        }
     });
 
     it('exports a hierarchy that matches the rank map', () => {
