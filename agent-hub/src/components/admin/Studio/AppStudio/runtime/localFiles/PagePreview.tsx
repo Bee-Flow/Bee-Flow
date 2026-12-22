@@ -129,6 +129,7 @@ export default function PagePreview(props: PreviewProps) {
     const [split, setSplit] = useState(0);
     const comparison = view === 'swipe';
     const showCopy = comparison || view === 'copy';
+    const copySplit = comparison ? split : 0;
     const showDrawing = view === 'regions' || (comparison && drawingInCompare && !!edit);
     const size = { width: zoom ? zoom + '%' : 'min(100%, ' + (60 * sheet.width / sheet.height) + 'dvh)' };
     return <div className="bfa-pdf_redaction_editor__page max-h-[68dvh] min-h-36 overflow-auto overscroll-contain bg-[var(--bg-tertiary)] p-3">
@@ -136,10 +137,12 @@ export default function PagePreview(props: PreviewProps) {
             {failure ? issueText(t, 'render') : <><LoaderCircle className="motion-safe:animate-spin" size={16} />{t('studio_files.rendering', 'Rendering page…')}</>}
         </div>}
         <div className="relative mx-auto bg-white shadow-sm" style={size}>
-            <div ref={host} className={showCopy && (!comparison || split === 0) ? 'invisible' : undefined} />
-            {canvas && showCopy && <CopyLayer canvas={canvas} regions={sheet.regions} split={comparison ? split : 0} onCopyPaint={onCopyPaint} />}
-            {canvas && showDrawing && <Drawing sheet={sheet} edit={edit} showRegions={view === 'regions'} />}
-            {canvas && comparison && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
+            <div ref={host} className={showCopy && copySplit === 0 ? 'invisible' : undefined} />
+            {canvas && <>
+                {showCopy && <CopyLayer canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={onCopyPaint} />}
+                {showDrawing && <Drawing sheet={sheet} edit={edit} showRegions={view === 'regions'} />}
+                {comparison && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
+            </>}
         </div>
     </div>;
 }
