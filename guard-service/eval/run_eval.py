@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from .categories import CLASS_MAPS, CONTROL_GROUP, HIGH_RISK, WAS_REGEX
 from .leak import evaluate_leak
 from .matcher import SpanTuple
-from .metrics import evaluate, format_summary
+from .metrics import evaluate, format_summary, reference_control_micro
 from .schema import Record, load_jsonl
 from .shards import (
     add_shard_args,
@@ -528,7 +528,7 @@ def gate(report: dict, baseline: dict, tol: float, gate_tier: str) -> list[str]:
     # BOTH directions — an unexplained IMPROVEMENT means the chunking moved
     # underneath the experiment, and then no other row is trustworthy.
     cur_cg = (report.get("control_group") or {}).get("micro") or {}
-    base_cg = (baseline.get("control_group") or {}).get("micro") or {}
+    base_cg = reference_control_micro(baseline, CONTROL_GROUP)
     if cur_cg and base_cg:
         dcg = abs(base_cg.get("f1", 0) - cur_cg.get("f1", 0))
         if dcg > _TOL_CONTROL:

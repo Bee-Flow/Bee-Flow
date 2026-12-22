@@ -10,6 +10,19 @@ import re
 from .anchors import _ANCHOR_GAP, _LINE_SPACE
 
 _BSN_CANDIDATE_RE = re.compile(r"\b\d{9}\b")
+
+# Domestic account numbers still occur in historical records. An order
+# number can have the same shape. Require the account label immediately
+# before the digits, without crossing a cell or another field's label.
+_ACCOUNT_RE = re.compile(
+    rf"\b(?:[0-9]{{9,10}}|(?:[0-9]{{2}}(?:\.|{_LINE_SPACE})){{3}}[0-9]{{3}})\b"
+)
+_ACCOUNT_ANCHOR_RE = re.compile(
+    rf"\b(?:bankrekening|(?:bank)?rekening[ -]?(?:nummer|nr)|rek\.?{_LINE_SPACE}?nr)\b\.?"
+    rf"(?:{_LINE_SPACE}{{1,3}}(?:is|was|luidt))?{_LINE_SPACE}{{0,3}}[:=#-]?{_LINE_SPACE}{{0,3}}\Z",
+    re.IGNORECASE,
+)
+
 # The words that name a nine-digit run as a citizen's BSN. A SOFT anchor (see
 # PatternSpec.context_anchor): it never gates the BSN spec, it only tells the
 # ranking that the text itself says "BSN" when a model reads the digits as an

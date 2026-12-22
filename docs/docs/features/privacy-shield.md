@@ -62,13 +62,19 @@ Detection runs in two tiers, both inside the guard:
    national and tax identifiers, licence plates and the like. A pattern only
    proposes a candidate; many must then pass a checksum (mod-97 for an IBAN,
    Luhn for a card number, the elfproef for a BSN). Some only count when a
-   keyword such as "BSN", "kenteken" or "polisnummer" appears just before the
+   keyword such as "kenteken", "rekeningnummer" or "polisnummer" appears just before the
    number. Pattern matches carry a fixed confidence.
 2. **A GLiNER model** (Apache-2.0, CPU-only) reads context, so it finds what a
    pattern cannot: names, organisations, addresses, dates of birth and health
    data. It also distinguishes cases a pattern would get wrong:
    `factuurnummer 0123456789` is not treated as a phone number, while a bare
    `0644137044` is.
+
+The email pattern includes accented letters and combining marks when masking
+addresses. The Dutch account rule needs an explicit account label in the same
+field. It recognises nine or ten digits, including the older Dutch grouping
+of two, two, two and three digits. An unlabeled number can still be assessed
+by the model. Category and region settings apply to the patterns.
 
 Where the pattern tier covers a category fully, the model is not asked about
 it at all. With no country configured that is e-mail, URL, IP address, IBAN,

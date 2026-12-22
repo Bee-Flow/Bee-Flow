@@ -61,6 +61,9 @@ WAS_GLINER: frozenset[str] = CANONICAL_CATEGORIES - WAS_REGEX - WAS_BOTH
 # +9.5pp "control group moved" failure that was not confounding at all: it was
 # the intended change, reported as if the experiment were untrustworthy.
 #
+# The domestic account rule now recognises numbers following a Dutch account
+# label. BankAccountNumber moves to the independent precision/recall checks.
+#
 # Subtract, never re-derive from app.services.pii_regex. The eval must not be
 # defined by the detector under test; that circularity is what made the old
 # recall of 1.0000 a tautology. So this list is maintained BY HAND, with the
@@ -70,10 +73,11 @@ GAINED_A_DETECTOR: frozenset[str] = frozenset(
         "HealthInsuranceNumber",
         "DriversLicenseNumber",
         "PassportNumber",
+        "BankAccountNumber",
     }
 )
 
-# What is left is still a genuine control: Address, BankAccountNumber,
+# What is left is still a genuine control: Address,
 # DateOfBirth, MedicalCondition, Medication and Organization have no
 # deterministic detector in any shipped region, so a move in them still means
 # something shifted underneath the experiment.
@@ -91,6 +95,7 @@ HIGH_RISK: frozenset[str] = frozenset(
         "TaxIdentificationNumber",
         "HealthInsuranceNumber",
         "InternationalBankingAccountNumber",
+        "BankAccountNumber",
         "Email",
         "PhoneNumber",
         "CreditCardNumber",
