@@ -41,6 +41,7 @@ const channelOf = (frame: HTMLIFrameElement) => /var CH = "([0-9a-f]+)"/.exec(fr
 
 afterEach(() => {
     setSandboxOrigin(null);
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -116,6 +117,9 @@ describe('HtmlFrame', () => {
         expect(frame.getAttribute('srcdoc')).toBeNull();
         expect(frame.getAttribute('src')).toBe('https://sandbox.example.net/api/sandbox/frame');
         const post = vi.spyOn(win, 'postMessage');
+        fromWindow(window, { jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready' });
+        expect(post).not.toHaveBeenCalled();
+        fromWindow(win, { jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
         fromWindow(win, { jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
         expect(post).toHaveBeenCalledTimes(1);
         const [message, target] = post.mock.calls[0] as [{ method: string; params: { html: string; sandbox: string } }, string];
@@ -132,23 +136,43 @@ describe('McpApp', () => {
         html: '<!DOCTYPE html><html><body>app</body></html>',
         toolInput: { from: 'AMS' },
         toolResult: { content: [{ type: 'text', text: '3 flights' }] },
-        '@metadata': { extensions: { beeflow_mcp_app: { connectDomains: ['https://api.travel.example'], resourceDomains: [] } } },
+    };
+    const networkApp: A2uiComponent = {
+        ...app,
+        '@metadata': { extensions: { beeflow_mcp_app: { connectDomains: ['https://api.travel.example'], resourceDomains: ['https://api.travel.example'] } } },
     };
 
-    function drawApp(env = envOf()) {
-        const out = draw(<A2uiMcpApp c={app} at={AT} shell={SHELL} />, env);
+    function drawApp(env = envOf(), component = app) {
+        const out = draw(<A2uiMcpApp c={component} at={AT} shell={SHELL} />, env);
         const post = vi.spyOn(out.win, 'postMessage');
         const sent = () => post.mock.calls.map(c => c[0] as Record<string, unknown>);
         return { ...out, env, post, sent };
     }
 
-    it('is sandboxed with allow-scripts only, names its server and says the network is not available', () => {
+    it('runs a self-contained app with allow-scripts only and no network', () => {
         const { frame } = drawApp();
         expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
         expect(frame.getAttribute('srcdoc')!.startsWith('<!DOCTYPE html><meta http-equiv="Content-Security-Policy"')).toBe(true);
         expect(frame.getAttribute('srcdoc')).toContain("connect-src 'none'");
         expect(screen.getByText('App from travel')).toBeInTheDocument();
-        expect(screen.getByTestId('mcp-app-network-note')).toHaveTextContent('https://api.travel.example');
+        expect(screen.queryByTestId('mcp-app-network-note')).not.toBeInTheDocument();
+    });
+
+    it('shows the required network once and skips the frame when the sandbox is disabled', () => {
+        render(<A2uiEnvContext.Provider value={envOf()}><A2uiMcpApp c={networkApp} at={AT} shell={SHELL} /></A2uiEnvContext.Provider>);
+        expect(screen.getByRole('status')).toHaveTextContent('This app asks for network access (https://api.travel.example); it is not available here.');
+        expect(screen.queryByTestId('visual-frame')).not.toBeInTheDocument();
+    });
+
+    it('shows a status without running the app inline when the configured sandbox cannot load', () => {
+        vi.useFakeTimers();
+        setSandboxOrigin('https://sandbox.example.net');
+        const { win, post } = drawApp(envOf(), networkApp);
+        fromWindow(win, { jsonrpc: '2.0', id: 1, method: 'ui/initialize' });
+        expect(post).not.toHaveBeenCalled();
+        act(() => vi.advanceTimersByTime(10_000));
+        expect(screen.getByRole('status')).toHaveTextContent('The secure frame could not load');
+        expect(screen.queryByTestId('visual-frame')).not.toBeInTheDocument();
     });
 
     it('answers ui/initialize and then sends the tool input and result once', () => {
@@ -161,6 +185,23 @@ describe('McpApp', () => {
             { jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: { from: 'AMS' } } },
             { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [{ type: 'text', text: '3 flights' }] } },
         ]);
+    });
+
+    it('sends only standard MCP Apps theme variables during initialization', () => {
+        const theme = document.createElement('style');
+        theme.textContent = ':root { --ui-text: #17365e; --ui-accent: #0465ba; --ui-on-primary: #ffffff; }';
+        document.head.append(theme);
+        try {
+            const { win, sent } = drawApp();
+            fromWindow(win, { jsonrpc: '2.0', id: 1, method: 'ui/initialize' });
+            expect(sent()[0]).toMatchObject({
+                result: { hostContext: { styles: { variables: { '--color-text-primary': '#17365e' } } } },
+            });
+            expect(sent()[0]).not.toHaveProperty(['result', 'hostContext', 'styles', 'variables', '--color-accent']);
+            expect(sent()[0]).not.toHaveProperty(['result', 'hostContext', 'styles', 'variables', '--color-on-accent']);
+        } finally {
+            theme.remove();
+        }
     });
 
     it('refuses tools/call and unknown methods, and hears no other window', () => {

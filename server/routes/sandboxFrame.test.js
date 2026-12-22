@@ -14,15 +14,20 @@ const express = require('express');
 const { makeSandboxFrameRouter, sandboxOrigin, proxyCsp, PROXY_SCRIPT } = require('./sandboxFrame.mts');
 
 const env = { SANDBOX_ORIGIN: 'https://sandbox.example.com', CLIENT_PUBLIC_HOST: 'app.example.com', CLIENT_PROTOCOL: 'https' };
+const embeddedEnv = {
+    ...env,
+    SANDBOX_FRAME_ANCESTORS: ' https://cloud.example.com:443/, http://localhost:8081, https://cloud.example.com, http://plain.example.com, https://*.example.com, https://example.com/path, https://user@example.com, https://example.com?x=1, https://example.com;frame-src *, *',
+};
 const app = express();
 app.use('/api/sandbox', makeSandboxFrameRouter(env));
 app.use('/api/sandbox-off', makeSandboxFrameRouter({}));
+app.use('/api/sandbox-embedded', makeSandboxFrameRouter(embeddedEnv));
 const server = app.listen(0);
 after(() => server.close());
 
-function get(path, host) {
+function get(path, host, headers = {}) {
     return new Promise((resolve, reject) => {
-        const req = http.request({ port: server.address().port, path, headers: { host } }, (res) => {
+        const req = http.request({ port: server.address().port, path, headers: { host, ...headers } }, (res) => {
             let body = '';
             res.on('data', (c) => { body += c; });
             res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
@@ -64,11 +69,27 @@ test('declared origins reach the policy; a path, http, a bare wildcard or too ma
     }
 });
 
+test('only configured exact OneSpace or Nextcloud origins may embed the sandbox', async () => {
+    const r = await get('/api/sandbox-embedded/frame', 'sandbox.example.com', {
+        origin: 'https://other.example.com', referer: 'https://other.example.com/chat', 'x-forwarded-host': 'other.example.com',
+    });
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.headers['content-security-policy'].endsWith('frame-ancestors https://app.example.com https://cloud.example.com http://localhost:8081'));
+    assert.ok(r.headers['content-security-policy'].includes("frame-src 'none'"));
+});
+
 test('SANDBOX_ORIGIN must be an origin: https, or http on localhost', () => {
     assert.strictEqual(sandboxOrigin({ SANDBOX_ORIGIN: 'https://sandbox.example.com/' }), 'https://sandbox.example.com');
     assert.strictEqual(sandboxOrigin({ SANDBOX_ORIGIN: 'http://localhost:5300' }), 'http://localhost:5300');
     for (const v of ['http://sandbox.example.com', 'https://sandbox.example.com/path', 'not a url', '']) {
         assert.strictEqual(sandboxOrigin({ SANDBOX_ORIGIN: v }), null, v);
     }
-    assert.ok(proxyCsp([], [], null).includes("frame-ancestors 'none'"));
+    assert.ok(proxyCsp([], [], []).includes("frame-ancestors 'none'"));
+});
+
+test('the sandbox cannot share a configured app or embedder hostname outside loopback', () => {
+    assert.strictEqual(sandboxOrigin({ ...env, SANDBOX_ORIGIN: 'https://app.example.com' }), null);
+    assert.strictEqual(sandboxOrigin({ ...embeddedEnv, SANDBOX_ORIGIN: 'https://cloud.example.com:8443' }), null);
+    assert.strictEqual(sandboxOrigin({ ...embeddedEnv, SANDBOX_ORIGIN: 'http://localhost:8081' }), null);
+    assert.strictEqual(sandboxOrigin({ ...embeddedEnv, SANDBOX_ORIGIN: 'http://localhost:5176' }), 'http://localhost:5176');
 });

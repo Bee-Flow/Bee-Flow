@@ -107,6 +107,7 @@ services:
       - CLIENT_PUBLIC_HOST=${CLIENT_PUBLIC_HOST:-localhost:${CLIENT_PORT:-8080}}
       # Optional separate host for rich chat visuals (docs/docs/self-hosting/env.md). Empty = srcdoc frames.
       - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
+      - SANDBOX_FRAME_ANCESTORS=${SANDBOX_FRAME_ANCESTORS:-}
       # Security keys (YubiKey / FIDO2): optional parent domain for the WebAuthn
       # relying-party ID. Empty = the page's host, or CLIENT_PUBLIC_HOST when the
       # page is on a subdomain of it. See auth/securityKeys/relyingParty.js.

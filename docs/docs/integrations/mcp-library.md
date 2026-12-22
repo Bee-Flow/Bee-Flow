@@ -61,6 +61,8 @@ Try the following in a chat with the service enabled.
 
 Open the label in the catalogue for the source. When checking an actual connection, filter its actions by **MCP Apps**. Support can differ between two addresses from the same provider. A view can also depend on external data, sign-in or features unavailable in this chat. The ordinary text response remains available if a view cannot load. When an app asks to open a link or send a chat message, Bee Flow shows the address or message first. Review it before choosing **Open link** or **Send**. Choose **Cancel** to decline.
 
+If the chat says the app needs network access or the secure frame could not load, ask the installation administrator to check `SANDBOX_ORIGIN`. When Bee Flow is embedded in Nextcloud or OneSpace, add its exact trusted browser origin to `SANDBOX_FRAME_ANCESTORS`. [Sandbox configuration](../self-hosting/env.md#http-listener-and-public-urls)
+
 ## Change or remove access
 
 Open the installed service to change actions or groups, pause it, replace a shared key, switch to personal keys, or remove it. **Check for new actions** refreshes the available actions. New and changed actions stay off until reviewed. If no approved actions remain, the connection is deactivated. Removing a service deletes the saved connections for it, including members' keys.

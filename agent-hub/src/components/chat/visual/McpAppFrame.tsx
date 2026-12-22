@@ -12,8 +12,7 @@
  *   tools/call                        refused: a View cannot call tools in Bee Flow (yet)
  *   ping                              answered; any other request gets "method not found"
  *
- * The network the View declared works only behind the sandbox proxy (SANDBOX_ORIGIN); in a srcdoc frame it has none,
- * and the label says so.
+ * Views that declare network access require the sandbox proxy. Self-contained views can use an offline frame.
  */
 import { useMemo, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
@@ -23,7 +22,7 @@ import { openableUrl, openA2uiUrl } from '../a2ui/links';
 import type { NodeProps } from '../a2ui/nodeProps';
 import { useA2uiEnv } from '../a2ui/renderEnv';
 import { buildMcpAppDoc } from './frameDocument';
-import { readHostStyle } from './frameKit';
+import { readMcpAppStyle } from './frameKit';
 import { declaredNetworkOf, MAX_FRAME_HEIGHT, parseViewMessage, viewMessageText, type JsonRpcId, type ViewMessage } from './frameMessages';
 import { actionButton, useActionGate } from './HtmlFrame';
 import { sandboxOrigin } from './sandboxConfig';
@@ -40,7 +39,7 @@ const notify = (post: FramePost, method: string, params: unknown) => post({ json
 
 /** What the host tells the View about itself in answer to ui/initialize. */
 function hostContextOf(locale: string) {
-    const style = readHostStyle();
+    const style = readMcpAppStyle();
     return {
         theme: style.theme,
         styles: { variables: style.variables },
@@ -167,21 +166,22 @@ export function A2uiMcpApp({ c, at, shell }: NodeProps) {
     const html = str(c.html);
     const network = useMemo(() => declaredNetworkOf(c), [c]);
     const proxied = sandboxOrigin() !== null;
-    const doc = useMemo(() => buildMcpAppDoc(html, proxied ? network : null), [html, proxied, network]);
+    const declared = [...new Set([...network.connectDomains, ...network.resourceDomains])];
+    const networkUnavailable = !proxied && declared.length > 0;
+    const doc = useMemo(() => networkUnavailable ? '' : buildMcpAppDoc(html, proxied ? network : null), [html, proxied, network, networkUnavailable]);
     const bridge = useViewBridge({ c, at }, serverName);
-    const declared = [...network.connectDomains, ...network.resourceDomains];
 
     return (
         <figure {...shell.aria} data-testid="a2ui-mcp-app" className={cx('m-0 flex min-w-0 flex-col gap-1.5', shell.className)}>
             <figcaption className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('rich_visuals.frame.app_label', 'App from {server}', { server: serverName })}
-                {!proxied && declared.length > 0 && (
-                    <span data-testid="mcp-app-network-note" className="block">
+                {networkUnavailable && (
+                    <span role="status" data-testid="mcp-app-network-note" className="block">
                         {t('rich_visuals.frame.network_blocked', 'This app asks for network access ({domains}); it is not available here.', { domains: declared.join(', ') })}
                     </span>
                 )}
             </figcaption>
-            <VisualFrame title={title} doc={doc} height={bridge.height} network={network} onMessage={bridge.onMessage} />
+            {!networkUnavailable && <VisualFrame title={title} doc={doc} height={bridge.height} network={network} onMessage={bridge.onMessage} />}
             {bridge.pending && <RequestConfirm request={bridge.pending} decide={bridge.decide} />}
         </figure>
     );

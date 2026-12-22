@@ -132,6 +132,8 @@ services:
       - SERVER_PUBLIC_HOST=${SERVER_PUBLIC_HOST:-localhost:3001}
       - SERVER_PROTOCOL=${SERVER_PROTOCOL:-http}
       - CLIENT_PUBLIC_HOST=${CLIENT_PUBLIC_HOST:-localhost:5176}
+      - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
+      - SANDBOX_FRAME_ANCESTORS=${SANDBOX_FRAME_ANCESTORS:-}
       # Security keys (YubiKey / FIDO2): optional parent domain for the WebAuthn
       # relying-party ID. Empty = the page's host, or CLIENT_PUBLIC_HOST when the
       # page is on a subdomain of it. See auth/securityKeys/relyingParty.js.
@@ -465,6 +467,7 @@ services:
     environment:
       - SERVER_HOST=${INTERNAL_SERVER_HOST:-server}
       - SERVER_PORT=${SERVER_PORT:-3001}
+      - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
       # Content-Security-Policy source for the analytics tracker script.
       # REQUIRED for ANY external analytics origin now, https included: the CSP
       # used to carry a blanket `https:` in script-src, which let a public stats
