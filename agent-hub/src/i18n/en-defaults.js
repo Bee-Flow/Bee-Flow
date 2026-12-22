@@ -50753,6 +50753,8 @@ const EN_DEFAULTS = {
     "studio_files.download_files_help": "Save one file or download a selection as a ZIP.",
     "studio_files.download_originals": "ZIP originals ({count})",
     "studio_files.draw": "Drag to mark an area. Select a mark to remove it.",
+    "studio_files.draw_compare": "Drag to mask an area on the copy. Turn off Draw mask to pan by touch.",
+    "studio_files.draw_mask": "Draw mask",
     "studio_files.drop": "Drop files here",
     "studio_files.editor": "PDF redaction editor",
     "studio_files.editor_help": "Review and erase marked areas in PDFs, including scans.",
