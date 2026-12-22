@@ -46,7 +46,9 @@ function stepForKey(rest: string, { catalog, t }: KeyScope): PaletteResult | nul
     if (rest === 'filter') return asResult(FILTER_LIST_ITEM, t);
     if (['condition', 'switch', 'filter_route'].includes(rest)) return asResult(ROUTE_ITEM, t);
     if (rest === 'parse_json') return asResult(EDIT_DATA_ITEM, t);
-    if (['guard', 'tokenize', 'untokenize'].includes(rest)) return asResult(PRIVACY_SHIELD_ITEM, t);
+    if (['guard', 'tokenize', 'untokenize', 'privacy_shield'].includes(rest)) {
+        return catalog?.flags?.privacyShield === true ? asResult(PRIVACY_SHIELD_ITEM, t) : null;
+    }
     if (rest === 'code') {
         // Dropped rather than disabled: not every surface honours the stamp.
         const code = codeItemFor(catalog);
@@ -153,7 +155,9 @@ function appCandidates(catalog: PaletteCatalog | null): PaletteResult[] {
 function staticCandidates(scope: PaletteScope): PaletteResult[] {
     const { catalog, inLayer = false, hasFormTrigger = null, t = null } = scope;
     const tagged = (items: readonly PaletteItem[], context: string) => items.map((it) => toCandidate(localised(it, t), context));
-    const logic = LOGIC_ITEMS.filter((it) => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind)).map((it) => gated(it, hasFormTrigger));
+    const logic = LOGIC_ITEMS.filter((it) => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind))
+        .filter((it) => it.id !== 'privacy_shield' || catalog?.flags?.privacyShield === true)
+        .map((it) => gated(it, hasFormTrigger));
     return [
         ...(canOfferTriggers(scope) ? tagged(additionalTriggerItems(catalog), 'Trigger') : []),
         ...tagged(AI_ITEMS, 'AI'),

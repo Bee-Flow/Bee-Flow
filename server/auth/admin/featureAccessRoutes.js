@@ -448,9 +448,8 @@ async function privacyShieldOrgId(req) {
     try {
         const user = req.session.user;
         const id = user?.organizationId || user?.orgId || (user?.id && (await userStore.getUser(user.id, { accessOnly: true }))?.organizationId);
-        if (!id) return null;
-        const policy = await require('../../stores/configStore').getConfig(`org_privacy_shield_${id}`);
-        return policy?.enabled === true ? id : null;
+        const { hasOrgShield } = require('../../core/privacy/shieldAvailability');
+        return id && await hasOrgShield(id) ? id : null;
     } catch (e) {
         return fallback('featureAccessRoutes:privacyShieldOrgId', e, null);
     }

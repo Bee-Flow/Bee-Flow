@@ -64,7 +64,7 @@ const CATALOG: PaletteCatalog = {
         { id: 'b4', title: 'Gone', available: false },
         { id: 'b5' },
     ],
-    flags: { code: true },
+    flags: { code: true, privacyShield: true },
 };
 const LAYERS = [{ key: 'enrich', title: 'Enrich lead', params: [1, 2] }, { key: 'solo', params: [1] }];
 /**
@@ -154,7 +154,7 @@ describe('groups', () => {
 });
 
 describe('search', () => {
-    const QUERIES = ['', '  ', 'loop', 'LOOP', 'send', 'send an email', 'the', 'gmail', 'talk', 'rooms', 'trigger', 'form', 'code',
+    const QUERIES = ['', '  ', 'privacy', 'loop', 'LOOP', 'send', 'send an email', 'the', 'gmail', 'talk', 'rooms', 'trigger', 'form', 'code',
         'parallel', 'race', 'webhook', 'reply', 'callback', 'resume', 'http',
         'finance', 'invoice', 'parse json', 'tokenize', 'enrich', 'flowlet', 'zzz', 'data', 'edit data', 'store rows'];
     it.each(Object.entries(SCOPES))('buildSearchResults in scope %s', (_name, scope) => {
@@ -163,7 +163,7 @@ describe('search', () => {
 
     const KEYS = [null, 7, 'nocolon', 'trigger:webhook', 'trigger:manual', 'trigger:app_event', 'trigger:nope', 'step:loop', 'step:switch', 'step:filter_route',
         'step:parallel', 'step:webhook_response', 'step:wait', 'step:http_request',
-        'step:parse_json', 'step:untokenize', 'step:code', 'step:set', 'step:ai_step', 'step:form_page', 'step:nope', 'layer:create',
+        'step:guard', 'step:privacy_shield', 'step:tokenize', 'step:parse_json', 'step:untokenize', 'step:code', 'step:set', 'step:ai_step', 'step:form_page', 'step:nope', 'layer:create',
         'layer:other', 'flowlet:enrich', 'flowlet:gone', 'block:b1', 'block:3', 'block:b4', 'action:gmail_send', 'action:hidden_x',
         'action:nope', 'weird:x'];
     it.each(Object.entries(SCOPES))('itemForKey in scope %s', (_name, scope) => {
@@ -246,7 +246,7 @@ describe('the keys the phone adds', () => {
         expect(palette.itemForKey('step:switch')?.label).toBe(web.itemForKey('step:switch')?.label);
     });
     it('translates the picker\'s own words, the group headings and the reasons', () => {
-        const groups = palette.buildStepGroups({ catalog: { ...CATALOG, flags: { codeReason: 'runtime' } }, t: shout, hasFormTrigger: false });
+        const groups = palette.buildStepGroups({ catalog: { ...CATALOG, flags: { codeReason: 'runtime', privacyShield: true } }, t: shout, hasFormTrigger: false });
         const triggers = groups[0] as { title: string; items: palette.PaletteItem[] };
         expect(triggers.title).toBe('automations.ribbon.trigger=Trigger');
         expect(triggers.items[0]?.label).toBe('mobile.flow.palette.manual=Trigger manually');

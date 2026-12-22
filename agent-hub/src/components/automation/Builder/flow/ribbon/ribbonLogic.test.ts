@@ -202,7 +202,7 @@ describe('ribbonRows (one row of pills per tab)', () => {
     const shape = (segments: SegmentPlan[]) => segments.map(seg => seg.map(p => (p.type === 'menu'
         ? `${p.title} ▾ [${p.items.map(i => i.id).join(', ')}]`
         : p.item.id)));
-    const plain = ribbonSections({ catalog: { apps: [], steps: [], flags: {} } });
+    const plain = ribbonSections({ catalog: { apps: [], steps: [], flags: { privacyShield: true } } });
 
     it('Data & documents: the everyday steps as pills, documents, lists and tables behind one pill each', () => {
         const row = planRow(plain.data, 'data', 'section:data', t);
@@ -240,7 +240,7 @@ describe('ribbonRows (one row of pills per tab)', () => {
 
     it('a group left with one command is that command\'s pill, and an unknown step is never lost', () => {
         // Inside a flowlet "Back to the app" is filtered away, so "End the run" has one command left.
-        const inLayer = ribbonSections({ catalog: { apps: [], steps: [], flags: {} }, inLayer: true });
+        const inLayer = ribbonSections({ catalog: { apps: [], steps: [], flags: { privacyShield: true } }, inLayer: true });
         expect(shape(planRow(inLayer.logic, 'logic', null, t))).toEqual([['route', 'loop', 'parallel'], ['http_request'], ['privacy_shield'], ['stop_error', 'note']]);
         const extra = { id: 'brand_new', label: 'Brand new', payload: { kind: 'brand_new' } };
         expect(shape(planRow([...plain.ai, extra], 'ai', null, t))).toEqual([['ai_step', 'data_extraction'], ['brand_new']]);

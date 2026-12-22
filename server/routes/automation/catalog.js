@@ -14,6 +14,7 @@ const {
     KNOWLEDGE_WRITE_STRATEGIES, DATATABLE_OPS, loadDatatables, loadKnowledgeBases, loadAgents,
 } = require('./catalogPickers');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
+const { hasOrgShield } = require('../../core/privacy/shieldAvailability');
 const { sessionUser } = require('../../core/http/sessionUser');
 
 /**
@@ -94,7 +95,10 @@ router.get('/catalog', async (req, res) => {
     });
     // The tables THIS caller may use, already filtered by the same grade
     // resolver the runner uses (see loadDatatables).
-    const datatables = await loadDatatables(req, userId);
+    const [datatables, privacyShield] = await Promise.all([
+        loadDatatables(req, userId),
+        hasOrgShield(orgId, 'automations'),
+    ]);
 
     // The knowledge bases this caller may WRITE to: the `knowledge_write`
     // node's picker (see loadKnowledgeBases).
@@ -151,7 +155,7 @@ router.get('/catalog', async (req, res) => {
         // offer the step DISABLED WITH THE REASON instead of leaving it
         // out: a missing entry reads as "this product cannot do that",
         // which is a different (and wrong) sentence. Null when enabled.
-        flags: { code: codeFlag, codeReason, automations: automationsFlag, topics: topicsProbe.available === true, topicsReason: topicsProbe.reason },
+        flags: { code: codeFlag, codeReason, privacyShield, automations: automationsFlag, topics: topicsProbe.available === true, topicsReason: topicsProbe.reason },
         // What the editor needs to offer "is about" honestly: the threshold
         // the service applies when a rule sets none, and the topic ceiling.
         topics: {
