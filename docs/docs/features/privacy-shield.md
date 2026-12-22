@@ -1,10 +1,14 @@
 ---
-title: Privacy shield
+title: Privacy Shield
 ---
 
-# Privacy shield
+# Privacy Shield
 
-The Privacy Shield is the in-tenant filter that scans chat messages (direct, agent and notebook chat) and attachments before they reach the language model. Tool results are scanned too: agent chat tokenises every detected category and removes the categories on your tool block lists; direct and notebook chat remove the block-list categories. Some surfaces are [not covered yet](#not-covered-yet). It's available in **every tier**, including Community.
+Privacy Shield checks content inside Bee Flow before a model request. The policy can block a message, mask selected values or ask the sender for a decision. Supported surfaces include Direct Chat, agents, notebook chat and the team chat assistant. The checks that apply to text, documents and tool results differ.
+
+Organisation administrators open **Admin → Privacy & Compliance → Privacy Shield** when they also have access to Compliance. With only Privacy Shield enabled, open **Admin → Privacy Shield**. The combined menu grants no extra rights. A server administrator can provision protection for an organisation. Turning the organisation policy off removes its entry from that organisation's menu. A platform-wide or personal rule can still apply.
+
+[Compliance](../admin/audit-and-compliance.md) evaluates the configuration and recent activity separately. It can run independently of this product.
 
 ## Detected categories
 
@@ -97,6 +101,12 @@ number in a short message with little surrounding context can score around 0.5.
 | **Block** (default) | The message is not sent; the user is told which categories were found. |
 | **Tokenize** *(Enterprise)* | Each value is replaced with a placeholder such as `[email_1]` before the prompt leaves your tenant, and restored in the reply. The model never sees the real value. |
 
+### The last check before sending
+
+In Direct Chat and agent chat, enabling the interactive data loss prevention (DLP) check gives that check control of the text scan. By default it applies to external models. Turn on **Include internal AI models** to include internal models too. When this option is off, the DLP text scan skips internal models. Separate pattern rules and attachment checks can still run.
+
+Choose **Ask** to let the sender review a finding, **Hide it** for automatic masking or **Do not send** to stop the message. A remembered decision applies only while the organisation permits user decisions. The optional review of messages without findings can interrupt every turn. Leave it off when a review is only needed on a detection. A short scan can finish before a progress indicator appears.
+
 ## If detection is unavailable
 
 If the guard cannot be reached, or its model has not finished loading, the
@@ -112,13 +122,15 @@ Not every surface behaves the same way when the guard is down:
 |---------|-------------------------------|
 | Chat messages | Blocked (fail closed, the default) |
 | Large attachments | The unscanned part is cut off and marked, unless *attachment large-input policy* is set to fail closed |
-| Tool results, memory and knowledge-base passages | Passed through unscanned |
+| Optional memory in Direct Chat and agents | Omitted if a required scan fails under fail closed. The chat can continue without that memory. |
+| Notebook documents and applicable knowledge-base passages | A required scan that fails under fail closed stops the turn. |
+| Other knowledge-base passages and tool results | Behaviour depends on the surface and its tool policy. |
 | Tool calls whose arguments carry a blocked category | Refused when the action is Block; otherwise the call goes ahead unchecked |
 
 Patterns from **Your own data** (word lists and fixed formats) run on the Bee
 Flow server, so they still apply on the surfaces that pass through.
 
-Configure per-org in **Admin → Privacy Shield**, or per-agent in **Studio → Agents** (overrides the org default). The org-level config is stored in the `org_privacy_shield_<orgId>` record.
+The organisation policy is stored in `org_privacy_shield_<orgId>`. An agent can add rules of its own. Check each policy's scope before relying on it.
 
 ## Not covered yet
 
@@ -181,12 +193,12 @@ setting and still applies on top.
 
 | Field | Default | What it controls |
 |-------|:-------:|-------------------|
-| `enabled` | `true` | Master toggle. |
-| `piiDetectionEnabled` | `true` | Run PII detection on prompts and tool results. |
-| `piiDetectionCategories` | all 21 | Which categories are active. Empty means all. |
+| `enabled` | `false` | Master toggle for a new organisation policy. |
+| `dlpEnabled` / `dlpScope` | `false` / `external` | Use the DLP text scan in supported chats. Set the scope to `all` to include internal models. |
+| `piiDetectionCategories` | inherited on first setup | A saved empty selection with `explicitPiiCategories` set to `true` turns off these categories. A legacy empty list selects the built-in categories. |
 | `piiDetectionConfidenceThreshold` | `0.7` | Min confidence (0–1). |
 | `piiDetectionAction` | `block` | `block` or `tokenize` (tokenize is Enterprise). |
-| `piiFailureMode` | `fail_closed` | What to do when detection is unavailable. Server-side only — deliberately not exposed in the UI, because the safe value is the one you want. |
+| `piiFailureMode` | `fail_closed` | How to handle an unavailable detector. Takes precedence over the legacy `dlpFailureMode` for chat text. |
 | `showRawPayload` | `false` | Emit tokenised prompt + token map as SSE events for transparency (debug). |
 | `euModeEnabled` | `false` | GDPR-aware data handling (logs minimised). |
 | `webSearchGuardEnabled` | `false` | Apply PII filter to web-search results before injection. Needs the web-search guard licence feature. |
@@ -202,7 +214,7 @@ setting and still applies on top.
 4. Send the redacted payload to the model.
 5. On the response, restore placeholders to original values **only on your screen**.
 
-The model never sees the originals. The model provider's logs never contain the originals.
+This protects the values actually masked on that request. Missed detections, explicit exceptions and unscanned surfaces can still send personal data. A placeholder can be reversed inside Bee Flow, so treat this as pseudonymisation.
 
 ## Token map storage
 
@@ -221,7 +233,7 @@ later conversations.
 
 ## Showing the user what was redacted
 
-The chat UI shows a small **shield** indicator next to each message that contained redactions. Hover to see counts per category ("3 emails, 1 phone"). Click to expand a side pane showing the per-token mapping (admin-only by default; users can opt in via Settings → Privacy → Show my own redactions).
+The chat can show the number and categories of masked values. The `showRawPayload` setting controls additional details such as the tokenised prompt and value mappings. Treat these details as sensitive. On follow-up replies in Direct Chat, agent chat and notebook chat, the panel can show mappings only for placeholders restored in that reply and only with this option on. A previous mapping in a conversation does not establish that the current turn was scanned.
 
 ## Your own data
 

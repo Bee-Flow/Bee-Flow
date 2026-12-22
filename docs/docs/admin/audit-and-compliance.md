@@ -10,13 +10,15 @@ The Compliance Hub is a licensed feature (`compliance_hub_gdpr`). Self-hosted it
 
 :::
 
-Path: **Admin → Compliance**, for platform admins, organisation admins and DPOs alike. The `dpo` organisation role grants access to the Compliance Hub and monitoring without full admin rights.
+Open **Admin → Privacy & Compliance** when you can manage both products in the same organisation. Choose **Compliance** to review findings and **Privacy Shield** to change the protection policy. With access to one product, only that product appears under its own name. An organisation with neither sees no entry. The `dpo` role grants access to the licensed Compliance Hub and monitoring. Changing the organisation's protection policy requires separate administration rights.
 
 ## The Compliance Hub
 
-Continuous, automated checks against the GDPR and the EU AI Act — currently **21 checks** (15 GDPR, 6 AI Act), re-evaluated every 6 hours, on relevant events (agent published, DLP config changed, DSR submitted, non-EU transfer observed), and on demand.
+Bee Flow schedules a sweep every six hours, starting about 90 seconds after boot. An administrator can also run checks on demand. A relevant event, such as publishing an agent or changing a protection policy, schedules a targeted review in the background. Repeated changes to the same kind of subject in one organisation share a discovery pass. The first visit can initialise an empty dashboard.
 
-Every check declares how its result is established, and the UI labels it:
+The built-in catalogue has **84 checks in 10 frameworks**. The organisation's enabled frameworks determine which checks actually run. GDPR has 25, the EU AI Act 8, ISO 27001 has 25, NIS2 has 9, the Cyber Resilience Act and Data Act have 4 each, the Product Liability Directive has 1, the European Accessibility Act and DORA have 3 each and the Machinery Regulation has 2. A check can supply evidence to several frameworks.
+
+Of the built-in checks, 60 are automated, 10 rely on a declaration and 14 combine both. The labels show the basis for each verdict.
 
 | Label | Meaning |
 |-------|---------|
@@ -25,6 +27,13 @@ Every check declares how its result is established, and the UI labels it:
 | **Verified + attested** | Automated evidence combined with an attestation (e.g. observed non-EU transfers × SCC attestations). |
 
 The overall score (0–100, severity-weighted) always shows the split — a passing dashboard supports, but never replaces, legal review.
+
+### Interpreting a result
+
+- A check can evaluate a whole organisation or each relevant item, such as a project or agent. A failed discovery pass leaves a coverage warning. A review of one item does not clear unrelated findings.
+- The data loss prevention checks distinguish **configuration** from **observed enforcement**. A usable rule must be selected by an active policy and apply to an input or output. A saved library on its own supplies no coverage. An explicitly empty set of personal data categories supplies no text detection.
+- The activity check reads the organisation's AI usage and enforcement records over 30 days. It excludes dry runs and failures to reach the scanner. At 25 or more AI requests with no interventions it asks for a review. All-clean traffic is possible. Counts of interventions cannot tell you how many sensitive values the detector missed.
+- Compliance reads settings, records and aggregated signals. It does not send an entire chat archive through the detector on a schedule. The [Privacy Shield](../features/privacy-shield.md) performs in-line prevention. Optional chat monitoring has its own notice, start date, selected surfaces and opt-out.
 
 ### Sections
 
