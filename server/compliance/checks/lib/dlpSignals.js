@@ -15,7 +15,7 @@ const WINDOW_DAYS = 30;
 const MIN_TRAFFIC = 25;
 const NO_ORG_ORG_ID = 'default';
 const NO_ORG_ON_ROW = "(t.organization_id IS NULL OR t.organization_id = '')";
-const USER_ORG = `NULLIF(u."organizationId", '')`;
+const MEMBER_ORG_SQL = `NULLIF(u."organizationId", '')`;
 
 // Count live interventions. A simulation, a failed scan, a permitted
 // disclosure or an unrelated security event cannot demonstrate enforcement.
@@ -37,8 +37,8 @@ const INTERVENTIONS = `AND t.is_dry_run = false
 function buildCountQuery(table, orgId) {
     const bucket = orgId === NO_ORG_ORG_ID;
     const events = table === 'guardrail_events';
-    const own = `(t.organization_id = $1 OR (${NO_ORG_ON_ROW} AND ${USER_ORG} = $1))`;
-    const belongs = !orgId ? 'TRUE' : bucket ? `(${own} OR (${NO_ORG_ON_ROW} AND ${USER_ORG} IS NULL))` : own;
+    const own = `(t.organization_id = $1 OR (${NO_ORG_ON_ROW} AND ${MEMBER_ORG_SQL} = $1))`;
+    const belongs = !orgId ? 'TRUE' : bucket ? `(${own} OR (${NO_ORG_ON_ROW} AND ${MEMBER_ORG_SQL} IS NULL))` : own;
     const unknown = !orgId || bucket ? '0' : `COUNT(*) FILTER (WHERE ${NO_ORG_ON_ROW} AND u.id IS NULL)::int`;
     const breakdown = events ? `,
         COUNT(*) FILTER (WHERE ${belongs} AND t.action_taken IN ${BLOCKED})::int AS blocked_events,

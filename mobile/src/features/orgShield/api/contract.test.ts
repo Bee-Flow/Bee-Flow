@@ -15,6 +15,7 @@ const SERVER = path.resolve(__dirname, '../../../../../server');
 const read = (rel: string) => fs.readFileSync(path.join(SERVER, rel), 'utf8');
 
 const shield = read('routes/orgPrivacyShield.js');
+const orgShieldCore = read('core/privacy/orgShield.js');
 const regexCollections = read('core/privacy/regexCollections.mts');
 const shieldDoc = read('core/privacy/customTypes/shieldDoc.js');
 // A JSDoc cast (`/** @type {string} */ (x)`) is read as the bare `x`.
@@ -68,6 +69,7 @@ describe('routes/orgPrivacyShield.js', () => {
             'updatedAt: new Date().toISOString()',
         ]);
         expect(shield).toMatch(/updatedBy: (?:req\.session\.user\.id|sessionUser\(req\)\.id)\b/);
+        expect(orgShieldCore).toMatch(/const \{ rulesWithNames, stalenessWarnings \} = resolveRegexCollections\(/);
         expectAll(regexCollections, ["stalenessWarnings.push({ collectionId, reason: 'collection_not_found' })"]);
         // The old "Always hide these" list is validated with the data types now,
         // and still answered per term (kept for one release).
