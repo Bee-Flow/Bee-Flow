@@ -156,3 +156,41 @@ test('the Buildx name generator review only covers the checked server plugin', (
         assert.equal(check(mismatch), 1);
     }
 });
+
+test('glibc reviews only cover the two checked images until Debian provides a fix or plans a DSA', () => {
+    const id = 'CVE-2026-146838';
+    for (const [service, account] of [['server', 'node'], ['guard', 'app']]) {
+        const check = ({ target = service, user = account, runtimeVerified = true, status = noDsa,
+            packages = ['libc6', 'libc-bin'], version = '2.41-12+deb13u6', date = '2026-12-22' } = {}) => {
+            const ref = image.replace('/guard@', '/' + target + '@');
+            const findings = packages.map(PkgName => ({ Severity: 'HIGH', VulnerabilityID: id, PkgName, InstalledVersion: version }));
+            const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: user } } },
+                Results: [{ Class: 'os-pkgs', Vulnerabilities: findings }] };
+            const debianTracker = { glibc: { [id]: { releases: { trixie: status } } } };
+            return inspectContainer(scan, ref, accepted, date, { runtimeVerified, debianTracker }).unreviewed;
+        };
+        assert.equal(check(), 0, service);
+        assert.equal(check({ packages: ['locales'] }), 1);
+        for (const mismatch of [{ target: 'classify' }, { user: 'root' }, { user: account === 'node' ? 'app' : 'node' },
+            { version: '2.41-12+deb13u5' }, { runtimeVerified: false }, { status: null }, { status: { status: 'open' } },
+            { status: { ...noDsa, fixed_version: 'fixed' } }, { date: '2026-12-21' }, { date: '2027-01-04' }]) {
+            assert.equal(check(mismatch), 2, service);
+        }
+    }
+});
+
+test('the Transformers serving review requires the pinned Guard image without the CLI', () => {
+    const finding = { Severity: 'HIGH', VulnerabilityID: 'CVE-2026-145808', PkgName: 'transformers', InstalledVersion: '5.16.1' };
+    const check = ({ service = 'guard', user = 'app', change = {}, runtimeVerified = true, date = '2026-12-22' } = {}) => {
+        const ref = image.replace('/guard@', '/' + service + '@');
+        const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: user } } },
+            Results: [{ Class: 'os-pkgs' }, { Class: 'lang-pkgs', Vulnerabilities: [{ ...finding, ...change }] }] };
+        return inspectContainer(scan, ref, accepted, date, { runtimeVerified }).unreviewed;
+    };
+    assert.equal(check(), 0);
+    for (const mismatch of [{ service: 'classify' }, { service: 'server' }, { user: 'root' }, { runtimeVerified: false },
+        { date: '2026-12-21' }, { date: '2027-01-04' }, { change: { InstalledVersion: '5.16.2' } },
+        { change: { PkgName: 'gliner' } }, { change: { VulnerabilityID: 'CVE-2026-1' } }]) {
+        assert.equal(check(mismatch), 1);
+    }
+});

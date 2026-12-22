@@ -124,6 +124,14 @@ RUN echo "os patch ${OS_PATCH_DATE}" && apt-get update && apt-get upgrade -y \
 RUN rm -f /usr/bin/lslogins \
     && rm /usr/local/lib/python3.12/lib-dynload/_sqlite3*.so
 
+# The model uses Python tokenizers and UTF-8. Drop the unused glibc
+# converters affected by GLIBC-SA-2026-0036 after the final OS upgrade.
+# GLiNER 0.2.30 needs Transformers <5.23. The separate serving tool fixed
+# in 5.25 is unused by Guard. Remove the launcher and its full CLI package.
+RUN rm -f /usr/lib/*/gconv/CP1255.so /usr/lib/*/gconv/CP1258.so \
+    && rm /usr/local/bin/transformers \
+    && rm -r /usr/local/lib/python3.12/site-packages/transformers/cli
+
 COPY . .
 
 # Image identity, surfaced in the engine fingerprint that callers key their

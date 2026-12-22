@@ -1628,6 +1628,82 @@
       "references": [
         "https://security-tracker.debian.org/tracker/CVE-2026-154740"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "glibc",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-146838",
+      "packages": [
+        "libc-bin",
+        "libc6"
+      ],
+      "versions": [
+        "2.41-12+deb13u6"
+      ],
+      "reason": "Debian trixie lists no fixed glibc build or DSA. GLIBC-SA-2026-0036 concerns conversions into CP1255 and CP1258. The only affected locale is yi_US.",
+      "reachability": "The server image removes both gconv modules after the last OS upgrade. The gate requires UTF-8 conversion to work and rejects the yi_US locale, either module on disk or a working converter for either encoding.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-146838",
+        "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=advisories/GLIBC-SA-2026-0036"
+      ]
+    },
+    {
+      "images": [
+        "guard"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "glibc",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-146838",
+      "packages": [
+        "libc-bin",
+        "libc6"
+      ],
+      "versions": [
+        "2.41-12+deb13u6"
+      ],
+      "reason": "Debian trixie lists no fixed glibc build or DSA. GLIBC-SA-2026-0036 concerns conversions into CP1255 and CP1258. The only affected locale is yi_US.",
+      "reachability": "The Guard image removes both gconv modules after the last OS upgrade. The gate requires UTF-8 conversion to work and rejects the yi_US locale, either module on disk or a working converter for either encoding.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-146838",
+        "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=advisories/GLIBC-SA-2026-0036"
+      ]
+    },
+    {
+      "images": [
+        "guard"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2027-01-03",
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-145808",
+      "packages": [
+        "transformers"
+      ],
+      "versions": [
+        "5.16.1"
+      ],
+      "reason": "The advisory concerns the Transformers serve command. The first fixed release is 5.25.0. GLiNER 0.2.30 requires Transformers below 5.23.0. Upgrade the model stack together once a compatible GLiNER is available.",
+      "reachability": "Guard uses its own uvicorn application. After model export the image removes the transformers launcher and the entire transformers.cli package, including serve and serving. The gate rejects a remaining command or importable CLI and requires the inference libraries to load.",
+      "references": [
+        "https://github.com/advisories/GHSA-p9cj-vqc4-6qf6",
+        "https://pypi.org/pypi/gliner/0.2.30/json"
+      ]
     }
   ]
 }
