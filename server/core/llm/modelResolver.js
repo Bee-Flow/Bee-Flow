@@ -140,6 +140,8 @@ async function applyEUOverrides(tiers, /** @type {{ userOrgId?: string | null, u
     for (const [tierName, euTier] of Object.entries(euTiers)) {
         if (euTier?.modelId) {
             merged[tierName] = { ...merged[tierName], ...euTier };
+            // A regional replacement has its own speed, even when both tiers use the same model.
+            if (euTier.serviceTier === undefined) delete merged[tierName].serviceTier;
         }
     }
     return merged;
@@ -174,7 +176,7 @@ async function getCustomTierById(id, { userOrgId = null, userId = null } = {}) {
     // Apply EU override if EU mode is active for this user/org
     const { isEU } = await isEUModeActive({ userOrgId, userId });
     if (isEU && tier.euModelId) {
-        return { ...tier, modelId: tier.euModelId };
+        return { ...tier, modelId: tier.euModelId, serviceTier: tier.euServiceTier };
     }
     return tier;
 }
@@ -196,8 +198,7 @@ async function getCustomTierById(id, { userOrgId = null, userId = null } = {}) {
  * @returns {Promise<string|null>} Resolved model ID, or null if nothing could be resolved
  */
 async function resolveModelForTier(rawModel, { userOrgId = null, userId = null, fallbackTier = 'fast' } = {}) {
-    let tiers = await configStore.getConfig('chat_model_tiers') || {};
-    tiers = withoutRetiredTiers(await applyEUOverrides(tiers, { userOrgId, userId }));
+    const tiers = await getEUAwareTiers({ userOrgId, userId });
     fallbackTier = String(readRetiredTier(fallbackTier));
 
     // Case 1: Explicit tier reference (e.g. 'tier:fast' or 'tier:custom:slug')
@@ -456,7 +457,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
             const merged = {
                 maxTokens: require('./outputBudget.mts').resolveMaxOutputTokens(custom.modelId, custom.maxTokens),
                 temperature: custom.temperature,
-                reasoningEffort: custom.reasoningEffort,
+                serviceTier: custom.serviceTier, reasoningEffort: custom.reasoningEffort,
                 reasoningSummary: custom.reasoningSummary,
                 verbosity: custom.verbosity,
                 modelId: custom.modelId,
@@ -465,8 +466,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
         }
         // Fall through to fast defaults if the id is unknown
     }
-    let tiers = await configStore.getConfig('chat_model_tiers') || {};
-    tiers = withoutRetiredTiers(await applyEUOverrides(tiers, { userOrgId, userId }));
+    const tiers = await getEUAwareTiers({ userOrgId, userId });
     const userConfig = tiers[tierName] || tiers['fast'] || {};
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     // Merge: defaults provide baselines, user config overrides; 0 is the model's maximum, every cap held to its ceiling (./outputBudget.mts).
@@ -540,6 +540,7 @@ async function getUserTierMap(/** @type {{ userOrgId?: string | null, userId?: s
         for (const t of byId.values()) {
             tiers[t.id] = {
                 modelId: isEU && t.euModelId ? t.euModelId : t.modelId,
+                serviceTier: isEU && t.euModelId ? t.euServiceTier : t.serviceTier,
                 label: t.label, icon: t.icon, description: t.description,
                 maxTokens: t.maxTokens, temperature: t.temperature,
                 reasoningEffort: t.reasoningEffort, reasoningSummary: t.reasoningSummary,
@@ -628,7 +629,7 @@ module.exports = {
 };
 
 /**
- * @typedef {{ id?: string, label?: string, icon?: string, description?: string, modelId?: string, euModelId?: string, custom?: boolean, maxTokens?: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, budgetTokens?: number, bootstrapModelId?: string, model?: string }} TierConfig
+ * @typedef {{ id?: string, label?: string, icon?: string, description?: string, modelId?: string, euModelId?: string, serviceTier?: string, custom?: boolean, maxTokens?: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, budgetTokens?: number, bootstrapModelId?: string, model?: string }} TierConfig
  * @typedef {Record<string, TierConfig>} TierMap
  * @typedef {{ userOrgId?: string|null, userId?: string|null }} TierScope
  */

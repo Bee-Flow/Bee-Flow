@@ -42,10 +42,10 @@ function perToken(perMillion) {
     throw new Error(`pricingFeed: ${perMillion} per 1M tokens does not survive the per-token round trip`);
 }
 
-const TIER_SUFFIX = { batch: '_batches', flex: '_flex', priority: '_priority' };
+const TIER_SUFFIX = { batch: '_batches', flex: '_flex', priority: '_priority', fast: '_fast', ultrafast: '_ultrafast' };
 
 /**
- * @param {{ tiers?: Partial<Record<'batch' | 'flex' | 'priority', { input: number, output: number, cacheRead?: number }>>,
+ * @param {{ tiers?: Partial<Record<keyof typeof TIER_SUFFIX, Rate>>,
  *   longCtx?: { threshold: number, input: number, output: number, cacheRead?: number } }} r the entry's tiers / longCtx, as litellm field names
  */
 function tierFields(r) {
@@ -69,7 +69,7 @@ function tierFields(r) {
 /**
  * @typedef {{ input: number, output: number, cacheRead?: number }} Rate
  * @param {Record<string, Rate & { provider?: string, extra?: Record<string, unknown>,
- *   tiers?: Partial<Record<'batch' | 'flex' | 'priority', Rate>>,
+ *   tiers?: Partial<Record<keyof typeof TIER_SUFFIX, Rate>>,
  *   longCtx?: Rate & { threshold: number } }>} rates USD per 1M tokens, keyed as the file keys them
  */
 async function loadPricing(rates) {

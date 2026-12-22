@@ -137,10 +137,13 @@ async function buildRoundRequest({
     // ─── Resolve tier settings for thinking/temperature config ─────
     /** @type {TierSettings} */
     let tierSettings = {};
-    if (agent.model && agent.model.startsWith('tier:')) {
-        const tierName = agent.model.substring(5);
+    // turnSetup records the actual result of auto-routing and per-turn overrides.
+    const tierName = messageMetadata?.turnTier
+        ? messageMetadata.turnTier.tierKey
+        : agent.model?.startsWith('tier:') ? agent.model.substring(5) : null;
+    if (tierName) {
         const { getTierConfig } = require('../../llm/modelResolver');
-        tierSettings = await getTierConfig(tierName, { userOrgId: messageMetadata?.userOrgId || null });
+        tierSettings = await getTierConfig(tierName, { userOrgId: agent.organization_id || messageMetadata?.userOrgId || null, userId });
     }
 
     // ─── Adapter streaming (SDK providers + self-hosted runtimes) ─────

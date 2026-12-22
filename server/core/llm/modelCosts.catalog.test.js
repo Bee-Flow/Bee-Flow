@@ -33,6 +33,13 @@ const { loadPricing } = require('../../testUtils/pricingFeed');
 // uses. Rates are USD per 1M tokens.
 const PRICING = {
     'gpt-4o': { input: 2.5, output: 10, cacheRead: 1.25 },
+    'gpt-6.2-sol': {
+        input: 2, output: 10, cacheRead: 0.1,
+        tiers: {
+            fast: { input: 4, output: 20, cacheRead: 0.2 },
+            ultrafast: { input: 6, output: 30, cacheRead: 0.3 },
+        },
+    },
     'claude-sonnet-4-5': { input: 3, output: 15, cacheRead: 0.3 },
     'flex-capable': {
         input: 2, output: 8, cacheRead: 0.5,
@@ -325,6 +332,33 @@ test('tier: community data with its own flex rate uses it; batch/priority withou
     const prio = costs.rateUsage({ model: 'gpt-4o', prompt_tokens: 1_000_000, completion_tokens: 1_000_000, service_tier: 'priority' });
     near(prio.cost, 12.5, 'no invented priority premium');
     assert.strictEqual(prio.cost_basis, 'estimated');
+});
+
+test('tier: Fast aliases Priority and Ultrafast keeps its catalog or community rates', () => {
+    const usage = { model: 'gpt-6.2-sol', prompt_tokens: 1_000_000, completion_tokens: 1_000_000 };
+    const rate = (service_tier) => costs.rateUsage({ ...usage, service_tier });
+    assert.strictEqual(rate('default').cost, 12);
+    assert.strictEqual(rate('fast').cost, 24);
+    assert.deepStrictEqual(rate('fast'), rate('priority'));
+    assert.strictEqual(rate('ultrafast').cost, 36);
+    assert.strictEqual(rate('ultrafast').price_cache_read, 0.3);
+
+    catalog.setRows([
+        card({ provider: 'openai', model_id: usage.model, input: 2, output: 10, multipliers: { ultrafast: 6 } }),
+        card({ provider: 'openai', model_id: usage.model, tier: 'fast', input: 7, output: 35 }),
+        card({ provider: 'openai', model_id: usage.model, tier: 'ultrafast', input: 9, output: 45 }),
+    ]);
+    assert.strictEqual(rate('fast').cost, 42);
+    assert.strictEqual(rate('ultrafast').cost, 54);
+    assert.strictEqual(rate('ultrafast').cost_basis, 'exact');
+});
+
+test('tier: missing Ultrafast pricing uses standard rates with an estimate marker', () => {
+    const r = costs.rateUsage({ model: 'gpt-4o', prompt_tokens: 1_000_000, service_tier: 'ultrafast' });
+    assert.strictEqual(r.cost, 2.5);
+    assert.strictEqual(r.tier, 'ultrafast');
+    assert.strictEqual(r.cost_basis, 'estimated');
+    assert.ok(r.notes.includes('tier_ultrafast_multiplier_unknown'));
 });
 
 test('tier: Vertex traffic types map to tiers; committed capacity is flagged, not guessed', () => {

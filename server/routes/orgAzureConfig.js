@@ -210,6 +210,18 @@ router.get('/:orgId', requireAuth, platformConfigGate, /** @param {import('expre
     });
 });
 
+/** Keep tiers the Azure panel does not show, including standard and swarm.
+ * @param {Record<string, unknown>} changes
+ */
+async function savePanelTiers(changes) {
+    const stored = (await configStore.getConfig('chat_model_tiers')) || {};
+    const tiers = { ...stored, ...changes };
+    for (const [name, label] of Object.entries(PANEL_TIERS)) {
+        if (!tiers[name]) tiers[name] = { modelId: '', label };
+    }
+    await configStore.setConfig('chat_model_tiers', tiers);
+}
+
 // PUT /:orgId — save Azure config (writes to global platform config — same keys as admin dashboard)
 router.put('/:orgId', requireAuth, platformConfigGate, validate({ body: ConfigBody }), ssoSectionGate, /** @param {import('express').Request<{ orgId: string }>} req */ async (req, res) => {
     const { orgId } = req.params;
@@ -229,14 +241,11 @@ router.put('/:orgId', requireAuth, platformConfigGate, validate({ body: ConfigBo
     }
 
     if (section === 'chatModels') {
-        // Merged over what is stored: this key also holds the tiers this
-        // panel does not show (standard, swarm), and a save must not drop them.
-        const stored = (await configStore.getConfig('chat_model_tiers')) || {};
-        const tiers = { ...stored, ...req.body.chatModelTiers };
-        for (const [name, label] of Object.entries(PANEL_TIERS)) {
-            if (!tiers[name]) tiers[name] = { modelId: '', label };
+        const { supportsTierSpeeds, speedError } = require('../core/llm/tierSpeed.mts');
+        if (!await supportsTierSpeeds(Object.values(req.body.chatModelTiers), () => require('../core/aiAgent'))) {
+            return res.status(400).json(speedError);
         }
-        await configStore.setConfig('chat_model_tiers', tiers);
+        await savePanelTiers(req.body.chatModelTiers);
     }
 
     if (section === 'piiDetection') {

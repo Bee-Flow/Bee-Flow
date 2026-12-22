@@ -36,6 +36,7 @@ function withRecommended(current: TierSettings | undefined, rec: ClaudeRecommend
     return {
         ...(current || {}),
         modelId,
+        serviceTier: current?.modelId === modelId ? current?.serviceTier : undefined,
         maxTokens: rec.maxTokens,
         temperature: rec.temperature,
         reasoningEffort: rec.reasoningEffort,

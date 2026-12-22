@@ -45,38 +45,14 @@ const {
     CACHE_TTL_OPTIONS, CACHE_TTL_RETENTION,
 } = require('./openaiModelCatalog');
 
-// ─── Endpoints ───────────────────────────────────────────────────────────────
-// OpenAI terminates TLS and runs inference inside the selected region on the
-// prefixed domains. For a GDPR product the EU one is the interesting part: it
-// keeps prompt content out of US processing entirely, which is a different and
-// stronger claim than "we have a DPA".
-const OPENAI_BASE_URL = 'https://api.openai.com/v1';
-const OPENAI_EU_BASE_URL = 'https://eu.api.openai.com/v1';
+const {
+    OPENAI_BASE_URL, OPENAI_EU_BASE_URL, isEuResidencyUrl, MODEL_ALIASES, openAIBaseUrl, openAIServiceTiers,
+} = require('./openaiServiceTiers.mts');
 
 /** Regional-processing endpoints carry a 10% uplift on eligible models. */
 const EU_RESIDENCY_UPLIFT = 1.10;
 /** Models released on or after this date are the ones the uplift applies to. */
 const EU_UPLIFT_FROM = '2026-03-05';
-
-/** Is this base URL an OpenAI regional-processing endpoint in the EU? */
-function isEuResidencyUrl(url) {
-    if (!url || typeof url !== 'string') return false;
-    try {
-        return new URL(url).hostname.toLowerCase() === 'eu.api.openai.com';
-    } catch (_) {
-        return /(^|\/\/)eu\.api\.openai\.com/i.test(url);
-    }
-}
-
-/**
- * Aliases OpenAI publishes alongside the concrete snapshot ids.
- * `gpt-5.6` and `gpt-6.1` resolve to Sol, the frontier member of that family.
- */
-const MODEL_ALIASES = Object.freeze({
-    'gpt-5.6': 'gpt-5.6-sol',
-    'gpt-6': 'gpt-6-astra',
-    'gpt-6.1': 'gpt-6.1-sol',
-});
 
 // Pro variants are locked to a single effort; codex-max had xhigh before 5.6.
 const PRO_MODEL = /^gpt-5(\.\d+)?-pro$/;
@@ -339,6 +315,8 @@ module.exports = {
     EU_RESIDENCY_UPLIFT,
     EU_UPLIFT_FROM,
     isEuResidencyUrl,
+    openAIBaseUrl,
+    openAIServiceTiers,
     euUpliftApplies,
     registerEuServedModel,
     unregisterEuServedModel,

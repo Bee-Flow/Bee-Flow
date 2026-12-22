@@ -84,3 +84,13 @@ test('the webpage builder floor applies within the model ceiling', () => {
     buildChatOptions(turn);
     assert.strictEqual(turn.chatOptions.maxTokens, 8192);
 });
+
+test('speed is taken from the resolved model tier and cannot be carried to another model', () => {
+    const { tierChatOptions } = require('./chatOptions');
+    const chosen = { modelId: 'shared', serviceTier: 'fast', reasoningEffort: 'high' };
+    const options = tierChatOptions('thinking', chosen, 'shared');
+    assert.strictEqual(options.serviceTier, 'fast');
+    assert.strictEqual(options.reasoningEffort, 'high');
+    assert.strictEqual(tierChatOptions('fast', chosen, 'fallback').serviceTier, undefined);
+    assert.strictEqual(tierChatOptions('fast', { modelId: 'shared' }, 'shared').serviceTier, undefined);
+});

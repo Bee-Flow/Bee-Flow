@@ -1,5 +1,7 @@
 /** Shapes shared by the chat-model-tier state hooks. */
 
+export type ServiceTier = 'default' | 'fast' | 'ultrafast';
+
 /** One standard tier's settings, as /ai/config/chat-models stores them. */
 export interface TierSettings {
     modelId: string;
@@ -9,6 +11,7 @@ export interface TierSettings {
     reasoningEffort?: string;
     reasoningSummary?: boolean | string;
     budgetTokens?: number;
+    serviceTier?: ServiceTier;
     [key: string]: unknown;
 }
 
@@ -23,6 +26,8 @@ export interface CustomTier {
     description?: string;
     modelId: string;
     euModelId?: string;
+    serviceTier?: ServiceTier;
+    euServiceTier?: ServiceTier;
     maxTokens?: number;
     temperature?: number;
     reasoningEffort?: string;
@@ -50,6 +55,7 @@ export interface CatalogModel {
     local?: boolean;
     reasoning?: boolean;
     efforts?: string[];
+    serviceTiers?: ServiceTier[];
     [key: string]: unknown;
 }
 

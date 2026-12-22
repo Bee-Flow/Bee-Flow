@@ -412,3 +412,9 @@ test('the platform gate is tagged on the platform axis', () => {
     const tags = putRoute.route.stack.map((x) => readGate(x.handle)).filter(Boolean);
     assert.ok(tags.some((t) => t.axis === 'platform' && t.kind === 'superAdmin'), JSON.stringify(tags));
 });
+
+test('the Azure panel cannot persist a malformed speed through its shared tier table', async () => {
+    const res = await put({ section: 'chatModels', chatModelTiers: { fast: { modelId: 'm', serviceTier: 'extra' } } });
+    assert.strictEqual(res.statusCode, 400);
+    assert.ok(!touched.some(t => t.what === 'setConfig'));
+});

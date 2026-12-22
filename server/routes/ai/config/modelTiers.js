@@ -73,6 +73,8 @@ function tierTableForScreen(stored, fill) {
     return tiers;
 }
 
+const { supportsTierSpeeds, speedError } = require('../../../core/llm/tierSpeed.mts');
+const speedCatalog = () => require('../../../core/aiAgent');
 /** The empty row of every tier the admin screen shows. */
 function emptyTierRows() {
     return {
@@ -108,6 +110,7 @@ router.get('/config/chat-models', requireAuth, async (/** @type {import('express
 });
 
 router.post('/config/chat-models', requireAuth, requireAdmin, validate({ body: tierSetBody('Saving the model tiers') }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+    if (!await supportsTierSpeeds(Object.values(req.body), speedCatalog)) return res.status(400).json(speedError);
     const tiers = tierTableToStore(req.body, await configStore.getConfig('chat_model_tiers'));
     await configStore.setConfig('chat_model_tiers', tiers);
     clearClassifierCache();
@@ -258,6 +261,7 @@ router.get('/config/chat-models-eu', requireAuth, async (/** @type {import('expr
 });
 
 router.post('/config/chat-models-eu', requireAuth, requireAdmin, validate({ body: tierSetBody('Saving the EU model tiers') }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+    if (!await supportsTierSpeeds(Object.values(req.body), speedCatalog)) return res.status(400).json(speedError);
     const tiers = tierTableToStore(req.body, await configStore.getConfig('chat_model_tiers_eu'));
 
     // Validate that specified model IDs exist in configured providers
@@ -285,8 +289,7 @@ router.post('/config/chat-models-eu', requireAuth, requireAdmin, validate({ body
         // the default domain processes in the US. Refuse rather than warn:
         // a tier saved here is what an org with "EU only" switched on will
         // actually be sent to, and a warning nobody reads is not a control.
-        const isOpenAILike = cfg?.providerType === 'openai' || cfg?.providerType === 'azure';
-        if (isOpenAILike && cfg?.providerType === 'openai' && !isEuResidencyUrl(cfg.url)) {
+        if (cfg?.providerType === 'openai' && !isEuResidencyUrl(cfg.url)) {
             notInEu.push(`"${tierConfig.modelId}" (tier ${tierName}) — provider "${cfg.providerName}" points at ${cfg.url || 'the default US endpoint'}`);
         }
     }
@@ -378,9 +381,8 @@ async function loadMergedCustomTiers(orgId) {
 
 /** @param {Record<string, unknown>} t */
 function normalizeCustomTier(t) {
-    if (!t || typeof t !== 'object') return null;
-    const id = typeof t.id === 'string' && t.id.startsWith('custom:') ? t.id : null;
-    if (!id) return null;
+    if (typeof t?.id !== 'string' || !t.id.startsWith('custom:')) return null;
+    const { id } = t;
     const allowedTaskTypes = Array.isArray(t.allowedTaskTypes)
         ? t.allowedTaskTypes.filter(tt => VALID_TASK_TYPES.includes(tt))
         : [];
@@ -395,6 +397,8 @@ function normalizeCustomTier(t) {
         euModelId: typeof t.euModelId === 'string' ? t.euModelId : '',
         maxTokens: require('../../../core/llm/outputBudget.mts').storedTierMaxTokens(t.maxTokens, 32768), // 0 = model maximum; 32768 = the editor's default
         temperature: Number.isFinite(t.temperature) ? t.temperature : 0.7,
+        ...(typeof t.serviceTier === 'string' ? { serviceTier: t.serviceTier } : {}),
+        ...(typeof t.euServiceTier === 'string' ? { euServiceTier: t.euServiceTier } : {}),
         reasoningEffort: typeof t.reasoningEffort === 'string' ? t.reasoningEffort : undefined,
         reasoningSummary: !!t.reasoningSummary,
         allowedTaskTypes,
@@ -408,6 +412,7 @@ router.get('/config/custom-chat-models', requireAuth, requireAdmin, async (/** @
 
 router.post('/config/custom-chat-models', requireAuth, requireAdmin, validate({ body: CustomTiersBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const { tiers } = req.body;
+    if (!await supportsTierSpeeds(tiers, speedCatalog)) return res.status(400).json(speedError);
     const normalized = tiers.map(normalizeCustomTier).filter(Boolean);
     // Dedupe by id — last occurrence wins
     const seen = new Map();
@@ -468,6 +473,7 @@ router.post('/config/org-custom-chat-models', requireAuth, validate({ body: OrgC
     const { orgId } = target;
 
     const { tiers } = req.body;
+    if (!await supportsTierSpeeds(tiers, speedCatalog)) return res.status(400).json(speedError);
     const normalized = tiers.map(normalizeCustomTier).filter(Boolean);
     const seen = new Map();
     for (const t of normalized) seen.set(t.id, t);
@@ -505,14 +511,8 @@ router.get('/config/tiers-for-user', requireAuth, async (/** @type {import('expr
 
     // Custom tiers (global + org-scoped, with org taking precedence on id collision)
     const customTiers = await loadMergedCustomTiers(userOrgId);
-    // EU override: when EU mode is active, swap modelId for euModelId (if set).
     const { isEUModeActive } = require('../../../core/llm/modelResolver');
     const { isEU } = await isEUModeActive({ userOrgId, userId });
-    if (isEU) {
-        for (const t of customTiers) {
-            if (t.euModelId) t.modelId = t.euModelId;
-        }
-    }
 
     // A tier is permitted if ANY of the user's groups has no allowedTiers or
     // lists the tier; a person in no group is unrestricted. A group that still
@@ -542,27 +542,32 @@ router.get('/config/tiers-for-user', requireAuth, async (/** @type {import('expr
         if (!tierPermittedByGroups(key)) continue;
         if (standardTiers && standardTiers[key]) result[key] = standardTiers[key];
     }
-    // Custom
-    for (const t of (Array.isArray(customTiers) ? customTiers : [])) {
+    addCustomTiers(result, customTiers, taskType, tierPermittedByGroups, isEU);
+    res.json(result);
+});
+
+function addCustomTiers(result, customTiers, taskType, tierPermittedByGroups, isEU) {
+    for (const t of customTiers) {
         // v1 carve-out (C27): taskType 'automation' does not filter custom
         // tiers by allowedTaskTypes — existing custom tiers pre-date any
         // "Automations" checkbox, filtering would strip them from live
         // automations. Mirrors core/userTiers.getPermittedTierKeys.
         if (taskType && taskType !== 'automation' && !(t.allowedTaskTypes || []).includes(taskType)) continue;
         if (!tierPermittedByGroups(t.id)) continue;
+        const useEU = isEU && t.euModelId;
         result[t.id] = {
-            modelId: t.modelId,
+            modelId: useEU ? t.euModelId : t.modelId,
             label: t.label,
             icon: t.icon,
             description: t.description,
             maxTokens: t.maxTokens,
             temperature: t.temperature,
+            serviceTier: useEU ? t.euServiceTier : t.serviceTier,
             reasoningEffort: t.reasoningEffort,
             reasoningSummary: t.reasoningSummary,
             custom: true,
         };
     }
-    res.json(result);
-});
+}
 
 module.exports = router;

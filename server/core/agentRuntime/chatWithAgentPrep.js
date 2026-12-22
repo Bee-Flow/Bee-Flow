@@ -27,12 +27,14 @@ const log = require('../../telemetry/log');
  * adaptive-only models. Falls back to tier defaults when the model isn't
  * attached to any tier.
  * @param {string} modelId
+ * @param {{userOrgId?: string|null, userId?: string|null, tierKey?: string|null}} context
  */
 async function resolveGenerationSettings(modelId, { userOrgId = null, userId = null, tierKey: explicitTierKey = null } = {}, d) {
     const { getEUAwareTiers, TIER_DEFAULTS, findTierKeyForModel } = d;
     let tiers = {};
     try {
-        tiers = await getEUAwareTiers({ userOrgId, userId }) || {};
+        const loadTiers = explicitTierKey?.startsWith('custom:') ? d.getUserTierMap : getEUAwareTiers;
+        tiers = await loadTiers({ userOrgId, userId }) || {};
     } catch (_) {
         tiers = {};
     }
@@ -44,6 +46,9 @@ async function resolveGenerationSettings(modelId, { userOrgId = null, userId = n
     const tierDefaults = TIER_DEFAULTS[tierKey] || TIER_DEFAULTS.smart || TIER_DEFAULTS.fast || {};
 
     return {
+        // A reverse lookup may guess a different, more expensive tier.
+        ...(explicitTierKey === tierKey && tierSettings.modelId === modelId && tierSettings.serviceTier
+            ? { serviceTier: tierSettings.serviceTier } : {}),
         maxTokens: tierSettings.maxTokens || tierDefaults.maxTokens || 4096,
         temperature: tierSettings.temperature !== undefined ? tierSettings.temperature : tierDefaults.temperature,
         reasoningEffort: tierSettings.reasoningEffort || tierDefaults.reasoningEffort || undefined,
@@ -133,6 +138,6 @@ function tokenPreservationAddendum(conversation, piiTokenMap, d) {
 module.exports = { resolveGenerationSettings, loadToolParamsMap, shieldIncomingMessages, tokenPreservationAddendum };
 
 /**
- * @typedef {{ getAIConfig: typeof import('../aiAgent').getAIConfig, agentStore: typeof import('../../stores/agentStore'), getEUAwareTiers: typeof import('../llm/modelResolver').getEUAwareTiers, TIER_DEFAULTS: typeof import('../llm/modelResolver').TIER_DEFAULTS, findTierKeyForModel: typeof import('../llm/modelResolver').findTierKeyForModel, validateInputForPii: typeof import('../privacy/piiDetection').validateInputForPii, resolveShieldFor: typeof import('../privacy/orgShield').resolveShieldFor, dlpRunner: typeof import('../dlp/dlpRunner') }} PrepDeps
- * @typedef {{ maxTokens?: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: boolean | string, budgetTokens?: number }} TierSettings
+ * @typedef {{ getAIConfig: typeof import('../aiAgent').getAIConfig, agentStore: typeof import('../../stores/agentStore'), getEUAwareTiers: typeof import('../llm/modelResolver').getEUAwareTiers, getUserTierMap: typeof import('../llm/modelResolver').getUserTierMap, TIER_DEFAULTS: typeof import('../llm/modelResolver').TIER_DEFAULTS, findTierKeyForModel: typeof import('../llm/modelResolver').findTierKeyForModel, validateInputForPii: typeof import('../privacy/piiDetection').validateInputForPii, resolveShieldFor: typeof import('../privacy/orgShield').resolveShieldFor, dlpRunner: typeof import('../dlp/dlpRunner') }} PrepDeps
+ * @typedef {{ maxTokens?: number, temperature?: number, serviceTier?: string, reasoningEffort?: string, reasoningSummary?: boolean | string, budgetTokens?: number }} TierSettings
  */

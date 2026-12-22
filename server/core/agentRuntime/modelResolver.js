@@ -3,9 +3,9 @@
  * Model resolution — resolves tier-based model configs to actual model IDs
  */
 const { resolveModelId } = require('../aiAgent');
-const configStore = require('../../stores/configStore');
-const { getPermittedTierKeys } = require('../entitlements/userTiers');
-const { readRetiredTier, withoutRetiredTiers } = require('../entitlements/retiredTiers.mts');
+const { getEUAwareTiers, getCustomTierById } = require('../llm/modelResolver');
+const { getPermittedTierKeys, loadGroupTierRule } = require('../entitlements/userTiers');
+const { readRetiredTier } = require('../entitlements/retiredTiers.mts');
 const log = require('../../telemetry/log');
 
 /**
@@ -43,24 +43,24 @@ async function resolveAgentModelWithTier(agentModel, userMessage, globalConfig, 
 
     // strip 'tier:'; a retired tier (Flow, `standard`) runs on the tier that replaced it
     const tierName = String(readRetiredTier(agentModel.substring(5)));
-    let tiers = withoutRetiredTiers(await configStore.getConfig('chat_model_tiers') || {});
-
-    // EU mode override: check agent's org first, then fall back to user's org
     const orgId = globalConfig?.organizationId || globalConfig?.userOrgId;
-    if (orgId) {
-        const shield = await configStore.getConfig(`org_privacy_shield_${orgId}`);
-        if (shield?.enabled && shield?.euModeEnabled) {
-            const euTiers = await configStore.getConfig('chat_model_tiers_eu') || {};
-            const mergedTiers = { ...tiers };
-            for (const [tn, euTier] of Object.entries(euTiers)) {
-                if (euTier?.modelId) {
-                    mergedTiers[tn] = { ...mergedTiers[tn], ...euTier };
-                }
-            }
-            tiers = mergedTiers;
-            log.info(`[AgentRuntime] EU mode active for org ${orgId}`);
+    const who = { userOrgId: orgId || null, userId: userContext?.userId || null };
+    // Only explicit custom selections may use the organisation map. Keep
+    // custom models out of the automatic classifier's candidate set.
+    if (tierName.startsWith('custom:')) {
+        // Check the definition in the agent's organisation. A same-named
+        // tier in the caller's home organisation may allow different tasks.
+        const denied = 'This model tier is not available for agent chat.';
+        if (!who.userId) throw new Error(denied);
+        const { user, tierPermittedByGroups } = await loadGroupTierRule(who.userId);
+        if (!user || !tierPermittedByGroups(tierName)) throw new Error(denied);
+        const tier = await getCustomTierById(tierName, who);
+        if (!tier?.modelId || !Array.isArray(tier.allowedTaskTypes) || !tier.allowedTaskTypes.includes('agent_chat')) {
+            throw new Error(denied);
         }
+        return { modelId: tier.modelId, tierKey: tierName };
     }
+    const tiers = await getEUAwareTiers(who);
 
     // Fixed tier (fast/thinking/pro) — just look up the model
     if (tierName !== 'auto') {

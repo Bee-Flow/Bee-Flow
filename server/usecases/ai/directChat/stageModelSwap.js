@@ -104,10 +104,17 @@ async function swapModelForActiveStage(turn, deps = {}) {
         log.warn(`[DirectChat] Stage tier "${stageTier}" resolution failed for "${stage.name}": ${/** @type {Error} */ (e).message}`);
         return;
     }
-    if (!stageModelId || stageModelId === turn.modelId) return;
+    if (!stageModelId) return;
+    const target = turn.tiers?.[targetTier];
+    const speed = target?.modelId === stageModelId ? target.serviceTier : undefined;
+    if (stageModelId === turn.modelId) {
+        if (turn.chatOptions) turn.chatOptions.serviceTier = speed;
+        return;
+    }
     try {
         const provider = await resolveModelProvider(stageModelId, d);
         loadModelOnTurn(turn, { modelId: stageModelId, ...provider });
+        if (turn.chatOptions) turn.chatOptions.serviceTier = speed;
         turn.activeStageTier = targetTier;
         log.info(`[DirectChat] Stage "${stage.name}" → ${stageTier}${stageTier !== targetTier ? `→${targetTier}` : ''} tier (${turn.modelId})`);
         send('stage_model_swapped', { stageId, stageName: stage.name, tier: targetTier, modelId: turn.modelId });
