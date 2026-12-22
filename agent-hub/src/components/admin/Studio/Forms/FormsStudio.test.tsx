@@ -192,14 +192,28 @@ describe('<FormsStudio>', () => {
         expect(onNavigate.mock.calls.flat().join(' ')).not.toContain('1'.repeat(48));
     });
 
-    it('copies the ABSOLUTE public address, not the bare /f path', async () => {
+    it('copies the absolute public address and clears its feedback timer on unmount', async () => {
         const user = userEvent.setup();
         const writeText = vi.fn().mockResolvedValue(undefined);
         Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
         listOrgForms.mockResolvedValue({ forms: [form()] });
-        renderStudio();
-        await user.click(await screen.findByTestId('form-copy-link'));
-        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/f/${TOKEN}`));
+        const { unmount } = renderStudio();
+        const copyLink = await screen.findByTestId('form-copy-link');
+        const schedule = vi.spyOn(globalThis, 'setTimeout');
+        const cancel = vi.spyOn(globalThis, 'clearTimeout');
+        try {
+            await user.click(copyLink);
+            expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/f/${TOKEN}`);
+            expect(copyLink).toHaveTextContent('Link copied');
+            const feedback = schedule.mock.calls.findLastIndex(([, delay]) => delay === 1500);
+            expect(feedback).toBeGreaterThanOrEqual(0);
+            const timer = schedule.mock.results[feedback].value;
+            unmount();
+            expect(cancel).toHaveBeenCalledWith(timer);
+        } finally {
+            schedule.mockRestore();
+            cancel.mockRestore();
+        }
     });
 
 });
