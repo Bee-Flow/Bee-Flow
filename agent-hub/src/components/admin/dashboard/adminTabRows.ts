@@ -56,7 +56,7 @@ export const SECURITY_RAIL_ROWS: readonly AdminRailRowDef[] = [
     {
         section: 'guardrails', labelKey: 'admin_nav.privacy_shield', labelFallback: 'Privacy Shield',
         descriptionKey: 'admin_nav.privacy_shield_desc', descriptionFallback: 'What is checked and masked before a message reaches an AI model.',
-        icon: Shield, group: 'security', block: 'org', kind: 'row', gate: (c) => c.isPlatformAdmin || (c.isHomeOrgAdmin && !!c.homeShieldEnabled),
+        icon: Shield, group: 'security', block: 'org', kind: 'row', gate: (c) => c.isPlatformAdmin || (c.isHomeOrgAdmin && !!c.canManageHomeShield),
     },
     {
         section: 'sso', labelKey: 'admin_nav.sso', labelFallback: 'Sign-in & SSO',

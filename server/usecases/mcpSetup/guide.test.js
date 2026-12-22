@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { guide, readAdvice } = require('./guide.mts');
 const { research, officialSource } = require('./documentation.mts');
 const { getCatalogEntry } = require('../../core/customIntegrations/mcpLibrary/catalog');
+const { unavailableShieldPolicy } = require('../../core/privacy/shieldAvailability');
 const { looksSensitive } = require('../../shared/mcp/guide.mts');
 
 const entry = getCatalogEntry('github');
@@ -147,4 +148,16 @@ test('web lookup respects entitlements and the tool gate. The outbound query has
     const unavailable = await research(who, entry, 'key', 'chosen', { ...searchDeps, gate: async () => { throw new Error('guard error'); } });
     assert.equal(unavailable.web, 'unavailable');
     assert.equal(count, 1);
+});
+
+test('a policy outage after retrieving external documentation removes all fragments and sources', async () => {
+    const result = await research(who, entry, 'key', 'chosen', {
+        resolve: async () => ({ offered: true }),
+        gate: async () => ({ forModel: async () => { throw unavailableShieldPolicy(); } }),
+        run: async (_name, _args, context) => {
+            context.onResults({ sources: [{ url: entry.docsUrl, title: 'MCP server', snippet: 'External evidence' }] });
+            return { modelText: 'External evidence' };
+        },
+    });
+    assert.deepEqual(result, { web: 'unavailable', sources: [], snippets: [] });
 });

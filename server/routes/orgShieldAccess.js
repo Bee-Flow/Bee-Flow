@@ -1,4 +1,6 @@
 // @typecheck strict
+const { readMainPolicy } = require('../core/privacy/shieldAvailability');
+const { verifiedHomeShieldAdmin } = require('../core/privacy/shieldEntitlements');
 const { HttpError } = require('../core/http/errors');
 
 /**
@@ -15,11 +17,14 @@ function editorAvailable(req, policy) {
 /**
  * @param {import('express').Request} req
  * @param {string} orgId
- * @param {Pick<typeof import('../stores/configStore'), 'getConfig'>} store
+ * @param {Pick<typeof import('../stores/configStore'), 'getConfig'|'getConfigFresh'>} store
+ * @param {{allowHomeOff?: boolean, activeOnly?: boolean, homeAdmin?: typeof verifiedHomeShieldAdmin}} [options]
  */
-async function readEditorPolicy(req, orgId, store) {
-    const policy = await store.getConfig(`org_privacy_shield_${orgId}`);
-    if (!editorAvailable(req, policy)) throw new HttpError(404, 'not_found', 'Not found.');
+async function readEditorPolicy(req, orgId, store, { allowHomeOff = false, activeOnly = false, homeAdmin = verifiedHomeShieldAdmin } = {}) {
+    const policy = await readMainPolicy(orgId, store);
+    if (policy?.enabled === true) return policy;
+    const mayInspect = !activeOnly && (editorAvailable(req, policy) || (allowHomeOff && await homeAdmin(req, orgId)));
+    if (!mayInspect) throw new HttpError(404, 'not_found', 'Not found.');
     return policy;
 }
 

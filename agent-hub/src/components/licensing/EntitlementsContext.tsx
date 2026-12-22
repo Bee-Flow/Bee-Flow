@@ -23,6 +23,7 @@ interface EntitlementsState {
     mode: string;
     superAdmin: boolean;
     privacyShieldOrgId: string | null;
+    privacyShieldManageOrgId?: string | null;
     effective: CapabilitySets;
     ceiling: CapabilitySets;
     /** What the organisation has (its plan, narrowed by its access menu), granted to this person or not. */
@@ -39,6 +40,8 @@ export interface EntitlementsValue {
     mode: string;
     superAdmin?: boolean;
     privacyShieldOrgId?: string | null;
+    /** Verified home organisation for editing, even when its policy is paused. */
+    privacyShieldManageOrgId?: string | null;
     effective: CapabilitySets;
     ceiling: CapabilitySets;
     registry?: CapabilityRegistryEntry[];
@@ -97,6 +100,7 @@ interface EntitlementsAnswer {
     mode?: string;
     superAdmin?: boolean;
     privacyShieldOrgId?: string | null;
+    privacyShieldManageOrgId?: string | null;
     effective?: CapabilitySets;
     ceiling?: CapabilitySets;
     orgAvailable?: CapabilitySets;
@@ -111,6 +115,7 @@ const INITIAL: EntitlementsState = {
     mode: 'cloud',
     superAdmin: false,
     privacyShieldOrgId: null,
+    privacyShieldManageOrgId: null,
     effective: EMPTY,
     ceiling: EMPTY,
     orgAvailable: EMPTY,
@@ -128,6 +133,8 @@ function stateOf(j: EntitlementsAnswer | undefined, error: Error | null, answere
         mode: j.mode === 'self-hosted' ? 'self-hosted' : 'cloud',
         superAdmin: !!j.superAdmin,
         privacyShieldOrgId: typeof j.privacyShieldOrgId === 'string' ? j.privacyShieldOrgId : null,
+        privacyShieldManageOrgId: j.privacyShieldManageOrgId === undefined || typeof j.privacyShieldManageOrgId === 'string'
+            ? j.privacyShieldManageOrgId : null,
         effective: j.effective || EMPTY,
         ceiling: j.ceiling || EMPTY,
         orgAvailable: j.orgAvailable || EMPTY,
@@ -193,6 +200,7 @@ export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
             mode: state.mode,
             superAdmin: state.superAdmin,
             privacyShieldOrgId: state.error || state.degraded ? null : state.privacyShieldOrgId,
+            privacyShieldManageOrgId: state.error || state.degraded ? null : state.privacyShieldManageOrgId,
             effective: state.effective,
             ceiling: state.ceiling,
             registry: state.registry,

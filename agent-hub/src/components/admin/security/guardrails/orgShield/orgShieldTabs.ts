@@ -41,7 +41,7 @@ export interface ShieldTab {
     Icon: LucideIcon;
 }
 
-export const TAB_IDS = ['overview', 'detection', 'owndata', 'processing', 'outbound'];
+export const TAB_IDS = ['overview', 'settings', 'detection', 'owndata', 'processing', 'outbound'];
 
 export const DEFAULT_TAB = 'overview';
 

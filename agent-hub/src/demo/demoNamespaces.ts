@@ -24,8 +24,8 @@ export const DEMO_NAMESPACES: Record<string, string[]> = {
     ],
     'privacy-shield': [
         'admin', 'common', 'dlp', 'egress_map', 'error', 'forms', 'license', 'org', 'pii',
-        'privacy', 'shield_activity', 'shield_checks', 'shield_data', 'shield_look',
-        'shield_overview', 'shield_shell', 'time', 'usage',
+        'privacy', 'privacy_compliance', 'shield_activity', 'shield_checks', 'shield_data', 'shield_exemptions', 'shield_look',
+        'shield_management', 'shield_overview', 'shield_safeguards', 'shield_shell', 'time', 'usage',
     ],
     agents: [
         'admin', 'agent', 'agent_schedules', 'agent_studio', 'agent_usage', 'agent_wizard', 'chat',
@@ -72,7 +72,7 @@ export const DEMO_NAMESPACES: Record<string, string[]> = {
     ],
     compliance: [
         'admin', 'admin_shared', 'chat_monitoring', 'common', 'compliance', 'error', 'license',
-        'org', 'settings', 'studio', 'training',
+        'org', 'privacy_compliance', 'settings', 'studio', 'training',
     ],
     'app-studio': [
         'admin', 'agent', 'agent_schedules', 'agent_skills', 'agent_studio', 'agent_usage',

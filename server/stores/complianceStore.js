@@ -37,6 +37,7 @@ const log = require('../telemetry/log');
 const { createSchema } = require('./compliance/schema');
 const { SETTINGS_FIELDS, SETTINGS_REQUEST_DENY } = require('./compliance/settingsFields');
 const { SettingsValidationError, sanitizeSettingsPatch } = require('./compliance/settingsRequest');
+const { createControls } = require('./compliance/controls');
 const { createSettings } = require('./compliance/settings');
 const { createChecks } = require('./compliance/checks');
 const { createEvidence } = require('./compliance/evidence');
@@ -44,23 +45,26 @@ const { FINDING_STATES, createFindings } = require('./compliance/findings');
 
 const initDB = makeStoreInit('ComplianceStore', createSchema({ exec, runDdl }));
 
-const settings = createSettings({ run, getOne, initDB });
 const checks = createChecks({ run, getAll, initDB });
 // Lazy, as before: the chain primitives load on the first addEvidence call.
 const loadChain = () => require('../compliance/evidence/chain');
 const evidence = createEvidence({ run, getOne, getAll, withTransaction, initDB, loadChain });
+const settings = createSettings({ run, getOne, initDB, withTransaction, addEvidence: evidence.addEvidence });
+const controls = createControls({ getOne, withTransaction, initDB, addEvidence: evidence.addEvidence });
 const findings = createFindings({ run, getOne, getAll, initDB });
 
 log.info('[ComplianceStore] Initialized (PostgreSQL)');
 
 module.exports = {
     initDB,
+    ...controls,
     SETTINGS_FIELDS,
     SETTINGS_REQUEST_DENY,
     SettingsValidationError,
     sanitizeSettingsPatch,
     getSettings: settings.getSettings,
     saveSettings: settings.saveSettings,
+    saveSettingsWithRetention: settings.saveSettingsWithRetention,
     markOnboarded: settings.markOnboarded,
     setSccConfirmed: settings.setSccConfirmed,
     markRopaReviewed: settings.markRopaReviewed,

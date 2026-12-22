@@ -36,7 +36,7 @@ describe('describeClamps', () => {
 
     it('reassures that everything else did save', () => {
         const { text } = describeClamps(['webSearchGuardEnabled'], t);
-        expect(text).toContain('Every other change did land');
+        expect(text).toContain('Some choices are limited by the current plan');
     });
 
     it('lists several clamps in one sentence', () => {
@@ -48,12 +48,12 @@ describe('describeClamps', () => {
 
     it('reports which panes to go and look at', () => {
         const { tabs } = describeClamps(['piiDetectionAction', 'toolPiiPolicy', 'webSearchGuardEnabled'], t);
-        expect(tabs).toEqual(expect.arrayContaining(['processing', 'detection', 'outbound']));
+        expect(tabs).toEqual(expect.arrayContaining(['processing', 'settings', 'outbound']));
     });
 
-    it('dedupes the panes when two clamps share one', () => {
-        const { tabs } = describeClamps(['webSearchGuardEnabled', 'webSearchGuardPiiCategories'], t);
-        expect(tabs).toEqual(['outbound']);
+    it('points to the settings that own the guard switch and category overrides', () => {
+        const { tabs } = describeClamps(['webSearchGuardEnabled', 'webSearchGuardPiiCategories', 'webSearchGuardPiiCategories'], t);
+        expect(tabs).toEqual(['outbound', 'settings']);
     });
 
     it('counts a field it has no label for rather than dropping it', () => {
@@ -87,7 +87,7 @@ describe('describeClamps', () => {
     it('keeps the list sentence and adds the own-data sentence after it', () => {
         const { text, tabs } = describeClamps(['piiDetectionAction', 'customDataTypes'], t);
         expect(text).toContain('Replace with placeholders');
-        expect(text).toMatch(/Every other change did land\. Your own kinds of data can only be changed with Enterprise/);
+        expect(text).toMatch(/Your own kinds of data can only be changed with Enterprise/);
         expect(text).not.toContain('other settings');
         expect(tabs).toEqual(expect.arrayContaining(['processing', 'owndata']));
     });
@@ -97,7 +97,7 @@ describe('describeSaveResult', () => {
     it('is a plain success when nothing was clamped or refused', () => {
         const out = describeSaveResult({ config: {} }, t);
         expect(out.message).toEqual({ type: 'success', text: 'Saved.' });
-        expect(out.result).toEqual({ ok: true, clamped: [], termErrors: [], typeErrors: [] });
+        expect(out.result).toEqual({ ok: true, clamped: [], termErrors: [], typeErrors: [], partialFailures: [] });
     });
 
     it('reports refused types as a partial save and points at their tab', () => {

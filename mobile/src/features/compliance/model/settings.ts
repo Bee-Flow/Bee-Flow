@@ -85,6 +85,9 @@ export function contactCount(settings: Readonly<Record<string, unknown>> | null 
 export function settingsErrors(form: SettingsForm): string[] {
     return EDITABLE.filter((f) => {
         const text = asText(form[f.name]).trim();
+        if (f.name === 'default_retention_days' && form.memory_retention_enabled === true) {
+            return !Number.isInteger(Number(text)) || Number(text) < 60 || Number(text) > 36500;
+        }
         if (!text) return false;
         if (f.kind === 'number') return !Number.isFinite(Number(text));
         if (f.kind === 'date') return !/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text));

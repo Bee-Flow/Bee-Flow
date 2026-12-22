@@ -133,7 +133,7 @@ for (const f of FIXTURES) {
     }
 }
 
-test('orgPrivacyShield: administering A grants neither activation in A nor the editor in B', async () => {
+test('orgPrivacyShield: an administrator can enable A with a current revision and cannot edit B', async () => {
     const { api } = created.get('orgPrivacyShield');
     const own = `/api/org-privacy-shield/${ORG_A}`;
     const other = `/api/org-privacy-shield/${ORG_B}`;
@@ -143,9 +143,20 @@ test('orgPrivacyShield: administering A grants neither activation in A nor the e
     assert.equal(Object.hasOwn(member.body, 'piiDetectionCategories'), false);
     assert.equal((await api.call('GET', `${other}/effective`, { user: USER_AB })).status, 403);
     assert.equal((await api.call('GET', `${other}/effective`, { user: USER_B_ADMIN })).status, 200);
-    const activation = await api.call('PUT', own, { user: ADMIN_A, body: { enabled: true } });
-    assert.equal(activation.status, 404);
-    assert.deepEqual((await api.call('GET', own, { user: ADMIN_A })).body, { enabled: false });
+    const current = await api.call('GET', own, { user: ADMIN_A });
+    assert.equal(current.status, 200);
+    assert.equal(current.body.enabled, false);
+    assert.match(current.body.revision, /^[a-f0-9]{64}$/);
+    const missing = await api.call('PUT', own, { user: ADMIN_A, body: { enabled: true } });
+    assert.equal(missing.status, 409);
+    const body = { enabled: true, revision: current.body.revision };
+    assert.equal((await api.call('PUT', other, { user: ADMIN_A, body })).status, 403);
+    const activation = await api.call('PUT', own, { user: ADMIN_A, body });
+    assert.equal(activation.status, 200);
+    assert.equal(activation.body.config.enabled, true);
+    assert.notEqual(activation.body.config.revision, current.body.revision);
+    assert.equal((await api.call('PUT', own, { user: ADMIN_A, body })).status, 409);
+    assert.equal((await api.call('GET', own, { user: ADMIN_A })).body.enabled, true);
 });
 
 // ── A management right holds in the organisation it was granted in ─────────

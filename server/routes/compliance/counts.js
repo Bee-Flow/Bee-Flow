@@ -26,6 +26,8 @@
 'use strict';
 
 const express = require('express');
+const { isCurrent } = require('../../compliance/selection');
+const { nextIncidentClock, hoursLeft } = require('../../usecases/compliance/incidentClocks');
 const log = require('../../telemetry/log');
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
@@ -66,7 +68,7 @@ const DEFAULT_LOADERS = {
 /** @typedef {{ [K in keyof typeof DEFAULT_LOADERS]: ReturnType<(typeof DEFAULT_LOADERS)[K]> }} CountsDeps */
 /** @typedef {Awaited<ReturnType<typeof import('../../compliance/frameworkPolicy').resolve>>[number]} FrameworkState */
 /**
- * @typedef {{ orgId: string, req: import('express').Request, policy: FrameworkState[] | null, active: Set<string> | null, latest: Record<string, any>[] | null, settings: Record<string, any> | null, errors: string[] }} CountsContext
+ * @typedef {{ orgId: string, req: import('express').Request, policy: FrameworkState[] | null, active: import('../../compliance/selection').Selection | null, licensed: Set<string> | null, latest: Record<string, any>[] | null, settings: Record<string, any> | null, errors: string[] }} CountsContext
  */
 
 /**
@@ -108,9 +110,9 @@ const maxDate = (rows, col) => rows.reduce((m, r) => (r?.[col] && (!m || new Dat
  */
 async function loadContext(req, orgId, d) {
     /** @type {CountsContext} */
-    const ctx = { orgId, req, policy: null, active: null, latest: null, settings: null, errors: [] };
+    const ctx = { orgId, req, policy: null, active: null, licensed: null, latest: null, settings: null, errors: [] };
     /**
-     * @template {'policy' | 'latest' | 'settings'} K
+     * @template {'latest' | 'settings'} K
      * @param {K} name
      * @param {() => Promise<CountsContext[K]>} fn
      */
@@ -118,14 +120,18 @@ async function loadContext(req, orgId, d) {
         try { ctx[name] = await fn(); } catch (e) { ctx.errors.push(name); log.warn(`[ComplianceCounts] ${name} failed:`, /** @type {Error} */ (e)?.message || e); }
     };
     await Promise.all([
-        tryLoad('policy', () => d.frameworkPolicy.resolve(orgId, { req })),
-        tryLoad('latest', () => d.complianceStore.getLatestPerCheck(orgId)),
+        d.frameworkPolicy.resolveScope(orgId, { req }).then(scope => {
+            ctx.policy = scope.frameworks;
+            ctx.active = scope.active;
+            ctx.licensed = scope.licensed;
+        }).catch(e => {
+            ctx.errors.push('policy');
+            log.warn('[ComplianceCounts] scope unavailable:', e?.name);
+        }),
+        tryLoad('latest', () => d.complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true })),
         tryLoad('settings', () => d.complianceStore.getSettings(orgId)),
     ]);
-    if (ctx.policy) {
-        ctx.active = new Set();
-        for (const p of ctx.policy) if (p.enabled && !p.locked) ctx.active.add(p.regulation);
-    }
+
     return ctx;
 }
 
@@ -138,48 +144,8 @@ async function attentionTotal(d, ctx) {
     return total;
 }
 
-const isoActive = (/** @type {{ active: Set<string> | null }} */ ctx) => !!ctx.active && ctx.active.has('ISO27001');
+const isoLicensed = (/** @type {{ licensed: Set<string> | null }} */ ctx) => !!ctx.licensed && ctx.licensed.has('ISO27001');
 
-// The statutory clocks an incident row carries, each with the stamp that
-// satisfies it (the same pairs as incidentStore.nextOpenDeadline). The
-// authority stage reads `deadline_at`, which the store keeps at the EARLIEST
-// open clock of the row; when that coincides with a stage of its own column,
-// the stage listed first wins the tie, so `next_stage` names what is due.
-const INCIDENT_CLOCKS = Object.freeze([
-    Object.freeze({ stage: 'early_warning', due: 'early_warning_due_at', done: 'early_warning_sent_at' }),
-    Object.freeze({ stage: 'customer_notice', due: 'customer_notice_due_at', done: 'customer_notified_at' }),
-    Object.freeze({ stage: 'final_report', due: 'final_report_due_at', done: 'final_report_sent_at' }),
-    Object.freeze({ stage: 'authority', due: 'deadline_at', done: 'authority_notified_at' }),
-]);
-
-/**
- * → `{ at, stage }` of the most urgent open clock over all rows, or null.
- * @param {Record<string, any>[] | null | undefined} rows
- */
-function nextIncidentClock(rows) {
-    /** @type {{ at: number; stage: 'early_warning' | 'customer_notice' | 'final_report' | 'authority'; } | null} */
-    let best = null;
-    for (const r of rows || []) {
-        for (const c of INCIDENT_CLOCKS) {
-            if (!r?.[c.due] || r[c.done]) continue;
-            const t = new Date(r[c.due]).getTime();
-            if (Number.isFinite(t) && (best == null || t < best.at)) best = { at: t, stage: c.stage };
-        }
-    }
-    return best;
-}
-
-/**
- * Whole hours, rounded AWAY from zero — the rounding of the client's
- * shared/deadlineMath (`ceil(|ms| / unit)`), so the header pill, the rail
- * clock and the register row print the same number: 52.4 h left is "53 h",
- * 1.5 h late is "-2".
- * @param {number} ms
- */
-function hoursLeft(ms) {
-    const h = Math.ceil(Math.abs(ms) / 3600_000);
-    return ms < 0 ? -h : h;
-}
 const needs = (/** @type {Record<string, unknown>} */ ctx, /** @type {string[]} */ ...names) => { for (const n of names) if (ctx[n] == null) throw new Error(`${n} unavailable`); };
 
 // ── The kinds ─────────────────────────────────────────────────────────────
@@ -202,9 +168,13 @@ const KINDS = [
         // routes/compliance/overview.js last_run_at — newest run_at of the latest rows.
         key: 'last_run',
         gate: () => true,
-        count: async (ctx) => {
+        count: async (ctx, d) => {
             needs(ctx, 'latest');
-            return { at: maxDate(ctx.latest, 'run_at'), interval_hours: SWEEP_INTERVAL_HOURS };
+            const { active } = ctx;
+            const current = active
+                ? ctx.latest.filter((/** @type {Record<string, any>} */ row) => isCurrent(row, d.registry.get(row.check_id) || row, active))
+                : [];
+            return { at: maxDate(current, 'run_at'), interval_hours: SWEEP_INTERVAL_HOURS };
         },
     },
     {
@@ -212,13 +182,13 @@ const KINDS = [
         // a candidate is never given a score key (that would leak "there is
         // something to score" to an org without the capability).
         key: 'frameworks',
-        gate: (ctx) => !!ctx.policy,
+        gate: (ctx) => !!ctx.policy && !!ctx.active,
         count: async (ctx, d) => {
             needs(ctx, 'latest', 'policy');
-            const activeIds = new Set(ctx.policy.filter((/** @type {FrameworkState} */ p) => p.enabled && !p.locked).map((/** @type {FrameworkState} */ p) => p.id));
+            const activeIds = new Set(ctx.policy.filter((/** @type {FrameworkState} */ p) => ctx.active.has(p.regulation)).map((/** @type {FrameworkState} */ p) => p.id));
             const rows = ctx.latest.filter((/** @type {Record<string, any>} */ r) => {
                 const def = d.registry.get(r.check_id);
-                return ctx.active.has(def?.regulation || r.regulation);
+                return isCurrent(r, def || r, ctx.active);
             });
             // scoresByFramework gates on REGULATION CODES, not framework ids —
             // ctx.active is that set; activeIds only shapes the output below.
@@ -243,7 +213,7 @@ const KINDS = [
             const cutoff = now - RECENTLY_IN_FORCE_DAYS * 24 * 3600 * 1000;
             let active = 0, candidates = 0, recently = 0, locked = 0;
             for (const p of ctx.policy) {
-                if (p.enabled && !p.locked) { active++; continue; }
+                if (ctx.active?.has(p.regulation)) { active++; continue; }
                 candidates++;
                 if (p.locked) locked++;
                 const fw = d.frameworks.byId(p.id);
@@ -256,7 +226,7 @@ const KINDS = [
     {
         // dsrStore.listOpenWithDeadlines — same rows the inbox lists as open.
         key: 'dsr',
-        gate: (ctx) => !!ctx.active && ctx.active.has('GDPR'),
+        gate: (ctx) => !!ctx.licensed && ctx.licensed.has('GDPR'),
         count: async (ctx, d) => {
             const rows = await d.dsrStore.listOpenWithDeadlines(ctx.orgId);
             const now = d.now();
@@ -275,7 +245,7 @@ const KINDS = [
         // OPEN clock over every stage (nextIncidentClock), so the rail and the
         // header name the same clock the register's most urgent row shows.
         key: 'incidents',
-        gate: (ctx) => !!ctx.active && (ctx.active.has('GDPR') || ctx.active.has('NIS2') || ctx.active.has('CRA') || ctx.active.has('DORA')),
+        gate: (ctx) => !!ctx.licensed && (ctx.licensed.has('GDPR') || ctx.licensed.has('NIS2') || ctx.licensed.has('CRA') || ctx.licensed.has('DORA')),
         count: async (ctx, d) => {
             const [stats, clocks] = await Promise.all([
                 d.incidentStore.getDeadlineStats(ctx.orgId),
@@ -287,14 +257,14 @@ const KINDS = [
                 next_deadline_at: next ? new Date(next.at).toISOString() : null,
                 next_stage: next ? next.stage : null,
                 hours_left: next ? hoursLeft(next.at - d.now()) : null,
-                vulnerabilities_open: ctx.active.has('CRA') ? (Number(stats?.vulnerabilities_open) || 0) : null,
+                vulnerabilities_open: ctx.licensed.has('CRA') ? (Number(stats?.vulnerabilities_open) || 0) : null,
             };
         },
     },
     {
         // complianceStore.getSettings ropa_reviewed_at.
         key: 'ropa',
-        gate: (ctx) => !!ctx.active && ctx.active.has('GDPR'),
+        gate: (ctx) => !!ctx.licensed && ctx.licensed.has('GDPR'),
         count: async (ctx) => { needs(ctx, 'settings'); return { last_reviewed_at: ctx.settings.ropa_reviewed_at || null }; },
     },
     {
@@ -303,7 +273,7 @@ const KINDS = [
         // per agent, so todo = latest rows that are not current + agents with
         // no row at all (from the Art. 35 latest result when present).
         key: 'dpia',
-        gate: (ctx) => !!ctx.active && ctx.active.has('GDPR'),
+        gate: (ctx) => !!ctx.licensed && ctx.licensed.has('GDPR'),
         count: async (ctx, d) => {
             const rows = await d.dpiaStore.listForOrg(ctx.orgId);
             let todo = (rows || []).filter((/** @type {Record<string, any>} */ r) => !d.dpiaStore.isCurrent(r)).length;
@@ -321,7 +291,7 @@ const KINDS = [
     {
         // riskStore.getStats.
         key: 'risks',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const s = await d.riskStore.getStats(ctx.orgId);
             return { total: Number(s?.total) || 0, high: Number(s?.high) || 0 };
@@ -330,7 +300,7 @@ const KINDS = [
     {
         // soaStore.getStats — `todo` is the rail's "{n} to decide".
         key: 'soa',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const s = await d.soaStore.getStats(ctx.orgId);
             return { approved: Number(s?.approved) || 0, total: Number(s?.total) || 0, todo: Number(s?.todo) || 0 };
@@ -339,7 +309,7 @@ const KINDS = [
     {
         // ismsDocStore.listDocs — published docs; review_due when review_due_at < now.
         key: 'policies',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const docs = await d.ismsDocStore.listDocs(ctx.orgId);
             const now = d.now();
@@ -353,7 +323,7 @@ const KINDS = [
     {
         // isoAuditStore.listAudits — planned = not yet completed.
         key: 'audits',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const audits = await d.isoAuditStore.listAudits(ctx.orgId);
             return { planned: (audits || []).filter((/** @type {Record<string, any>} */ a) => !a.completed_at && a.status !== 'completed' && a.status !== 'closed').length };
@@ -364,7 +334,7 @@ const KINDS = [
         // org; done = members who acknowledged every published document (the
         // page's "policy_acks / policy_total" column at 100 %).
         key: 'training',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const row = await d.db.getOne(`
                 WITH members AS (
@@ -393,7 +363,7 @@ const KINDS = [
     {
         // isoEvidenceStore.listConfigs — enabled connectors; next sweep = last + 6 h.
         key: 'connectors',
-        gate: isoActive,
+        gate: isoLicensed,
         count: async (ctx, d) => {
             const configs = await d.isoEvidenceStore.listConfigs(ctx.orgId);
             const enabled = (configs || []).filter((/** @type {Record<string, any>} */ c) => c.enabled !== false);
@@ -522,7 +492,8 @@ function createCountsRouter(overrides = null) {
         // answering the visibilitychange catch-up fetch with a stale body.
         res.set('Cache-Control', 'private, no-store');
         const badge = typeof req.query.keys === 'string' && req.query.keys.trim() === 'attention_open';
-        const viewer = String(req.session?.user?.id ?? '');
+        const controls = await d.complianceStore.getControls(orgId);
+        const viewer = JSON.stringify([req.session?.user?.id ?? '', controls.revision]);
         const body = await countsCache.load(orgId, viewer, badge, async () => {
             if (!badge) return computeCounts(req, orgId, d);
             try {

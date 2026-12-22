@@ -35,12 +35,14 @@
  * never blank.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useComplianceControls } from '@/api/queries/complianceControls';
 import { useViewport } from '@/hooks/useViewport';
 import { movedTab, resolveSection, sectionById, SECTIONS_WITH_PICKERS, type Section } from './sections';
 import { API, downloadUrl } from '@/api/complianceApi';
 import { compliancePath, useUrlQueryParam } from './data/actions';
 import useComplianceCore from './data/useComplianceCore';
 import useComplianceCounts from './data/useComplianceCounts';
+import { licensedSection, type CheckPolicy } from './data/checkAvailability';
 import {
     useComplianceAttention, useComplianceDeadlines, useFrameworks, useCalendar,
 } from './data/aggregates';
@@ -68,6 +70,7 @@ type HeaderActions = Pick<HeaderCtx, 'onCaptureRequest' | 'onRecordIncident' | '
 type MobileProps = React.ComponentProps<typeof ComplianceMobile>;
 
 interface ComplianceHubProps {
+    user?: { organizationId?: string | null };
     activeSection?: string;
     focusCheckId?: string | null;
     onNavigate?: (path: string, opts?: { replace?: boolean }) => void;
@@ -101,14 +104,34 @@ function NoOrganisation() {
     );
 }
 
-export default function ComplianceHub(props: ComplianceHubProps) {
-    const { user } = useShellProps<{ organizationId?: string | null }, never>({});
-    // No session user (a test or kit host) keeps the hub: only a known account without an organisation is refused.
-    if (user && !user.organizationId) return <NoOrganisation />;
-    return <ComplianceHubInner {...props} />;
+function RestrictedSection({ pending }: { pending: boolean }) {
+    const { t } = useTranslation();
+    return <EmptyState icon={Scale} message={pending
+        ? t('compliance.controls_loading', 'Reading check status…')
+        : t('compliance.section_licence_required', 'This section requires a framework licence')} />;
 }
 
-function ComplianceHubInner({ activeSection = 'overview', focusCheckId = null, onNavigate: onNavigateProp, exportsEnabled = true, onBack = null }: ComplianceHubProps) {
+function useIsoRegisters(active: string, policy: CheckPolicy | undefined, bump: () => void) {
+    const licensed = licensedSection(policy, 'iso');
+    const options = (id: string) => ({ enabled: licensed && active === id, onChanged: bump });
+    return {
+        soa: useSoa(options('soa')),
+        policies: usePolicies(options('policies')),
+        connectors: useConnectors(options('connectors')),
+        risks: useRisks(options('risks')),
+        audit: useAudit(options('audits')),
+        training: useTraining(options('training')),
+    };
+}
+
+export default function ComplianceHub(props: ComplianceHubProps) {
+    const { user } = useShellProps({ user: props.user });
+    // No session user (a test or kit host) keeps the hub: only a known account without an organisation is refused.
+    if (user && !user.organizationId) return <NoOrganisation />;
+    return <ComplianceHubInner {...props} organizationId={user?.organizationId ?? null} />;
+}
+
+function ComplianceHubInner({ organizationId, activeSection = 'overview', focusCheckId = null, onNavigate: onNavigateProp, exportsEnabled = true, onBack = null }: ComplianceHubProps & { organizationId: string | null }) {
     // Inside the app shell the navigation comes from context; a host outside
     // it (a test, a kit) still hands it as a prop.
     const { onNavigate } = useShellProps({ onNavigate: onNavigateProp });
@@ -126,6 +149,9 @@ function ComplianceHubInner({ activeSection = 'overview', focusCheckId = null, o
     // ── Data ──
     const counts = useComplianceCounts({ enabled: true });
     const bump = counts.bump;
+    const policy = useComplianceControls(organizationId);
+    const sectionPolicy = organizationId ? policy : undefined;
+    const sectionAccess = licensedSection(sectionPolicy, active);
     const core = useComplianceCore({ onChanged: bump });
     const refreshCore = core.refresh;
     const showSetup = core.setupOpen;
@@ -141,20 +167,15 @@ function ComplianceHubInner({ activeSection = 'overview', focusCheckId = null, o
     const deadlines = useComplianceDeadlines({ enabled: active === 'overview', requests: dsr.requests, incidents: incidents.incidents });
     const ropa = useRopa({ enabled: active === 'ropa', onChanged: bump, refreshCore });
     const dpia = useDpia({ enabled: active === 'dpia', onChanged: bump, refreshCore });
-    const soa = useSoa({ enabled: active === 'soa', onChanged: bump });
-    const policies = usePolicies({ enabled: active === 'policies', onChanged: bump });
-    const connectors = useConnectors({ enabled: active === 'connectors', onChanged: bump });
-    const risks = useRisks({ enabled: active === 'risks', onChanged: bump });
-    const audit = useAudit({ enabled: active === 'audits', onChanged: bump });
-    const training = useTraining({ enabled: active === 'training', onChanged: bump });
+    const { soa, policies, connectors, risks, audit, training } = useIsoRegisters(active, sectionPolicy, bump);
     const accessAudit = useAccessAudit({ enabled: active === 'access_log' });
     const { orgUsers } = useOrgUsers({ enabled: showSetup || SECTIONS_WITH_PICKERS.includes(active) });
 
     const data = useMemo(() => ({
-        core, counts: counts.counts, countsFailed: counts.failed, bump,
+        core, policy: sectionPolicy, counts: counts.counts, countsFailed: counts.failed, bump,
         attention, deadlines, frameworks, calendar, orgUsers,
         dsr, ropa, dpia, incidents, vulnerabilities, soa, policies, connectors, risks, audit, training, accessAudit,
-    }), [core, counts.counts, counts.failed, bump, attention, deadlines, frameworks, calendar, orgUsers,
+    }), [core, sectionPolicy, counts.counts, counts.failed, bump, attention, deadlines, frameworks, calendar, orgUsers,
         dsr, ropa, dpia, incidents, vulnerabilities, soa, policies, connectors, risks, audit, training, accessAudit]);
 
     const pageProps = {
@@ -165,10 +186,12 @@ function ComplianceHubInner({ activeSection = 'overview', focusCheckId = null, o
         // page, the automation builder and the agent drawer.
         onOpenLadder: (kind: string, target: unknown, title?: string | null) => setLadder({ kind, target: ladderTarget(target, title) }),
     };
-    const page = React.createElement(pageFor(active) as unknown as React.ComponentType<typeof pageProps>, pageProps);
+    const page = sectionAccess
+        ? React.createElement(pageFor(active) as unknown as React.ComponentType<typeof pageProps>, pageProps)
+        : <RestrictedSection pending={policy.loading} />;
 
     const headerCtx: Partial<HubHeaderCtx> = {
-        counts: counts.counts, core, frameworks, calendar, dl, api: API,
+        counts: counts.counts, core, policy: sectionPolicy, frameworks, calendar, dl, api: API,
         dsr, soa, incidents, vulnerabilities, risks, audit, policies, dpia,
         ...headerActions,
         // Until the page hands its own handler up: More frameworks has no tabs any
@@ -176,7 +199,7 @@ function ComplianceHubInner({ activeSection = 'overview', focusCheckId = null, o
         onAddFramework: headerActions.onAddFramework || (active === 'frameworks' ? () => navigate('custom') : null),
     };
 
-    const desktop = <ComplianceDesktop {...{ active, section, currentTab, setTab, navigate, onBack, counts, frameworks, core, exportsEnabled, page, headerCtx }} />;
+    const desktop = <ComplianceDesktop overviewPolicy={!!sectionPolicy} {...{ active, section, currentTab, setTab, navigate, onBack, counts, frameworks, core, exportsEnabled, page, headerCtx }} />;
 
     if (isMobile) {
         return (

@@ -28,13 +28,21 @@ interface ClampSentence extends ClampLabel {
 
 /** The parts of a save response this module reads. */
 interface SaveResponse {
+    ok?: boolean;
     clamped_fields?: string[] | null;
     termErrors?: unknown[] | null;
     typeErrors?: unknown[] | null;
+    partialFailures?: string[] | null;
     config?: { piiDetectionAction?: string | null };
 }
 
 /** Payload field → the label the admin saw on the control, and its pane. */
+const EXTERNAL_TOOLS: ClampLabel = {
+    key: 'shield_management.external_plan_clamp',
+    en: 'External tool rules are limited by the current plan',
+    tab: 'settings',
+};
+
 const CLAMP_LABELS: Record<string, ClampLabel> = {
     piiDetectionAction: {
         key: 'admin.shield_clamp_action',
@@ -49,12 +57,14 @@ const CLAMP_LABELS: Record<string, ClampLabel> = {
     webSearchGuardPiiCategories: {
         key: 'admin.shield_clamp_web_guard_cats',
         en: 'the kinds withheld from web searches — emptied',
-        tab: 'outbound',
+        tab: 'settings',
     },
-    toolPiiPolicy: {
-        key: 'admin.shield_clamp_tool_policy',
-        en: 'the kinds withheld from tools outside your organisation — emptied',
-        tab: 'detection',
+    toolPiiPolicy: EXTERNAL_TOOLS,
+    'toolPiiPolicy.external': EXTERNAL_TOOLS,
+    customDataTests: {
+        key: 'shield_management.custom_tests_plan_clamp',
+        en: 'Custom data test examples are limited by the current plan',
+        tab: 'owndata',
     },
 };
 
@@ -111,8 +121,8 @@ export function describeClamps(fields: string[] | null | undefined, t: Translate
     }
 
     return {
-        text: [t('admin.shield_clamp_lead',
-            'Saved, with notes. Your plan does not include: {what}. Every other change did land.',
+        text: [t('shield_management.admin_shield_clamp_lead',
+            'Saved with notes. Some choices are limited by the current plan. {what}.',
             { what: parts.join('; ') }), ...extra].join(' '),
         tabs,
     };
@@ -150,42 +160,41 @@ export function describeSaveResult(data: SaveResponse | null | undefined, t: Tra
     const clamped = listOf(data?.clamped_fields);
     const termErrors = listOf(data?.termErrors);
     const typeErrors = listOf(data?.typeErrors);
-    const result = { ok: true, clamped, termErrors, typeErrors };
-    if (clamped.length > 0) {
-        const clamp = describeClamps(clamped, t);
-        return {
-            // A warning, not an error: the save DID happen. Painting
-            // "Saved. Note: …" in red read as a failure.
-            message: { type: 'warning', text: clamp.text, tabs: clamp.tabs },
-            result,
-            clampedAction: data?.config?.piiDetectionAction || null,
-        };
-    }
-    if (typeErrors.length > 0) {
-        return {
-            message: {
-                type: 'warning',
-                text: t('shield_data.save_type_errors',
-                    'Saved, with notes. {n} of your own types were refused and are not in force. They are marked under Your own data.',
-                    { n: typeErrors.length }),
-                tabs: ['owndata'],
-            },
-            result,
-            clampedAction: null,
-        };
-    }
-    if (termErrors.length > 0) {
-        return {
-            message: {
-                type: 'warning',
-                text: t('admin.shield_terms_rejected',
-                    'Saved, with notes. {n} of your own words or patterns were refused and are NOT in force — the offending rows are marked below.',
-                    { n: termErrors.length }),
-            },
-            result,
-            clampedAction: null,
-        };
-    }
-    return { message: { type: 'success', text: 'Saved.' }, result, clampedAction: null };
+    const partialFailures = listOf(data?.partialFailures);
+    const result = { ok: true, clamped, termErrors, typeErrors, partialFailures };
+    const { notices, tabs } = saveNotices(result, data?.ok === false, t);
+    return {
+        message: notices.length
+            ? { type: 'warning', text: notices.join(' '), tabs: [...tabs] }
+            : { type: 'success', text: t('admin.guard_saved', 'Saved.') },
+        result,
+        clampedAction: clamped.length ? data?.config?.piiDetectionAction || null : null,
+    };
 }
 
+
+function saveNotices({ clamped, termErrors, typeErrors, partialFailures }: {
+    clamped: string[];
+    termErrors: unknown[];
+    typeErrors: unknown[];
+    partialFailures: string[];
+}, rejected: boolean, t: TranslateFn) {
+    const notices: string[] = [];
+    const tabs = new Set<string>();
+    if (partialFailures.length || (rejected && !termErrors.length && !typeErrors.length)) notices.push(t('privacy_compliance.partial_save', 'Some changes could not be applied. Review the saved policy before relying on these settings.'));
+    if (clamped.length) {
+        const clamp = describeClamps(clamped, t);
+        notices.push(clamp.text);
+        for (const tab of clamp.tabs) tabs.add(tab);
+    }
+    if (typeErrors.length) {
+        notices.push(t('shield_data.save_type_errors',
+            'Saved, with notes. {n} of your own types were refused and are not in force. They are marked under Your own data.',
+            { n: typeErrors.length }));
+        tabs.add('owndata');
+    }
+    if (termErrors.length) notices.push(t('admin.shield_terms_rejected',
+        'Saved, with notes. {n} of your own words or patterns were refused and are NOT in force — the offending rows are marked below.',
+        { n: termErrors.length }));
+    return { notices, tabs };
+}

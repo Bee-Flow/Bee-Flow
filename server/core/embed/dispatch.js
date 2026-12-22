@@ -165,7 +165,8 @@ function applyModelPrefix(texts, modelId, kind) {
  * Dispatch an embedding call through the configured chain (provider → Azure → CPU).
  *
  * @param {string[]} texts
- * @param {{kind?: 'query'|'passage', strict?: boolean, retries?: boolean, timeoutMs?: number, parallel?: boolean, cpu?: 'idle'}} [options]
+ * @param {{kind?: 'query'|'passage', strict?: boolean, retries?: boolean, timeoutMs?: number, parallel?: boolean, cpu?: 'idle', cpuDeadline?: number}} [options]
+ *   `cpuDeadline` is the latest time (epoch ms) a queued CPU batch may start.
  *   'passage' (the default, and what every caller that passes nothing gets) is
  *   for text being STORED; 'query' is for text being SEARCHED WITH. On a
  *   symmetric model the distinction is a no-op — but on an asymmetric one,
@@ -288,6 +289,7 @@ async function dispatchEmbedTexts(texts, options = {}) {
             recordEmbedCall({ source: 'azure', status: 'ok' });
             return { vectors: out, source: 'azure', model: azureModel, providerError };
         } catch (err) {
+            providerError ??= /** @type {Error} */ (err).message || 'Legacy Azure embedding failed';
             log.warn(`[Embed] Legacy Azure embed failed (${/** @type {Error} */ (err).message}); falling through to CPU`);
         }
     }
@@ -299,7 +301,7 @@ async function dispatchEmbedTexts(texts, options = {}) {
             log.info('[Embed] CPU embedder busy; this caller goes on without vectors');
             return { vectors: [], source: null, model: null, providerError };
         }
-        const vectors = await cpuEmbed(texts, { kind });
+        const vectors = await cpuEmbed(texts, { kind, deadline: options.cpuDeadline });
         if (vectors.length > 0) {
             log.info(`[Embed] Embeddings via in-process CPU embedder (dim=${vectors[0]?.length})`);
             recordEmbedCall({ source: 'cpu', status: 'ok' });

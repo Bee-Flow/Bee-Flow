@@ -122,19 +122,20 @@ const testChatMod = require('./testChat');
  * object (a blocked sentinel for every refusal). Nothing here awaits unless
  * the original closure did — an argument PII scan or the dispatch — so the
  * calls of one batch interleave exactly as before.
- * @param {ToolRoundContext} rc
+ * @param {ToolRoundContext} round
  * @param {ToolCall} toolCall
  */
-async function runToolCall(rc, toolCall) {
-    const { signal, onEvent, toolParamsMap } = rc;
+async function runToolCall(round, toolCall) {
+    const { signal, onEvent, toolParamsMap } = round;
     const { toolName, toolArgs: _parsedArgs, refusal: _parseRefusal } = parseToolCall(toolCall);
     if (_parseRefusal) return _parseRefusal;
     let toolArgs = _parsedArgs;
 
     // Gate 1, ahead of the DLP restore.
-    const { verdict: _verdict, refusal: _nameRefusal } = gateOfferedName(rc, deps, { toolCall, toolName, toolArgs });
+    const { verdict: _verdict, refusal: _nameRefusal } = gateOfferedName(round, deps, { toolCall, toolName, toolArgs });
     if (_nameRefusal) return _nameRefusal;
 
+    const rc = round.resolveToolPrivacy ? { ...round, ...await round.resolveToolPrivacy() } : round;
     const policy = resolveToolPiiPolicy(rc, deps, toolName, toolArgs);
     // The image tool keeps the placeholders: its prompt leaves Bee Flow (core/privacy/imagePrompt.mts).
     if (!keepsTokensInArgs(toolName)) toolArgs = restoreDlpArgs(rc, deps, toolArgs);
@@ -172,8 +173,8 @@ async function runToolCall(rc, toolCall) {
         if (_piiRefusal) return _piiRefusal;
     }
 
-    // Gate 2, last stop before dispatch.
-    const _hold = holdForConfirmation(rc, deps, { toolCall, toolName, toolArgs, verdict: _verdict });
+    // The confirmation brake belongs to the whole round, including parallel calls.
+    const _hold = holdForConfirmation(round, deps, { toolCall, toolName, toolArgs, verdict: _verdict });
     if (_hold) return _hold;
 
     return dispatchToolCall(rc, deps, { toolCall, toolName, toolArgs, fixedParams, policy });
@@ -181,7 +182,7 @@ async function runToolCall(rc, toolCall) {
 
 async function executeToolRound({
     currentToolCalls, toolCalls, signal, onEvent, messages, durableMessages,
-    persistDurable, dlpShield, regexConfig, webSearchGuardEnabled,
+    persistDurable, dlpShield, regexConfig, webSearchGuardEnabled, resolveToolPrivacy = null,
     webSearchGuardPiiCategories, toolParamsMap, userAuth, userId, agent,
     agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
     toolPolicy = null,
@@ -227,7 +228,7 @@ async function executeToolRound({
     // per-round state above. `pendingLoopDetected` is the one field a step
     // writes (gate 2's brake).
     const rc = {
-        signal, onEvent, dlpShield, regexConfig, webSearchGuardEnabled,
+        signal, onEvent, dlpShield, regexConfig, webSearchGuardEnabled, resolveToolPrivacy,
         webSearchGuardPiiCategories, toolParamsMap, userAuth, userId, agent,
         agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
         toolPolicy, toolCalls, messages, durableMessages, MAX_TOOL_REPEAT,
@@ -287,11 +288,12 @@ async function executeToolRound({
     // Looking things up on round after round: under each search and page read that answered, the model reads that it is time to answer.
     brakeSearchRound(messageMetadata || {}, toolResults, (r) => r.toolName, (r, note) => { r.modelNote = note; },
         (r) => typeof r.finalToolResult === 'string' && r.blocked !== true && !r.finalToolResult.startsWith('[Tool ') && lookupAnswered(r.finalToolResult));
-    await processToolResults(rc, deps, toolResults);
+    const privacyError = await processToolResults(rc, deps, toolResults);
 
     // Save conversation after tool execution (so tool calls are persisted)
     log.info(`[AgentStream] Saving conversation with tool calls: ${durableMessages.length} messages`);
     await persistDurable();
+    if (privacyError) throw privacyError;
 
     // Why the loop should stop, or null to keep going. A reason rather than a
     // boolean because the two are not interchangeable downstream: the nudge and
@@ -333,6 +335,7 @@ module.exports = {
  *   currentToolCalls: RoundToolCall[], toolCalls: Record<string, unknown>[], signal?: AbortSignal,
  *   onEvent: import('./chatStream/turnState').OnEvent, messages: import('./chatStream/turnState').ChatMessage[], durableMessages: import('./chatStream/turnState').ChatMessage[],
  *   persistDurable: () => Promise<unknown>,
+ *   resolveToolPrivacy?: () => Promise<Pick<ToolRoundInput, 'dlpShield'|'regexConfig'|'webSearchGuardEnabled'|'webSearchGuardPiiCategories'>>,
  *   dlpShield: Awaited<ReturnType<typeof import('../privacy/orgShield').resolveShieldFor>>,
  *   regexConfig: RoundRegexConfig, webSearchGuardEnabled: boolean, webSearchGuardPiiCategories: string[],
  *   toolParamsMap: Record<string, unknown>, userAuth: import('./chatStream/turnState').UserAuth, userId: string,

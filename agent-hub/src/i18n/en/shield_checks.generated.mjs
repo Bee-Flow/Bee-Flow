@@ -23,9 +23,9 @@ export default {
     "shield_checks.eu_desc_bold": "models only",
     "shield_checks.eu_desc_tail": "— connected apps such as Gmail follow the tool columns.",
     "shield_checks.search_upload_desc": "So nothing from an attached document ends up in a search box.",
-    "shield_checks.integ_monitor_desc": "Every connected-app call is always logged. This also checks its content, so the reports can show what kind of data left.",
-    "shield_checks.tools_gap_count": "{n} tool calls carried personal data in the last {days} days.",
-    "shield_checks.tools_gap_count_one": "1 tool call carried personal data in the last {days} days.",
+    "shield_checks.integ_monitor_desc": "Connected app calls record basic activity. Content scans can also record the data types detected in a call.",
+    "shield_checks.tools_gap_count": "Personal data was detected in {n} tool calls in the last {days} days.",
+    "shield_checks.tools_gap_count_one": "Personal data was detected in 1 tool call in the last {days} days.",
     "shield_checks.tools_gap_tail": "Tool calls go around steps 3 and 4 — hold kinds back in the",
     "shield_checks.tools_gap_link": "tool columns of the matrix",
 };

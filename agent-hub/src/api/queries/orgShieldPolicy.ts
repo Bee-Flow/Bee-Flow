@@ -6,9 +6,20 @@ import { apiJson } from '../typedRequest';
 import { READ_ONCE } from './readOnce';
 import { shieldStatusKeys } from './shieldStatus';
 
-export function refreshShieldAccess() {
+export function refreshShieldAccess(orgId?: string) {
     void queryClient.invalidateQueries({ queryKey: shieldStatusKeys.all });
     void queryClient.invalidateQueries({ queryKey: ['auth', 'my-entitlements'] });
+    if (orgId) {
+        void queryClient.invalidateQueries({ queryKey: ['org-shield-policy', orgId], refetchType: 'none' });
+        void queryClient.invalidateQueries({ queryKey: ['shield-exemption-apps', orgId] });
+    }
+}
+
+function isEditorPolicy(data: Record<string, unknown> | null | undefined) {
+    // Members only receive the active status. An editor needs the full document.
+    if (typeof data?.enabled !== 'boolean') return false;
+    return typeof data.revision === 'string' || Array.isArray(data.piiDetectionCategories)
+        || Array.isArray(data.collectionIds) || !!data.toolPiiPolicy;
 }
 
 async function readPolicy(orgId: string, signal: AbortSignal) {
@@ -16,9 +27,7 @@ async function readPolicy(orgId: string, signal: AbortSignal) {
         const data: Record<string, unknown> = await apiJson('GET /api/org-privacy-shield/{orgId}', {
             params: { orgId }, init: { signal },
         });
-        // Only a platform administrator receives the full inactive policy.
-        // Another tab may have disabled it while this editor was opening.
-        if (data?.enabled === false && Object.keys(data).length === 1) {
+        if (!isEditorPolicy(data)) {
             if (!signal.aborted) refreshShieldAccess();
             return null;
         }

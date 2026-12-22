@@ -77,6 +77,7 @@ const userStore = { getUser: async (id) => ({ id, organizationId: 'orgA' }) };
 
 const permissionsAsked = [];
 let denyPermission = false;
+let isoLicensed = true;
 const permissions = {
     requireAuth: (req, res, next) => (req.headers['x-test-user'] ? next() : res.status(401).json({ error: 'Not authenticated' })),
     requirePermission: (name) => {
@@ -86,6 +87,7 @@ const permissions = {
 };
 
 const restore = installResolveStub({
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(isoLicensed ? ['ISO27001'] : ['GDPR']) },
     '../../stores/complianceStore': complianceStore,
     '../../stores/userStore': userStore,
     // Same double under the spelling auth/orgScope.js uses — that is where
@@ -121,6 +123,7 @@ test.after(async () => { if (server) await new Promise(r => server.close(r)); })
 test.beforeEach(() => {
     reset();
     denyPermission = false;
+    isoLicensed = true;
     listImpl = async () => ROWS;
     countImpl = async () => 2;
     historyImpl = async () => [ROWS[0]];
@@ -129,6 +132,14 @@ test.beforeEach(() => {
 
 const api = (p, init) => fetch(`${baseUrl}/api/compliance${p}`, { headers: { 'x-test-user': 'u1' }, ...init });
 const getJson = async (p, init) => { const res = await api(p, init); return { res, status: res.status, body: await res.json() }; };
+
+test('ISO evidence upload and direct file download require the ISO licence', async () => {
+    isoLicensed = false;
+    assert.equal((await api('/iso/evidence/upload', { method: 'POST' })).status, 403);
+    assert.equal((await api('/evidence/file/10')).status, 403);
+    assert.deepEqual(calls.uploads, []);
+    assert.deepEqual(calls.streams, []);
+});
 
 // ── The ordering ───────────────────────────────────────────────────────────
 

@@ -23,6 +23,11 @@ function expectAll(src: string, needles: string[]) {
 
 const C = 'routes/compliance/';
 
+it('reads and updates versioned controls using the active account, without an organisation parameter', () => {
+    expectAll(read(C + 'controls.js'), ["router.get('/controls'", "router.put('/controls'", 'revision: z.string()', 'enabled: z.boolean()', 'frameworks: z.record(']);
+    expectAll(read('compliance/frameworkControls.js'), ['organizationId: orgId', 'canManage, revision', 'savedEnabled: fw.enabled', 'draftEnabled']);
+});
+
 describe('the mounts and the gate', () => {
     it('keeps /api/compliance behind the module and the GDPR capability, /api/dsr behind the module', () => {
         expectAll(read('index.js'), [
@@ -39,8 +44,16 @@ describe('the routes the phone calls', () => {
         ['counts.js', ["router.get('/counts'", 'attention_open', 'last_run', 'frameworks_summary', 'vulnerabilities_open', 'last_reviewed_at', 'review_due', 'next_sweep_at', "key: 'onboarded'"]],
         ['attention.js', ["router.get('/attention'", 'limit:']],
         ['deadlines.js', ["router.get('/deadlines'"]],
-        ['frameworks.js', ["router.get('/frameworks'", "router.post('/frameworks/:id/enable'", "router.post('/frameworks/:id/disable'", "router.post('/frameworks/:id/relevance'", 'name_key: fw.name_key', 'enabled: !!state?.enabled', 'relevance,', 'res.json({ frameworks: list, custom:']],
-        ['checks.js', ["router.get('/checks'", "router.get('/checks/:id/history'", "router.post('/checks/run'", "router.post('/checks/:id/run'", "router.post('/checks/:id/auto-fix'", 'titleKey: def.titleKey', 'autoFixId: def.autoFixId', 'scope_id: r?.scope_id', 'framework: z.string(']],
+        ['frameworks.js', [
+            "router.get('/frameworks'", "router.post('/frameworks/:id/enable'", "router.post('/frameworks/:id/disable'", "router.post('/frameworks/:id/relevance'",
+            'name_key: fw.name_key', 'enabled: !state?.locked && !!state?.enabled', 'locked: state?.locked || null',
+            'relevance: visibleRelevance(fw, state, machineryRelevance)', 'res.json({ frameworks: list, custom:',
+        ]],
+        ['checks.js', [
+            "router.get('/checks'", "router.get('/checks/:id/history'", "router.post('/checks/run'", "router.post('/checks/:id/run'", "router.post('/checks/:id/auto-fix'",
+            'titleKey: def.titleKey', 'autoFixId: availableAutoFix(orgId, def, active)', '!canFixSecurityTxt(orgId, active)',
+            'scope_id: r?.scope_id', 'framework: z.string(',
+        ]],
         ['evidence.js', ["router.post('/iso/evidence/upload'", "evidenceUpload.single('file')", 'fileSize: 15 * 1024 * 1024', 'res.json({ uploaded: true, sha256: hash, filename: safeName })', "router.get('/evidence/:checkId'"]],
         ['orgUsers.js', ["router.get('/org-users'", 'displayName:']],
         ['settings.js', ["router.get('/settings'", "router.put('/settings'", 'sanitizeSettingsPatch(body)', "router.post('/settings/onboarded'", "router.post('/settings/scc'", 'const { operator, confirmed } = req.body']],
@@ -53,7 +66,11 @@ describe('the routes the phone calls', () => {
         ['incidents.js', ["router.get('/incidents'", "router.post('/incidents'", "router.patch('/incidents/:id'", "router.post('/incidents/:id/cra-report'", "router.post('/incidents/:id/customer-notified'", "router.post('/incidents/:id/notify-recipients'", "const STAGES = ['early_warning', 'full']"]],
         ['isoProcess.js', ["router.get('/iso/risks'", "router.post('/iso/risks'", "router.put('/iso/risks/:id'", "router.post('/iso/risks/:id/treatments'", "router.post('/iso/risks/seed'", "router.get('/iso/audit'", "router.post('/iso/audits'", "router.put('/iso/audits/:id'", "router.post('/iso/audits/:id/findings'", "router.post('/iso/reviews'", "router.post('/iso/ncs'", "router.put('/iso/ncs/:id'", "router.post('/iso/objectives'", "router.put('/iso/objectives/:id'", "router.get('/iso/training'", "router.post('/iso/training/:userId/attest'", "router.post('/iso/obligations'", "router.put('/iso/obligations/:id'", "router.post('/iso/obligations/:id/complete'", 'res.json({ risks, treatments, stats })', 'res.json({ audits, findings, reviews, ncs, objectives, mr_inputs: mrInputs })', 'res.json({ personnel, obligations })', 'policy_acks:', 'attested_at:']],
         ['isoSoa.js', ["router.get('/iso/soa'", "router.post('/iso/soa/seed'", "router.put('/iso/soa/:ref'", 'entry: byRef.get(c.ref) || null', 'titleKey: c.titleKey']],
-        ['isoDocs.js', ["router.get('/iso/docs'", "router.post('/iso/docs/seed'", "router.get('/iso/docs/:slug'", "router.put('/iso/docs/:slug'", "router.post('/iso/docs/:slug/publish'", 'missing_seeds:']],
+        ['isoDocs.js', [
+            "adminRouter.get('/iso/docs', requireAuth, requirePermission('admin_compliance'), isoLicence",
+            "adminRouter.post('/iso/docs/seed'", "adminRouter.get('/iso/docs/:slug'", "adminRouter.put('/iso/docs/:slug'",
+            "adminRouter.post('/iso/docs/:slug/publish'", 'missing_seeds:',
+        ]],
         ['isoConnectors.js', ["router.get('/iso/connectors'", "router.get('/iso/connectors/:id/connections'", "router.put('/iso/connectors/:id'", "router.post('/iso/connectors/:id/sweep'", 'titleKey: c.titleKey', 'last_status: cfg.last_status', 'label: r.label']],
         ['customFrameworks.js', ["router.get('/custom/frameworks'", "router.post('/custom/frameworks'", "router.get('/custom/frameworks/:id'", "router.put('/custom/frameworks/:id'", "router.delete('/custom/frameworks/:id'", "router.post('/custom/frameworks/:id/checks'", "router.delete('/custom/checks/:id'", "router.post('/custom/checks/:id/attest'", "router.get('/custom/frameworks/:id/export.json'", 'evidence_refs:']],
         ['machinery.js', ["router.get('/machinery/detections'", "router.post('/machinery/subjects/:id/attest'", "router.get('/machinery/subjects/:id/attestations'", 'manual_subjects: manualSubjects', "const CLASSIFICATIONS = Object.freeze(['safety_component', 'monitoring_only', 'not_safety_component'])"]],

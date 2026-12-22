@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveWebResearch, runWebResearchTool, webResearchPromptLine, RESULT_MAX_CHARS } = require('./webResearch');
+const { unavailableShieldPolicy } = require('../../../core/privacy/shieldAvailability');
 const { toolAllowed, MODES } = require('./workMode');
 
 const TOOLS = [{ function: { name: 'agent_search' } }, { function: { name: 'read_url' } }];
@@ -160,4 +161,45 @@ test('prompt line: tells the model to look things up itself, or honestly that it
     assert.match(off, /switch Web search on/);
     assert.doesNotMatch(webResearchPromptLine({ offered: false, reason: 'not_configured' }), /switch Web search on/);
     assert.equal(webResearchPromptLine(null), null);
+});
+
+test('an offered tool rechecks the upload restriction and guard categories before each outbound call', async () => {
+    let policy = null;
+    const d = deps({
+        getShield: async () => policy,
+        detectPii: async (_text, categories) => ({ hasPii: true, entities: categories.map(label => ({ label })) }),
+    });
+    const research = await resolveWebResearch({ ...base, attachments: [{ name: 'a.pdf' }] }, d);
+    const call = () => runWebResearchTool('agent_search', { query: 'billing contact' }, { research, ids }, d);
+    assert.equal((await call()).result.ok, true);
+    policy = { enabled: true, disableSearchOnUpload: true };
+    assert.match((await call()).result.error, /attached files/);
+    policy = { enabled: true, webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['email'] };
+    assert.match((await call()).result.error, /email/);
+    policy = { ...policy, webSearchGuardPiiCategories: ['person'] };
+    assert.match((await call()).result.error, /person/);
+    policy = null;
+    assert.equal((await call()).result.ok, true);
+    assert.equal(d.calls.runs.length, 2);
+});
+
+test('an unreadable policy holds the offered tool before any network call', async () => {
+    let unavailable = false;
+    const d = deps({ getShield: async () => {
+        if (unavailable) throw unavailableShieldPolicy();
+        return null;
+    } });
+    const research = await resolveWebResearch(base, d);
+    unavailable = true;
+    await assert.rejects(runWebResearchTool('agent_search', { query: 'billing contact' }, { research, ids }, d),
+        { code: 'shield_access_unavailable' });
+    assert.deepEqual(d.calls.runs, []);
+});
+
+test('a later policy change never exposes a tool absent from the original menu', async () => {
+    const d = deps({ tools: () => [TOOLS[0]] });
+    const research = await resolveWebResearch(base, d);
+    const out = await runWebResearchTool('read_url', { url: 'https://docs.example.test' }, { research, ids }, d);
+    assert.equal(out.modelText, null);
+    assert.deepEqual(d.calls.runs, []);
 });

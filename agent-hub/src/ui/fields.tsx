@@ -79,13 +79,16 @@ interface SwitchProps {
     /** What it switches, for a screen reader; a visible label beside it can name it through `aria-labelledby` instead. */
     label?: string;
     'aria-labelledby'?: string;
+    'aria-describedby'?: string;
     /** For a `<label htmlFor>` elsewhere in the row: a click on it moves the switch. */
     id?: string;
+    /** Give the button a 44px touch target on phones while preserving the shape of the track. */
+    touchTarget?: boolean;
     disabled?: boolean;
     'data-testid'?: string;
 }
 
-export function Switch({ checked, onChange, label, disabled, ...rest }: SwitchProps) {
+export function Switch({ checked, onChange, label, disabled, touchTarget, ...rest }: SwitchProps) {
     return (
         <button
             {...rest}
@@ -96,13 +99,18 @@ export function Switch({ checked, onChange, label, disabled, ...rest }: SwitchPr
             disabled={disabled}
             onClick={() => onChange(!checked)}
             className={cx(
-                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-[var(--ui-motion-base)]',
+                'relative inline-flex h-5 w-9 shrink-0 items-center justify-center rounded-full',
+                touchTarget && 'max-sm:size-11 max-sm:rounded-[var(--ui-radius-md)]',
                 'disabled:cursor-not-allowed disabled:opacity-50',
-                checked ? 'bg-[var(--ui-primary)]' : 'bg-[var(--control-track-off,var(--ui-border-strong))]',
                 FOCUS_RING,
             )}
         >
-            <span aria-hidden="true" className={cx('size-4 rounded-full bg-[var(--ui-bg-surface)] shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform duration-[var(--ui-motion-base)]', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+            <span aria-hidden="true" className={cx(
+                'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-[var(--ui-motion-base)]',
+                checked ? (touchTarget ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-primary)]') : 'bg-[var(--control-track-off,var(--ui-border-strong))]',
+            )}>
+                <span className={cx('size-4 rounded-full bg-[var(--ui-bg-surface)] shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform duration-[var(--ui-motion-base)]', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+            </span>
         </button>
     );
 }

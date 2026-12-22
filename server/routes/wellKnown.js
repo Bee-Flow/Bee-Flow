@@ -42,13 +42,13 @@ const log = require('../telemetry/log');
 const router = express.Router();
 const { loadConfig } = require('../auth/permissions');
 const { bestEffort } = require('../utils/bestEffort');
+const { policyOrgId } = require('../compliance/securityTxtPolicy');
 
 // Which organisation's Compliance → Settings feed the optional Policy/Contact
 // lines of security.txt (see disclosurePolicyLines below). The file is served
 // per HOST, not per tenant, so exactly one org can speak for it: 'default'
 // (the single-tenant / self-host convention used by compliance/scheduler.js),
 // overridable for a multi-tenant cloud where the operating org has a real id.
-const SECURITY_TXT_POLICY_ORG_ID = 'SECURITY_TXT_POLICY_ORG_ID';
 const POLICY_MEMO_TTL_MS = 60_000;
 
 // Azure Application (client) IDs are GUIDs.
@@ -209,14 +209,6 @@ function canonicalUrl() {
 // db layer (routes/wellKnown.test.js mocks only ../auth/permissions).
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * @param {NodeJS.ProcessEnv} [env]
- */
-function policyOrgId(env = process.env) {
-    const explicit = (env[SECURITY_TXT_POLICY_ORG_ID] || '').trim();
-    return explicit || 'default';
-}
 
 /** @param {unknown} value */
 function httpUrl(value) {

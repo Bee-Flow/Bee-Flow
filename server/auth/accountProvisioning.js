@@ -524,8 +524,8 @@ function trialTarget(placement, userId) {
 async function writePrivacyShield(intent, placement, userId) {
     try {
         if (placement.orgCreated) {
-            const { buildSignupShieldConfig } = require('../core/privacy/signupShield');
-            const shield = buildSignupShieldConfig(intent.orgDetails || {});
+            const { buildLicensedSignupShield } = require('../core/privacy/signupShield');
+            const shield = await buildLicensedSignupShield(placement.organizationId, intent.orgDetails);
             if (!shield) return; // null = shield deliberately off
             await configStore.setConfig(shieldKey(placement, userId), shield);
             log.info(`[Signup] Privacy shield for org ${placement.organizationId}: ${shield.piiDetectionCategories.length} PII categories, action=${shield.piiDetectionAction}`);

@@ -74,7 +74,7 @@ function buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent, 
  */
 async function dispatchToolRound({
     currentToolCalls, toolCalls, signal, onEvent, messages, durableMessages,
-    persistDurable, dlpShield, regexConfig, webSearchGuardEnabled,
+    persistDurable, dlpShield, regexConfig, webSearchGuardEnabled, resolveToolPrivacy,
     webSearchGuardPiiCategories, toolParamsMap, userAuth, userId, agent,
     agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
     tools, unattended,
@@ -127,7 +127,7 @@ async function dispatchToolRound({
 
     const _bailReason = await executeToolRound({
         currentToolCalls, toolCalls, signal, onEvent, messages, durableMessages,
-        persistDurable, dlpShield, regexConfig, webSearchGuardEnabled,
+        persistDurable, dlpShield, regexConfig, webSearchGuardEnabled, resolveToolPrivacy,
         webSearchGuardPiiCategories, toolParamsMap, userAuth, userId, agent,
         agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
         toolPolicy: _roundPolicy,

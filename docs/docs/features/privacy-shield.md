@@ -6,11 +6,26 @@ title: Privacy Shield
 
 Privacy Shield checks content inside Bee Flow before a model request. The policy can block a message, mask selected values or ask the sender for a decision. Supported surfaces include Direct Chat, agents, notebook chat and the team chat assistant. The checks that apply to text, documents and tool results differ.
 
-Organisation administrators open **Admin → Privacy & Compliance → Privacy Shield** when they also have access to Compliance. With only Privacy Shield enabled, open **Admin → Privacy Shield**. The combined menu grants no extra rights.
+Organisation administrators open **Admin → Privacy & Compliance → Privacy Shield**. With access to Privacy Shield alone, choose **Admin → Privacy Shield**. On a phone, start in **Settings**. Check the organisation name before changing a rule.
 
-Only a server administrator can activate or reopen a disabled organisation policy in the editor. Turning protection off hides the organisation's entry, saved rules and test examples. The server also refuses saves from an editor left open before deactivation. The saved policy is retained for reactivation. A platform-wide or personal rule can still apply.
+## Change protection for your organisation
+
+1. Read the current status. The detector's health tells you whether a scan can run. Your settings determine which content the organisation checks, blocks or masks.
+2. Select **Manage settings**. Choose whether to run the organisation's checks and adjust the rules included in its licence. Built-in categories are available on Community. Additional options such as external-tool rules and your own data types depend on the target organisation's plan.
+3. Select **Review changes**. Check the organisation and the consequences before confirming. If another administrator has saved a newer version, review that version before you try again.
+
+Turning protection off pauses the organisation's checks from the next scan. Administrators can still open this page. Personal rules, platform rules and independent workflow rules can still apply. Bee Flow can continue to record operational details about a tool call, such as its destination and outcome.
+
+While protection is off, save changes as a **draft** for the next activation. A draft does not start a scan or change the rules in use. Discarding the draft keeps the last published settings. To resume, switch protection on, review the saved changes and confirm. A plan change alone does not publish a draft.
 
 [Compliance](../admin/audit-and-compliance.md) evaluates the configuration and recent activity separately. It can run independently of this product.
+
+### Review exceptions and incomplete checks
+
+- **Pattern rules** apply the selected collections to incoming messages, replies or both. These directions also affect AI checks in automations. Choose whether a match should block a message or hide the matching text. Remove unavailable collections or ask the platform administrator to repair them before activation.
+- **Incomplete checks** have separate choices for the personal data detector, Notebook AI and oversized files. Allowing a failed check to continue can expose unchecked content. When partial uploads are allowed, only checked pages are used. Automations can continue with partially checked content. A policy that cannot be read is a separate error.
+- **Trusted model hosts** are treated as internal for the external-only check. A host entry covers its subdomains on the same port. Use a full hostname such as `models.example.org` or `models.example.org:8443`. Checking all models still includes trusted hosts.
+- **Web search categories** follow your detection list unless you select a separate list. These categories also affect additional checks on agent tools. Availability depends on your organisation's entitlement to web search protection.
 
 ### Personal accounts
 
@@ -320,15 +335,17 @@ sentences are stored encrypted and only administrators can read them.
 Words and patterns added under the old "Always hide these" list were moved into
 Your own data as types marked "From your old list". They keep being hidden. On a
 Community licence you can see them and remove them, but adding or changing a
-type needs Enterprise.
+type requires a licence that includes custom data types.
 
 ## Where your data went: how the location is determined
 
-*Enterprise.* The **What happened** tab (Admin → Privacy Shield)
-has a world map of every outgoing call that tools and automations made in the
-period: connected apps, MCP servers, HTTP steps, web pages and so on. Calls to
-AI models are not on it. Each destination is a pin, with a line from your own
-server to it.
+### Read tool activity
+
+A finding means the scan detected personal data in a tool's input, its result or both. It does not tell you which way the data travelled. For example, 30 detections on your own server do not establish that any personal data reached an external service.
+
+Read the location and outcome separately. A call may have been blocked or failed. A call without a recorded scan is **not checked**. If the destination is unknown or only a network edge is visible, the organisation cannot infer the location of the service behind it. Use **Review tool rules** to inspect what the current policy holds back from tools.
+
+With advanced monitoring, open the activity details to view a map of calls to connected apps, MCP servers, HTTP steps and web pages in the selected period. Calls to AI models are excluded. Each pin groups activity by destination. The line from your own server identifies the endpoint.
 
 ### The actual connection, not a guess
 
@@ -383,7 +400,7 @@ under **No known location**, with the reason:
 
 **Stayed in Europe** (inside the EEA, plus Switzerland and the UK) is scored
 over the calls whose location is known: your own server, inside Europe, or
-outside it. A call that sent personal data outside Europe counts double.
+outside it. A call to a destination outside Europe with a personal data finding counts double.
 Calls through a global network and calls with no known location are left out
 of the score and shown as their own numbers.
 

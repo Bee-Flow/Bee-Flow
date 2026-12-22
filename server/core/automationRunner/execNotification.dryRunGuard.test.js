@@ -11,7 +11,7 @@
  * `_dryRun`, the marker blankInputs reads for "not really delivered".
  *
  * The guard is swapped on the safety module object (outboundGuard reads it
- * through that object), no module mocking; the policy rides on ctx.
+ * through that object) together with its policy resolver.
  * Run: node --test core/automationRunner/execNotification.dryRunGuard.test.js
  */
 'use strict';
@@ -23,7 +23,10 @@ const { execNotification: run } = require('./execNotification');
 /** Results are read loosely here: each case asserts the fields it is about. */
 const execNotification = async (/** @type {any} */ step, /** @type {any} */ c, /** @type {any} */ rs, /** @type {string} */ mode) => /** @type {any} */ (await run(step, c, rs, mode));
 
-const original = { guardToolInput: safety.guardToolInput, logEgress: safety.logEgress };
+const original = {
+    guardToolInput: safety.guardToolInput, logEgress: safety.logEgress,
+    resolveAutomationPolicy: safety.resolveAutomationPolicy,
+};
 /** @type {null | string[]} */
 let wouldBlock = null;
 /** @type {Array<{ value: any, mode: string }>} */
@@ -42,7 +45,8 @@ after(() => Object.assign(safety, original));
 beforeEach(() => { wouldBlock = null; guarded = []; ledger = []; });
 
 const POLICY = { piiEnabled: true, action: 'block', regexRules: [], scope: {}, privacyScope: 'external' };
-const ctx = (extra = {}) => /** @type {any} */ ({ userId: 'u1', orgId: 'o1', runId: 'r1', _safetyPolicy: POLICY, ...extra });
+safety.resolveAutomationPolicy = async () => /** @type {any} */ (POLICY);
+const ctx = (extra = {}) => /** @type {any} */ ({ userId: 'u1', orgId: 'o1', runId: 'r1', ...extra });
 /** @param {Record<string, any>} [steps] */
 const state = (steps = {}) => ({ trigger: { output: { name: 'Jan' } }, steps, vars: {}, secrets: {}, loop: {}, _templateWarnings: [] });
 const mail = (body) => ({ id: 'n1', type: 'notification', channels: ['email'], title: 'New lead', body });

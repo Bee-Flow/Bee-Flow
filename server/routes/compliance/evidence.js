@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const complianceStore = require('../../stores/complianceStore');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
 const { resolveOrgId } = require('./shared');
+const { frameworkLicenceGuard, loadLicensedRegulations } = require('./frameworkAccess');
 
 // ───────────────── Evidence file attachments ─────────────────
 //
@@ -39,6 +40,7 @@ const evidenceUpload = multer({
 });
 
 router.post('/iso/evidence/upload', requireAuth, requirePermission('admin_compliance'),
+    frameworkLicenceGuard('ISO27001', resolveOrgId),
     evidenceUpload.single('file'), async (req, res) => {
         const orgId = await resolveOrgId(req);
         const actorId = req.session?.user?.id || null;
@@ -78,6 +80,10 @@ router.get('/evidence/file/:id', requireAuth, requirePermission('admin_complianc
         const orgId = await resolveOrgId(req);
         const row = await complianceStore.getEvidenceById(orgId, req.params.id);
         if (!row?.storage_key) return res.status(404).json({ error: 'no_file' });
+        if (row.storage_key.startsWith('iso-evidence/')) {
+            const licensed = await loadLicensedRegulations(orgId, req);
+            if (!licensed.has('ISO27001')) return res.status(403).json({ error: 'feature_locked', feature: 'compliance_hub_iso27001' });
+        }
         const storageStore = require('../../stores/storageStore');
         const { stream, contentType, contentLength } = await storageStore.streamFile(row.storage_key);
         res.setHeader('Content-Type', contentType || 'application/octet-stream');

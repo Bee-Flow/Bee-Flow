@@ -31,7 +31,7 @@ const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../../../telemetry/log') as { debug: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
 
 export interface TierOptions {
-    maxTokens: number; temperature?: number; reasoningEffort?: string;
+    maxTokens: number; temperature?: number; serviceTier?: string; reasoningEffort?: string;
     reasoningSummary?: string | boolean; budgetTokens?: number;
 }
 

@@ -44,18 +44,22 @@ describe('readShieldDoc', () => {
 describe('readSaveResult', () => {
     it('reads the config, the refused terms and the clamps', () => {
         expect(readSaveResult({
-            ok: true,
+            ok: false,
+            partialFailures: ['registry'],
+            typeErrors: [{ id: 'cdt_example' }],
             config: { enabled: true },
             termErrors: [{ id: 't1', label: 'X', error: 'Unterminated group' }],
             clamped_fields: ['toolPiiPolicy.external'],
             clamped_tier: 'community',
         })).toEqual({
+            partialFailures: ['registry'],
+            typeErrors: [{ id: 'cdt_example' }],
             config: { enabled: true },
             termErrors: [{ id: 't1', label: 'X', error: 'Unterminated group' }],
             clampedFields: ['toolPiiPolicy.external'],
             clampedTier: 'community',
         });
-        expect(readSaveResult(null)).toEqual({ config: null, termErrors: [], clampedFields: [], clampedTier: null });
+        expect(readSaveResult(null)).toEqual({ config: null, termErrors: [], typeErrors: [], partialFailures: [], clampedFields: [], clampedTier: null });
     });
 });
 

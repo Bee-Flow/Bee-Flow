@@ -96,23 +96,23 @@ describe('ChecksTab — one step per pane', () => {
 describe('ChecksTab — the tool gap', () => {
     it('shows no number when the figures are unknown', () => {
         setup({ step: 'outbound', ev: null });
-        expect(screen.queryByText(/tool calls carried personal data/)).toBeNull();
+        expect(screen.queryByText(/Personal data was detected in .* tool calls?/)).toBeNull();
         expect(screen.getByText(/Tool calls go around steps 3 and 4/)).toBeInTheDocument();
     });
 
     it('shows the count from the evidence', () => {
         setup({ step: 'outbound', ev: evidence(83) });
-        expect(screen.getByText('83 tool calls carried personal data in the last 30 days.')).toBeInTheDocument();
+        expect(screen.getByText('Personal data was detected in 83 tool calls in the last 30 days.')).toBeInTheDocument();
     });
 
     it('does not turn "not checked" into a zero — read from the calls, not the (maybe unsaved) switch', () => {
         setup({ step: 'outbound', ev: evidence(0, 0), f: { monitorIntegrations: true } });
-        expect(screen.queryByText(/tool calls? carried personal data/)).toBeNull();
+        expect(screen.queryByText(/Personal data was detected in .* tool calls?/)).toBeNull();
     });
 
     it('says "1 tool call", not "1 tool calls"', () => {
         setup({ step: 'outbound', ev: evidence(1) });
-        expect(screen.getByText('1 tool call carried personal data in the last 30 days.')).toBeInTheDocument();
+        expect(screen.getByText('Personal data was detected in 1 tool call in the last 30 days.')).toBeInTheDocument();
     });
 
     it('sends the pointer to the matrix', async () => {

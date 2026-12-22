@@ -2,16 +2,12 @@
 /**
  * The "Your own data" test bench: /api/org-privacy-shield/:orgId/custom-data/*
  *
- * Four POST routes behind the Privacy Shield page, for org admins of an org
- * with the Enterprise feature `custom_data_types`:
- *
+ * Admins may preview without a model call when the licensed Shield is paused.
+ * The other actions require active protection on the target organisation.
  *   /assist/preview  exactly what the assistant would see: the name, the
  *                    description and look-alikes of the examples. No model call.
- *   /assist          the same payload, checked again (409 preview_stale when it
- *                    no longer equals what the admin saw), scanned for personal
- *                    data, then one fast-tier forced-tool call. The answer comes
- *                    back as test sentences with the REAL examples swapped in
- *                    and gold marks computed here.
+ *   /assist          validates the preview, scans examples, calls the model,
+ *                    then restores the examples and computes the marked spans.
  *   /test            scores a draft type on test sentences with the matcher
  *                    production uses (words/pattern in Node, ai via the guard).
  *   /tune            measures candidate settings on the marked sentences and
@@ -61,6 +57,7 @@ const DEFAULT_LOADERS = {
     // Tagged and deferred (auth/gateMeta.js lazyGate): the Access Map still
     // sees an auth gate, and loading this file does not load the user store.
     requireAuth: () => require('../auth/gateMeta').lazyGate(() => require('../auth/permissions').requireAuth, { axis: 'auth' }),
+    homeAdmin: () => require('../core/privacy/shieldEntitlements').verifiedHomeShieldAdmin,
     isOrgAdmin: () => require('../auth/permissions').isOrgAdminForOrg,
     rateLimit: () => require('../utils/perUserRateLimit').perUserRateLimit,
     llm: () => require('../core/llm/llmClient'),
@@ -226,14 +223,15 @@ const benchSentences = (list) => listOf(list).map((s) => (s.gold ? s : { id: s.i
  * Org admin of the org in the URL, and that org has the feature.
  * @param {import('express').Request} req
  * @param {CustomDataDeps} d
+ * @param {boolean} [configurationOnly]
  */
-async function admit(req, d) {
+async function admit(req, d, configurationOnly = false) {
     const orgId = String(req.params.orgId || '');
     const userId = req.session?.user?.id || null;
     if (!orgId || !(await d.isOrgAdmin(req, orgId))) {
         throw new HttpError(403, 'not_org_admin', 'Only organization admins can use the test bench.');
     }
-    const policy = await readEditorPolicy(req, orgId, d.configStore);
+    const policy = await readEditorPolicy(req, orgId, d.configStore, { allowHomeOff: configurationOnly, activeOnly: !configurationOnly, homeAdmin: d.homeAdmin });
     if (!(await d.licence.orgHasCustomDataTypes({ organizationId: orgId, userId }))) {
         throw new HttpError(403, 'feature_locked', 'Your own data types are part of the Enterprise plan.');
     }
@@ -304,7 +302,7 @@ function createCustomDataRouter(deps = null) {
     const tuneLimiter = d.rateLimit({ name: 'shield-custom-data-tune', windowMs: MINUTE, max: 10 });
 
     router.post('/assist/preview', requireAuth, previewLimiter, validate({ body: PreviewBody }), async (req, res) => {
-        const { orgId } = await admit(req, d);
+        const { orgId } = await admit(req, d, true);
         noStore(res);
         const { type, examples, keepFixed } = req.body;
         const built = assist.buildOutbound({ type, examples, keepFixed, key: await d.maskKey(orgId), orgId });

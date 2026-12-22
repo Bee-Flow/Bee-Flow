@@ -40,11 +40,35 @@ function fakeStream(events) {
 function collect(provider, events, { responses = true } = {}) {
     const seen = [];
     const client = responses
-        ? { responses: { create: async () => fakeStream(events) } }
-        : { chat: { completions: { create: async () => fakeStream(events) } } };
+        ? { responses: { create: async (_params) => fakeStream(events) } }
+        : { chat: { completions: { create: async (_params) => fakeStream(events) } } };
     provider.createClient = () => client;
     return { seen, client, onEvent: (type, data) => seen.push({ type, ...data }) };
 }
+
+test('streaming requests send the selected service tier and report the served tier', async () => {
+    for (const useChatCompletions of [false, true]) {
+        const provider = new OpenAIProvider();
+        const requested = useChatCompletions ? 'fast' : 'ultrafast';
+        const served = useChatCompletions ? 'default' : 'fast';
+        const usage = useChatCompletions ? { prompt_tokens: 10, completion_tokens: 2 } : { input_tokens: 10, output_tokens: 2 };
+        const events = useChatCompletions
+            ? [{ choices: [], service_tier: served }, { choices: [], usage }]
+            : [{ type: 'response.completed', response: { status: 'completed', service_tier: served, usage } }];
+        const { seen, client, onEvent } = collect(provider, events, { responses: !useChatCompletions });
+        const api = useChatCompletions ? client.chat.completions : client.responses;
+        const create = api.create;
+        api.create = async (params) => {
+            assert.strictEqual(params.stream, true);
+            assert.strictEqual(params.service_tier, requested);
+            return create(params);
+        };
+        await provider.stream('k', null, 'gpt-6.2-sol', [{ role: 'user', content: 'go' }], {
+            useChatCompletions, serviceTier: requested,
+        }, onEvent);
+        assert.strictEqual(seen.find(e => e.type === 'done')?.service_tier, served);
+    }
+});
 
 // ─── Responses path ─────────────────────────────────────────────────────────
 

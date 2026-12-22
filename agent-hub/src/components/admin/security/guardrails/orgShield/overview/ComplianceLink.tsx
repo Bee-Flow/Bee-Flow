@@ -26,7 +26,7 @@ export default function ComplianceLink({ updatedAt, updatedBy, onOpen, t }: Prop
     // Only the hub may present a verdict. Do not fetch it for this panel.
     if (!onOpen && !updatedAt) return null;
     return (
-        <section className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-2">
+        <section className={onOpen ? 'rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-2' : undefined}>
             {onOpen && (
                 <>
                     <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>

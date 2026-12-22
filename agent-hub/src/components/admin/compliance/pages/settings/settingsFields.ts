@@ -179,7 +179,7 @@ export const SETTINGS_GROUPS: readonly Readonly<SettingsGroupDef>[] = Object.fre
             Object.freeze({
                 name: 'security_txt_policy_enabled', kind: 'toggle',
                 labelKey: 'compliance.set_security_txt', labelEn: 'Publish security.txt',
-                hintKey: 'compliance.set_security_txt_hint', hintEn: 'Serves /.well-known/security.txt on the public base URL with the PSIRT address and the policy link.',
+                hintKey: 'compliance.set_security_txt_hint', hintEn: 'Adds your PSIRT address and the policy link to this host’s /.well-known/security.txt.',
             }),
             Object.freeze({ name: 'support_policy_url', kind: 'url', labelKey: 'compliance.set_support_policy_url', labelEn: 'Support policy URL' }),
             Object.freeze({
@@ -353,6 +353,15 @@ export function buildSettingsBody(form?: SettingsForm | null): Record<string, un
         }
     }
     return body;
+}
+
+/** Use the same serialisation for edits and their baseline before selecting changed fields. */
+export function changedSettings(form: SettingsForm, saved: SettingsForm, fields?: ReadonlySet<string>) {
+    const body = buildSettingsBody(form);
+    const baseline = buildSettingsBody(saved);
+    return Object.fromEntries(Object.entries(body).filter(([key, value]) => (
+        (!fields || fields.has(key)) && JSON.stringify(value) !== JSON.stringify(baseline[key])
+    )));
 }
 
 /** True when the group's framework is off for this org (the page folds it shut). */

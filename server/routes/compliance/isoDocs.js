@@ -22,11 +22,16 @@
 
 const express = require('express');
 const router = express.Router();
+const memberRouter = express.Router();
+const adminRouter = express.Router();
 
 const complianceStore = require('../../stores/complianceStore');
 const ismsDocStore = require('../../stores/ismsDocStore');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
+const { requirePublishedPolicyAccess } = require('./controlsAccess');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const { resolveOrgId } = require('./shared');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -72,7 +77,7 @@ function _policySeeds() {
 
 // Member-facing routes FIRST — '/iso/docs/published/…' would otherwise be
 // swallowed by the '/iso/docs/:slug' admin route (slug = 'published').
-router.get('/iso/docs/published/me', requireAuth, async (req, res) => {
+memberRouter.get('/iso/docs/published/me', requireAuth, requirePublishedPolicyAccess, async (req, res) => {
     // A signed-in user without a home organisation (a platform admin on a
     // shared instance) has no policies to acknowledge: an empty list, not a
     // 403 on every visit to the security settings.
@@ -85,14 +90,14 @@ router.get('/iso/docs/published/me', requireAuth, async (req, res) => {
     res.json(await ismsDocStore.listPublishedForUser(orgId, userId));
 });
 
-router.get('/iso/docs/published/:slug/body', requireAuth, async (req, res) => {
+memberRouter.get('/iso/docs/published/:slug/body', requireAuth, requirePublishedPolicyAccess, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const v = await ismsDocStore.getPublishedBody(orgId, String(req.params.slug));
     if (!v) return res.status(404).json({ error: 'not_published' });
     res.json(v);
 });
 
-router.post('/iso/docs/:slug/acknowledge', requireAuth, validate({ body: NoBody }), async (req, res) => {
+memberRouter.post('/iso/docs/:slug/acknowledge', requireAuth, requirePublishedPolicyAccess, validate({ body: NoBody }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const userId = req.session?.user?.id;
     const slug = String(req.params.slug);
@@ -107,7 +112,7 @@ router.post('/iso/docs/:slug/acknowledge', requireAuth, validate({ body: NoBody 
     res.json({ acknowledged: true, slug, version: doc.current_version });
 });
 
-router.get('/iso/docs', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+adminRouter.get('/iso/docs', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const docs = await ismsDocStore.listDocs(orgId);
     const have = new Set(docs.map(d => d.slug));
@@ -117,20 +122,20 @@ router.get('/iso/docs', requireAuth, requirePermission('admin_compliance'), asyn
     });
 });
 
-router.post('/iso/docs/seed', requireAuth, requirePermission('admin_compliance'), validate({ body: NoBody }), async (req, res) => {
+adminRouter.post('/iso/docs/seed', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: NoBody }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const inserted = await ismsDocStore.seedMissing(orgId, _policySeeds());
     res.json({ inserted });
 });
 
-router.get('/iso/docs/:slug', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+adminRouter.get('/iso/docs/:slug', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const doc = await ismsDocStore.getDoc(orgId, String(req.params.slug));
     if (!doc) return res.status(404).json({ error: 'not_found' });
     res.json(doc);
 });
 
-router.put('/iso/docs/:slug', requireAuth, requirePermission('admin_compliance'), validate({ body: DocPatch }), async (req, res) => {
+adminRouter.put('/iso/docs/:slug', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: DocPatch }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const slug = String(req.params.slug);
@@ -147,7 +152,7 @@ router.put('/iso/docs/:slug', requireAuth, requirePermission('admin_compliance')
     res.json(doc);
 });
 
-router.post('/iso/docs/:slug/publish', requireAuth, requirePermission('admin_compliance'), validate({ body: NoBody }), async (req, res) => {
+adminRouter.post('/iso/docs/:slug/publish', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: NoBody }), async (req, res) => {
     try {
         const orgId = await resolveOrgId(req);
         const actorId = req.session?.user?.id || null;
@@ -173,4 +178,5 @@ router.post('/iso/docs/:slug/publish', requireAuth, requirePermission('admin_com
     }
 });
 
-module.exports = router;
+router.use(memberRouter, adminRouter);
+module.exports = Object.assign(router, { memberRouter, adminRouter });

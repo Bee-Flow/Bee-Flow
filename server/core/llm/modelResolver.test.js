@@ -198,3 +198,21 @@ test('retired tier: a stored `standard` row is not offered in the tier map', asy
     assert.strictEqual('standard' in tiers, false);
     assert.strictEqual(tiers.thinking.modelId, 'm-thinking');
 });
+
+test('EU replacements never inherit a paid speed from the global model', async () => {
+    const who = { userOrgId: 'org1', userId: 'u1' };
+    config.rows.org_privacy_shield_org1 = { enabled: true, euModeEnabled: true };
+    config.rows.chat_model_tiers = { fast: { modelId: 'shared', serviceTier: 'fast' } };
+    config.rows.chat_model_tiers_eu = { fast: { modelId: 'shared' } };
+    config.rows.custom_chat_model_tiers = [
+        { id: 'custom:a', modelId: 'a', serviceTier: 'ultrafast', euModelId: 'eu' },
+        { id: 'custom:b', modelId: 'b', serviceTier: 'fast', euModelId: 'eu', euServiceTier: 'default' },
+    ];
+    const tiers = await getUserTierMap(who);
+    assert.strictEqual(tiers.fast.serviceTier, undefined);
+    assert.strictEqual(tiers['custom:a'].serviceTier, undefined);
+    assert.strictEqual(tiers['custom:b'].serviceTier, 'default');
+    assert.strictEqual((await getTierConfig('custom:b', who)).serviceTier, 'default');
+    assert.strictEqual((await getTierConfig('custom:a')).serviceTier, 'ultrafast');
+    assert.strictEqual((await getUserTierMap()).fast.serviceTier, 'fast');
+});

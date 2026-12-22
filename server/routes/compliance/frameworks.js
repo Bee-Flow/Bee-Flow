@@ -62,27 +62,12 @@ const { bestEffort, fallback } = require('../../utils/bestEffort');
 
 const RECENTLY_IN_FORCE_DAYS = 60;
 
-// A check runs when its HOME framework is active (runner.js). Only rows of a
-// check that runs may count: a row a check wrote before its home framework was
-// switched off is frozen, and must not keep scoring for a framework it is
-// merely tagged for. The overview and the check table (shared.js
-// activeResultsFilter) apply the same rule. Flip this one function when the
-// any-framework rule lands.
-/**
- * @param {Set<string | null>} activeRegs
- */
-function _runsFor(def, activeRegs) {
-    return !!def && activeRegs.has(def.regulation);
-}
+const { controlScope } = require('./controlsAccess');
+const { includesCheck, isCurrent } = require('../../compliance/selection');
 
-/**
- * @param {Set<string | null>} activeRegs
- */
+/** @param {import('../../compliance/selection').Selection} activeRegs */
 function _activeRowsFilter(latest, activeRegs) {
-    return (latest || []).filter(r => {
-        const def = registry.get(r.check_id);
-        return def ? _runsFor(def, activeRegs) : activeRegs.has(r.regulation);
-    });
+    return (latest || []).filter(r => isCurrent(r, registry.get(r.check_id) || r, activeRegs));
 }
 
 function _customStore() {
@@ -104,27 +89,53 @@ function _recentlyInForce(fw, nowMs) {
     return since <= nowMs && nowMs - since <= RECENTLY_IN_FORCE_DAYS * 24 * 3600 * 1000;
 }
 
+function machineryAffects(latest) {
+    // The Art. 3 detector's latest row carries the derived relevance.
+    const row = (latest || []).find(r => r.check_id === 'MACHINERY-Art3-industrial-detection');
+    const ev = row?.evidence && typeof row.evidence === 'object' ? row.evidence : null;
+    if (!ev) return null;
+    // Prefer the stored count to the slimmed list of matches.
+    const n = ev.match_count ?? (Array.isArray(ev.matches) ? ev.matches.length : ev.matches) ?? ev.detections ?? ev.count;
+    return { detections: Number(n) || 0, derived_relevance: ev.derived_relevance || null };
+}
+
 // "Affects you" per framework: the counts the candidate card shows. Only the
 // frameworks with something cheap and honest to count; the rest is null.
 /**
  * @param {string} fwId
  * @param {string} orgId
  */
-async function _affects(fwId, orgId, latest) {
+async function _affects(fwId, orgId, latest, state) {
+    if (!state || state.locked) return null;
     if (fwId === 'aia') return calendar.affectsCounts('marking', orgId);
     if (fwId === 'eaa') return calendar.affectsCounts('a11y', orgId);
-    if (fwId === 'machinery') {
-        // The Art. 3 detector's latest row says whether industrial protocols
-        // were seen; its evidence carries the derived relevance.
-        const row = (latest || []).find(r => r.check_id === 'MACHINERY-Art3-industrial-detection');
-        const ev = row?.evidence && typeof row.evidence === 'object' ? row.evidence : null;
-        if (!ev) return null;
-        // The detector stores `matches` as a list of slimmed matches and the
-        // count as `match_count`; Number() of a list is NaN, so read the count.
-        const n = ev.match_count ?? (Array.isArray(ev.matches) ? ev.matches.length : ev.matches) ?? ev.detections ?? ev.count;
-        return { detections: Number(n) || 0, derived_relevance: ev.derived_relevance || null };
-    }
+    if (fwId === 'machinery') return machineryAffects(latest);
     return null;
+}
+
+function catalogueFields(fw, nowMs) {
+    return {
+        id: fw.id,
+        regulation: fw.regulation,
+        name_key: fw.name_key,
+        regulation_code: fw.regulation_code,
+        in_force_since: fw.in_force_since || null,
+        in_force_from: fw.in_force_from || null,
+        phases: fw.phases || [],
+        sources: fw.sources || [],
+        legal_review: frameworks.legalReview(fw, nowMs),
+        description_key: fw.description_key,
+        affects_key: fw.affects_key,
+        registers: fw.registers || [],
+        recently_in_force: _recentlyInForce(fw, nowMs),
+    };
+}
+
+/** @param {string | null} machineryRelevance */
+function visibleRelevance(fw, state, machineryRelevance) {
+    if (state?.locked) return null;
+    const relevance = state?.relevance || 'unknown';
+    return fw.id === 'machinery' && relevance === 'unknown' && machineryRelevance ? machineryRelevance : relevance;
 }
 
 /**
@@ -138,38 +149,23 @@ async function _affects(fwId, orgId, latest) {
  * @param {Set<string | null>} activeRegs
  */
 function serialize(fw, state, scores, calendarCounts, nowMs, affects, machineryRelevance, activeRegs) {
-    const active = !!(state?.enabled && !state?.locked);
+    const active = activeRegs.has(fw.regulation);
     const s = active ? (scores[fw.id] || null) : null;
-    let relevance = state?.relevance || 'unknown';
-    if (fw.id === 'machinery' && relevance === 'unknown' && machineryRelevance) relevance = machineryRelevance;
     return {
-        id: fw.id,
-        regulation: fw.regulation,
-        name_key: fw.name_key,
-        regulation_code: fw.regulation_code,
-        in_force_since: fw.in_force_since || null,
-        in_force_from: fw.in_force_from || null,
-        phases: fw.phases || [],
-        // Where the legal facts above come from, and how recently they were
-        // checked (compliance/frameworks.js legalReview).
-        sources: fw.sources || [],
-        legal_review: frameworks.legalReview(fw, nowMs),
-        description_key: fw.description_key,
-        affects_key: fw.affects_key,
+        ...catalogueFields(fw, nowMs),
         affects,
         checks_count: registry.getByFramework(fw.regulation)
-            .filter(c => c.regulation === fw.regulation || (activeRegs && _runsFor(c, activeRegs))).length,
-        registers: fw.registers || [],
+            .filter(c => c.regulation === fw.regulation || includesCheck(c, activeRegs)).length,
         calendar_count: calendarCounts[fw.id] || 0,
-        enabled: !!state?.enabled,
+        enabled: !state?.locked && !!state?.enabled,
+        active,
         core: !!fw.core,
         locked: state?.locked || null,
         lock: state?.lock || null,
-        relevance,
+        relevance: visibleRelevance(fw, state, machineryRelevance),
         relevance_gate: !!fw.relevance_gate,
         score: s ? s.score : null,
         score_detail: s,
-        recently_in_force: _recentlyInForce(fw, nowMs),
     };
 }
 
@@ -178,17 +174,16 @@ function serialize(fw, state, scores, calendarCounts, nowMs, affects, machineryR
  * @param {string} id
  */
 async function _buildOne(orgId, id, /** @type {import('express').Request} */ req) {
-    const [policy, latest] = await Promise.all([
+    const [policy, latest, activeRegs] = await Promise.all([
         frameworkPolicy.resolve(orgId, { req }),
-        complianceStore.getLatestPerCheck(orgId).catch((e) => fallback('routes/compliance/frameworks:_buildOne', e, [])),
+        complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true }).catch((e) => fallback('routes/compliance/frameworks:_buildOne', e, [])),
+        frameworkPolicy.activeRegulations(orgId, { req }),
     ]);
     const state = policy.find(p => p.id === id) || null;
     const fw = frameworks.byId(id);
-    const activeIds = new Set(policy.filter(p => p.enabled && !p.locked).map(p => p.id));
-    const activeRegs = new Set([...activeIds].map(i => frameworks.regulationOf(i)));
     // scoresByFramework's second argument is a Set of REGULATION CODES.
     const scores = scoresByFramework(_activeRowsFilter(latest, activeRegs), activeRegs);
-    return serialize(fw, state, scores, calendar.countByFramework(), Date.now(), await _affects(id, orgId, latest), null, activeRegs);
+    return serialize(fw, state, scores, calendar.countByFramework(), Date.now(), await _affects(id, orgId, _activeRowsFilter(latest, activeRegs), state), null, activeRegs);
 }
 
 /**
@@ -199,11 +194,12 @@ async function _customList(orgId, latest, /** @type {import('express').Request} 
     if (!store) return [];
     let unlocked = false;
     try { unlocked = await frameworkPolicy.customUnlocked(orgId, { req }); } catch { unlocked = false; }
+    if (!unlocked) return [];
     let fws = [];
     try { fws = await store.listFrameworks(orgId, { includeArchived: false }); } catch { return []; }
     return (fws || []).map(fw => {
         const rows = (latest || []).filter(r => r.regulation === frameworks.CUSTOM_REGULATION && r.framework_code === fw.code);
-        const s = unlocked && rows.length ? computeScore(rows) : null;
+        const s = rows.length ? computeScore(rows) : null;
         return {
             id: `custom:${fw.id}`,
             custom_id: fw.id,
@@ -215,9 +211,9 @@ async function _customList(orgId, latest, /** @type {import('express').Request} 
             attestation_valid_months: fw.attestation_valid_months ?? 12,
             checks_count: Number(fw.checks_count) || 0,
             attested_count: rows.filter(r => r.status === 'pass').length,
-            enabled: unlocked && fw.status === 'active',
+            enabled: fw.status === 'active',
             core: false,
-            locked: unlocked ? null : 'ceiling',
+            locked: null,
             relevance: 'relevant',
             score: s ? s.score : null,
             score_detail: s,
@@ -234,25 +230,24 @@ router.get('/frameworks', requireAuth, requirePermission('admin_compliance'), as
     if (!orgId) return;
     res.set('Cache-Control', 'private, no-store');
     try {
-        const [policy, latest] = await Promise.all([
+        const [policy, latest, activeRegs] = await Promise.all([
             frameworkPolicy.resolve(orgId, { req }),
-            complianceStore.getLatestPerCheck(orgId).catch((e) => fallback('routes/compliance/frameworks:anon', e, [])),
+            complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true }).catch((e) => fallback('routes/compliance/frameworks:anon', e, [])),
+            frameworkPolicy.activeRegulations(orgId, { req }),
         ]);
         const byId = new Map(policy.map(p => [p.id, p]));
-        const activeIds = new Set(policy.filter(p => p.enabled && !p.locked).map(p => p.id));
-        const activeRegs = new Set([...activeIds].map(i => frameworks.regulationOf(i)));
         const scores = scoresByFramework(_activeRowsFilter(latest, activeRegs), activeRegs);
         const calendarCounts = calendar.countByFramework();
         const nowMs = Date.now();
         const list = await Promise.all(frameworks.listBuiltin().map(async (fw) => {
             let affects = null;
-            try { affects = await _affects(fw.id, orgId, latest); } catch { affects = null; }
+            try { affects = await _affects(fw.id, orgId, _activeRowsFilter(latest, activeRegs), byId.get(fw.id)); } catch { affects = null; }
             const machineryRelevance = fw.id === 'machinery' && affects?.derived_relevance
                 ? (affects.derived_relevance === 'relevant' ? 'relevant' : 'unknown')
                 : null;
             return serialize(fw, byId.get(fw.id), scores, calendarCounts, nowMs, affects, machineryRelevance, activeRegs);
         }));
-        res.json({ frameworks: list, custom: await _customList(orgId, latest, req), catalogue: frameworks.catalogueReview(nowMs) });
+        res.json({ frameworks: list, custom: await _customList(orgId, _activeRowsFilter(latest, activeRegs), req), catalogue: frameworks.catalogueReview(nowMs) });
     } catch (e) {
         if (e && e.status && e.body) return res.status(e.status).json(e.body);
         log.error('[Compliance] frameworks error:', e);
@@ -293,26 +288,28 @@ function _sendPolicyError(res, e) {
     return null;
 }
 
+async function runFirstSweep(orgId, id, req) {
+    try {
+        const results = await runner.runFramework(orgId, id, { runType: 'manual', req });
+        return { ran: Array.isArray(results) ? results.length : null, run_error: null };
+    } catch (e) {
+        const run_error = /** @type {Error} */ (e)?.message || String(e);
+        log.warn(`[Compliance] first sweep of ${id} failed:`, run_error);
+        return { ran: null, run_error };
+    }
+}
+
 router.post('/frameworks/:id/enable', requireAuth, requirePermission('admin_compliance'), validate({ body: NoBody }), async (req, res, next) => {
     const orgId = await requireOrgId(req, res);
     if (!orgId) return;
     const id = req.params.id;
     const actorId = req.session?.user?.id || null;
+    const scope = await controlScope(req);
+    if (!scope?.canManage || scope.orgId !== orgId) return res.status(403).json({ error: 'forbidden' });
     try {
         if (!frameworks.byId(id)) return res.status(400).json({ error: 'unknown_framework', framework: id });
         await frameworkPolicy.setEnabled(orgId, id, true, actorId, { req });
-        // First sweep of the newly enabled checks — awaited so the card that
-        // appears has a score. A run failure is reported, not fatal: the
-        // framework IS enabled.
-        /** @type {number | null} */
-        let ran = null; let /** @type {string | null} */ run_error = null;
-        try {
-            const results = await runner.runFramework(orgId, id, { runType: 'manual' });
-            ran = Array.isArray(results) ? results.length : null;
-        } catch (e) {
-            run_error = /** @type {Error} */ (e)?.message || String(e);
-            log.warn(`[Compliance] first sweep of ${id} failed:`, run_error);
-        }
+        const { ran, run_error } = await runFirstSweep(orgId, id, req);
         await _evidence(orgId, id, 'framework_enabled', actorId, { ran: ran ?? undefined });
         _invalidateCounts(orgId);
         calendar.invalidate(orgId);
@@ -330,6 +327,8 @@ router.post('/frameworks/:id/disable', requireAuth, requirePermission('admin_com
     if (!orgId) return;
     const id = req.params.id;
     const actorId = req.session?.user?.id || null;
+    const scope = await controlScope(req);
+    if (!scope?.canManage || scope.orgId !== orgId) return res.status(403).json({ error: 'forbidden' });
     try {
         if (!frameworks.byId(id)) return res.status(400).json({ error: 'unknown_framework', framework: id });
         await frameworkPolicy.setEnabled(orgId, id, false, actorId, { req });

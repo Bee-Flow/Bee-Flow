@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2275 operations. */
+/** 2277 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -599,24 +599,29 @@ export interface ApiOperations {
     'POST /ai/config/chat-models': Op<NoParams, UndeclaredQuery, {
         fast?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         pro?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         smart?: unknown;
         standard?: unknown;
         swarm?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         thinking?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         writer?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
     }>;
@@ -624,24 +629,29 @@ export interface ApiOperations {
     'POST /ai/config/chat-models-eu': Op<NoParams, UndeclaredQuery, {
         fast?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         pro?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         smart?: unknown;
         standard?: unknown;
         swarm?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         thinking?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         writer?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
     }>;
@@ -2407,6 +2417,12 @@ export interface ApiOperations {
         scope_id?: string | null;
         state: 'acknowledged' | 'accepted_risk' | 'snoozed' | 'open';
         until?: string;
+    }>;
+    'GET /api/compliance/controls': Op;
+    'PUT /api/compliance/controls': Op<NoParams, UndeclaredQuery, {
+        enabled: boolean;
+        frameworks?: Record<string, boolean>;
+        revision: string;
     }>;
     'GET /api/compliance/counts': Op<NoParams, {
         keys?: string;
@@ -4486,6 +4502,7 @@ export interface ApiOperations {
         customDataTypes?: Array<unknown>;
         customSensitiveTerms?: Array<unknown>;
         disableSearchOnUpload?: boolean;
+        discardDraft?: boolean;
         dlpAllowlistedHosts?: Array<string>;
         dlpAlwaysReview?: boolean;
         dlpEnabled?: boolean;
@@ -4505,6 +4522,7 @@ export interface ApiOperations {
         piiDetectionConfidenceThreshold?: number;
         piiFailureMode?: 'fail_closed' | 'fail_open';
         privacy_scan_knowledge_bases?: boolean;
+        revision?: string;
         scope?: {
             agentOutput?: boolean;
             userInput?: boolean;

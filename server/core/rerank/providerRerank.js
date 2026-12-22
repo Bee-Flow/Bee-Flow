@@ -104,11 +104,11 @@ const DEFAULT_DEPS = {
 };
 
 /**
- * @param {{ providerId: string, model: string, query: string, documents: string[], topN?: number }} args
+ * @param {{ providerId: string, model: string, query: string, documents: string[], topN?: number, signal?: AbortSignal }} args
  * @param {Partial<ProviderRerankDeps>} [overrides] injected collaborators (tests)
  * @returns {Promise<Array<{ index: number, score: number }>>} best first, score 0..1
  */
-async function providerRerank({ providerId, model, query, documents, topN }, overrides = {}) {
+async function providerRerank({ providerId, model, query, documents, topN, signal }, overrides = {}) {
     const deps = { ...DEFAULT_DEPS, ...overrides };
     if (!query || !Array.isArray(documents) || documents.length === 0) return [];
     if (documents.length > MAX_DOCUMENTS) documents = documents.slice(0, MAX_DOCUMENTS);
@@ -127,7 +127,7 @@ async function providerRerank({ providerId, model, query, documents, topN }, ove
             top_n: Math.max(1, Math.min(Number(topN) || documents.length, documents.length)),
             return_documents: false,
         }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {
         const detail = await res.text().catch(() => '');

@@ -22,6 +22,17 @@ const dl = (u: string) => u;
 const noDownloads = () => null;
 
 describe('ComplianceHeader — overview and frameworks', () => {
+    it('withholds cached scores and the run action for a paused framework even when another framework is active', () => {
+        const policy = { controls: { enabled: true, frameworks: [
+            { regulation: 'GDPR', active: false, locked: null }, { regulation: 'AIA', active: true, locked: null },
+        ] } };
+        render(<ComplianceHeader section={sectionById('gdpr')} tab="checks" onTab={vi.fn()}
+            ctx={stub<ComponentProps<typeof ComplianceHeader>['ctx']>({ counts, core, policy })} />);
+        expect(screen.getByTestId('header-pill')).toHaveTextContent('Framework paused');
+        expect(screen.queryByTestId('header-primary')).toBeNull();
+        expect(screen.queryByText(/79 ·/)).toBeNull();
+    });
+
     it('overview: "{n} open" pill, last-run chip, report link, "Run now" as the kit primary Button', async () => {
         render(<ComplianceHeader section={sectionById('overview')} tab="status" onTab={vi.fn()} ctx={partial<ComponentProps<typeof ComplianceHeader>['ctx']>({ counts, core, dl, api: '/api/compliance' })} />);
         expect(screen.getByTestId('header-pill')).toHaveTextContent(/^7 open$/);

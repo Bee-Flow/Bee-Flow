@@ -23,7 +23,7 @@ const log = require('../../telemetry/log');
 const { resolveGenerationSettings, loadToolParamsMap, shieldIncomingMessages, tokenPreservationAddendum } = require('./chatWithAgentPrep');
 const { executeChatToolCall } = require('./chatWithAgentTools');
 const { turnSaver } = require('../conversation/historyMerge');
-const { getEUAwareTiers, TIER_DEFAULTS, findTierKeyForModel } = require('../llm/modelResolver');
+const { getEUAwareTiers, getUserTierMap, TIER_DEFAULTS, findTierKeyForModel } = require('../llm/modelResolver');
 const { validateInputForPii, restoreTokens } = require('../privacy/piiDetection');
 const { resolveShieldFor } = require('../privacy/orgShield');
 const dlpRunner = require('../dlp/dlpRunner');
@@ -35,7 +35,7 @@ const { finishTurnLogs, failTurnLogs } = require('../kb/queryLog/hook.mts');
 // it sits in the server's large import cycle, which those modules stay out
 // of. The lazy ones stay lazy.
 const PREP_DEPS = {
-    getAIConfig, agentStore, getEUAwareTiers, TIER_DEFAULTS, findTierKeyForModel,
+    getAIConfig, agentStore, getEUAwareTiers, getUserTierMap, TIER_DEFAULTS, findTierKeyForModel,
     validateInputForPii, resolveShieldFor, dlpRunner,
 };
 const TOOL_DEPS = {
@@ -181,7 +181,7 @@ async function prepareRun({ agent, agentId, userId, userMessage, userAuth }) {
     const apiUrl = (config.url || '').replace(/\/+$/, '');
     const adapter = getAdapter(config.providerType, apiUrl);
     const generationSettings = await resolveGenerationSettings(modelToUse, {
-        userOrgId: userAuth?.userOrgId || agent.organization_id || null,
+        userOrgId: agent.organization_id || userAuth?.userOrgId || null,
         userId,
         tierKey: resolvedTierKey,
     }, PREP_DEPS);

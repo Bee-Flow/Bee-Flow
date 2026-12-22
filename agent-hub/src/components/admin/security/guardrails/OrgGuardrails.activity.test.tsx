@@ -1,5 +1,4 @@
-// The organisation shield in the admin dashboard offers the "What happened"
-// tab, and that tab reads the organisation the shield is about.
+// Both the activity preview and its detail view belong to the displayed organisation.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +10,7 @@ type LicenseValue = React.ComponentProps<typeof LicenseContext.Provider>['value'
 
 const SHIELD = {
     enabled: true,
+    capabilities: { advanced_usage_monitoring: true },
     collectionIds: [],
     piiDetectionCategories: ['Email'],
     piiDetectionConfidenceThreshold: 0.7,
@@ -40,29 +40,40 @@ function renderShield(props: React.ComponentProps<typeof OrgGuardrails>) {
 }
 
 const usageCalls = () => requested.filter(u => u.includes('/api/usage/guardrails/overview'));
-const activityTab = () => screen.findByRole('tab', { name: /What happened/ });
+const activityButton = { name: 'View activity' };
 
-describe('OrgGuardrails activity tab', () => {
-    it('gives an organisation admin the tab, reading their own organisation without naming one', async () => {
-        const user = userEvent.setup();
+async function openActivity() {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', activityButton));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('activity'));
+    await waitFor(() => expect(usageCalls().length).toBeGreaterThan(0));
+}
+
+describe('OrgGuardrails activity', () => {
+    it('reads the organisation admin’s own activity without naming an organisation', async () => {
         renderShield({ orgId: 'org-1' });
-        await user.click(await activityTab());
-        await waitFor(() => expect(usageCalls().length).toBeGreaterThan(0));
+        await openActivity();
         expect(usageCalls().every(u => !u.includes('orgId='))).toBe(true);
     });
 
-    it('gives a platform admin the tab for the chosen organisation, and reads that organisation', async () => {
-        const user = userEvent.setup();
+    it('reads the chosen organisation for a platform admin', async () => {
         renderShield({ orgId: 'org-9', activityOrgId: 'org-9', allowOrgPicker: true });
-        await user.click(await activityTab());
-        await waitFor(() => expect(usageCalls().length).toBeGreaterThan(0));
+        await openActivity();
         expect(usageCalls().every(u => u.includes('orgId=org-9'))).toBe(true);
         expect(requested.some(u => u.includes('/api/org-privacy-shield/org-9'))).toBe(true);
     });
 
-    it('offers no tab while the platform admin still has to pick an organisation', async () => {
+    it('makes no activity request while the platform admin still has to pick an organisation', async () => {
         renderShield({ orgId: null, allowOrgPicker: true });
         await waitFor(() => expect(requested.some(u => u.includes('/auth/organizations'))).toBe(true));
-        expect(screen.queryByRole('tab', { name: /What happened/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', activityButton)).not.toBeInTheDocument();
+        expect(usageCalls()).toHaveLength(0);
+    });
+
+    it('cannot request activity from an organisation other than the chosen one', async () => {
+        renderShield({ orgId: 'org-1', activityOrgId: 'org-9', allowOrgPicker: true });
+        await screen.findByRole('button', { name: 'Manage settings' });
+        expect(screen.queryByRole('button', activityButton)).not.toBeInTheDocument();
+        expect(requested.filter(url => url.includes('/api/usage/'))).toHaveLength(0);
     });
 });

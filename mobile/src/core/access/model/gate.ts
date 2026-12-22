@@ -100,7 +100,13 @@ export function hasOrgShield(snapshot: AccessSnapshot): boolean {
 }
 
 export function canEditOrgShield(snapshot: AccessSnapshot): boolean {
-    return hasOrgShield(snapshot) && (snapshot.isSuperAdmin || snapshot.isHomeOrgAdmin);
+    if (!snapshot.organizationId || (!snapshot.isSuperAdmin && !snapshot.isHomeOrgAdmin)) return false;
+    const data = snapshot.entitlements?.data;
+    if (snapshot.entitlementsState !== 'ready' || !data || data.degraded) return false;
+    // Older servers only advertise active policies. An explicit null always wins.
+    return data.privacyShieldManageOrgId === undefined
+        ? hasOrgShield(snapshot)
+        : data.privacyShieldManageOrgId === snapshot.organizationId;
 }
 
 /** The first entitlement the gate names that the snapshot does not grant. */

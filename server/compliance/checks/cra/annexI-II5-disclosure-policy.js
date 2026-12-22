@@ -233,6 +233,9 @@ module.exports = {
      * in it, only booleans and the public policy URL.
      */
     async autoFix(orgId, /** @type {{actorId?: any}} */ { actorId } = {}) {
+        if (!require('../../securityTxtPolicy').isSecurityTxtPolicyOrg(orgId)) {
+            return { changed: 0, summary: 'Only the organisation designated to manage this host can publish security.txt.' };
+        }
         const settings = await complianceStore.getSettings(orgId) || {};
         const policy = _httpUrl(settings.vuln_disclosure_url);
         const psirtSet = typeof settings.psirt_contact_email === 'string' && /@/.test(settings.psirt_contact_email);

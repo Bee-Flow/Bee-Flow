@@ -23,15 +23,15 @@ const soaStore = require('../../stores/soaStore');
 const ismsDocStore = require('../../stores/ismsDocStore');
 const userStore = require('../../stores/userStore');
 const isoControls = require('../../compliance/iso/controls');
-const registry = require('../../compliance/registry');
 const { onEvidenceWriteFailed } = require('../../compliance/evidence/writeFailures');
-const { computeScore, REGULATIONS } = require('../../compliance/score');
 const { getAll } = require('../../db');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const {
-    resolveOrgId, REGULATION_KEY, computeVerificationSummary,
+    resolveOrgId, activeResultsFilter,
     _riskStore, _recordSoaEvidence, _buildClauseConformity,
 } = require('./shared');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { fallback } = require('../../utils/bestEffort');
 
 // ───────────────── ISO 27001 — remaining exports ─────────────────
@@ -65,7 +65,7 @@ async function _riskPdfData(orgId) {
     return { rows, stats };
 }
 
-router.get('/iso/risks.pdf', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/risks.pdf', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const org = await userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/isoAuditPack:anon', e, null));
@@ -91,7 +91,7 @@ async function _policyPackData(orgId) {
     return documents;
 }
 
-router.get('/iso/policy-pack.pdf', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/policy-pack.pdf', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const org = await userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/isoAuditPack:anon#2', e, null));
@@ -109,7 +109,7 @@ router.get('/iso/policy-pack.pdf', requireAuth, requirePermission('admin_complia
 
 // The auditor hand-over: every export in one hash-stamped ZIP plus the recent
 // evidence chain as JSON (the hashes are the audit story).
-router.get('/iso/evidence-bundle.zip', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/evidence-bundle.zip', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const org = await userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/isoAuditPack:anon#3', e, null));
@@ -139,23 +139,14 @@ router.get('/iso/evidence-bundle.zip', requireAuth, requirePermission('admin_com
 
     // Each artefact is best-effort: an empty register must not sink the bundle.
     try {
-        const latest = await complianceStore.getLatestPerCheck(orgId);
-        /** @type {typeof import('../../i18n/defaults/en')} */
-        const { GUI_DEFAULTS } = require('../../i18n/defaults/en');
-        const rows = latest.map((/** @type {Record<string, any>} */ r) => ({
-            regulation: r.regulation, article: r.article, severity: r.severity,
-            verification: registry.get(r.check_id)?.verification || 'automated',
-            title: GUI_DEFAULTS[registry.get(r.check_id)?.titleKey] || r.check_id,
-            status: r.status, details: r.details, scope_id: r.scope_id || null, evidence_hash: /** @type {string | null} */ (null),
-        }));
-        /** @type {Record<string, ReturnType<typeof computeScore>>} */
-        const scores = {};
-        for (const reg of REGULATIONS) scores[/** @type {Record<string, string>} */ (REGULATION_KEY)[reg]] = computeScore(latest.filter((/** @type {Record<string, any>} */ r) => r.regulation === reg));
-        const r1 = await pdf.buildComplianceReport({ orgName, generatedAt: now, overall: computeScore(latest), ...scores, verificationSummary: computeVerificationSummary(latest), rows });
+        const isActive = await activeResultsFilter(orgId, { req });
+        const latest = (await complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true })).filter(isActive);
+        const data = require('../../usecases/compliance/reportData').reportData({ latest, active: isActive.active, orgName, generatedAt: now });
+        const r1 = await pdf.buildComplianceReport(data);
         add('compliance-report.pdf', r1.buffer, r1.hash);
     } catch (e) { skip('compliance-report.pdf', e); }
     try {
-        const clauses = await _buildClauseConformity(orgId);
+        const clauses = await _buildClauseConformity(orgId, { req });
         const r = await pdf.buildClauseConformityPdf({ orgName, generatedAt: now, clauses });
         add('isms-clause-conformity.pdf', r.buffer, r.hash);
     } catch (e) { skip('isms-clause-conformity.pdf', e); }

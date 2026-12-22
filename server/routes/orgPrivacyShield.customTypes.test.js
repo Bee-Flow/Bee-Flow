@@ -23,6 +23,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.NODE_ENV = 'test';
+// Route and encryption are exercised against the recording database.
+delete process.env.REDIS_URL;
 process.env.MASTER_ENCRYPTION_KEY ??= 'ci-master-encryption-key-for-tests-only!!';
 process.env.SESSION_SECRET ??= 'ci-session-secret-value-at-least-32-chars-long';
 
@@ -31,6 +33,7 @@ const h = require('../testUtils/routeHarness');
 // ── an in-memory `config` table ─────────────────────────────────────────
 const table = new Map();
 h.recordDb((sql, params) => {
+    if (/FROM users WHERE id/i.test(sql)) return { rows: [{ id: params[0], organizationId: 'org1' }] };
     if (/INSERT INTO config/i.test(sql)) { table.set(params[0], params[1]); return { rows: [], rowCount: 1 }; }
     if (/DELETE FROM config WHERE key = \$1/i.test(sql)) { const had = table.delete(params[0]); return { rows: [], rowCount: had ? 1 : 0 }; }
     if (/SELECT value FROM config WHERE key = \$1/i.test(sql)) {
@@ -56,6 +59,7 @@ const tiers = require('../license/tiers');
 const license = require('../license');
 const tierOf = { org1: 'enterprise' };
 const licenceCalls = [];
+license.resolveVerifiedOrgFeatures = undefined;
 license.resolveTier = async (scope) => tierOf[scope?.organizationId] || 'community';
 license.hasFeature = async (scope, f) => {
     if (f === 'custom_data_types') licenceCalls.push(scope);
@@ -128,30 +132,104 @@ test('the effective document stays private and an inactive policy reveals no pre
     assert.deepEqual(off.body, { enabled: false });
 });
 
-test('switching off hides the stored document and rejects an old editor until an operator reactivates it', async () => {
+test('the switch preserves published settings and the home admin can stage, discard and activate edits', async () => {
     const url = '/api/org-privacy-shield/org1';
-    const operator = { ...ADMIN, role: 'admin' };
-    const prior = body();
-    const saved = await api.call('PUT', url, { user: ADMIN, body: body({ enabled: false }) });
+    const put = (body) => api.call('PUT', url, { user: ADMIN, body });
+    const get = () => api.call('GET', url, { user: ADMIN });
+    const before = (await get()).body;
+    const saved = await put({ enabled: false, revision: before.revision });
     assert.equal(saved.status, 200);
     assert.equal(stored().enabled, false);
-    const off = await api.call('GET', url, { user: ADMIN });
-    assert.deepEqual(off.body, { enabled: false });
-    for (const suffix of ['/effective', '/app-exemption-apps']) {
-        const hidden = await api.call('GET', url + suffix, { user: ADMIN });
-        assert.equal(hidden.status, 404);
-        assert.ok(!hidden.text.includes('Aurora'));
-    }
-    const stale = await api.call('PUT', url, { user: ADMIN, body: prior });
-    assert.equal(stale.status, 404);
+    assert.deepEqual(stored().customSensitiveTerms, TERMS);
+    assert.equal(saved.body.config.hasDraft, false);
+    const hidden = await api.call('GET', url + '/effective', { user: ADMIN });
+    assert.equal(hidden.status, 404);
+    assert.ok(!hidden.text.includes('Aurora'));
+    const apps = await api.call('GET', url + '/app-exemption-apps', { user: ADMIN });
+    assert.equal(apps.status, 200);
+    assert.ok(!apps.text.includes('Aurora'));
+    assert.equal((await api.call('GET', url + '/app-exemption-apps', { user: MEMBER })).status, 403);
+    const stale = await put({ enabled: true, revision: before.revision });
+    assert.equal(stale.status, 409);
+    const off = (await get()).body;
+    assert.equal(off.enabled, false);
+    assert.equal(off.customSensitiveTerms[0].pattern, 'Aurora');
+    const staged = await put({ enabled: false, revision: off.revision, piiAllowTerms: ['draft'] });
+    assert.equal(staged.body.config.hasDraft, true);
+    assert.deepEqual(staged.body.config.draftFields, ['piiAllowTerms']);
+    assert.equal(stored().piiAllowTerms, undefined);
+    assert.equal(await orgShield.resolveOrgShield('org1'), null);
+    const discarded = await put({ enabled: false, revision: staged.body.config.revision, discardDraft: true });
+    assert.equal(discarded.body.config.hasDraft, false);
+    const ready = await put({ enabled: false, revision: discarded.body.config.revision, piiAllowTerms: ['publish me'] });
+    const activated = await put({ enabled: true, revision: ready.body.config.revision });
+    assert.equal(activated.status, 200, JSON.stringify(activated.body));
+    assert.deepEqual(stored().piiAllowTerms, ['publish me']);
+    assert.equal(activated.body.config.hasDraft, false);
+    assert.equal((await get()).body.enabled, true);
+});
+
+test('a premium dormant external policy stays dormant when activation runs after downgrade', async () => {
+    const url = '/api/org-privacy-shield/org1';
+    const get = () => api.call('GET', url, { user: ADMIN });
+    const put = (body) => api.call('PUT', url, { user: ADMIN, body });
+    const active = (await get()).body;
+    const off = (await put({ enabled: false, revision: active.revision })).body.config;
+    const staged = await put({ enabled: false, revision: off.revision, webSearchGuardEnabled: true,
+        toolPiiPolicy: { external: { blockCategories: ['Email'] } } });
+    assert.equal(staged.body.config.hasDraft, true);
+    tierOf.org1 = 'community';
+    const locked = (await get()).body;
+    assert.equal(locked.capabilities.web_search_guard, false);
+    assert.equal(locked.webSearchGuardEnabled, false);
+    assert.deepEqual(locked.draftFields, []);
+    const internal = await put({ enabled: false, revision: locked.revision,
+        toolPiiPolicy: { internal: { blockCategories: ['Person'] } } });
+    assert.equal(internal.status, 200);
+    const activated = await put({ enabled: true, revision: internal.body.config.revision });
+    assert.equal(activated.status, 200, JSON.stringify(activated.body));
+    assert.deepEqual(stored()._draft.toolPiiPolicy.external.blockCategories, ['Email']);
+    assert.deepEqual(stored().toolPiiPolicy.internal.blockCategories, ['Person']);
+    tierOf.org1 = 'enterprise';
+    const upgraded = (await get()).body;
+    assert.notEqual(upgraded.webSearchGuardEnabled, true);
+    assert.deepEqual(stored()._draft.toolPiiPolicy.external.blockCategories, ['Email']);
+});
+
+test('test sentences stage in an encrypted row and publish with the confirmed policy', async () => {
+    const url = '/api/org-privacy-shield/org1';
+    const put = (body) => api.call('PUT', url, { user: ADMIN, body });
+    await seed({ enabled: false, customDataTypes: [NEW], piiDetectionCategories: [NEW.id] });
+    const before = (await api.call('GET', url, { user: ADMIN })).body;
+    const staged = await put({ enabled: false, revision: before.revision,
+        customDataTests: { [NEW.id]: { examples: ['KL-42424'] } } });
+    assert.equal(staged.status, 200, JSON.stringify(staged.body));
+    assert.ok(staged.body.config.draftFields.includes('customDataTests'));
+    const draftKey = stored()._draftTestsKey;
+    assert.ok(table.has(draftKey));
+    assert.ok(!table.has(TESTS_KEY));
+    assert.doesNotMatch(table.get(KEY), /KL-42424/);
+    assert.doesNotMatch(table.get(draftKey), /KL-42424/);
+    assert.equal(await orgShield.resolveOrgShield('org1'), null);
+    tierOf.org1 = 'community';
+    const locked = (await api.call('GET', url, { user: ADMIN })).body;
+    assert.equal(locked.customDataTests, undefined);
+    assert.ok(!JSON.stringify(locked).includes(NEW.name));
+    tierOf.org1 = 'enterprise';
+    const stale = await put({ enabled: true, revision: locked.revision });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'controls_conflict');
     assert.equal(stored().enabled, false);
-    const setup = await api.call('GET', url, { user: operator });
-    assert.equal(setup.status, 200);
-    assert.equal(setup.body.enabled, false);
-    assert.equal(setup.body.customSensitiveTerms[0].pattern, 'Aurora');
-    const activated = await api.call('PUT', url, { user: operator, body: prior });
-    assert.equal(activated.status, 200);
-    assert.equal((await api.call('GET', url, { user: ADMIN })).body.enabled, true);
+    assert.ok(table.has(draftKey));
+    assert.ok(!table.has(TESTS_KEY));
+    const reviewed = (await api.call('GET', url, { user: ADMIN })).body;
+    assert.notEqual(reviewed.revision, locked.revision);
+    assert.deepEqual(reviewed.customDataTests[NEW.id].examples, ['KL-42424']);
+    const activated = await put({ enabled: true, revision: reviewed.revision });
+    assert.equal(activated.status, 200, JSON.stringify(activated.body));
+    assert.ok(!table.has(draftKey));
+    assert.doesNotMatch(table.get(TESTS_KEY), /KL-42424/);
+    assert.deepEqual(activated.body.config.customDataTests[NEW.id].examples, ['KL-42424']);
 });
 
 test('PUT (Enterprise): types, switches, mirror, tests apart, registry synced', async () => {
@@ -271,4 +349,79 @@ test('a legacy client saving customSensitiveTerms still gets per-term errors', a
 test('a non-admin cannot save', async () => {
     const res = await api.call('PUT', '/api/org-privacy-shield/org1', { user: MEMBER, body: body({ customDataTypes: [NEW] }) });
     assert.equal(res.status, 403);
+});
+
+const url = '/api/org-privacy-shield/org1';
+const readPolicy = async () => (await api.call('GET', url, { user: ADMIN })).body;
+async function savePolicy(overrides) {
+    const row = await readPolicy();
+    const res = await api.call('PUT', url, { user: ADMIN, body: { enabled: row.enabled, revision: row.revision, ...overrides } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.config;
+}
+
+for (const legacy of [
+    { guard: true, categories: ['PhoneNumber'], expect: ['PhoneNumber'] },
+    { guard: true, categories: [], expect: ['Email'] },
+    { guard: false, categories: ['PhoneNumber'], expect: [] },
+]) {
+    test(`legacy guard keeps external rules after pause and an internal edit: ${JSON.stringify(legacy)}`, async () => {
+        await seed({ enabled: true, webSearchGuardEnabled: legacy.guard,
+            webSearchGuardPiiCategories: legacy.categories, piiDetectionCategories: ['Email'] });
+        await savePolicy({ enabled: false });
+        assert.equal(stored().toolPiiPolicy, undefined);
+        await savePolicy({ enabled: true });
+        assert.equal(stored().toolPiiPolicy, undefined);
+        assert.deepEqual((await orgShield.resolveOrgShield('org1')).toolPiiPolicy.external.blockCategories, legacy.expect);
+        tierOf.org1 = 'community';
+        await savePolicy({ enabled: false });
+        await savePolicy({ toolPiiPolicy: { internal: { blockCategories: ['Person'] } } });
+        await savePolicy({ enabled: true });
+        tierOf.org1 = 'enterprise';
+        const policy = await orgShield.resolveOrgShield('org1');
+        assert.deepEqual(policy.toolPiiPolicy.external.blockCategories, legacy.expect);
+        assert.deepEqual(policy.toolPiiPolicy.internal.blockCategories, ['Person']);
+    });
+}
+
+for (const paused of [false, true]) {
+    test(`Community can remove a visible legacy type while retaining paid data: paused=${paused}`, async () => {
+        await seed({ enabled: true, customDataTypes: [...LEGACY, NEW], customSensitiveTerms: TERMS,
+            piiDetectionCategories: ['Email', LEGACY[0].id, NEW.id], explicitPiiCategories: true,
+            toolPiiPolicy: { internal: { blockCategories: [NEW.id], appExemptions: { 'nextcloud-mail': [NEW.id] } } } });
+        await savePolicy({ customDataTests: { [NEW.id]: { examples: ['KL-10101'] } } });
+        if (paused) {
+            await savePolicy({ enabled: false });
+            await savePolicy({ customDataTypes: [...LEGACY, { ...NEW, name: 'Pending paid edit' }],
+                customDataTests: { [NEW.id]: { examples: ['KL-20202'] } } });
+        }
+        tierOf.org1 = 'community';
+        assert.deepEqual((await readPolicy()).customDataTypes.map(t => t.id), [LEGACY[0].id]);
+        await savePolicy({ customDataTypes: [], piiDetectionCategories: ['Email'],
+            toolPiiPolicy: { internal: { blockCategories: [], appExemptions: {} } } });
+        if (paused) {
+            assert.ok(stored().customDataTypes.some(t => t.id === LEGACY[0].id));
+            await savePolicy({ enabled: true });
+            assert.equal(stored()._draft.customDataTypes[0].name, 'Pending paid edit');
+            assert.ok(stored()._draftTestsKey);
+        }
+        assert.deepEqual(stored().customDataTypes.map(t => t.id), [NEW.id]);
+        assert.equal(stored().customDataTypes[0].name, NEW.name);
+        assert.ok(stored().piiDetectionCategories.includes(NEW.id));
+        assert.deepEqual(stored().toolPiiPolicy.internal.blockCategories, [NEW.id]);
+        assert.deepEqual(stored().toolPiiPolicy.internal.appExemptions, { 'nextcloud-mail': [NEW.id] });
+        tierOf.org1 = 'enterprise';
+        assert.deepEqual((await readPolicy()).customDataTests[NEW.id].examples, ['KL-10101']);
+    });
+}
+
+test('a revoked grant also invalidates the editor revision without writing policy', async () => {
+    const reviewed = await readPolicy();
+    const before = table.get(KEY);
+    tierOf.org1 = 'community';
+    const result = await api.call('PUT', url, { user: ADMIN, body: {
+        enabled: true, revision: reviewed.revision, piiAllowTerms: ['changed'],
+    } });
+    assert.equal(result.status, 409);
+    assert.equal(table.get(KEY), before);
 });

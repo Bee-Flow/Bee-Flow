@@ -20,6 +20,7 @@ const JSZip = require('jszip');
 const { installResolveStub } = require('../../testUtils/stubRequire');
 
 const state = {
+    isoLicensed: true,
     soaThrows: null,
     clauseThrows: null,
     chainThrows: null,
@@ -32,6 +33,7 @@ const state = {
 const pdfStub = (name) => async () => ({ buffer: Buffer.from(`%PDF ${name}`), hash: `sha-${name}` });
 
 const STUBS = {
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(state.isoLicensed ? ['ISO27001'] : ['GDPR']) },
     '../../stores/complianceStore': {
         getLatestPerCheck: async () => [],
         addEvidence: async (row) => { state.evidence.push(row); return { id: 1 }; },
@@ -50,16 +52,20 @@ const STUBS = {
     },
     '../../compliance/iso/controls': { CONTROLS: [{ ref: 'A.5.1', titleKey: 'k', bucket: 'organisational' }] },
     '../../compliance/registry': { get: () => null },
-    '../../compliance/score': { computeScore: () => 100, REGULATIONS: ['GDPR'] },
+    '../../compliance/score': { computeScore: () => ({ score: 100 }), forRegulation: rows => rows },
     '../../db': { getAll: async () => { if (state.chainThrows) throw state.chainThrows; return []; } },
     '../../auth/permissions': {
         requireAuth: (req, _res, next) => next(),
         requirePermission: () => (req, _res, next) => next(),
     },
+    '../../usecases/compliance/reportData': { reportData: (data) => data },
     './shared': {
         resolveOrgId: async () => 'orgA',
+        readActiveRegulations: async () => new Set(['GDPR']),
         REGULATION_KEY: { GDPR: 'gdpr' },
         computeVerificationSummary: () => ({}),
+        activeResultsFilter: async () => Object.assign(() => true, { active: new Set(['GDPR']) }),
+        _isoChecksByControl: () => ({}),
         _riskStore: () => ({
             listRisks: async () => state.risks,
             listTreatments: async () => [],
@@ -82,7 +88,7 @@ const restore = installResolveStub(STUBS);
 const router = require('./isoAuditPack');
 
 const app = express();
-app.use('/api/compliance', router);
+app.use('/api/compliance', router, require('./isoStatements'));
 let server;
 let base;
 
@@ -96,6 +102,7 @@ after(async () => {
 });
 
 beforeEach(() => {
+    state.isoLicensed = true;
     state.soaThrows = null;
     state.clauseThrows = null;
     state.chainThrows = null;
@@ -103,6 +110,22 @@ beforeEach(() => {
     state.policyDocs = [];
     state.soaEvidence = [];
     state.evidence = [];
+});
+
+test('the direct ISO downloads refuse a limited licence, while a licensed paused ISO can export', async () => {
+    state.isoLicensed = false;
+    for (const file of ['soa.pdf', 'clause-conformity.pdf', 'risks.pdf', 'policy-pack.pdf', 'evidence-bundle.zip']) {
+        const result = await fetch(`${base}/iso/${file}`);
+        assert.equal(result.status, 403, file);
+        assert.equal((await result.json()).feature, 'compliance_hub_iso27001');
+    }
+    assert.deepEqual(state.soaEvidence, []);
+    state.isoLicensed = true;
+    const result = await fetch(`${base}/iso/soa.pdf`);
+    assert.equal(result.status, 200);
+    assert.match(await result.text(), /^%PDF/);
+    const { manifest } = await fetchBundle();
+    assert.equal(manifest.complete, true);
 });
 
 async function fetchBundle() {

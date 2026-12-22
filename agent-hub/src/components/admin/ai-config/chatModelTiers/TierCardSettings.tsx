@@ -1,10 +1,12 @@
 // The expanded settings of one standard tier: token limit, temperature and
 // reasoning controls. Same state and handlers as before; only the markup is a
 // grid of compact fields.
+import { useId } from 'react';
 import { CLAUDE_RECOMMENDED, type TierDef, type TierDefaults } from './constants';
 import { clampToEfforts, defaultTierEffort, getModelMeta, isClaudeAdaptiveOnly, isClaudeModel, isClaudeReasoning, isGpt5, isGpt5Pro, isGpt56Plus, openAIEffortOptions, stampedEffortOptions } from './modelMeta';
 import { recommendedModelId } from './claudeRecommendations';
 import TierThinkingFields from './TierThinkingFields';
+import SpeedField from './SpeedField';
 import MaxTokensField, { modelMaxOutput } from './MaxTokensField';
 import type { TierSettings, CatalogModel } from './tierTypes';
 import { FieldGrid, Field, InlineHint } from '@/components/shared/SettingsList';
@@ -45,14 +47,19 @@ function ClaudeRecommendedHint({ t, tierKey, modelId, onApply }: { t: TranslateF
 }
 
 /** The hint under the effort select: which levels the model takes and what they do. */
-function effortHint(t: TranslateFn, modelId: string, stamped: boolean, isLocal: (id: string) => boolean): string {
+function effortHint(t: TranslateFn, modelId: string, stamped: string[] | null, isLocal: (id: string) => boolean): string {
     if (isGpt5Pro(modelId)) return t('admin_ai_config.tier_hint_pro', 'Pro models always reason at high effort.');
-    if (stamped && !isLocal(modelId)) return t('admin_ai_config.tier_hint_stamped', 'This model takes only these levels. A level set elsewhere is rounded to the nearest one, so Low becomes None and Medium becomes High.');
+    const genericHint = t('admin_ai_config.tier_hint_default', 'Controls how much the model reasons before responding.');
+    if (stamped && !isLocal(modelId)) {
+        return stamped.length === 2 && stamped.includes('none') && stamped.includes('high')
+            ? t('admin_ai_config.tier_hint_stamped', 'This model takes only these levels. A level set elsewhere is rounded to the nearest one, so Low becomes None and Medium becomes High.')
+            : genericHint;
+    }
     if (isClaudeReasoning(modelId)) return t('admin_ai_config.tier_hint_claude', 'How deep Claude thinks before answering. Default: Medium.');
     if (isGpt56Plus(modelId)) return t('admin_ai_config.tier_hint_gpt56', 'How much the model reasons. Low is the fast/cheap tier here: Minimal was retired after GPT-5.5.');
     if (isGpt5(modelId)) return t('admin_ai_config.tier_hint_gpt5', 'How much the model reasons. Minimal is the fast/cheap GPT-5 tier.');
     if (isLocal(modelId)) return t('admin_ai_config.tier_hint_local', 'Self-hosted: None switches thinking off, which always works. The level itself only changes anything when the model\'s template grades it (gpt-oss does; Qwen3 treats every level as "on"). llama.cpp can cap thinking length server-wide with --reasoning-budget in its preset.');
-    return t('admin_ai_config.tier_hint_default', 'Controls how much the model reasons before responding.');
+    return genericHint;
 }
 
 function EffortOptions({ t, modelId, stamped }: { t: TranslateFn; modelId: string; stamped: string[] | null }) {
@@ -84,6 +91,8 @@ type ReasoningFieldsProps = Pick<TierCardSettingsProps, 'tier' | 'tierConfig' | 
 
 function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts, isLocal }: ReasoningFieldsProps) {
     const { t } = useTranslation();
+    const effortId = useId();
+    const verbosityId = useId();
     const modelId = tierConfig.modelId;
     const effortValue = isGpt5Pro(modelId)
         ? 'high'
@@ -94,9 +103,11 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
         <>
             <Field
                 label={isClaudeReasoning(modelId) ? t('admin_ai_config.tier_thinking_effort', 'Thinking effort') : t('admin_ai_config.tier_reasoning_effort', 'Reasoning effort')}
-                hint={effortHint(t, modelId, !!stampedEfforts, isLocal)}
+                htmlFor={effortId}
+                hint={effortHint(t, modelId, stampedEfforts, isLocal)}
             >
                 <Select
+                    id={effortId}
                     value={effortValue}
                     onChange={e => updateFn(tier.key, 'reasoningEffort', e.target.value)}
                     disabled={isGpt5Pro(modelId)}
@@ -120,8 +131,9 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
                 </Field>
             )}
             {isGpt5(modelId) && (
-                <Field label={t('admin_ai_config.tier_verbosity', 'Verbosity')} hint={t('admin_ai_config.tier_verb_hint', 'Output length and level of detail.')}>
+                <Field label={t('admin_ai_config.tier_verbosity', 'Verbosity')} htmlFor={verbosityId} hint={t('admin_ai_config.tier_verb_hint', 'Output length and level of detail.')}>
                     <Select
+                        id={verbosityId}
                         value={(tierConfig.verbosity as string | undefined) || defaults.verbosity || 'medium'}
                         onChange={e => updateFn(tier.key, 'verbosity', e.target.value)}
                         wrapperClassName="w-full"
@@ -139,6 +151,7 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
 /** The fields every tier with defaults has: limits, reasoning, Claude's thinking mode. */
 function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults }) {
     const { t } = useTranslation();
+    const temperatureId = useId();
     const { tier, tierConfig, updateFn, defaults, chatModels, isLocal, reasoningCapable } = props;
     const modelId = tierConfig.modelId;
     const selectedModel = chatModels.find(m => m.id === modelId);
@@ -156,11 +169,13 @@ function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults 
                         />
                         <Field
                             label={t('admin_ai_config.tier_temperature', 'Temperature')}
+                            htmlFor={temperatureId}
                             hint={adaptiveOnly
                                 ? t('admin_ai_config.tier_temp_rejected', 'This model rejects temperature: thinking depth is set by Effort.')
                                 : t('admin_ai_config.tier_temp_hint', '0 = deterministic, 1 = creative. Default: {n}', { n: defaults.temperature })}
                         >
                             <TextField
+                                id={temperatureId}
                                 type="number"
                                 value={tierConfig.temperature !== undefined ? tierConfig.temperature : defaults.temperature}
                                 onChange={e => updateFn(tier.key, 'temperature', parseFloat(e.target.value) || defaults.temperature)}
@@ -189,8 +204,9 @@ function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults 
 
 export default function TierCardSettings(props: TierCardSettingsProps) {
     const { t } = useTranslation();
-    const { tier, tierConfig, defaults, applyClaudeRecommendedForTier, chatModels } = props;
+    const { tier, tierConfig, defaults, applyClaudeRecommendedForTier, chatModels, updateFn } = props;
     const modelId = tierConfig.modelId;
+    const speedOptions = chatModels.find(model => model.id === modelId)?.serviceTiers;
     const adaptiveOnly = isClaudeAdaptiveOnly(modelId);
     // Offer the recommendation only when this server has a model of its family.
     const recModelId = recommendedModelId(tier.key, chatModels);
@@ -201,6 +217,11 @@ export default function TierCardSettings(props: TierCardSettingsProps) {
             )}
             <FieldGrid>
                 {defaults && <DefaultsFields {...props} defaults={defaults} />}
+                <SpeedField
+                    options={speedOptions}
+                    value={tierConfig.serviceTier}
+                    onChange={value => updateFn(tier.key, 'serviceTier', value)}
+                />
             </FieldGrid>
             {defaults && adaptiveOnly && (
                 <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>

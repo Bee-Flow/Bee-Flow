@@ -58,7 +58,7 @@ const CPU_RERANK_CACHE_DIR = process.env.HF_HOME
 let _pipelinePromise = null;
 let _loadFailed = false;
 
-async function getPipeline() {
+async function getPipeline(localOnly = false) {
     if (_loadFailed) return null;
     if (_pipelinePromise) return _pipelinePromise;
 
@@ -75,7 +75,7 @@ async function getPipeline() {
             } catch (err) { fallback('core/rerank/cpuCrossEncoder:getPipeline', err); /* older versions: ignore */ }
 
             const ranker = await withTimeout(
-                pipeline('text-classification', CPU_RERANK_MODEL_ID, { dtype: 'q8' }),
+                pipeline('text-classification', CPU_RERANK_MODEL_ID, { dtype: 'q8', local_files_only: localOnly }),
                 CPU_RERANK_LOAD_TIMEOUT_MS,
                 'cpu-rerank-load',
             );
@@ -141,7 +141,7 @@ async function scorePairs(ranker, query, docs) {
  * @param {string} query - User search query.
  * @param {string[]} documents - Candidate documents (raw text).
  * @param {number} [topN] - Optional cap on returned items. Defaults to all.
- * @param {{ warmup?: boolean }} [options] - `warmup`: a boot warmup, not a
+ * @param {{ warmup?: boolean, localOnly?: boolean }} [options] - `warmup`: a boot warmup, not a
  *   request, so it does not count as use of the model (core/llm/cpuPipelineUsage.js).
  * @returns {Promise<Array<{index: number, relevance_score: number}>>}
  *   Sorted descending by relevance_score (0..1). Empty array on any
@@ -170,11 +170,11 @@ function cpuRerankBusy() {
 }
 
 /**
- * @param {string} query @param {string[]} documents @param {number | null} topN @param {{ warmup?: boolean }} options
+ * @param {string} query @param {string[]} documents @param {number | null} topN @param {{ warmup?: boolean, localOnly?: boolean }} options
  * @returns {Promise<Array<{index: number, relevance_score: number}>>}
  */
 async function rerankNow(query, documents, topN, options) {
-    const ranker = await getPipeline();
+    const ranker = await getPipeline(options.localOnly);
     if (!ranker) return [];
 
     const truncatedQuery = String(query).slice(0, CPU_RERANK_QUERY_CHARS);

@@ -103,6 +103,13 @@ const KEY = `org_privacy_shield_${ORG}`;
     assert.strictEqual(offMatcher.isAllowed('Eigen BV', 'Organization'), true,
         "the org's own terms survive the public list being off");
 
+    // The form defaults an absent direction to on. Runtime follows that rule
+    // even for old rows with just one explicitly disabled direction.
+    storeBlobs[KEY] = { enabled: true, scope: { userInput: false } };
+    assert.deepStrictEqual((await resolveOrgShield(ORG)).scope, { userInput: false, agentOutput: true });
+    storeBlobs[KEY] = { enabled: true, scope: { agentOutput: false } };
+    assert.deepStrictEqual((await resolveOrgShield(ORG)).scope, { userInput: true, agentOutput: false });
+
     console.log('✓ core/orgShield.allowterms.test.js — all assertions passed');
 })().catch(err => {
     console.error('✗ core/orgShield.allowterms.test.js failed:', err);

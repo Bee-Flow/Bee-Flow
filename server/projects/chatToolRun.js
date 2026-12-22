@@ -9,6 +9,7 @@
 'use strict';
 
 const { MAX_ROUNDS, SEARCH_TOOL } = require('./chatTools');
+const { isShieldUnavailable } = require('../core/privacy/shieldAvailability');
 const { searchQueryText } = require('../core/webSearch/searchCall.mts');
 
 /** Room for one answer with a whole document (markup and stylesheet) in its tool call. */
@@ -29,8 +30,13 @@ const SEARCH_PROMPT = 'You can search the web with agent_search when a member as
  * What the system prompt says about the tools, for the ones that were offered.
  * @param {any[]} definitions
  */
+function toolNames(definitions) {
+    return new Set((definitions || []).map(definition => definition?.function?.name || definition?.name));
+}
+
+/** @param {any[]} definitions */
 function toolsPrompt(definitions) {
-    const names = new Set((definitions || []).map((d) => d?.function?.name || d?.name));
+    const names = toolNames(definitions);
     const make = names.has('create_document') || names.has('create_notebook');
     return (make ? MAKE_PROMPT : '') + (names.has('list_project_items') ? FIND_PROMPT : '') + (names.has('edit_notebook') ? EDIT_PROMPT : '')
         + (names.has('list_project_tasks') ? TASKS_PROMPT : '')
@@ -50,6 +56,7 @@ function toolsPrompt(definitions) {
  *   runToolLoop: typeof import('../core/llm/llmClient').runToolLoop,
  *   shield: Pick<ReturnType<typeof import('./chatShield').makeChatShield>, 'toolGate'|'searchGuard'|'restoreArgs'>,
  *   shieldConfig: any|null,
+ *   resolveShieldNow?: () => ReturnType<ReturnType<typeof import('./chatShield').makeChatShield>['resolve']>,
  *   project: { id: string, organizationId?: string|null },
  *   userId: string,
  *   orgId: string|null,
@@ -60,15 +67,20 @@ function toolsPrompt(definitions) {
  *   tokenMap: Record<string,string>|null,
  *   auditBase: Record<string, unknown> }} p
  */
-async function answerWithTools({ tools, definitions, runToolLoop, shield, shieldConfig, project, userId, orgId, session, modelId, messages, options, tokenMap, auditBase }) {
+async function answerWithTools({ tools, definitions, runToolLoop, shield, shieldConfig, resolveShieldNow, project, userId, orgId, session, modelId, messages, options, tokenMap, auditBase }) {
     const run = tools.forAnswer({ project, userId, orgId, session, chatId: typeof auditBase?.conversation_id === 'string' ? auditBase.conversation_id : null });
-    const gate = shield.toolGate({ shield: shieldConfig, orgId, userId, auditBase });
-    const guardSearch = shield.searchGuard({ shield: shieldConfig, orgId, userId, auditBase });
+    const offered = toolNames(definitions);
+    const shieldArgs = { shield: resolveShieldNow ?? shieldConfig, orgId, userId, auditBase };
+    const gate = shield.toolGate(shieldArgs);
+    const guardSearch = shield.searchGuard(shieldArgs);
+    let resultUnavailable = false;
     /**
      * @param {string} name
      * @param {Record<string, any>} args
      */
     const executeTool = async (name, args) => {
+        if (resultUnavailable) return JSON.stringify({ ok: false, error: 'A tool ran and its result is unavailable. Do not retry the call.' });
+        if (!offered.has(name)) return JSON.stringify({ ok: false, error: 'That tool is not available in this chat.' });
         const isSearch = name === SEARCH_TOOL;
         const real = shield.restoreArgs(args, tokenMap);
         const refusal = await gate.refuse(name, real);
@@ -78,7 +90,10 @@ async function answerWithTools({ tools, definitions, runToolLoop, shield, shield
             if (blocked) return JSON.stringify({ ok: false, error: blocked.modelError });
         }
         const out = await run.execute(name, real);
-        const allowed = await gate.forModel(out, name);
+        const allowed = await gate.forModel(out, name).catch(error => {
+            if (isShieldUnavailable(error) || error?.code === 'PRIVACY_BLOCKED') resultUnavailable = true;
+            throw error;
+        });
         const replace = require('../core/dlp/applyTokenMapToOutbound').buildReverseReplacer(tokenMap);
         return replace ? replace(allowed) : allowed;
     };

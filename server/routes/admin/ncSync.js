@@ -13,7 +13,7 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const sync = require('../../services/ncUserGroupSync');
-const { requireAuth, isOrgAdminForOrg } = require('../../auth/permissions');
+const { requireAuth, isOrgAdminForOrg, isSuperAdmin } = require('../../auth/permissions');
 const { tagGate } = require('../../auth/gateMeta');
 const orgHealth = require('../../services/orgHealth'); // fire-and-forget health capture
 const { validate } = require('../../core/http/validate');
@@ -203,6 +203,28 @@ router.post('/admin/:orgId/nc-onboarding/complete', requireAuth, checkOrgAdmin, 
         if (!plan) return res.status(400).json({ error: 'Invalid selectedPlanId' });
     }
 
+    const orgId = req.params.orgId;
+    const { readMainPolicy } = require('../../core/privacy/shieldAvailability');
+    const { shieldEntitlements, verifiedHomeShieldAdmin } = require('../../core/privacy/shieldEntitlements');
+    const shield = privacyShield || {};
+    const existing = await readMainPolicy(orgId, configStore);
+    let initialShield;
+    let requestedTokenizeUnavailable = false;
+    if (!existing) {
+        if (!isSuperAdmin(req) && !await verifiedHomeShieldAdmin(req, orgId)) {
+            throw new HttpError(403, 'not_org_admin', 'Only home organization admins can initialize Privacy Shield.');
+        }
+        const { capabilities } = await shieldEntitlements(orgId);
+        requestedTokenizeUnavailable = (shield.piiDetectionAction ?? 'tokenize') === 'tokenize' && !capabilities.pii_tokenize;
+        initialShield = {
+            enabled: shield.enabled !== false,
+            scope: { userInput: true, agentOutput: true },
+            piiDetectionAction: requestedTokenizeUnavailable ? 'block' : shield.piiDetectionAction || 'tokenize',
+            piiDetectionCategories: shield.piiDetectionCategories || [],
+            piiDetectionConfidenceThreshold: 0.7,
+        };
+    }
+
     // 1. Sync settings + wizard outputs on the org row.
     await userStore.updateOrganization(req.params.orgId, {
         ncSyncMode: syncMode,
@@ -213,18 +235,9 @@ router.post('/admin/:orgId/nc-onboarding/complete', requireAuth, checkOrgAdmin, 
         ...(selectedPlanId !== undefined ? { selectedPlanId: selectedPlanId || null } : {}),
     });
 
-    // 2. Privacy Shield in configStore (same shape GuardrailsPanel writes).
-    const shield = privacyShield || {};
-    const existingShield = (await configStore.getConfig(`org_privacy_shield_${req.params.orgId}`)) || {};
-    await configStore.setConfig(`org_privacy_shield_${req.params.orgId}`, {
-        ...existingShield,
-        enabled: shield.enabled !== false,
-        scope: existingShield.scope || { userInput: true, agentOutput: true },
-        piiDetectionAction: shield.piiDetectionAction || 'tokenize',
-        piiDetectionCategories: shield.piiDetectionCategories || [],
-        piiDetectionConfidenceThreshold: typeof existingShield.piiDetectionConfidenceThreshold === 'number'
-            ? existingShield.piiDetectionConfidenceThreshold : 0.7,
-    });
+    // The onboarding wizard can seed an empty policy. A repeat completion
+    // must keep the policy and revision created by a Privacy Shield editor.
+    if (initialShield) await configStore.mutateConfig(`org_privacy_shield_${orgId}`, (/** @type {unknown} */ current) => current ?? initialShield);
 
     // 3. Flip the flag — order matters: settings first so a refresh
     //    after a partial completion can't unblock users with stale config.
@@ -242,7 +255,10 @@ router.post('/admin/:orgId/nc-onboarding/complete', requireAuth, checkOrgAdmin, 
     // Synchronisation starts once the sync mode is chosen: now, in the
     // background, so the wizard does not wait for it.
     startSync(req.params.orgId).catch((e) => bestEffort('routes/admin/ncSync:startSync', e));
-    res.json({ ok: true });
+    res.json({
+        ok: true,
+        ...(requestedTokenizeUnavailable ? { privacyShieldWarning: 'Tokenization is unavailable on this plan. The initial setting is Block.' } : {}),
+    });
 });
 
 /**

@@ -55,9 +55,10 @@ function _mergeField(f, patch, existing) {
 const _bindCast = (f) => (f.kind === 'jsonb' ? '::jsonb' : '');
 
 /**
- * @param {{ run: Function, getOne: Function, initDB: () => Promise<any> }} deps
+ * @param {{ run: Function, getOne: Function, initDB: () => Promise<any>,
+ *           withTransaction: typeof import('../../db').withTransaction, addEvidence: Function }} deps
  */
-function createSettings({ run, getOne, initDB }) {
+function createSettings({ run, getOne, initDB, withTransaction, addEvidence }) {
     async function getSettings(orgId) {
         await initDB();
         const row = await getOne(`SELECT * FROM compliance_settings WHERE organization_id = $1`, [orgId || 'default']);
@@ -66,33 +67,57 @@ function createSettings({ run, getOne, initDB }) {
     }
 
     /**
-     * Whitelisted, merge-on-write update of the settings row. Unknown keys in
-     * `patch` are dropped; SETTINGS_FIELDS is the only source of the column list,
-     * so adding a field is one entry there (DDL + write + read follow).
+     * The insert fills historical defaults. The conflict branch writes only
+     * request-owned fields, so concurrent disjoint saves do not overwrite
+     * each other's controls or evidence stamps.
      */
+    async function writeSettings(query, orgId, patch) {
+        const cols = SETTINGS_FIELDS.map(f => f.col);
+        const binds = SETTINGS_FIELDS.map((f, i) => `$${i + 2}${_bindCast(f)}`);
+        const values = SETTINGS_FIELDS.map(f => _mergeField(f, patch, null));
+        const assignments = SETTINGS_FIELDS
+            .filter(f => Object.hasOwn(patch, f.col) && patch[f.col] !== undefined && (!f.legacy || patch[f.col] !== null))
+            .map(f => `${f.col} = EXCLUDED.${f.col}`);
+        const { rows } = await query(`
+            INSERT INTO compliance_settings (organization_id, ${cols.join(', ')})
+            VALUES ($1, ${binds.join(', ')})
+            ON CONFLICT (organization_id) DO UPDATE SET
+                ${[...assignments, 'updated_at = NOW()'].join(', ')}
+            RETURNING *
+        `, [orgId, ...values]);
+        return _parseSettingsRow(rows[0]);
+    }
+
     async function saveSettings(orgId, patch) {
         await initDB();
-        const p = patch || {};
-        const existing = await getOne(`SELECT * FROM compliance_settings WHERE organization_id = $1`, [orgId]);
-        const values = SETTINGS_FIELDS.map(f => _mergeField(f, p, existing));
-        if (existing) {
-            const assignments = SETTINGS_FIELDS.map((f, i) => `${f.col} = $${i + 2}${_bindCast(f)}`);
-            await run(`
-                UPDATE compliance_settings SET
-                    ${assignments.join(',\n                ')},
-                    updated_at = NOW()
-                WHERE organization_id = $1
-            `, [orgId, ...values]);
-        } else {
-            const cols = SETTINGS_FIELDS.map(f => f.col);
-            const binds = SETTINGS_FIELDS.map((f, i) => `$${i + 2}${_bindCast(f)}`);
-            await run(`
-                INSERT INTO compliance_settings
-                    (organization_id, ${cols.join(', ')})
-                VALUES ($1, ${binds.join(', ')})
-            `, [orgId, ...values]);
-        }
-        return getSettings(orgId);
+        return writeSettings(run, orgId, patch || {});
+    }
+
+    /**
+     * Serialize changes to the effective retention period and decision,
+     * including the first save, and append the audit entry before commit.
+     * @param {string} orgId
+     * @param {Record<string, any>} patch
+     * @param {(current: Record<string, any>) => Record<string, unknown> | null} decide
+     */
+    async function saveSettingsWithRetention(orgId, patch, decide) {
+        await initDB();
+        return withTransaction(async client => {
+            await client.query(`
+                INSERT INTO compliance_settings (organization_id) VALUES ($1)
+                ON CONFLICT (organization_id) DO NOTHING
+            `, [orgId]);
+            const { rows } = await client.query(`SELECT * FROM compliance_settings WHERE organization_id = $1 FOR UPDATE`, [orgId]);
+            const audit = decide(_parseSettingsRow(rows[0]));
+            const saved = await writeSettings(client.query.bind(client), orgId, patch);
+            if (audit) {
+                await addEvidence({
+                    organization_id: orgId, subject_type: 'setting', subject_id: 'memory_retention',
+                    payload: audit,
+                }, client);
+            }
+            return saved;
+        });
     }
 
     async function markOnboarded(orgId) {
@@ -160,6 +185,7 @@ function createSettings({ run, getOne, initDB }) {
     return {
         getSettings,
         saveSettings,
+        saveSettingsWithRetention,
         markOnboarded,
         setSccConfirmed,
         markRopaReviewed,

@@ -21,12 +21,48 @@ const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { noteToolOutcome } = require('../../cowork/runActivity.mts');
 const { storedOutcome, stepFactsOf } = require('../../tools/toolOutcome.mts');
+const { resolveToolPiiPolicy } = require('./piiPolicy');
+const { guardToolOutput } = require('./dispatch');
+const { isShieldUnavailable, unavailableShieldPolicy } = require('../../privacy/shieldAvailability');
 const { withSlowPrivacyPhase } = require('../phaseEvents');
 
 /**
  * One result's concurrent PII pre-scan.
  * @typedef {{ content: string, scanStr: string, threshold: number, categories: string[] | null, pii: Awaited<ReturnType<typeof import('../../privacy/piiDetection').detectPii>>, failed: boolean }} PreScan
  */
+
+/**
+ * @param {import('../toolRoundExecutor').ToolRoundContext} rc
+ * @param {import('../toolRoundExecutor').ToolRoundDeps} deps
+ * @param {import('../toolRoundExecutor').ToolCallOutcome[]} toolResults
+ */
+async function refreshResultPolicy(rc, deps, toolResults) {
+    if (!rc.resolveToolPrivacy) return { rc, toolResults, privacyError: null };
+    try {
+        rc = { ...rc, ...await rc.resolveToolPrivacy() };
+        const checked = toolResults.map(result => result.blocked ? result : ({
+            ...result,
+            finalToolResult: guardToolOutput(rc.regexConfig, result.finalToolResult),
+            blockCats: [...resolveToolPiiPolicy(rc, deps, result.toolName, result.toolArgs)._blockCats],
+        }));
+        return { rc, toolResults: checked, privacyError: null };
+    } catch (error) {
+        // A write may already have reached an external service. Finish the
+        // ledger and persist a safe marker before stopping the model loop.
+        const privacyError = isShieldUnavailable(error) ? error : unavailableShieldPolicy();
+        return { rc: { ...rc, dlpShield: null }, toolResults: toolResults.map(withholdResult), privacyError };
+    }
+}
+
+/** @param {import('../toolRoundExecutor').ToolCallOutcome} result */
+function withholdResult(result) {
+    return {
+        ...result, toolArgs: {}, modelNote: undefined,
+        finalToolResult: result.blocked
+            ? 'The tool was held or failed. Its result is unavailable.'
+            : 'The tool completed. Its result could not be checked for personal data. Do not retry the call.',
+    };
+}
 
 /**
  * Pre-scan, then process every result in call order. Pushes the tool
@@ -36,6 +72,8 @@ const { withSlowPrivacyPhase } = require('../phaseEvents');
  * @param {import('../toolRoundExecutor').ToolCallOutcome[]} toolResults
  */
 async function processToolResults(rc, deps, toolResults) {
+    const refreshed = await refreshResultPolicy(rc, deps, toolResults);
+    ({ rc, toolResults } = refreshed);
     const { dlpShield, onEvent, toolCalls, messages, durableMessages, _toolHistory } = rc;
     // A slow check shows "Checking the results for personal data…" instead of dead air between tool steps; its time
     // is written down for the organisation (core/privacy/scanTiming.mts).
@@ -89,6 +127,7 @@ async function processToolResults(rc, deps, toolResults) {
         messages.push(toolMsg);
         durableMessages.push(toolMsg);
     }
+    return refreshed.privacyError;
 }
 
 /**

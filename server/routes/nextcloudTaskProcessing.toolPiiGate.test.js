@@ -23,6 +23,8 @@ const {
     SYNTH_EMAIL, OWN_SERVER_EMAIL, REFUSED_FOR_EMAIL, gateFixture, resetFixture, injectEmailDetector, assertStripped, assertRefusalAudited,
 } = require('../testUtils/toolPiiGateHarness');
 
+const { unavailableShieldPolicy } = require('../core/privacy/shieldAvailability');
+
 const fx = gateFixture({ dispatchResult: null, dispatched: [] });
 
 const restore = installResolveStub({
@@ -33,7 +35,11 @@ const restore = installResolveStub({
         getIntegrationTools: async () => ({ tools: [{ type: 'function', function: { name: fx.toolCall.name, parameters: {} } }] }),
     },
     '../core/tools/toolDispatcher': {
-        executeTool: async (name, args) => { fx.dispatched.push({ name, args }); return fx.dispatchResult; },
+        executeTool: async (name, args) => {
+            fx.dispatched.push({ name, args });
+            if (fx.afterDispatch) fx.afterDispatch();
+            return fx.dispatchResult;
+        },
     },
     '../core/llm/modelResolver': { resolveModelWithGlobalFallback: async () => 'model-1' },
     '../core/llm/llmClient': {
@@ -47,7 +53,12 @@ const restore = installResolveStub({
             return { content: 'Done.' };
         },
     },
-    '../core/privacy/orgShield': { resolveShieldFor: async () => fx.shield },
+    '../core/privacy/orgShield': {
+        resolveShieldFor: async () => {
+            if (fx.policyUnavailable) throw unavailableShieldPolicy();
+            return fx.shield;
+        },
+    },
     '../stores/guardrailEventStore': { logGuardrailEvent: async (row) => { fx.guardrailRows.push(row); } },
 });
 test.after(() => restore());
@@ -56,8 +67,8 @@ const toolPiiGate = injectEmailDetector(require('../core/privacy/toolPiiGate'));
 
 const { runAgentTurn } = require('./nextcloudTaskProcessing');
 
-async function turn({ shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true } }) {
-    resetFixture(fx, { shield, toolCall, dispatchResult });
+async function turn({ shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true }, policyUnavailable = false, afterDispatch = null }) {
+    resetFixture(fx, { shield, toolCall, dispatchResult, policyUnavailable, afterDispatch });
     return runAgentTurn({ input: { input: 'look it up' }, org: { id: 'org-1' }, user: { id: 'u1' }, ncUid: 'alice' });
 }
 
@@ -98,4 +109,26 @@ test('a block-action org whose guard is down refuses the call (fail-closed)', as
     } finally {
         toolPiiGate._deps.detectPii = detect;
     }
+});
+
+test('a policy enabled during the tool call strips its result before the next model round', async () => {
+    await turn({
+        shield: null, toolCall: { name: 'kb_search', args: {} }, dispatchResult: { passage: SYNTH_EMAIL },
+        afterDispatch: () => { fx.shield = OWN_SERVER_EMAIL; },
+    });
+    assert.equal(fx.dispatched.length, 1);
+    assertStripped(fx.toolMessages[0].content);
+});
+
+test('policy unavailability holds a tool before dispatch and stops after an unchecked result', async () => {
+    const toolCall = { name: 'kb_search', args: {} };
+    await assert.rejects(turn({ toolCall, policyUnavailable: true }), { code: 'shield_access_unavailable' });
+    assert.deepEqual(fx.dispatched, []);
+    assert.deepEqual(fx.toolMessages, []);
+
+    await assert.rejects(turn({
+        toolCall, dispatchResult: { passage: SYNTH_EMAIL }, afterDispatch: () => { fx.policyUnavailable = true; },
+    }), { code: 'shield_access_unavailable' });
+    assert.equal(fx.dispatched.length, 1);
+    assert.deepEqual(fx.toolMessages, []);
 });

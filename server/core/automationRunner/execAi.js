@@ -73,7 +73,6 @@ const integrationActionDeps = {
 const groundingDeps = {
     resolveMemoryPolicy,
     memoryStore: () => require('../../stores/memoryStore'),
-    configStore: () => require('../../stores/configStore'),
     aiAgent: () => require('../aiAgent'),
     scrubMemoryContext: () => require('../memory/scrubMemoryContext'),
     knowledgeSearch: () => require('../agentRuntime/knowledgeSearch'),

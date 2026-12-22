@@ -256,7 +256,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
     try {
         if (homeOrgId) {
             userOrgId = homeOrgId;
-            const shield = await configStore.getConfig(`org_privacy_shield_${userOrgId}`);
+            const shield = await require('../../../core/privacy/shieldAvailability').readActiveOrgPolicy(userOrgId, configStore);
             if (shield?.enabled && shield.disableSearchOnUpload) {
                 disableSearchOnUpload = true;
             }

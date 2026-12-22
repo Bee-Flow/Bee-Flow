@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/compliance`
 
-121 routes, 77 with a request schema. Back to the [endpoint reference](../reference.md).
+123 routes, 79 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `access-audit`
 
@@ -244,6 +244,28 @@ No request schema.
 **Access:** Signed-in user · Permission `admin_compliance` · the handler also checks who the caller is
 
 **Body:** object (no other keys)
+
+## `controls`
+
+### `GET /api/compliance/controls`
+
+**Access:** Signed-in user · Permission `admin_compliance`
+
+**Query:** object (no other keys)
+
+### `PUT /api/compliance/controls`
+
+**Access:** Signed-in user · Permission `admin_compliance`
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `revision` | string | yes | pattern `^[a-f0-9]{64}$` |
+| `enabled` | boolean | yes |  |
+| `frameworks` | object |  |  |
 
 ## `counts`
 

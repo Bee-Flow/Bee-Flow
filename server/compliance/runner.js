@@ -22,6 +22,12 @@
 
 const crypto = require('crypto');
 const registry = require('./registry');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { includesCheck, regulationsFor } = require('./selection');
+
+/** @type {AsyncLocalStorage<import('./selection').Selection>} */
+const measurement = new AsyncLocalStorage();
+
 const { withRunReads } = require('./lib/runReads.mts');
 const frameworks = require('./frameworks');
 const frameworkPolicy = require('./frameworkPolicy');
@@ -32,6 +38,7 @@ const { errorShape: _errorShape, errorLabel: _errorLabel, stackFrames: _stackFra
 const { COVERAGE_SCOPE, coverageVerdict, coverageFailure, coverageSummary } = require('./coverage');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
+const { SECURITY_TXT_CHECK, canFixSecurityTxt } = require('./securityTxtPolicy');
 
 // Wall-clock budget per evaluate(). Env override exists for tests and for a
 // self-hosted box whose telemetry probes are slow — not a tuning knob.
@@ -118,6 +125,16 @@ function _rowEvidence(evidence, subject) {
     return { ...base, subject_label: label };
 }
 
+/** @param {import('./selection').CheckMapping} check */
+function measuredScope(check) {
+    const active = measurement.getStore();
+    if (!active) return {};
+    return {
+        scope_revision: active.scopeRevision ?? null,
+        measured_regulations: [...regulationsFor(check)].filter(reg => reg && active.has(reg)),
+    };
+}
+
 /**
  * Persist one result row + its evidence link. `scope` overrides the slot the
  * row occupies; without it the slot is derived from the subject, which is what
@@ -135,6 +152,7 @@ async function _persistResult(check, orgId, result, runType, subject, scope = nu
         organization_id: orgId,
         check_id: check.id,
         regulation: check.regulation,
+        ...measuredScope(check),
         article: check.article,
         severity: check.severity,
         status: result.status,
@@ -439,12 +457,12 @@ async function _runCheck(check, orgId, runType) {
  * @param {string} orgId
  * @param {string} runType
  */
-async function _runCustom(orgId, runType) {
+async function _runCustom(orgId, runType, active) {
     let customRunner = null;
     try { customRunner = require('./custom/runner'); } catch { return null; }
     if (typeof customRunner?.runAll !== 'function') return null;
     try {
-        return await customRunner.runAll(orgId, { runType });
+        return await customRunner.runAll(orgId, { runType, active, sameScope: () => sameScope(orgId, active) });
     } catch (e) {
         log.warn(`[ComplianceRunner] custom frameworks run failed for org="${orgId}": ${_errorLabel(e)}`);
         return null;
@@ -460,55 +478,71 @@ function _invalidateCounts(orgId) {
     try { require('./countsCache').invalidate(orgId); } catch (err) { bestEffort('compliance/runner:_invalidateCounts', err); /* not shipped yet */ }
 }
 
+/**
+ * A sweep already inside a check can finish that check; later checks and
+ * snapshots must stop when the persisted scope changes on any server.
+ * @param {string} orgId
+ * @param {import('./selection').Selection} active
+ */
+async function sameScope(orgId, active) {
+    const row = await complianceStore.getControls(orgId);
+    return row.enabled && (active.scopeRevision ?? null) === row.scope_revision;
+}
+
 // A first visit, a stale dashboard and the scheduler may ask simultaneously.
 // Coalesce full automatic sweeps only. Manual and framework runs are explicit.
 const scheduled = new Map();
 
 /**
  * @param {string} orgId
- * @param {{runType?: string, frameworks?: string[] | null}} [opts]
+ * @param {{runType?: string, frameworks?: string[] | null, req?: import('express').Request | null}} [opts]
  */
-async function runAll(orgId, { runType = 'scheduled', frameworks: only = null } = {}) {
-    if (runType !== 'scheduled' || only) return sweep(orgId, runType, only);
-    if (scheduled.has(orgId)) return scheduled.get(orgId);
-    const pending = sweep(orgId, runType, null);
-    scheduled.set(orgId, pending);
+async function runAll(orgId, { runType = 'scheduled', frameworks: only = null, req = null } = {}) {
+    const active = await frameworkPolicy.activeRegulations(orgId, req ? { req } : undefined);
+    if (!active.size) return [];
+    const run = () => measurement.run(active, () => sweepActive(orgId, runType, only, active));
+    if (runType !== 'scheduled' || only || req) return run();
+    const key = JSON.stringify([orgId, active.scopeRevision ?? null, [...active]]);
+    if (scheduled.has(key)) return scheduled.get(key);
+    const pending = run();
+    scheduled.set(key, pending);
     try {
         return await pending;
     } finally {
-        scheduled.delete(orgId);
+        scheduled.delete(key);
     }
 }
 
-async function sweep(orgId, runType, only) {
-    const active = await frameworkPolicy.activeRegulations(orgId);
-    if (!active.size) return [];
+async function sweepActive(orgId, runType, only, active) {
     const restrict = Array.isArray(only) ? new Set(only) : null;
-    const checks = registry.getAll().filter(c => active.has(c.regulation) && (!restrict || restrict.has(c.regulation)));
+    const checks = registry.getAll().filter(c => includesCheck(c, active, restrict));
 
     const started = Date.now();
     const results = [];
     await withRunReads(orgId, async () => {
         for (const check of checks) {
+            if (!await sameScope(orgId, active)) break;
             for (const row of await _runCheck(check, orgId, runType)) results.push(row);
         }
     });
 
+    if (!await sameScope(orgId, active)) return [];
     const custom = (active.has(frameworks.CUSTOM_REGULATION) && (!restrict || restrict.has(frameworks.CUSTOM_REGULATION)))
-        ? await _runCustom(orgId, runType)
+        ? await _runCustom(orgId, runType, active)
         : null;
 
     if (DEBUG) log.debug(`[ComplianceRunner] org="${orgId}" ${checks.length} checks → ${results.length} rows in ${Date.now() - started} ms (active: ${[...active].join(',')})`);
 
     // One score snapshot per full sweep — powers the trend on the Overview
     // page. Best-effort: a snapshot failure never fails the run itself.
-    if (!restrict) {
+    const measured = [...results, ...(custom?.rows || [])];
+    if (!restrict && measured.length && await sameScope(orgId, active)) {
         try {
-            const overall = computeScore(results);
+            const overall = computeScore(measured);
             // One entry per ACTIVE built-in framework, keyed by framework id;
             // null where no row counts for it (a framework whose checks are all
             // still to be written) — NULL, not 100.
-            const scores = scoreNumbers(scoresByFramework(results, active));
+            const scores = scoreNumbers(scoresByFramework(measured, active));
             if (custom && custom.scores && typeof custom.scores === 'object') {
                 for (const [id, s] of Object.entries(custom.scores)) {
                     if (frameworks.isCustomId(id)) scores[id] = typeof s === 'number' ? s : (s?.score ?? null);
@@ -519,6 +553,8 @@ async function sweep(orgId, runType, only) {
                 overall_score: overall.score,
                 pass: overall.pass, warn: overall.warn, fail: overall.fail, na: overall.na,
                 run_type: runType,
+                scope_revision: active.scopeRevision ?? null,
+                measured_regulations: [...active],
                 scores,
                 // What this number was computed over. Stored with the score
                 // rather than derived later, because "the score as the org saw
@@ -538,7 +574,7 @@ async function sweep(orgId, runType, only) {
         }
     }
     _invalidateCounts(orgId);
-    return results;
+    return measured;
 }
 
 /**
@@ -548,7 +584,7 @@ async function sweep(orgId, runType, only) {
  * is not active yields no rows.
  * @param {string} orgId
  * @param {string} frameworkId
- * @param {{ runType?: string }} [opts]
+ * @param {{ runType?: string, req?: import('express').Request | null }} [opts]
  */
 async function runFramework(orgId, frameworkId, opts = {}) {
     const regulation = frameworks.regulationOf(frameworkId);
@@ -574,10 +610,15 @@ async function runForSubject(orgId, subjectIds, { runType = 'event' } = {}) {
     if (!orgId || !wanted.size) return [];
 
     const active = await frameworkPolicy.activeRegulations(orgId);
+    return measurement.run(active, () => runSubjectsActive(orgId, wanted, runType, active));
+}
+
+async function runSubjectsActive(orgId, wanted, runType, active) {
     const out = [];
     for (const check of registry.getAll()) {
         if (check.scope !== 'per-source' || typeof check.listSubjects !== 'function') continue;
-        if (!active.has(check.regulation)) continue;
+        if (!includesCheck(check, active)) continue;
+        if (!await sameScope(orgId, active)) break;
         let subjects;
         try {
             subjects = _asListing(check, await _listSubjectsTimed(check, orgId)).subjects;
@@ -612,14 +653,19 @@ async function runForSubject(orgId, subjectIds, { runType = 'event' } = {}) {
  * that changed who the subjects are, show the fixed state at once instead of
  * leaving the fixed subjects' last `fail` rows standing until the next sweep.
  * @param {string} orgId @param {string} checkId
- * @param {{ runType?: string, subjectId?: string | null }} [opts]
+ * @param {{ runType?: string, subjectId?: string | null, req?: import('express').Request | null }} [opts]
  */
-async function runOne(orgId, checkId, { runType = 'manual', subjectId = null } = {}) {
+async function runOne(orgId, checkId, { runType = 'manual', subjectId = null, req = null } = {}) {
     const check = registry.get(checkId);
     if (!check) throw new Error(`Unknown check: ${checkId}`);
-    const active = await frameworkPolicy.activeRegulations(orgId);
-    if (!active.has(check.regulation)) throw new FrameworkDisabledError(check.id, check.regulation);
+    const active = await frameworkPolicy.activeRegulations(orgId, req ? { req } : undefined);
+    if (!includesCheck(check, active) || !await sameScope(orgId, active)) {
+        throw new FrameworkDisabledError(check.id, check.regulation);
+    }
+    return measurement.run(active, () => runOneActive(orgId, check, subjectId, runType));
+}
 
+async function runOneActive(orgId, check, subjectId, runType) {
     if (subjectId && check.scope === 'per-source' && typeof check.listSubjects === 'function') {
         const { subjects } = _asListing(check, await _listSubjectsTimed(check, orgId));
         const subject = subjects.find(s => String(s.id) === String(subjectId));
@@ -657,14 +703,21 @@ const OPT_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
  * @param {string} checkId
  * @param {string} orgId
  */
-async function autoFix(orgId, checkId, opts = {}) {
+async function autoFix(orgId, checkId, opts = {}, req = null) {
     const check = registry.get(checkId);
     if (!check) throw new Error(`Unknown check: ${checkId}`);
     if (typeof check.autoFix !== 'function') {
         throw new Error(`Check ${checkId} does not support auto-fix`);
     }
-    const active = await frameworkPolicy.activeRegulations(orgId);
-    if (!active.has(check.regulation)) throw new FrameworkDisabledError(check.id, check.regulation);
+    const active = await frameworkPolicy.activeRegulations(orgId, req ? { req } : undefined);
+    // ISO and NIS2 can share the assessment, but only the host's active CRA
+    // policy can authorize publishing its disclosure URL.
+    if (check.id === SECURITY_TXT_CHECK && !canFixSecurityTxt(orgId, active)) {
+        throw new FrameworkDisabledError(check.id, 'CRA');
+    }
+    if (!includesCheck(check, active) || !await sameScope(orgId, active)) {
+        throw new FrameworkDisabledError(check.id, check.regulation);
+    }
     const result = await check.autoFix(orgId, opts);
     const payload = {
         action: 'auto-fix',

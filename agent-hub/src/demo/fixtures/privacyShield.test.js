@@ -85,11 +85,35 @@ describe('the shield document', () => {
     });
 });
 
+it('shows fictional safeguards and keeps the library out of the draft', async () => {
+    const c = ctx();
+    const doc = ROUTES['GET /api/org-privacy-shield/:orgId'](c);
+    expect(doc.patternCollections.map(row => row.id)).toContain(doc.collectionIds[0]);
+    expect(doc.dlpAllowlistedHosts).toEqual(['models.meridian.example:8443']);
+    const save = await ROUTES['PUT /api/org-privacy-shield/:orgId']({
+        ...c, body: { enabled: false, revision: doc.revision, patternCollections: [], collectionIds: ['member-codes'] },
+    });
+    expect(save.config.draftFields).toEqual(['collectionIds']);
+    expect(save.config.patternCollections).toEqual(doc.patternCollections);
+});
+
 describe('saving', () => {
     it('a save is readable back — the panel is not a prop', async () => {
         const c = ctx();
         await ROUTES['PUT /api/org-privacy-shield/:orgId']({ ...c, body: { ...c.state.shield, piiDetectionAction: 'block' } });
         expect(ROUTES['GET /api/org-privacy-shield/:orgId'](c).piiDetectionAction).toBe('block');
+    });
+
+    it('keeps dormant changes separate and requires the current revision to resume', async () => {
+        const c = ctx();
+        const save = body => ROUTES['PUT /api/org-privacy-shield/:orgId']({ ...c, body });
+        const pause = await save({ enabled: false, revision: c.state.shield.revision });
+        const edit = await save({ enabled: false, revision: pause.config.revision, monitorIntegrations: false });
+        expect(edit.config).toMatchObject({ enabled: false, hasDraft: true, draftFields: ['monitorIntegrations'], monitorIntegrations: false });
+        expect(c.state.shield.monitorIntegrations).toBe(true);
+        expect((await save({ enabled: true, revision: pause.config.revision })).status).toBe(409);
+        const resume = await save({ enabled: true, revision: edit.config.revision });
+        expect(resume.config).toMatchObject({ enabled: true, hasDraft: false, monitorIntegrations: false });
     });
 
     it('reports no clamps and no rejected terms', async () => {

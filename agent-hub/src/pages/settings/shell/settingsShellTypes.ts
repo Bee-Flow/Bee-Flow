@@ -12,6 +12,7 @@ export type SettingsUser = {
     isConsumerAccount?: boolean;
     provider?: string;
     organizationId?: string;
+    homeOrganization?: { id: string; name?: string | null } | null;
     ncOrg?: { instanceId?: string } | null;
     featureFlags?: { deploymentMode?: string; projects?: boolean } | null;
     memoryEnabled?: boolean;

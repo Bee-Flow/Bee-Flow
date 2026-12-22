@@ -167,7 +167,7 @@ router.post('/:id/ask', requireAuth, requireKbGrade('read'), validate({ body: As
 [RETRIEVED SOURCE PASSAGES]
 ${DATA_NOT_INSTRUCTIONS}
 
-Answer ONLY from these passages. Cite them as [Source N] where N is the index attribute.
+Answer in the language of the question unless the user requests another language. Preserve original names, dates, units and numbers. Answer ONLY from these passages. Cite them as [Source N] where N is the index attribute.
 If they do not contain the answer, say so plainly and name what they DO cover — that is
 a useful result for someone testing their sources, not a failure to apologise for.
 

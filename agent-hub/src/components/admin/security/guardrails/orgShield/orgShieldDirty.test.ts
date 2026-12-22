@@ -49,7 +49,7 @@ describe('dirtyStages', () => {
         expect(diff({ piiDetectionCategories: ['Email', 'Person'] })).toEqual([{ id: 'detection', count: 1 }]);
         expect(diff({ piiDetectionAction: 'tokenize' })).toEqual([{ id: 'processing', count: 1 }]);
         expect(diff({ dlpEnabled: true })).toEqual([{ id: 'outbound', count: 1 }]);
-        expect(diff({ enabled: false })).toEqual([{ id: 'overview', count: 1 }]);
+        expect(diff({ enabled: false })).toEqual([{ id: 'settings', count: 1 }]);
     });
 
     it('puts the tool lists on DETECTION, where the matrix now lives', () => {
@@ -75,7 +75,7 @@ describe('dirtyStages', () => {
             piiDetectionAction: 'tokenize',
             customDataTypes: [{ id: 'cdt_0123456789', name: 'Codes' }],
         });
-        expect(stages.map(s => s.id)).toEqual(['overview', 'detection', 'owndata', 'processing', 'outbound']);
+        expect(stages.map(s => s.id)).toEqual(['settings', 'detection', 'owndata', 'processing', 'outbound']);
     });
 
     it('puts the org\'s own types and their tests on Your own data', () => {
@@ -108,15 +108,12 @@ describe('dirtyStages', () => {
         })).toEqual([{ id: 'detection', count: 1 }]);
     });
 
-    it('ignores fields this screen carries but does not edit', () => {
-        // `piiFailureMode`, `attachmentLargeInputPolicy` and a key
-        // from a future release all ride through a save untouched. If one of
-        // them differs, the difference did not come from a control the admin
-        // can see, so naming a pane would be a lie.
+    it('attributes safeguard changes to settings and ignores unknown persisted fields', () => {
         expect(diff({
             piiFailureMode: 'fail_open',
             attachmentLargeInputPolicy: 'fail_closed',
             somethingAddedLater: { deeply: ['nested'] },
-        })).toEqual([]);
+        })).toEqual([{ id: 'settings', count: 2 }]);
+        expect(diff({ somethingAddedLater: { deeply: ['nested'] } })).toEqual([]);
     });
 });

@@ -160,7 +160,7 @@ const PANELS: Record<string, Panel> = {
     },
     security: {
         render: (p) => <SecurityHub nav={false} activeSection={p.adminPath.seg2} userSection={p.adminPath.seg3} />,
-        frame: bySection(['sso'], 'guardrails'),
+        frame: (section) => section === 'guardrails' ? FILL : section === 'sso' ? SETTINGS : WIDE,
     },
     integrations: {
         render: (p) => <IntegrationsAdminPanel sections={PLATFORM_SERVICE_SECTIONS} activeSection={p.adminPath.seg2} />,

@@ -60,6 +60,8 @@ const configStore = require('../../stores/configStore');
 const { getAll } = require('../../db');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
 const { resolveOrgId } = require('./shared');
+const { loadLicensedRegulations } = require('./frameworkAccess');
+const { assertSettingsAccess, redactSettings } = require('../../usecases/compliance/settingsAccess');
 const { publicBaseUrl, publicDsrPath } = require('../../utils/appPaths');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validate } = require('../../core/http/validate');
@@ -82,7 +84,65 @@ function decorate(settings) {
     return { ...s, public_dsr_url: `${publicBaseUrl(s.public_base_url || null)}${publicDsrPath()}` };
 }
 
+const { HttpError } = require('../../core/http/errors');
+const { controlScope } = require('./controlsAccess');
+const { DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS } = require('../../jobs/memoryRetentionEnforcer');
+
+/**
+ * @param {Record<string, any>} current
+ * @param {Record<string, any>} patch
+ * @param {Record<string, unknown>} body
+ * @param {{canManage: boolean, actorId: string | null, at: string}} actor
+ */
+function retentionAudit(current, patch, body, { canManage, actorId, at }) {
+    const wasOn = current.memory_retention_enabled === true;
+    const enabled = Object.hasOwn(patch, 'memory_retention_enabled')
+        ? patch.memory_retention_enabled === true : wasOn;
+    const days = patch.default_retention_days ?? current.default_retention_days;
+    const changed = enabled !== wasOn || (enabled && days !== current.default_retention_days);
+    if (!changed) return null;
+    if (!canManage) {
+        throw new HttpError(403, 'forbidden', 'Only organisation administrators can change automated memory deletion.');
+    }
+    const invalid = (/** @type {string} */ field, /** @type {string} */ expected) => new complianceStore.SettingsValidationError([{ field, expected }]);
+    // Activation must carry the exact period the administrator reviewed.
+    // Another administrator could have changed the dormant window meanwhile.
+    if (enabled && ((!wasOn && patch.default_retention_days == null) || !Number.isInteger(days) || days < MIN_RETENTION_DAYS)) {
+        throw invalid('default_retention_days', `an effective retention period of at least ${MIN_RETENTION_DAYS} days`);
+    }
+    if (enabled) requireRetentionConfirmation(wasOn, current.default_retention_days, days, body);
+    return { action: 'memory_retention_changed', enabled, days, by: actorId, at };
+}
+
 const MARKING_KEYS = ['ai_content_marking_enabled', 'ai_content_marking_footer'];
+
+/** @param {boolean} wasOn @param {number | null} priorDays @param {number} days @param {Record<string, unknown>} body */
+function requireRetentionConfirmation(wasOn, priorDays, days, body) {
+    const previousDays = (priorDays !== null && priorDays >= MIN_RETENTION_DAYS) ? priorDays : DEFAULT_RETENTION_DAYS;
+    const explicitlyEnabled = wasOn || body.memory_retention_enabled === true;
+    const confirmationNeeded = !wasOn || days < previousDays;
+    if (!explicitlyEnabled || (confirmationNeeded && body.confirm_memory_retention !== true)) {
+        throw new complianceStore.SettingsValidationError([{
+            field: 'confirm_memory_retention', expected: 'explicit confirmation of automated memory deletion',
+        }]);
+    }
+}
+
+/**
+ * @param {import('express').Request} req
+ * @param {string} orgId
+ * @param {Record<string, any>} patch
+ * @param {{actorId: string | null, at: string}} actor
+ */
+async function saveSettingsPatch(req, orgId, patch, actor) {
+    if (!Object.hasOwn(patch, 'memory_retention_enabled') && !Object.hasOwn(patch, 'default_retention_days')) {
+        return complianceStore.saveSettings(orgId, patch);
+    }
+    const scope = await controlScope(req);
+    const canManage = !!scope && scope.orgId === orgId && scope.canManage;
+    return complianceStore.saveSettingsWithRetention(orgId, patch, current =>
+        retentionAudit(current, patch, req.body, { ...actor, canManage }));
+}
 
 /** The stored AI-literacy attestation that AIA-Art4-ai-literacy reads. */
 const AI_LITERACY_KEYS = ['ai_literacy_confirmed_at', 'ai_literacy_material_url'];
@@ -124,74 +184,100 @@ function markingPatch(body, existing, actorId, at) {
     return { enabled: true, footerChanged, patch: { ai_content_marking_enabled_at: at, ai_content_marking_enabled_by: actorId } };
 }
 
-router.get('/settings', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const orgId = await resolveOrgId(req);
-    const s = await complianceStore.getSettings(orgId);
-    res.json(decorate(s));
-});
-
-router.put('/settings', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) => {
+router.get('/settings', requireAuth, requirePermission('admin_compliance'), async (req, res, next) => {
     try {
         const orgId = await resolveOrgId(req);
-        const body = req.body || {};
-        const actorId = req.session?.user?.id || null;
-        const at = new Date().toISOString();
-        const existing = await complianceStore.getSettings(orgId);
-        const patch = complianceStore.sanitizeSettingsPatch(body);
-        const marking = markingPatch(patch, existing, actorId, at);
-        const saved = await complianceStore.saveSettings(orgId, marking ? { ...patch, ...marking.patch } : patch);
-
-        if (marking) {
-            // Allow-listed payload: the decision, the actor and the moment.
-            // The footer text itself is org copy, not personal data, and is
-            // what the attestation is about — its length is capped.
-            await complianceStore.addEvidence({
-                organization_id: orgId,
-                check_id: 'AIA-Art50-content-marking',
-                subject_type: 'setting',
-                subject_id: 'ai_content_marking',
-                payload: {
-                    action: 'content_marking_changed',
-                    enabled: marking.enabled,
-                    footer_changed: marking.footerChanged,
-                    footer: marking.enabled ? String(saved?.ai_content_marking_footer || '').slice(0, 500) || null : null,
-                    by: actorId,
-                    at,
-                },
-            }).catch(e => log.warn('[Compliance] marking evidence failed:', e.message));
-            try { require('../../compliance/marking').invalidate(orgId); } catch (err) { bestEffort('routes/compliance/settings:anon', err); /* optional */ }
-            try {
-                const { emit, EVENTS } = require('../../compliance/events');
-                emit(EVENTS.CONTENT_MARKING_CHANGED, { orgId, enabled: marking.enabled, by: actorId });
-            } catch (err) { bestEffort('routes/compliance/settings:anon#2', err); /* the bus is optional in tests */ }
-        }
-        // An AI-literacy save re-runs the Art. 4 check now, instead of leaving
-        // its old verdict standing until the next sweep. A switched-off AI Act
-        // framework throws FrameworkDisabledError; the catch swallows it.
-        if (AI_LITERACY_KEYS.some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
-            runner.runOne(orgId, 'AIA-Art4-ai-literacy', { runType: 'event' }).catch((e) => bestEffort('routes/compliance/settings:anon#3', e));
-        }
-        res.json(decorate(saved));
-    } catch (e) {
-        fail(res, next, e);
+        const licensed = await loadLicensedRegulations(orgId, req);
+        const settings = await complianceStore.getSettings(orgId);
+        res.json(decorate(redactSettings(orgId, licensed, settings || {})));
+    } catch (error) {
+        fail(res, next, error);
     }
 });
 
-router.post('/settings/onboarded', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) => {
+/**
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {NextFunction} next
+ */
+async function writeSettings(req, res, next) {
     try {
         const orgId = await resolveOrgId(req);
-        // The wizard PUTs the same settings shape, so it goes through the same
-        // boundary; `onboarded_at` is this route's own stamp, set last.
-        const patch = { ...complianceStore.sanitizeSettingsPatch(req.body), onboarded_at: new Date().toISOString() };
-        const saved = await complianceStore.saveSettings(orgId, patch);
-        runner.runAll(orgId, { runType: 'manual' }).catch(e =>
+        const licensed = await loadLicensedRegulations(orgId, req);
+        const onboard = req.method === 'POST';
+        const saved = await updateSettings(req, orgId, licensed, onboard);
+        if (onboard) runner.runAll(orgId, { runType: 'manual', req }).catch(e =>
             log.warn('[Compliance] post-onboarding run failed:', e.message)
         );
-        res.json(decorate(saved));
-    } catch (e) {
-        fail(res, next, e);
+        res.json(decorate(redactSettings(orgId, licensed, saved || {})));
+    } catch (error) {
+        fail(res, next, error);
     }
-});
+}
+
+router.put('/settings', requireAuth, requirePermission('admin_compliance'), writeSettings);
+router.post('/settings/onboarded', requireAuth, requirePermission('admin_compliance'), writeSettings);
+
+/**
+ * @param {import('express').Request} req
+ * @param {string} orgId
+ * @param {ReadonlySet<string>} licensed
+ * @param {boolean} onboard
+ */
+async function updateSettings(req, orgId, licensed, onboard) {
+    const body = req.body || {};
+    const actorId = req.session?.user?.id || null;
+    const at = new Date().toISOString();
+    const patch = {
+        ...complianceStore.sanitizeSettingsPatch(body),
+        ...(onboard ? { onboarded_at: at } : {}),
+    };
+    assertSettingsAccess(orgId, licensed, patch);
+    const existing = MARKING_KEYS.some(key => Object.hasOwn(patch, key)) ? await complianceStore.getSettings(orgId) : null;
+    const marking = markingPatch(patch, existing, actorId, at);
+    const changes = marking ? { ...patch, ...marking.patch } : patch;
+    const saved = await saveSettingsPatch(req, orgId, changes, { actorId, at });
+
+    if (marking) await recordMarkingDecision(orgId, marking, saved, { actorId, at });
+    // An AI-literacy save re-runs the Art. 4 check now, instead of leaving
+    // its old verdict standing until the next sweep. A switched-off AI Act
+    // framework throws FrameworkDisabledError; the catch swallows it.
+    if (AI_LITERACY_KEYS.some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
+        runner.runOne(orgId, 'AIA-Art4-ai-literacy', { runType: 'event' }).catch((e) => bestEffort('routes/compliance/settings:anon#3', e));
+    }
+    return saved;
+}
+
+/**
+ * @param {string} orgId
+ * @param {NonNullable<ReturnType<typeof markingPatch>>} marking
+ * @param {Record<string, any> | null} saved
+ * @param {{actorId: string | null, at: string}} actor
+ */
+async function recordMarkingDecision(orgId, marking, saved, { actorId, at }) {
+    // Allow-listed payload: the decision, the actor and the moment.
+    // The footer text itself is org copy, not personal data, and is
+    // what the attestation is about — its length is capped.
+    await complianceStore.addEvidence({
+        organization_id: orgId,
+        check_id: 'AIA-Art50-content-marking',
+        subject_type: 'setting',
+        subject_id: 'ai_content_marking',
+        payload: {
+            action: 'content_marking_changed',
+            enabled: marking.enabled,
+            footer_changed: marking.footerChanged,
+            footer: marking.enabled ? String(saved?.ai_content_marking_footer || '').slice(0, 500) || null : null,
+            by: actorId,
+            at,
+        },
+    }).catch(e => log.warn('[Compliance] marking evidence failed:', e.message));
+    try { require('../../compliance/marking').invalidate(orgId); } catch (err) { bestEffort('routes/compliance/settings:anon', err); /* optional */ }
+    try {
+        const { emit, EVENTS } = require('../../compliance/events');
+        emit(EVENTS.CONTENT_MARKING_CHANGED, { orgId, enabled: marking.enabled, by: actorId });
+    } catch (err) { bestEffort('routes/compliance/settings:anon#2', err); /* the bus is optional in tests */ }
+}
 
 /** The checks that read `scc_confirmed_operators` — re-run when it changes. */
 const SCC_READING_CHECKS = Object.freeze([
@@ -220,8 +306,9 @@ router.post('/settings/scc', requireAuth, requirePermission('admin_compliance'),
 // happens here — the wizard PUTs the result back to /settings after the user
 // confirms.
 
-router.post('/auto-detect-settings', requireAuth, requirePermission('admin_compliance'), validate({ body: AutoDetectBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/auto-detect-settings', requireAuth, requirePermission('admin_compliance'), validate({ body: AutoDetectBody }), async (req, res) => {
     const orgId = await resolveOrgId(req);
+    const licensed = await loadLicensedRegulations(orgId, req);
     const ai = (await configStore.getConfig('ai')) || {};
     const hasProviders = Array.isArray(ai.providers) && ai.providers.length > 0;
     const shield = (await configStore.getConfig(`org_privacy_shield_${orgId}`)) || {};
@@ -258,13 +345,13 @@ router.post('/auto-detect-settings', requireAuth, requirePermission('admin_compl
     // Privacy URL: pass-through if already set.
     const privacyNoticeUrl = existing.privacy_notice_url || null;
 
-    res.json({
+    res.json(redactSettings(orgId, licensed, {
         legal_bases: legalBases,
         data_residency: dataResidency,
         default_retention_days: defaultRetentionDays,
         privacy_notice_url: privacyNoticeUrl,
         breach_recipients: breachRecipients,
-    });
+    }));
 });
 
 /** @typedef {import('express').Router & Record<string, unknown>} RouterExports */

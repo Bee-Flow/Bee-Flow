@@ -12,24 +12,7 @@ const { getServiceHeaders } = require('../serviceAuth');
 const log = require('../../telemetry/log');
 const { logSearch } = require('../kb/queryLog/hook.mts');
 
-/**
- * Query preprocessing: extract the search intent from the user message
- * (English and Dutch lead-ins stripped). Falls back to the message itself
- * when what is left is too short to search on.
- */
-function searchQueryFrom(userMessage) {
-    const searchQuery = userMessage
-        .replace(/^(hey|hi|hello|hoi|hallo|beste)\s*[,!.]?\s*/i, '')
-        .replace(/^(can you|could you|would you|please|kun je|kunt u|wil je|zou je)\s*/i, '')
-        .replace(/^(tell me about|explain|describe|what is|what are|how do|how does|wat is|wat zijn|hoe werkt|hoe kan)\s*/i, '')
-        .replace(/^(i want to know about|i need info on|ik wil weten over|ik zoek informatie over)\s*/i, '')
-        .replace(/^(wat kan je|wat kun je|wat kunt u|what can you)\s+(vinden|vertellen|zeggen|weten|me vertellen)\s+(over|about|van|op)?\s*/i, '')
-        .replace(/^(wat|welke|hoeveel)\s+(kan|kun|kunt|zijn|is|staat|staan)\s+(er|je|jij|u|ik|we|wij)\s+/i, '')
-        .replace(/\?+$/g, '')
-        .replace(/^(voor ons event|voor mij|voor ons|for us|for me|for our)\s*/i, '')
-        .trim();
-    return searchQuery.length < 5 ? userMessage : searchQuery;
-}
+const { preprocessQuery: searchQueryFrom } = require('../kb/retrievalPolicy');
 
 /** One retrieved chunk in the shape the ranking and the prompt read. */
 function toKnowledgeResult(c, score) {
@@ -39,6 +22,8 @@ function toKnowledgeResult(c, score) {
     const displaySource = (isInternalUri && c.title) ? c.title : (srcUri || c.title || 'KB');
     return {
         content: c.content,
+        ...(c.score_kind ? { score_kind: c.score_kind } : {}),
+        ...Object.fromEntries(['id', 'document_id', 'chunk_id', 'page_start', 'source_id', 'kb_id'].filter(k => c[k] != null).map(k => [k, c[k]])),
         metadata: { source: displaySource, type: 'kb_chunk', source_uri: srcUri, document_id: c.document_id },
         score,
     };
@@ -67,7 +52,7 @@ async function fetchKnowledgeResults({ userId, kbIds, userMessage, log: queryLog
             // ── Local search path (Azure) ──────────────────────────
             // Search locally-ingested chunks directly from PostgreSQL
             const { searchLocally } = kb.localKBIngest();
-            const chunks = await searchLocally(userId, kbIds, searchQuery, { topK: 5 });
+            const chunks = await searchLocally(userId, kbIds, searchQuery, { topK: 5, conversationId: queryLog?.channelRef?.conversationId });
             raw.push(...chunks);
             searched = true;
             results.push(...chunks.map(c => toKnowledgeResult(c, c.score || 0)));
@@ -166,7 +151,7 @@ function applyMetadataBoost(results, userMessage) {
 
     for (const r of results) {
         const md = r.docMeta;
-        if (!md) continue;
+        if (!md || r.score_kind === 'rrf') continue;
         let bump = 0;
 
         if (md.subject) {

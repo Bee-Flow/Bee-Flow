@@ -162,7 +162,7 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
     }
 
     if (userOrgId) {
-        const shield = await configStore.getConfig(`org_privacy_shield_${userOrgId}`);
+        const shield = await require('../../core/privacy/shieldAvailability').readActiveOrgPolicy(userOrgId, configStore);
         if (shield?.euModeEnabled) {
             log.info(`[TemplateChat] EU mode active for org ${userOrgId}`);
         }
@@ -242,27 +242,24 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
         /** @type {Array<{ role: string, content: unknown }>} */
         let messages = [{ role: 'system', content: systemPrompt }];
 
-        // ── Privacy Shield for attachments + response restore ──────────────
-        // Template chat had NO PII pipeline. Mirror directChat: scan extracted
-        // attachment text (tokenize PII / block per org policy) before it enters
-        // the prompt, then restore tokens on the streamed reply so the user sees
-        // real values. Conv-scoped so the scan's mergeTokenMap + the response
-        // un-tokeniser share one map; a synthetic id covers ephemeral sessions.
-        // A caller's own id is namespaced by user: the map is keyed by id
-        // alone, and another user's conversation id must not open theirs.
+        // Scan each attachment under the current policy and restore tokens from
+        // the same per-user conversation map. Ephemeral chats need a unique key.
         const _crypto = require('crypto');
         const _dlpConvId = conversationId ? `tmpl-${userId}-${conversationId}` : `tmpl-${_crypto.randomUUID()}`;
         const { resolveShieldFor: _resolveShieldFor } = require('../../core/privacy/orgShield');
-        const _psShield = await _resolveShieldFor({ orgId: userOrgId, userId }).catch((e) => fallback('routes/ai/templateChat:anon#2', e, null));
+        const _psShield = await _resolveShieldFor({ orgId: userOrgId, userId });
         const { scanAttachmentText: _scanAttText } = require('../../core/dlp/attachmentScanner');
-        const _dlpActive = !!_psShield?.enabled;
+        let _dlpActive = !!_psShield?.enabled;
         /**
          * @param {string} text
          * @param {string} filename
          */
         const _scanExtracted = async (text, filename) => {
-            if (!_dlpActive || !text) return text;
-            const r = await _scanAttText({ text, filename, orgShield: _psShield, conversationId: _dlpConvId });
+            if (!text) return text;
+            const shield = await _resolveShieldFor({ orgId: userOrgId, userId });
+            if (!shield?.enabled) return text;
+            _dlpActive = true;
+            const r = await _scanAttText({ text, filename, orgShield: shield, conversationId: _dlpConvId });
             if (r.action === 'block') { const e = /** @type {Error & { filename?: string, summary?: unknown }} */ (new Error('attachment blocked')); e.code = 'ATTACHMENT_PII_BLOCKED'; e.filename = filename; e.summary = r.summary; throw e; }
             // Prefer whatever the scanner returned: on an incomplete scan that is
             // the TRUNCATED document, and falling back to `text` would put the
@@ -314,7 +311,7 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
                                     contentParts.push({ type: 'text', text: `[Word Document: ${att.name}]\n---\n${safe}\n---` });
                                 }
                             } catch (e) {
-                                if (e?.code === 'ATTACHMENT_PII_BLOCKED') throw e;
+                                if (e?.code === 'ATTACHMENT_PII_BLOCKED' || e?.code === 'shield_access_unavailable') throw e;
                                 log.warn(`[TemplateChat] Word extraction failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
                             }
                         } else if (att.content && typeof att.content === 'string') {
@@ -326,11 +323,12 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
                             }
                         }
                     } catch (e) {
-                        if (e?.code === 'ATTACHMENT_PII_BLOCKED') throw e;
+                        if (e?.code === 'ATTACHMENT_PII_BLOCKED' || e?.code === 'shield_access_unavailable') throw e;
                         log.warn(`[TemplateChat] Attachment processing failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
                     }
                 }
             } catch (e) {
+                if (e?.code === 'shield_access_unavailable') throw e;
                 if (e?.code === 'ATTACHMENT_PII_BLOCKED') {
                     const cats = Object.keys(e.summary?.byCategory || {}).join(', ');
                     send('error', { error: `Attachment "${e.filename}" was blocked by your organization's Privacy Shield${cats ? ` (contains ${cats})` : ''}.` });

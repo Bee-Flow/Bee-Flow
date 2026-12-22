@@ -21,6 +21,57 @@ const STUDIO_MSGS = [
     { role: 'user', content: 'Create a draft.' },
 ];
 
+test('native service tiers follow discovery, the endpoint region, and model capabilities', async () => {
+    const provider = new OpenAIProvider();
+    const pinned = 'gpt-6.2-sol-2026-12-01';
+    const eu = 'https://eu.api.openai.com/v1';
+    const proxy = 'https://proxy.example.test/v1';
+    const ids = ['gpt-6.3-astra', pinned, 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6.9-sol', 'gpt-4o'];
+    provider.createClient = () => ({ models: { list: async () => ids.map(id => ({ id })) } });
+    const fast = ['default', 'fast'];
+    const ultra = [...fast, 'ultrafast'];
+    for (const [url, expected] of [
+        [null, [fast, ultra, ultra, ultra, fast, undefined, undefined]],
+        [eu, [fast, fast, ultra, undefined, undefined, undefined, undefined]],
+        [proxy, ids.map(() => undefined)],
+    ]) {
+        const discovered = await provider.listModels('k', url);
+        assert.deepStrictEqual(discovered.map(model => model.serviceTiers), expected);
+    }
+
+    const captured = capture(provider);
+    await provider.chat('k', null, pinned, MSGS, { serviceTier: 'ultrafast' });
+    assert.strictEqual(captured.responses.service_tier, 'ultrafast');
+    await provider.chat('k', eu, pinned, MSGS, { useChatCompletions: true, serviceTier: 'fast' });
+    assert.strictEqual(captured.completions.service_tier, 'fast');
+    await provider.chat('k', eu, 'gpt-6.3-astra', MSGS, { serviceTier: 'default' });
+    assert.strictEqual(captured.responses.service_tier, 'default');
+    await assert.rejects(provider.chat('k', null, pinned, MSGS, {
+        useChatCompletions: true, serviceTier: 'ultrafast',
+    }), /Ultrafast requires the Responses API/);
+
+    for (const [url, id, options] of [
+        [null, pinned, {}],
+        [proxy, pinned, { serviceTier: 'fast' }],
+        ['https://api.openai.com:8443/v1', pinned, { serviceTier: 'fast' }],
+        [eu, pinned, { serviceTier: 'ultrafast' }],
+        [null, pinned, { euResidency: true, serviceTier: 'ultrafast' }],
+        [null, pinned, { serviceTier: 'fast', extraBody: { model: 'gpt-6.1-sol', service_tier: 'fast' } }],
+        [null, 'openai/gpt-6.2-sol', { serviceTier: 'fast' }],
+        [null, 'gpt-6.9-sol', { serviceTier: 'fast' }],
+    ]) {
+        await provider.chat('k', url, id, MSGS, options);
+        assert.ok(!Object.hasOwn(captured.responses, 'service_tier'), String(url) + ' ' + id);
+    }
+
+    const AzureProvider = require('./azure');
+    const azure = new AzureProvider();
+    azure._loadDeployments = async () => [];
+    const azureRequest = capture(azure);
+    await azure.chat('k', 'https://test.openai.azure.com', 'gpt-6.3-astra', MSGS, { serviceTier: 'fast' });
+    assert.ok(!Object.hasOwn(azureRequest.responses, 'service_tier'));
+});
+
 test('temperature is withheld from models that refuse it', async () => {
     const provider = new OpenAIProvider();
     const captured = capture(provider);

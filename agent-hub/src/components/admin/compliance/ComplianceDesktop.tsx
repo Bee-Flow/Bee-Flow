@@ -1,3 +1,4 @@
+import { Button } from '@/ui/Button';
 /**
  * ComplianceDesktop — the Compliance Center beside the admin dashboard rail
  * (every width from the md breakpoint up; a phone gets ComplianceMobile).
@@ -26,6 +27,7 @@ import Modal from '@/components/shared/Modal';
 import { IconButton } from '@/ui/IconButton';
 import { tabId, tabPanelId } from '@/ui/Tabs';
 import ComplianceRail from './ComplianceRail';
+import { OverviewMenu } from './data/overviewMenu';
 import ComplianceHeader, { SECTION_TABS_PREFIX, type HubHeaderCtx } from './ComplianceHeader';
 import MobileRailList from './mobile/MobileRailList';
 import type { Section } from './sections';
@@ -51,6 +53,7 @@ export const RAIL_FOLD = Object.freeze({
 
 export interface ComplianceDesktopProps {
     active: string;
+    overviewPolicy?: boolean;
     section: Section;
     currentTab: string | null;
     setTab: (next: string) => void;
@@ -64,16 +67,22 @@ export interface ComplianceDesktopProps {
     headerCtx: Partial<HubHeaderCtx>;
 }
 
-export default function ComplianceDesktop({ active, section, currentTab, setTab, navigate, onBack, counts, frameworks, core, exportsEnabled, page, headerCtx }: ComplianceDesktopProps) {
+export default function ComplianceDesktop({ active, overviewPolicy = false, section, currentTab, setTab, navigate, onBack, counts, frameworks, core, exportsEnabled, page, headerCtx }: ComplianceDesktopProps) {
     const { t } = useTranslation();
     const [drawerOpen, setDrawerOpen] = useState(false);
     const sectionLabel = t(section.labelKey, section.labelFallback);
+    const priorityHome = overviewPolicy && active === 'overview' && currentTab === 'status';
+    const menu = priorityHome ? (
+        <Button variant="secondary" icon={Menu} onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-haspopup="dialog">
+            {t('compliance_layout.browse_sections', 'Browse sections')}
+        </Button>
+    ) : null;
     const select = (id: string) => { setDrawerOpen(false); navigate(id); };
 
     return (
         <div className="@container/chub flex h-full min-h-0 flex-col" data-testid="compliance-desktop">
-            <div className="mt-4 flex min-h-0 flex-1 overflow-hidden bg-[var(--ui-bg-surface)]">
-                <aside className={`${RAIL_FOLD.rail} w-[300px] shrink-0 flex-col border-r border-[var(--ui-border)]`}
+            <div className={`flex min-h-0 flex-1 overflow-hidden bg-[var(--ui-bg-surface)] ${priorityHome ? '' : 'mt-4'}`}>
+                {!priorityHome && <aside className={`${RAIL_FOLD.rail} w-[300px] shrink-0 flex-col border-r border-[var(--ui-border)]`}
                     aria-label={t('compliance_layout.sections', 'Compliance sections')} data-testid="compliance-rail-column">
                     <ComplianceRail
                         active={active}
@@ -81,21 +90,24 @@ export default function ComplianceDesktop({ active, section, currentTab, setTab,
                         onOpenReports={() => navigate('overview', undefined, 'reports')}
                         counts={counts.counts}
                         frameworks={frameworks}
+                        policy={headerCtx.policy}
                         // null while the first read is out: the attention filter
                         // then falls back to the score instead of "no open checks".
                         checks={core.overview ? core.checks : null}
                         exportsEnabled={exportsEnabled}
                     />
-                </aside>
+                </aside>}
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <div className="flex min-w-0 shrink-0">
+                    {!priorityHome && <div className="flex min-w-0 shrink-0">
                         <SectionMenuButton open={drawerOpen} onOpen={() => setDrawerOpen(true)} sectionLabel={sectionLabel} t={t} />
                         <div className="min-w-0 flex-1">
                             <ComplianceHeader section={section} tab={currentTab} onTab={setTab} ctx={headerCtx}
                                 onBack={onBack || undefined} backLabel={onBack ? t('compliance.back_to_settings', 'Back to settings') : undefined} />
                         </div>
+                    </div>}
+                    <div className="@container/cpage min-h-0 flex-1 overflow-y-auto" {...sectionPanel(section, priorityHome ? null : currentTab)}>
+                        <OverviewMenu.Provider value={menu}>{page}</OverviewMenu.Provider>
                     </div>
-                    <div className="@container/cpage min-h-0 flex-1 overflow-y-auto" {...sectionPanel(section, currentTab)}>{page}</div>
                 </div>
             </div>
             <Modal
@@ -109,8 +121,12 @@ export default function ComplianceDesktop({ active, section, currentTab, setTab,
                 data-testid="compliance-section-drawer"
             >
                 <div className="h-full overflow-y-auto bg-[var(--ui-bg-surface)] p-3">
-                    <MobileRailList groups={DRAWER_GROUPS} withOverview showHeads counts={counts.counts} frameworks={frameworks}
-                        active={active} onSelect={select} testId="compliance-section-drawer-list" />
+                    {priorityHome ? (
+                        <ComplianceRail active={active} onSelect={(id, sub) => { setDrawerOpen(false); navigate(id, sub); }}
+                            onOpenReports={() => { setDrawerOpen(false); navigate('overview', undefined, 'reports'); }}
+                            counts={counts.counts} frameworks={frameworks} policy={headerCtx.policy} checks={core.checks} exportsEnabled={exportsEnabled} />
+                    ) : <MobileRailList groups={DRAWER_GROUPS} withOverview showHeads counts={counts.counts} frameworks={frameworks} policy={headerCtx.policy}
+                        active={active} onSelect={select} testId="compliance-section-drawer-list" />}
                 </div>
             </Modal>
         </div>

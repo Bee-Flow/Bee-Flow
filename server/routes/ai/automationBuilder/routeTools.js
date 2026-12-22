@@ -204,12 +204,9 @@ async function webResearchCall(turn, round, call) {
         ids: { userId, orgId: userOrgForTiers, automationId: draftWrap.automationId || null, modelId: modelId || null },
     });
     const toolResult = /** @type {RouteToolResult} */ (out.result);
+    const content = out.modelText != null ? await webpageToolGate.forModel(out.modelText, name) : JSON.stringify(toolResult);
     send('tool_call', { name, arguments: args, result: toolResult });
-    messages.push({
-        role: 'tool',
-        tool_call_id: call.tc.id,
-        content: out.modelText != null ? await webpageToolGate.forModel(out.modelText, name) : JSON.stringify(toolResult),
-    });
+    messages.push({ role: 'tool', tool_call_id: call.tc.id, content });
     if (toolResult.error) { round.refusedThisIter = true; round.lastRefusal = { tool: name, error: String(toolResult.error), label: name }; }
     else round.acceptedThisIter = true;
     return true;

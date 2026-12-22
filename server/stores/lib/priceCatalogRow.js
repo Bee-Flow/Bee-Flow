@@ -16,8 +16,8 @@ const MAX_MULTIPLIER = 100;
 /** A long-context threshold is a token count. */
 const MAX_THRESHOLD_TOKENS = 100_000_000;
 
-const KNOWN_TIERS = Object.freeze(['standard', 'batch', 'flex', 'priority']);
-const TIER_MULTIPLIER_KEYS = Object.freeze(['batch', 'flex', 'priority']);
+const KNOWN_TIERS = Object.freeze(['standard', 'batch', 'flex', 'priority', 'ultrafast']);
+const TIER_MULTIPLIER_KEYS = Object.freeze(['batch', 'flex', 'priority', 'ultrafast']);
 const LONG_CTX_RATE_KEYS = Object.freeze(['input', 'output', 'cache_read', 'cache_write_5m', 'cache_write_1h']);
 const IDENT = /^[a-z0-9][a-z0-9_.:-]{0,63}$/;
 const MODEL_ID = /^[^\s\u0000-\u001f]{1,200}$/;
@@ -61,6 +61,7 @@ function normalizeProvider(raw) {
  */
 function normalizeTier(raw) {
     const t = typeof raw === 'string' ? raw.trim().toLowerCase() : 'standard';
+    if (t === 'fast') return 'priority';
     return KNOWN_TIERS.includes(t) ? t : null;
 }
 
@@ -113,7 +114,7 @@ function _ms(v, fallback) {
  * A row as the store or an importer hands it over: any field may be missing or of the wrong type.
  * @typedef {Record<string, unknown>} RawRow
  * @typedef {Record<string, number | null>} RateMap
- * @typedef {{ batch?: number, flex?: number, priority?: number, regional?: number, geo?: Record<string, number>, [k: string]: unknown }} Multipliers
+ * @typedef {{ batch?: number, flex?: number, priority?: number, ultrafast?: number, regional?: number, geo?: Record<string, number>, [k: string]: unknown }} Multipliers
  * @typedef {{ id: unknown, provider: string, model_id: string, tier: string, currency: string,
  *   input: number, output: number, cache_read: number | null, cache_write_5m: number | null, cache_write_1h: number | null,
  *   long_ctx_threshold: number | null, long_ctx_rates: RateMap | null, multipliers: Multipliers | null,

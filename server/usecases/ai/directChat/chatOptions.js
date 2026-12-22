@@ -42,6 +42,7 @@ function tierChatOptions(tierKey, tierSettings, modelId, { requestReasoningEffor
     const { outputBudget } = require('../../../core/llm/outputBudget.mts');
     const stored = typeof settings.maxTokens === 'number' && settings.maxTokens >= 0 ? settings.maxTokens : null;
     return {
+        ...(settings.modelId === modelId && settings.serviceTier ? { serviceTier: settings.serviceTier } : {}),
         maxTokens: outputBudget(modelId, stored ?? defaultMaxTokens, { floor, fromDefault: stored === null }),
         temperature: settings.temperature !== undefined ? settings.temperature : tierDefaults.temperature,
         // Accepts: 'none' (disabled), 'low', 'medium', 'high', 'xhigh', 'max'.

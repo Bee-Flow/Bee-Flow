@@ -15,6 +15,7 @@ const SERVER = path.resolve(__dirname, '../../../../../server');
 const read = (rel: string) => fs.readFileSync(path.join(SERVER, rel), 'utf8');
 
 const shield = read('routes/orgPrivacyShield.js');
+const policy = read('usecases/orgPrivacyShieldDocument.js');
 const orgShieldCore = read('core/privacy/orgShield.js');
 const regexCollections = read('core/privacy/regexCollections.mts');
 const shieldDoc = read('core/privacy/customTypes/shieldDoc.js');
@@ -43,7 +44,7 @@ describe('routes/orgPrivacyShield.js', () => {
     it('accepts every key buildPayload sends', () => {
         const shape = /const ORG_SHAPE = \{([\s\S]*?)\n\};/.exec(shield)?.[1] ?? '';
         for (const key of [
-            'enabled', 'euModeEnabled', 'webSearchGuardEnabled', 'disableSearchOnUpload', 'monitorIntegrations',
+            'revision', 'discardDraft', 'enabled', 'euModeEnabled', 'webSearchGuardEnabled', 'disableSearchOnUpload', 'monitorIntegrations',
             'applyToAutomations', 'dlpEnabled', 'dlpMode', 'dlpAlwaysReview', 'customSensitiveTerms', 'piiAllowTerms',
             'piiAllowPublicOrgs', 'toolPiiPolicy', 'piiDetectionCategories', 'piiDetectionConfidenceThreshold',
             'piiDetectionAction', 'piiFailureMode', 'privacy_scan_knowledge_bases', 'showRawPayload',
@@ -61,14 +62,18 @@ describe('routes/orgPrivacyShield.js', () => {
     it('answers with the keys the readers read', () => {
         expectAll(shield, [
             'responseConfig.clamped_fields = clampedFields',
-            'responseConfig.clamped_tier = clamps.tier',
-            'config.stalenessWarnings = resolved.stalenessWarnings',
-            'const response = { ok: true, config: responseConfig, termErrors, typeErrors }',
-            "clamped.push('toolPiiPolicy.external')",
+            'responseConfig.clamped_tier = tier',
+            'const { stalenessWarnings } = resolveRegexCollections(',
+            'config.stalenessWarnings = stalenessWarnings',
+            'config, termErrors, typeErrors,',
+            'partialFailures: warnings',
+            'revision: editorRevision(row, capabilities), draftFields, hasDraft:',
+            '...editorMetadata(stored, capabilities)',
+            'userId: sessionUser(req).id',
             "res.json({ configured: true, reachable: !!health })",
             'updatedAt: new Date().toISOString()',
         ]);
-        expect(shield).toMatch(/updatedBy: (?:req\.session\.user\.id|sessionUser\(req\)\.id)\b/);
+        expectAll(policy, ["clamped.push('toolPiiPolicy.external')", 'next.updatedAt = new Date().toISOString()', 'next.updatedBy = userId']);
         expect(orgShieldCore).toMatch(/const \{ rulesWithNames, stalenessWarnings \} = resolveRegexCollections\(/);
         expectAll(regexCollections, ["stalenessWarnings.push({ collectionId, reason: 'collection_not_found' })"]);
         // The old "Always hide these" list is validated with the data types now,

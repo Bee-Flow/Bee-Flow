@@ -57,6 +57,7 @@ let requested = [];
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 
 beforeEach(() => {
+    window.history.replaceState({}, '', '/app/settings/organisation/privacy?tab=settings');
     requested = [];
     authFetch.mockReset();
     authFetch.mockImplementation(async (url) => {
@@ -81,11 +82,15 @@ beforeEach(() => {
  */
 const shieldCalls = () => requested.filter(u => u.includes('/api/org-privacy-shield/') && !u.includes('/user/'));
 
+async function applyReview() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Review changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply changes' }));
+}
+
 describe('OrgShieldEditor org scoping', () => {
     it('keeps unsaved changes on return to the tab and reads a fresh policy on reopening', async () => {
         const { unmount } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
-        fireEvent.click(await screen.findByRole('tab', { name: /What we look for/ }));
-        fireEvent.click(screen.getByRole('radio', { name: /Low sensitivity/ }));
+        fireEvent.click(await screen.findByRole('switch', { name: 'Scan connected apps' }));
         expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
         const reads = () => shieldCalls().filter(url => url.endsWith('/org-alpha'));
         try {
@@ -98,7 +103,7 @@ describe('OrgShieldEditor org scoping', () => {
         }
         unmount();
         renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
-        await screen.findByRole('button', { name: /save/i });
+        await screen.findByRole('button', { name: 'Review changes' });
         expect(reads()).toHaveLength(2);
         expect(screen.queryByText('Unsaved changes')).toBeNull();
     });
@@ -125,11 +130,11 @@ describe('OrgShieldEditor org scoping', () => {
         const { rerender } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
         await waitFor(() => expect(releaseAlpha).toBeDefined());
         rerender(<OrgShieldEditor orgId="org-beta" />);
-        const save = await screen.findByRole('button', { name: /save/i });
+        const save = await screen.findByRole('button', { name: 'Review changes' });
         await waitFor(() => expect(save).toBeEnabled());
         expect(alphaRead.aborted).toBe(true);
         await act(async () => { releaseAlpha(); });
-        fireEvent.click(screen.getByRole('button', { name: /save/i }));
+        await applyReview();
         await waitFor(() => expect(writes).toHaveLength(1));
         expect(writes).toEqual([[expect.stringContaining('/org-beta'), ['Beta only']]]);
     });
@@ -153,14 +158,14 @@ describe('OrgShieldEditor org scoping', () => {
             return serve(url, opts);
         });
         renderWithClient(<OrgShieldEditor allowOrgPicker onSaved={onSaved} />);
-        fireEvent.click(await screen.findByRole('button', { name: /save/i }));
+        await applyReview();
         await waitFor(() => expect(release).toBeDefined());
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'org-beta' } });
-        const save = await screen.findByRole('button', { name: /save/i });
+        fireEvent.change(screen.getByRole('combobox', { name: 'Organisation' }), { target: { value: 'org-beta' } });
+        const save = await screen.findByRole('button', { name: 'Review changes' });
         await waitFor(() => expect(save).toBeEnabled());
         await act(async () => { release(); });
         expect(onSaved).not.toHaveBeenCalled();
-        fireEvent.click(save);
+        await applyReview();
         await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
         expect(writes).toEqual([
             [expect.stringContaining('/org-alpha'), ['Alpha only']],
@@ -175,14 +180,14 @@ describe('OrgShieldEditor org scoping', () => {
         ));
         renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
         await screen.findByRole('alert');
-        expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
     });
 
     it('clears the previous form when its pinned organisation disappears', async () => {
         const { rerender } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
-        await screen.findByRole('button', { name: /save/i });
+        await screen.findByRole('button', { name: 'Review changes' });
         rerender(<OrgShieldEditor />);
-        expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
     });
 
     it('loads the organisation it was given, not the first one in the list', async () => {
@@ -225,7 +230,7 @@ describe('OrgShieldEditor org scoping', () => {
         expect(shieldCalls()[0]).toContain('org-alpha');
         // The picker must actually be rendered — that is what makes the
         // default something the admin can see and correct.
-        expect(screen.getByRole('combobox')).toBeTruthy();
+        expect(screen.getByRole('combobox', { name: 'Organisation' })).toBeTruthy();
     });
 
     it('hides the org picker when the org is pinned', async () => {
@@ -233,7 +238,7 @@ describe('OrgShieldEditor org scoping', () => {
         await waitFor(() => expect(shieldCalls().length).toBeGreaterThan(0));
 
         // A picker whose choice the prop immediately overrides is worse than none.
-        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Organisation' })).toBeNull();
     });
 
     it('an explicit orgId still wins when a picker is also allowed', async () => {
@@ -241,6 +246,6 @@ describe('OrgShieldEditor org scoping', () => {
 
         await waitFor(() => expect(shieldCalls().length).toBeGreaterThan(0));
         expect(shieldCalls().every(u => u.includes('org-beta'))).toBe(true);
-        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Organisation' })).toBeNull();
     });
 });

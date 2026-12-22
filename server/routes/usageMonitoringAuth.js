@@ -67,6 +67,12 @@ async function requireMonitoringScope(/** @type {import('express').Request} */ r
     let orgId;
     try {
         orgId = await monitoringOrg.monitoringOrgId(req);
+        // The mount checks the viewer's grants across all memberships.
+        // Activity also requires a current grant on this specific organisation.
+        const { features } = await require('../license').resolveVerifiedOrgFeatures(orgId);
+        if (!features.has('advanced_usage_monitoring')) {
+            return res.status(403).json({ error: 'feature_locked', feature: 'advanced_usage_monitoring' });
+        }
     } catch (err) {
         return next(err);
     }

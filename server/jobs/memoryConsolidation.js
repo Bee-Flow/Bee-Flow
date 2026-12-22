@@ -184,8 +184,7 @@ function realDeps() {
             const orgId = row?.org || null;
             const policy = await require('../core/memory/memoryPolicy').resolveMemoryPolicy({ userId, orgId });
             if (!policy.read) return { allowed: false, orgId, shield: null, scrub: false };
-            const cfg = config();
-            const shield = orgId ? await cfg.getConfig(`org_privacy_shield_${orgId}`) : null;
+            const shield = await require('../core/privacy/orgShield').resolveShieldFor({ orgId, userId });
             let scrub = !!shield?.enabled;
             if (!scrub) { try { scrub = !!(await require('../core/aiAgent').getAIConfig())?.piiDetectionEnabled; } catch (err) { telemetryLog.debug('fail open: no scrub flag', err); } }
             return { allowed: true, orgId, shield, scrub };

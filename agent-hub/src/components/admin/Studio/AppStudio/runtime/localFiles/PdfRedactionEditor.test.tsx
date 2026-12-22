@@ -76,3 +76,25 @@ it('keeps approval disabled when the copy could not be painted', async () => {
     expect(screen.getByRole('button', { name: 'Approve page' })).toBeDisabled();
     expect(container.querySelector('canvas.block')?.parentElement).toHaveClass('invisible');
 });
+
+it('resamples both layers at the display resolution without moving masks or losing zoom detail', async () => {
+    let width = 60;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, width / 2));
+    const { user, container, fillRect } = await setup();
+    const slider = await screen.findByRole('slider');
+    const source = container.querySelector<HTMLCanvasElement>('canvas.block')!;
+    const sizes = () => Array.from(container.querySelectorAll<HTMLCanvasElement>('canvas[aria-hidden]'), c => [c.width, c.height]);
+    expect(sizes()).toEqual([[60, 30]]);
+    expect(fillRect).toHaveBeenLastCalledWith(30, 15, 90, 31);
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(sizes()).toEqual([[60, 30], [60, 30]]);
+    width = 240;
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(sizes()).toEqual([[240, 120], [240, 120]]);
+    width = 600;
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(sizes()).toEqual([[300, 150]]);
+    expect(source.width).toBe(300);
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '2');
+});

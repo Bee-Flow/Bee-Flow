@@ -21,10 +21,8 @@ const notebookStore = require('../../../stores/notebookStore');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { countWords } = require('../../../utils/text');
 const { NOTEBOOK_DOC_TOOLS, NOTEBOOK_ADD_SOURCE_TOOL, executeNotebookDocTool } = require('../../../integrations/notebookDocTools');
-const { AGENT_SEARCH_TOOLS, isAgentSearchTool } = require('../../../integrations/agentSearchTools');
-const { isReadUrlTool } = require('../../../integrations/readUrlTools');
-// read_url ships with AGENT_SEARCH_TOOLS and is handled as a web tool here.
-const isWebTool = (/** @type {string} */ name) => isAgentSearchTool(name) || isReadUrlTool(name);
+const { AGENT_SEARCH_TOOLS } = require('../../../integrations/agentSearchTools');
+const { isWebTool, scanNotebookToolResult } = require('./scanToolResult');
 const { runAgentSearchWithEgress } = require('../../../integrations/agentSearchEgress');
 const { executeNotebookKBSearchTool, NOTEBOOK_KB_SEARCH_TOOL } = require('../../../core/kb/notebookKnowledgeSearch');
 const { emitPhase } = require('../../../core/agentRuntime/phaseEvents');
@@ -32,6 +30,7 @@ const dlpRunner = require('../../../core/dlp/dlpRunner');
 const { createUntokeniser } = require('../../../core/dlp/untokeniseStream');
 const { applyTokenMapToMessages, untokeniseToolArgs } = require('../../../core/dlp/applyTokenMapToOutbound');
 const { fallback } = require('../../../utils/bestEffort');
+const { isShieldUnavailable } = require('../../../core/privacy/shieldAvailability');
 const { createTurnMeter } = require('./toolLoopUsage');
 
 // What the model is told when a write is refused, in words it can pass on.
@@ -202,6 +201,8 @@ function makeNotebookToolExecutor({ doc, canWrite, aborted, notebook, notebookId
     };
 }
 
+const UNAVAILABLE_RESULT = '[Tool result withheld — Privacy Shield is unavailable]';
+
 /**
  * Multi-round streaming agentic loop (mirrors direct chat).
  * Every round streams content + reasoning + tool calls; tools stay
@@ -214,18 +215,19 @@ function makeNotebookToolExecutor({ doc, canWrite, aborted, notebook, notebookId
  *   repeatGuard: ReturnType<typeof import('../../../core/agentRuntime/toolRepeatGuard').createToolRepeatGuard>,
  *   toolPiiGate: typeof import('../../../core/privacy/toolPiiGate'), adapter: import('../../../core/providers/base'),
  *   apiKey: string, apiUrl: string, modelId: string, turnSignal: AbortSignal, aborted: () => boolean, send: Send,
- *   notebookId: string, userId: string, userOrgForTiers: string | null, docShield: Shield, orgShieldConfig: Shield }} turn
+ *   notebookId: string, userId: string, userOrgForTiers: string | null, docShield: Shield, orgShieldConfig: Shield, resolveShield?: () => Promise<Shield> }} turn
  * @returns {Promise<{ fullContent: string, _untok: import('../../../routes/ai/notebookChat/finalize').Untokeniser }>}
  */
 async function runToolLoop({
     messages, notebookTools, chatOptions, executeNotebookTool, repeatGuard, toolPiiGate,
     adapter, apiKey, apiUrl, modelId, turnSignal, aborted, send,
-    notebookId, userId, userOrgForTiers, docShield, orgShieldConfig,
+    notebookId, userId, userOrgForTiers, docShield, orgShieldConfig, resolveShield,
 }) {
     const MAX_TOOL_ROUNDS = parseInt(await configStore.getConfig('max_tool_rounds_chat'), 10) || 15;
     // The tool block lists, with this turn's attribution on their audit rows.
+    const shieldNow = resolveShield ? () => toolPiiGate.resolveToolShield(resolveShield, 'NotebookChat') : null;
     const shieldGate = toolPiiGate.toolLoopGate({
-        shield: orgShieldConfig, tag: 'NotebookChat',
+        shield: shieldNow ?? orgShieldConfig, tag: 'NotebookChat',
         audit: (/** @type {Record<string, unknown>} */ fields) => guardrailEventStore.logGuardrailEvent({
             organization_id: userOrgForTiers || null, user_id: userId || null, conversation_id: notebookId || null,
             ...fields, source: 'notebook', model: modelId || null,
@@ -359,25 +361,21 @@ async function runToolLoop({
                 }
             }
             let resultStr = typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult);
-            // Tokenize source/web content returned by RETRIEVAL tools before the
-            // model sees it — Legal/Notebook SOURCES (notebook_kb_search) and web
-            // results would otherwise reach the LLM raw. Exclude notebook_doc_*
-            // (already token-space, B3) and the Dutch legal tools (public court
-            // data whose exact ECLI/CELEX identifiers citation-matching needs).
-            // A KB result is left alone when the org switched off knowledge-base
-            // scanning; web results are always scanned.
-            const _scanKbResult = toolName === 'notebook_kb_search' && docShield?.privacy_scan_knowledge_bases !== false;
-            if (!skipScan && docShield?.enabled && resultStr && (_scanKbResult || isWebTool(toolName))) {
-                try {
-                    const { scanAttachmentText } = require('../../../core/dlp/attachmentScanner');
-                    const r = await scanAttachmentText({ text: resultStr, filename: `${toolName}-result`, orgShield: docShield, conversationId: notebookId });
-                    if (r && typeof r.text === 'string') resultStr = r.text;
-                } catch (e) { log.warn('[NotebookChat] tool-result PII scan failed:', e.message); }
+            try {
+                if (!skipScan) {
+                    resultStr = await scanNotebookToolResult(resultStr, {
+                        toolName, notebookId, shieldNow: shieldNow ?? (async () => docShield),
+                    });
+                }
+                const content = await shieldGate.forModel(resultStr, toolName);
+                send('tool_end', { name: toolName, result: _restoreView(resultStr).slice(0, 800) });
+                toolResults.push({ role: 'tool', tool_call_id: toolCall.id, content });
+            } catch (error) {
+                if (isShieldUnavailable(error)) send('tool_end', { name: toolName, result: UNAVAILABLE_RESULT });
+                // Stop this turn. A tool may already have run, and the model
+                // must not see its unchecked result or retry the call.
+                throw error;
             }
-            send('tool_end', { name: toolName, result: _restoreView(resultStr).slice(0, 800) });
-            // What the model reads, with the categories this tool's class
-            // forbids stripped out.
-            toolResults.push({ role: 'tool', tool_call_id: toolCall.id, content: await shieldGate.forModel(resultStr, toolName) });
         }
         messages.push(...toolResults);
     }

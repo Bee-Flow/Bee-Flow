@@ -8,7 +8,6 @@
 'use strict';
 
 const log = require('../../telemetry/log');
-const { fallback } = require('../../utils/bestEffort');
 const { buildKbContext } = require('../../usecases/ai/templateChatPrompt');
 
 /**
@@ -29,7 +28,7 @@ async function searchTemplateKnowledge({ req, template, message, userId, userOrg
         // Injected without a tool call, so the Privacy Shield's
         // "own server" block list is applied here.
         const { resolveShieldFor } = require('../../core/privacy/orgShield');
-        const kbShield = await resolveShieldFor({ orgId: userOrgId, userId }).catch((e) => fallback('routes/ai/templateChat:anon', e, null));
+        const kbShield = await resolveShieldFor({ orgId: userOrgId, userId });
         // The "### Source N:" label goes through the same scan.
         const { injectedPassagesPrompt } = require('../../core/privacy/toolPiiGate');
         const kbText = await injectedPassagesPrompt(kbResults, { shield: kbShield, tag: 'TemplateChat' });

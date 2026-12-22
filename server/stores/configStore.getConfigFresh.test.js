@@ -14,12 +14,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.NODE_ENV = 'test';
+delete process.env.REDIS_URL;
 process.env.CONFIG_INVALIDATION_LISTENER = '0'; // no LISTEN socket in tests
 
 const { recordDb } = require('../testUtils/routeHarness');
 
 const rows = {};
 const db = recordDb((sql, params = []) => {
+    if (/INSERT INTO config/i.test(sql)) { rows[params[0]] = params[1]; return { rowCount: 1 }; }
     if (/^\s*SELECT value FROM config WHERE key = \$1/i.test(sql)) {
         return { rows: Object.prototype.hasOwnProperty.call(rows, params[0]) ? [{ value: rows[params[0]] }] : [] };
     }
@@ -52,4 +54,17 @@ test('getConfigFresh still caches non-object values and null', async () => {
     assert.equal(await configStore.getConfig('cfg_plain_string'), 'not json');
     assert.equal(await configStore.getConfig('cfg_absent'), null);
     assert.equal(configReads(), before, 'both came from the cache');
+});
+
+test('a committed grouped secret write invalidates the previously cached secret', async () => {
+    process.env.MASTER_ENCRYPTION_KEY ??= 'config-fresh-fixture-encryption-key';
+    const key = 'org_fixture_config_fresh_secret';
+    await configStore.withConfigGroup('fixture', io => io.setSecret(key, 'previous', 'fixture'));
+    assert.equal(await configStore.getSecret(key), 'previous');
+    const before = configReads();
+    assert.equal(await configStore.getSecret(key), 'previous');
+    assert.equal(configReads(), before);
+    await configStore.withConfigGroup('fixture', io => io.setSecret(key, 'current', 'fixture'));
+    assert.equal(await configStore.getSecret(key), 'current');
+    assert.equal(configReads(), before + 1);
 });

@@ -2,19 +2,20 @@
 /**
  * An active framework needs the hub, the framework capability and the
  * organisation's opt-in (implicit for GDPR, AI Act and ISO 27001). The
- * request path honours the caller's grants. Background work uses the
- * organisation's snapshot for up to 30 seconds. Relevance is separate.
+ * request path honours the caller's grants. Only concurrent reads share
+ * the organisation's snapshot. Relevance is separate.
  */
 
+const { createFrameworkControls } = require('./frameworkControls');
 const complianceStore = require('../stores/complianceStore');
 const frameworks = require('./frameworks');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
 
-const MEMO_TTL_MS = parseInt(process.env.COMPLIANCE_POLICY_MEMO_MS || '30000', 10);
-const RELEVANCE_VALUES = Object.freeze(['relevant', 'not_relevant', 'unknown']);
 const CUSTOM_CAPABILITY = 'compliance_hub_custom';
 const HUB_CAPABILITY = 'compliance_hub_gdpr';
+const CUSTOM = { id: 'custom', regulation: frameworks.CUSTOM_REGULATION, capability: CUSTOM_CAPABILITY, core: true, relevance_gate: false };
+const CONTROL_FRAMEWORKS = [...frameworks.listBuiltin(), CUSTOM];
 
 // Event names emitted through compliance/events.js (that module owns the bus;
 // it does not need to know these names to relay them — handlers subscribe by
@@ -28,69 +29,7 @@ const POLICY_EVENTS = Object.freeze({
 
 // ── errors (routes map status/body straight through) ─────────────────────
 
-class UnknownFrameworkError extends Error {
-    /**
-     * @param {string} id
-     */
-    constructor(id) {
-        super(`Unknown framework: ${id}`);
-        this.name = 'UnknownFrameworkError';
-        this.code = 'unknown_framework';
-        this.status = 400;
-        this.body = { error: 'unknown_framework', framework: id };
-    }
-}
-
-class FrameworkCoreError extends Error {
-    constructor(id) {
-        super(`Framework ${id} is a core framework and cannot be disabled`);
-        this.name = 'FrameworkCoreError';
-        this.code = 'framework_core';
-        this.status = 400;
-        this.body = { error: 'framework_core', framework: id };
-    }
-}
-
-class FrameworkLockedError extends Error {
-    /**
-     * @param {'ceiling'|'not_granted'} reason
-     * @param {{feature:string, required:string|null, upgrade_url:string, current?:string}} lock
-     */
-    constructor(id, reason, lock) {
-        super(`Framework ${id} is locked (${reason})`);
-        this.name = 'FrameworkLockedError';
-        this.status = 403;
-        this.reason = reason;
-        this.lock = lock;
-        this.framework = id;
-        // Same shape requireCapability emits, so SPA call sites that already
-        // read `error`/`feature`/`required`/`upgrade_url` keep working.
-        this.code = reason === 'ceiling' ? 'feature_locked' : 'feature_disabled';
-        this.body = reason === 'ceiling'
-            ? { error: 'feature_locked', feature: lock.feature, required: lock.required || 'enterprise', current: lock.current || null, upgrade_url: lock.upgrade_url }
-            : { error: 'feature_disabled', feature: lock.feature };
-    }
-}
-
-class EntitlementsUnavailableError extends Error {
-    constructor(orgId) {
-        super(`Entitlements could not be resolved for org ${orgId}`);
-        this.name = 'EntitlementsUnavailableError';
-        this.code = 'entitlement_unavailable';
-        this.status = 503;
-        this.body = { error: 'entitlement_unavailable', retry_after: 1 };
-    }
-}
-
-class InvalidRelevanceError extends Error {
-    constructor(value) {
-        super(`Invalid relevance "${value}" — expected ${RELEVANCE_VALUES.join(' | ')}`);
-        this.name = 'InvalidRelevanceError';
-        this.code = 'invalid_relevance';
-        this.status = 400;
-        this.body = { error: 'invalid_relevance', allowed: RELEVANCE_VALUES };
-    }
-}
+const { RELEVANCE_VALUES, UnknownFrameworkError, FrameworkCoreError, FrameworkLockedError, EntitlementsUnavailableError, InvalidRelevanceError } = require('./frameworkPolicyErrors');
 
 // ── lazy deps (the resolver pulls in the licence + telemetry layers) ──────
 
@@ -136,8 +75,7 @@ function _asObject(v) {
  * @param {string} orgId
  */
 async function _settings(orgId) {
-    let s = null;
-    try { s = await complianceStore.getSettings(orgId); } catch { s = null; }
+    const s = await complianceStore.getSettings(orgId);
     return {
         enabled: new Set(_asArray(s?.enabled_frameworks).filter(x => typeof x === 'string')),
         relevance: _asObject(s?.framework_relevance),
@@ -146,14 +84,17 @@ async function _settings(orgId) {
 
 // ── licence ──────────────────────────────────────────────────────────────
 
-async function _snapshot({ orgId, req }) {
+async function _snapshot({ orgId, req, fresh = false }) {
     let snap = null;
     try {
         snap = await _ent().resolveEntitlements({
             orgId,
+            // A shared workspace can inherit a member's personal tier. The
+            // organisation's compliance ceiling must use its own licence.
+            orgLicenceOnly: !req && Boolean(orgId),
             userId: req?.session?.user?.id || null,
-            session: req?.session || null,
-            req: req || null,
+            session: fresh ? null : req?.session || null,
+            req: fresh ? null : req || null,
         });
     } catch {
         snap = null;
@@ -194,29 +135,20 @@ function _lock(snap, capId, reason) {
     };
 }
 
-// ── memo (org-level state; the request path re-reads the licence) ────────
+// Coalesce simultaneous events. A completed read must never authorise the
+// next job after a plan change, even when it runs in another server process.
+const _pending = new Map();
 
-// Share a cold read across events, the scheduler and the dashboard. Removing
-// an entry also detaches its pending read, so a save cannot be undone by an
-// older read completing late. A failed resolution is never cached.
-const _memo = new Map();
-const MAX_ORGS = 5000;
-
-/**
- * @param {string} orgId
- */
+/** @param {string} orgId */
 async function _orgState(orgId) {
-    const hit = _memo.get(orgId);
-    if (hit && Date.now() - hit.at < MEMO_TTL_MS) return hit.value;
-    const entry = { at: Date.now(), value: _readOrgState(orgId) };
-    if (hit) _memo.delete(orgId);
-    if (_memo.size >= MAX_ORGS) _memo.delete(_memo.keys().next().value);
-    _memo.set(orgId, entry);
+    const hit = _pending.get(orgId);
+    if (hit) return hit;
+    const pending = _readOrgState(orgId);
+    _pending.set(orgId, pending);
     try {
-        return await entry.value;
-    } catch (e) {
-        if (_memo.get(orgId) === entry) _memo.delete(orgId);
-        throw e;
+        return await pending;
+    } finally {
+        if (_pending.get(orgId) === pending) _pending.delete(orgId);
     }
 }
 
@@ -230,28 +162,34 @@ async function _readOrgState(orgId) {
 
 /** Organisation-level gate for work outside the authenticated API mount. */
 async function isHubActive(orgId) {
-    return !!orgId && (await _orgState(orgId)).enabled;
+    if (!orgId) return false;
+    const [state, controls] = await Promise.all([_orgState(orgId), complianceStore.getControls(orgId)]);
+    return state.enabled && controls.enabled;
 }
 
 function invalidate(orgId) {
-    if (orgId === undefined) _memo.clear();
-    else _memo.delete(orgId);
+    if (orgId === undefined) _pending.clear();
+    else _pending.delete(orgId);
 }
 
 // ── public ───────────────────────────────────────────────────────────────
 
-function _entry(fw, settings, snap) {
-    const reason = _lockReason(snap, fw.capability);
+function _entry(fw, settings, snap, controls, orgSnap = snap) {
+    const cap = fw.capability;
+    const missingHub = _lockReason(orgSnap, HUB_CAPABILITY) || _lockReason(snap, HUB_CAPABILITY);
+    const reason = missingHub || _lockReason(orgSnap, cap) || _lockReason(snap, cap);
+    const enabled = controls.choices[fw.id] ?? (fw.core || settings.enabled.has(fw.id));
     const relevance = fw.relevance_gate
         ? (RELEVANCE_VALUES.includes(settings.relevance[fw.id]) ? settings.relevance[fw.id] : 'unknown')
         : (settings.relevance[fw.id] === 'not_relevant' ? 'not_relevant' : 'relevant');
     return {
         id: fw.id,
         regulation: fw.regulation,
-        enabled: fw.core ? true : settings.enabled.has(fw.id),
+        enabled,
+        active: controls.enabled && enabled && !reason,
         core: fw.core,
-        locked: reason,
-        lock: _lock(snap, fw.capability, reason),
+        locked: /** @type {'ceiling' | 'not_granted' | null} */ (reason),
+        lock: _lock(snap, missingHub ? HUB_CAPABILITY : fw.capability, reason),
         relevance,
     };
 }
@@ -265,44 +203,108 @@ function _entry(fw, settings, snap) {
  * @param {{ req?: import('express').Request | null }} [opts]
  */
 async function resolve(orgId, { req = null } = {}) {
-    const org = orgId || 'default';
-    const state = await _orgState(org);
-    const snap = req ? await _snapshot({ orgId: org, req }) : state.snap;
-    return frameworks.listBuiltin().map(fw => _entry(fw, state.settings, snap));
+    return (await resolveScope(orgId, { req })).frameworks;
 }
 
 /**
- * True iff the org holds the custom-frameworks capability (no per-framework toggle for those).
+ * The caller may configure custom framework records when their license permits it.
  * @param {string} orgId
  */
 async function customUnlocked(orgId, { req = null } = {}) {
-    const org = orgId || 'default';
-    const state = await _orgState(org);
-    const snap = req ? await _snapshot({ orgId: org, req }) : state.snap;
-    return _lockReason(snap, HUB_CAPABILITY) === null && _lockReason(snap, CUSTOM_CAPABILITY) === null;
+    return (await licensedRegulations(orgId, { req })).has(frameworks.CUSTOM_REGULATION);
 }
 
 /**
- * The Set of regulation codes whose checks run for this org: enabled AND
- * unlocked, plus 'CUSTOM' when the org may define its own frameworks.
+ * Read access to historical results is based on the licence independently of
+ * the org's operational switches.
  * @param {string} orgId
+ * @param {{req?: import('express').Request | null}} [opts]
  */
-async function activeRegulations(orgId, opts = {}) {
+async function licensedRegulations(orgId, { req = null } = {}) {
     const org = orgId || 'default';
-    const state = await _orgState(org);
-    const snap = opts.req ? await _snapshot({ orgId: org, req: opts.req }) : state.snap;
-    const active = new Set();
-    // A framework entitlement alone does not grant the hub. In particular,
-    // the Enterprise tier can still include ISO after the org disabled the hub.
-    if (_lockReason(snap, HUB_CAPABILITY) !== null) return active;
-    for (const fw of frameworks.listBuiltin()) {
-        if ((fw.core || state.settings.enabled.has(fw.id)) && _lockReason(snap, fw.capability) === null) {
-            active.add(fw.regulation);
-        }
-    }
-    if (_lockReason(snap, CUSTOM_CAPABILITY) === null) active.add(frameworks.CUSTOM_REGULATION);
-    return active;
+    const { snap: orgSnap } = await _orgState(org);
+    const viewer = req ? await _snapshot({ orgId: org, req }) : orgSnap;
+    return _licensed(orgSnap, viewer);
 }
+
+function _licensed(orgSnap, viewer) {
+    const licensed = new Set();
+    const allowed = capId => !_lockReason(orgSnap, capId) && !_lockReason(viewer, capId);
+    if (!allowed(HUB_CAPABILITY)) return licensed;
+    for (const fw of frameworks.listBuiltin()) {
+        if (allowed(fw.capability)) licensed.add(fw.regulation);
+    }
+    if (allowed(CUSTOM_CAPABILITY)) licensed.add(frameworks.CUSTOM_REGULATION);
+    return licensed;
+}
+
+/**
+ * @param {string} orgId
+ * @param {{req?: import('express').Request | null}} [opts]
+ * @returns {Promise<import('./selection').Selection>}
+ */
+async function activeRegulations(orgId, { req = null } = {}) {
+    return (await resolveScope(orgId, { req })).active;
+}
+
+/**
+ * Read one consistent operational scope and the caller's independent
+ * licensed register access for aggregate views.
+ * @param {string} orgId
+ * @param {{req?: import('express').Request | null}} [opts]
+ */
+async function resolveScope(orgId, { req = null } = {}) {
+    const org = orgId || 'default';
+    const [state, controls] = await Promise.all([_orgState(org), complianceStore.getControls(org)]);
+    const viewer = req ? await _snapshot({ orgId: org, req }) : state.snap;
+    const licensed = _licensed(state.snap, viewer);
+    const entries = frameworks.listBuiltin().map(fw => _entry(fw, state.settings, viewer, controls, state.snap));
+    /** @type {import('./selection').Selection} */
+    const active = new Set();
+    if (controls.enabled) {
+        for (const fw of entries) {
+            if (fw.active && licensed.has(fw.regulation)) active.add(fw.regulation);
+        }
+        if (controls.choices.custom !== false && licensed.has(frameworks.CUSTOM_REGULATION)) active.add(frameworks.CUSTOM_REGULATION);
+    }
+    Object.defineProperties(active, {
+        scopeRevision: { value: controls.scope_revision },
+        scopeChangedAt: { value: controls.scope_changed_at },
+    });
+    return { frameworks: entries, active, licensed };
+}
+
+async function requireHubAccess(orgId, req) {
+    const [orgSnap, viewer] = await Promise.all([
+        _snapshot({ orgId: orgId === 'default' ? null : orgId, req: null }),
+        _snapshot({ orgId, req, fresh: true }),
+    ]);
+    const hubLock = _lockReason(orgSnap, HUB_CAPABILITY) || _lockReason(viewer, HUB_CAPABILITY);
+    if (hubLock) throw new FrameworkLockedError('compliance', hubLock, _lock(orgSnap, HUB_CAPABILITY, hubLock));
+    return { orgSnap, viewer };
+}
+
+async function controlsContext(orgId, req) {
+    const access = await requireHubAccess(orgId, req);
+    return { settings: await _settings(orgId), ...access };
+}
+
+const { getControls, updateControls } = createFrameworkControls({
+    complianceStore,
+    loadContext: controlsContext,
+    projectEntries: (controls, { settings, orgSnap, viewer }) =>
+        CONTROL_FRAMEWORKS.map(fw => _entry(fw, settings, viewer, controls, orgSnap)),
+    afterUpdate: (orgId, actorId, applied) => {
+        invalidate(orgId);
+        _bestEffortCountsInvalidate(orgId);
+        require('../core/entitlements/chatMonitoringFlag').invalidate(orgId);
+        for (const [id, on] of Object.entries(applied || {})) {
+            _emit(on ? POLICY_EVENTS.FRAMEWORK_ENABLED : POLICY_EVENTS.FRAMEWORK_DISABLED, {
+                orgId, frameworkId: id, regulation: frameworks.regulationOf(id), actorId, at: new Date().toISOString(),
+            });
+        }
+    },
+});
 
 function _emit(name, payload) {
     try {
@@ -336,22 +338,8 @@ async function setEnabled(orgId, id, on, actorId = null, { req = null } = {}) {
         if (!on) throw new FrameworkCoreError(id);
         return (await resolve(org, { req })).find(e => e.id === id);
     }
-    const current = (await resolve(org, { req })).find(e => e.id === id);
-    if (on && current.locked) throw new FrameworkLockedError(id, /** @type {'ceiling'|'not_granted'} */ (current.locked), current.lock);
-
-    const { enabled } = await _settings(org); // fresh read — never write from a memo
-    const next = new Set(enabled);
-    if (on) next.add(id); else next.delete(id);
-    const changed = on ? !enabled.has(id) : enabled.has(id);
-    await complianceStore.saveSettings(org, { enabled_frameworks: [...next] });
-    invalidate(org);
-    _bestEffortCountsInvalidate(org);
-    if (changed) {
-        _emit(on ? POLICY_EVENTS.FRAMEWORK_ENABLED : POLICY_EVENTS.FRAMEWORK_DISABLED, {
-            orgId: org, frameworkId: id, regulation: fw.regulation, actorId, at: new Date().toISOString(),
-        });
-    }
-    return (await resolve(org, { req })).find(e => e.id === id);
+    const response = await updateControls(org, req, { frameworks: { [id]: on } }, actorId, { legacy: true });
+    return response.frameworks.find(e => e.id === id);
 }
 
 /**
@@ -364,6 +352,8 @@ async function setRelevance(orgId, id, relevance, actorId = null, note = null, {
     const fw = frameworks.byId(id);
     if (!fw) throw new UnknownFrameworkError(id);
     if (!RELEVANCE_VALUES.includes(relevance)) throw new InvalidRelevanceError(relevance);
+    const entry = (await resolve(org, { req })).find(item => item.id === id);
+    if (entry?.locked && entry.lock) throw new FrameworkLockedError(id, entry.locked, entry.lock);
 
     const { relevance: existing } = await _settings(org);
     const at = new Date().toISOString();
@@ -382,6 +372,10 @@ async function setRelevance(orgId, id, relevance, actorId = null, note = null, {
 
 module.exports = {
     resolve,
+    resolveScope,
+    getControls,
+    updateControls,
+    licensedRegulations,
     isHubActive,
     activeRegulations,
     customUnlocked,
@@ -390,7 +384,7 @@ module.exports = {
     invalidate,
     POLICY_EVENTS,
     RELEVANCE_VALUES,
-    MEMO_TTL_MS,
+    requireHubAccess,
     UnknownFrameworkError,
     FrameworkCoreError,
     FrameworkLockedError,

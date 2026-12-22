@@ -49,7 +49,7 @@ const { requireAuth } = require('../../auth/permissions');
 const { validate } = require('../../core/http/validate');
 // The chat engine's bag: typed, not closed (see routes/ai/directChat/turnSchema.js).
 const { WebpageTurnBody } = require('./directChat/turnSchema');
-const { fallback, bestEffort, ignoreGone } = require('../../utils/bestEffort');
+const { bestEffort, ignoreGone } = require('../../utils/bestEffort');
 const { sessionUser } = require('../../core/http/sessionUser');
 
 router.post('/chat/webpage/stream', requireAuth, validate({ body: WebpageTurnBody }), async (req, res) => {
@@ -150,10 +150,10 @@ router.post('/chat/webpage/stream', requireAuth, validate({ body: WebpageTurnBod
         // The turn's Privacy Shield: attachment scanning below, and the tool
         // block lists on the injected passages and in the tool loop.
         const { resolveShieldFor: _resolveShieldFor } = require('../../core/privacy/orgShield');
-        const _psShield = await _resolveShieldFor({ orgId: userOrgForTiers, userId }).catch((e) => fallback('routes/ai/webpageChat:anon', e, null));
+        const _psShield = await _resolveShieldFor({ orgId: userOrgForTiers, userId });
         const toolPiiGate = require('../../core/privacy/toolPiiGate');
         const shieldGate = toolPiiGate.toolLoopGate({
-            shield: _psShield, tag: 'WebpageChat',
+            shield: () => _resolveShieldFor({ orgId: userOrgForTiers, userId }), tag: 'WebpageChat',
             audit: (fields) => require('../../stores/guardrailEventStore').logGuardrailEvent({
                 organization_id: userOrgForTiers || null, user_id: userId, conversation_id: webpageId || null,
                 ...fields, source: 'webpage_chat', model: modelId || null,

@@ -11,15 +11,29 @@ const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert');
 const { installResolveStub } = require('../testUtils/stubRequire');
 
-// Short memo so the expiry case runs quickly; read once at module load.
-process.env.COMPLIANCE_POLICY_MEMO_MS = '60';
-
 // ── doubles ──────────────────────────────────────────────────────────────
 
 // Per-org settings row, as complianceStore.getSettings returns it.
 const settingsByOrg = new Map();
 const saved = [];
+const controlsByOrg = new Map();
+const defaultControls = { enabled: true, choices: {}, draft_choices: {}, revision: '', scope_revision: null, scope_changed_at: null };
 const fakeStore = {
+    getControls: async (orgId) => controlsByOrg.get(orgId) || defaultControls,
+    updateControls: async (orgId, actor, decide) => {
+        const previous = await fakeStore.getControls(orgId);
+        const change = decide(previous);
+        if (!change) return previous;
+        const revision = String(saved.length + 1);
+        const next = {
+            enabled: change.enabled, choices: change.choices, draft_choices: change.draftChoices, revision,
+            scope_revision: change.scopeChanged ? revision : previous.scope_revision,
+            scope_changed_at: change.scopeChanged ? new Date() : previous.scope_changed_at,
+        };
+        controlsByOrg.set(orgId, next);
+        saved.push({ orgId, actor, change });
+        return next;
+    },
     getSettings: async (orgId) => settingsByOrg.get(orgId) || null,
     saveSettings: async (orgId, patch) => {
         saved.push({ orgId, patch });
@@ -31,17 +45,18 @@ const fakeStore = {
 // Licence state: which capability ids are effective, which are merely in the
 // plan ceiling, and which the registry knows at all.
 const lic = { known: new Set(), effective: new Set(), ceiling: new Set(), tier: 'enterprise', degraded: false, resolves: 0 };
+const grantsByOrg = new Map();
 const fakeEnt = {
     registry: {
         getCapability: (id) => (lic.known.has(id) ? { id, kind: 'core', licenseFeature: id } : null),
     },
     snapshotHas: (snap, id) => snap._sets.effective.core.has(id),
-    resolveEntitlements: async () => {
+    resolveEntitlements: async ({ orgId }) => {
         lic.resolves++;
         return {
             tier: lic.tier,
             degraded: lic.degraded,
-            _sets: { ceiling: { core: new Set(lic.ceiling) }, effective: { core: new Set(lic.effective) } },
+            _sets: { ceiling: { core: new Set(lic.ceiling) }, effective: { core: new Set(grantsByOrg.get(orgId) ?? lic.effective) } },
             ceiling: { core: [...lic.ceiling] },
         };
     },
@@ -54,6 +69,8 @@ const restore = installResolveStub({
     '../stores/complianceStore': fakeStore,
     '../core/entitlements/entitlements': fakeEnt,
     './events': fakeEvents,
+    './calendar': { invalidate() {} },
+    '../core/entitlements/chatMonitoringFlag': { invalidate() {} },
     // requireCapability's tier lookup — keep the 403 body's `required` stable.
     '../license/middleware': { findRequiredTierForFeature: () => 'enterprise' },
 });
@@ -65,6 +82,8 @@ const ALL_CAPS = frameworks.listBuiltin().map(f => f.capability).concat('complia
 
 beforeEach(() => {
     settingsByOrg.clear();
+    grantsByOrg.clear();
+    controlsByOrg.clear();
     saved.length = 0;
     emitted.length = 0;
     lic.known = new Set(ALL_CAPS);
@@ -175,51 +194,35 @@ test('activeRegulations: an enabled framework that lost its licence drops out', 
     assert.ok(!(await policy.activeRegulations('o1')).has('NIS2'));
 });
 
-// ── memo ─────────────────────────────────────────────────────────────────
-
-test('memo: one licence resolution per org within the TTL; invalidate(orgId) and expiry re-read', async () => {
-    await policy.resolve('o1');
-    await policy.resolve('o1');
-    await policy.activeRegulations('o1');
-    assert.strictEqual(lic.resolves, 1, 'memoised per org');
-
-    await policy.resolve('o2');
-    assert.strictEqual(lic.resolves, 2, 'a different org is its own entry');
-
-    policy.invalidate('o1');
-    await policy.resolve('o1');
-    assert.strictEqual(lic.resolves, 3, 'invalidate(orgId) drops that org only');
-    await policy.resolve('o2');
-    assert.strictEqual(lic.resolves, 3);
-
-    await new Promise(r => setTimeout(r, policy.MEMO_TTL_MS + 20));
-    await policy.resolve('o2');
-    assert.strictEqual(lic.resolves, 4, 'expired after MEMO_TTL_MS');
+test('the next job sees a licence change even without local invalidation', async () => {
+    assert.equal(await policy.isHubActive('o1'), true);
+    lic.effective.delete('compliance_hub_gdpr');
+    assert.equal(await policy.isHubActive('o1'), false);
+    assert.deepEqual([...(await policy.activeRegulations('o1'))], []);
+    lic.effective.add('compliance_hub_gdpr');
+    assert.equal(await policy.isHubActive('o1'), true);
 });
 
-test('memo: settings changes are visible after invalidate, stale within the TTL', async () => {
+test('settings from another process are visible without local invalidation', async () => {
     assert.strictEqual(byId(await policy.resolve('o1'), 'nis2').enabled, false);
     settingsByOrg.set('o1', { enabled_frameworks: ['nis2'] });
-    assert.strictEqual(byId(await policy.resolve('o1'), 'nis2').enabled, false, 'memo still serves the old row');
-    policy.invalidate('o1');
     assert.strictEqual(byId(await policy.resolve('o1'), 'nis2').enabled, true);
 });
 
-test('resolve with req resolves the licence for the caller but memoises the org settings', async () => {
+test('each request verifies both the organisation and the caller', async () => {
     const req = { session: { user: { id: 'u1' } } };
     await policy.resolve('o1', { req });
     await policy.resolve('o1', { req });
-    // org-level snapshot once (memo) + one per request-scoped call
-    assert.strictEqual(lic.resolves, 3);
+    assert.strictEqual(lic.resolves, 4);
 });
 
 // ── setEnabled ───────────────────────────────────────────────────────────
 
-test('setEnabled: enabling an unlocked framework persists enabled_frameworks, busts the memo and emits', async () => {
+test('setEnabled: enabling an unlocked framework persists the selected framework, busts the memo and emits', async () => {
     const entry = await policy.setEnabled('o1', 'nis2', true, 'admin-1');
     assert.strictEqual(entry.id, 'nis2');
     assert.strictEqual(entry.enabled, true);
-    assert.deepStrictEqual(saved, [{ orgId: 'o1', patch: { enabled_frameworks: ['nis2'] } }]);
+    assert.deepStrictEqual(saved[0].change.choices, { nis2: true });
     assert.strictEqual(emitted.length, 1);
     assert.strictEqual(emitted[0].name, policy.POLICY_EVENTS.FRAMEWORK_ENABLED);
     assert.strictEqual(emitted[0].payload.orgId, 'o1');
@@ -230,11 +233,12 @@ test('setEnabled: enabling an unlocked framework persists enabled_frameworks, bu
     assert.ok((await policy.activeRegulations('o1')).has('NIS2'));
 });
 
-test('setEnabled: disabling persists and emits; a no-op change writes but does not emit', async () => {
+test('setEnabled: disabling persists and emits; a no-op does not write or emit', async () => {
     settingsByOrg.set('o1', { enabled_frameworks: ['nis2', 'cra'] });
     const entry = await policy.setEnabled('o1', 'nis2', false, 'admin-1');
     assert.strictEqual(entry.enabled, false);
-    assert.deepStrictEqual(saved.at(-1).patch, { enabled_frameworks: ['cra'] });
+    assert.deepStrictEqual(saved.at(-1).change.choices, { nis2: false });
+    assert.equal(byId(await policy.resolve('o1'), 'cra').enabled, true);
     assert.strictEqual(emitted.at(-1).name, policy.POLICY_EVENTS.FRAMEWORK_DISABLED);
 
     emitted.length = 0;
@@ -278,7 +282,7 @@ test('setEnabled: disabling a locked framework is allowed (an org may switch off
     settingsByOrg.set('o1', { enabled_frameworks: ['dora'] });
     const entry = await policy.setEnabled('o1', 'dora', false, 'a');
     assert.strictEqual(entry.enabled, false);
-    assert.deepStrictEqual(saved.at(-1).patch, { enabled_frameworks: [] });
+    assert.deepStrictEqual(saved.at(-1).change.choices, { dora: false });
 });
 
 test('setEnabled: unknown framework id → UnknownFrameworkError (custom ids are not toggled here)', async () => {
@@ -289,6 +293,9 @@ test('setEnabled: unknown framework id → UnknownFrameworkError (custom ids are
 // ── setRelevance ─────────────────────────────────────────────────────────
 
 test('setRelevance: roundtrip through the settings row with who/when/why', async () => {
+    lic.effective.add('compliance_hub_dora');
+    lic.effective.add('compliance_hub_machinery');
+    controlsByOrg.set('o1', { ...defaultControls, enabled: false });
     const entry = await policy.setRelevance('o1', 'dora', 'not_relevant', 'admin-1', 'No financial customers');
     assert.strictEqual(entry.relevance, 'not_relevant');
     const row = settingsByOrg.get('o1').framework_relevance;
@@ -311,6 +318,26 @@ test('setRelevance: roundtrip through the settings row with who/when/why', async
     assert.strictEqual(row2.meta.machinery.set_by, 'admin-2');
 });
 
+test('setRelevance: a locked framework cannot acquire a relevance attestation', async () => {
+    await assert.rejects(() => policy.setRelevance('o1', 'cra', 'relevant', 'a'), e => e.status === 403 && e.reason === 'not_granted');
+    assert.equal(saved.length, 0);
+    assert.equal(emitted.length, 0);
+});
+
+test('controls identify only the licensed host policy organisation, even while checks are paused', async t => {
+    const before = process.env.SECURITY_TXT_POLICY_ORG_ID;
+    process.env.SECURITY_TXT_POLICY_ORG_ID = 'o1';
+    t.after(() => {
+        if (before === undefined) delete process.env.SECURITY_TXT_POLICY_ORG_ID;
+        else process.env.SECURITY_TXT_POLICY_ORG_ID = before;
+    });
+    controlsByOrg.set('o1', { ...defaultControls, enabled: false });
+    assert.equal((await policy.getControls('o1', null, true)).canPublishSecurityTxt, false);
+    lic.effective.add('compliance_hub_cra');
+    assert.equal((await policy.getControls('o1', null, true)).canPublishSecurityTxt, true);
+    assert.equal((await policy.getControls('o2', null, true)).canPublishSecurityTxt, false);
+});
+
 test('setRelevance: rejects an unknown value or framework', async () => {
     await assert.rejects(() => policy.setRelevance('o1', 'dora', 'maybe', 'a'), (e) => e instanceof policy.InvalidRelevanceError && e.status === 400);
     await assert.rejects(() => policy.setRelevance('o1', 'nope', 'relevant', 'a'), policy.UnknownFrameworkError);
@@ -318,11 +345,13 @@ test('setRelevance: rejects an unknown value or framework', async () => {
 });
 
 test('the hub is required even if ISO, AI Act and custom capabilities are still granted', async () => {
-    lic.effective.delete('compliance_hub_gdpr');
-    lic.effective.add('compliance_hub_custom');
+    const remaining = new Set(lic.effective);
+    remaining.delete('compliance_hub_gdpr');
+    remaining.add('compliance_hub_custom');
+    grantsByOrg.set('org-off', remaining);
     assert.strictEqual(await policy.isHubActive('org-off'), false);
     assert.deepStrictEqual([...await policy.activeRegulations('org-off')], []);
-    lic.effective.add('compliance_hub_gdpr');
+    assert.ok((await policy.resolve('org-off')).every(fw => !fw.active));
     assert.strictEqual(await policy.isHubActive('org-on'), true);
     assert.strictEqual(await policy.isHubActive('org-off'), false);
 });
@@ -335,4 +364,39 @@ test('concurrent events share one pending resolution per org and retry after an 
     lic.degraded = false;
     await Promise.all([policy.isHubActive('o1'), policy.activeRegulations('o1'), policy.resolve('o1')]);
     assert.strictEqual(lic.resolves, 2);
+});
+
+test('controls reject replay and a changed entitlement snapshot without unpausing', async () => {
+    const initial = await policy.getControls('o1', null, true);
+    const paused = await policy.updateControls('o1', null, { revision: initial.revision, enabled: false }, 'admin');
+    assert.equal(paused.enabled, false);
+    assert.equal(await policy.isHubActive('o1'), false);
+    assert.deepStrictEqual([...await policy.activeRegulations('o1')], []);
+    assert.ok((await policy.licensedRegulations('o1')).has('GDPR'));
+    const draft = await policy.updateControls('o1', null, {
+        revision: paused.revision, enabled: false, frameworks: { gdpr: false, nis2: true },
+    }, 'admin');
+    assert.equal(draft.enabled, false);
+    assert.equal(byId(draft.frameworks, 'nis2').enabled, true);
+    assert.equal(byId(draft.frameworks, 'nis2').active, false);
+    assert.equal(draft.scopeChangedAt, paused.scopeChangedAt);
+    await assert.rejects(() => policy.updateControls('o1', null, {
+        revision: paused.revision, enabled: true,
+    }, 'admin'), { status: 409 });
+
+    lic.effective.delete('compliance_hub_nis2');
+    await assert.rejects(() => policy.updateControls('o1', null, {
+        revision: draft.revision, enabled: true,
+    }, 'admin'), { status: 409 });
+    const expired = await policy.getControls('o1', null, true);
+    const resumed = await policy.updateControls('o1', null, { revision: expired.revision, enabled: true }, 'admin');
+    assert.equal(resumed.enabled, true);
+    assert.equal(byId(resumed.frameworks, 'nis2').enabled, false);
+    assert.equal(byId(resumed.frameworks, 'gdpr').enabled, false);
+    assert.equal(byId(resumed.frameworks, 'aia').active, true);
+    lic.effective.add('compliance_hub_nis2');
+    const regained = await policy.getControls('o1', null, true);
+    assert.equal(byId(regained.frameworks, 'nis2').draftEnabled, true);
+    assert.equal(byId(regained.frameworks, 'nis2').active, false);
+    assert.equal((await policy.getControls('o2', null, true)).enabled, true);
 });

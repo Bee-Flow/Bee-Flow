@@ -23,6 +23,8 @@
  * Run: node --test routes/orgCustomData.test.js
  */
 
+delete process.env.REDIS_URL;
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -42,6 +44,7 @@ const quiet = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}
 function makeDeps(over = {}) {
     const calls = { chat: [], usage: [], pii: [], limiters: [], licence: [] };
     const deps = {
+        homeAdmin: async (req, orgId) => req.session.user.id === 'admin' && orgId === 'orgA' ? orgId : null,
         _calls: calls,
         requireAuth: (req, res, next) => (req.session?.isAuthenticated ? next() : res.status(401).json({ error: 'Not authenticated' })),
         isOrgAdmin: async (req, orgId) => req.session.user.id === 'admin' && ['orgA', 'orgC', 'orgL'].includes(orgId),
@@ -162,18 +165,19 @@ test('an org without custom_data_types is 403 feature_locked, resolved for the T
     assert.equal(deps._calls.chat.length, 0);
 });
 
-test('a disabled policy hides all four editors before any plan, detector or model request', async () => {
+test('a disabled policy admits a licensed home admin to preview with scans held', async () => {
     await start(makeDeps({ configStore: { getConfig: async () => ({ enabled: false }) } }));
-    for (const path of ['/assist/preview', '/assist', '/test', '/tune']) {
-        const body = path.startsWith('/assist')
-            ? { type: TYPE, examples: EXAMPLES, expectLookalikes: [] }
-            : { type: { ...TYPE, tokenKey: 'n', pattern: { source: 'KL-\\d{5}' } }, sentences: [{ id: 'a', text: 'x' }] };
-        const r = await post(path, body);
-        assert.equal(r.status, 404, path);
-    }
-    assert.equal(deps._calls.licence.length, 0);
-    assert.equal(deps._calls.pii.length, 0);
+    const previewBody = { type: TYPE, examples: EXAMPLES };
+    assert.equal((await post('/assist/preview', previewBody)).status, 200);
+    assert.equal((await post('/assist/preview', previewBody, { org: 'orgL' })).status, 404);
+    for (const [path, body] of [
+        ['/assist', { ...previewBody, expectLookalikes: [] }],
+        ['/test', { type: WORDS_TYPE, sentences: [{ id: 's1', text: 'Example sentence.' }] }],
+        ['/tune', { type: WORDS_TYPE, sentences: [{ id: 's1', text: 'Example sentence.' }], examples: [] }],
+    ]) assert.equal((await post(path, body)).status, 404, path);
+    assert.equal(deps._calls.licence.length, 1, 'only a home admin reached the licence check');
     assert.equal(deps._calls.chat.length, 0);
+    assert.equal(deps._calls.pii.length, 0);
 });
 
 test('every route has a named per-user limiter', async () => {

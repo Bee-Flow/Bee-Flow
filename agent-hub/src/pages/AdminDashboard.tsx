@@ -8,7 +8,7 @@ import type { AdminScope as AdminScopeKind, AdminTab } from '../components/admin
 import AdminMenu from '@/components/admin/dashboard/AdminMenu';
 import AdminOverview from '@/components/admin/dashboard/AdminOverview';
 import AdminScope from '@/components/admin/dashboard/AdminScope';
-import { AdminPageChromeProvider } from '@/components/admin/dashboard/adminPageChrome';
+import { AdminPageChromeProvider, isPolicyTab } from '@/components/admin/dashboard/adminPageChrome';
 import { scopeBarView, type ScopeBarView } from '@/components/admin/dashboard/scopeBarView';
 import { AdminOrgProvider, useAdminOrg, type AdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 import { useAdminMenu } from '@/components/admin/dashboard/useAdminMenu';
@@ -88,6 +88,7 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     }
 
     const activeDef = ADMIN_TABS.find(tab => tab.id === activeTab);
+    const policy = isPolicyTab(menu.activeRow);
     const barView = isTabAllowed ? barViewFor(activeDef, scopeOverride, user, orgChoice, [path.seg2, path.seg3]) : null;
 
     return (
@@ -106,16 +107,17 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
                     />
                 )}
             </AdminMenuPortal>
-            <div className="relative h-full min-h-0 bg-[var(--ui-bg-surface)]" data-testid="admin-dashboard">
+            <div className="relative h-full min-h-0 bg-[var(--ui-bg-surface)]" data-testid="admin-dashboard"
+                data-policy-org={policyOrgMarker(policy, barView)}>
                 {menu.overview
                     ? <div className="absolute inset-0"><AdminOverview sides={menu.sides} isPlatformAdmin={isSuperAdmin} onSelect={go} /></div>
                     : (
-                        <AdminPageChromeProvider value={{ tabs: menu.tabs, activeTab: menu.activeRow, onSelectTab: go, home: barView ? <AdminScope view={barView} choice={orgChoice} /> : undefined }}>
+                        <AdminPageChromeProvider value={{ tabs: menu.tabs, activeTab: menu.activeRow, onSelectTab: go, home: barView ? <AdminScope view={barView} choice={orgChoice} fullName={policy} /> : undefined }}>
                             {isTabAllowed
                                 ? (
                                     <AdminOrgGate choice={orgChoice}>
                                         <AdminScopeOverrideProvider value={setScopeOverride}>
-                                            <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
+                                            <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} adminPath={path} title={menu.heading.title} description={policy ? undefined : menu.heading.description} />
                                         </AdminScopeOverrideProvider>
                                     </AdminOrgGate>
                                 )
@@ -128,6 +130,11 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
 };
 
 export default AdminDashboard;
+
+/** Hide the repeated organisation inside a policy editor only when the header names it. */
+function policyOrgMarker(policy: boolean, view: ScopeBarView | null) {
+    return policy && view?.kind === 'org' && view.name ? '' : undefined;
+}
 
 /** Does the viewer have an organisation of their own? */
 function hasHomeOrg(user: AdminCurrentUser | null): boolean {

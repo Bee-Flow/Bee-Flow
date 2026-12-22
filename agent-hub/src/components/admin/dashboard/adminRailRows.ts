@@ -17,8 +17,8 @@ import { openOrgSection, visibleOrgSections, type OrgFactsUser, type OrgHubSecti
 import { useOrgSectionFacts } from '@/components/admin/organisation/useOrgSectionFacts';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { useEntitlements } from '@/components/licensing/EntitlementsContext';
-import { homeShieldEnabled } from '@/components/licensing/privacyCompliance';
-import { isHomeOrgAdmin } from '@/utils/adminAccess';
+import { canManageHomeShield } from '@/components/licensing/privacyCompliance';
+import { homeOrgIdOf, isHomeOrgAdmin } from '@/utils/adminAccess';
 import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef, AdminRailRowView, AdminRailSectionView } from './adminRailRowDef';
 import { ADMIN_TABS, buildAdminRailSections, type AdminTab } from './adminTabs';
 import type { AdminOrgChoice } from './useAdminOrg';
@@ -244,12 +244,12 @@ export function useAdminRail({ user, choice, tabs, isPlatformAdmin, t }: AdminRa
     const { hasTier } = useSteadyLicenceTier();
     const hasNextcloudInstances = useHasNextcloudInstances(isPlatformAdmin && tabs.some(tab => tab.id === 'nextcloud-instances'));
     const entitlements = useEntitlements();
-    const shieldOn = homeShieldEnabled(entitlements, user);
+    const canEditShield = canManageHomeShield(entitlements, user);
     // Compliance is home-scoped. The operator's shield editor targets the
     // explicit selection and may also be used for first-time provisioning.
-    const sameOrganisation = shieldOn && (!isPlatformAdmin || choice.orgId === entitlements.privacyShieldOrgId);
+    const sameOrganisation = canEditShield && (!isPlatformAdmin || choice.orgId === homeOrgIdOf(user));
     const viewer: RailGateViewer = {
-        homeShieldEnabled: shieldOn,
+        canManageHomeShield: canEditShield,
         isPlatformAdmin,
         isHomeOrgAdmin: isHomeOrgAdmin(user),
         hasFeature: (feature) => !!hasFeature(feature),

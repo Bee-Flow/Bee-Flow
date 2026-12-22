@@ -172,6 +172,8 @@ test('non-local chunks are kb.content_store_remote', async () => {
 // ── The copy ───────────────────────────────────────────────────────────
 
 test('applyKnowledge copies by hash from the allow-list, keeps redacted, and copies chunks without re-embedding', async () => {
+    await pg.exec('ALTER TABLE kb_chunks ADD COLUMN retrieval_context TEXT');
+    await pg.query('UPDATE kb_chunks SET retrieval_context = $1 WHERE knowledge_base_id = $2', ['Screened introduction', DEV]);
     const listing = await listCarriedDocuments(DEV, local);
     const out = await db.tx((client) => applyKnowledge(client, {
         sourceKbId: DEV, targetKbId: UAT, tenantId: 'uat-tenant', releaseDocs: listing.payload.docs,
@@ -211,6 +213,26 @@ test('applyKnowledge copies by hash from the allow-list, keeps redacted, and cop
         sourceKbId: DEV, targetKbId: UAT, tenantId: 'uat-tenant', releaseDocs: listing.payload,
     }));
     assert.deepStrictEqual(again, { copied: 0, removed: 0, unchanged: 2 });
+});
+
+test('the next embedding migration uses the screened context of each copied passage', async () => {
+    const { fillNextColumn } = require('../../core/kb/embeddingMigration')._test;
+    await pg.exec('ALTER TABLE kb_chunks ADD COLUMN embedding_next TEXT');
+    await pg.query('UPDATE kb_chunks SET embedding_next = $1 WHERE knowledge_base_id <> $2', ['done', UAT]);
+    const input = [];
+    const count = await fillNextColumn({
+        getAll: async (sql, params) => (await pg.query(sql, params)).rows,
+        embed: async texts => {
+            input.push(...texts);
+            return { vectors: texts.map(() => [1, 0]) };
+        },
+        trackCost() {},
+        // This fixture has no pgvector. Only the vector write is simulated.
+        run: async (_sql, [ids]) => pg.query("UPDATE kb_chunks SET embedding_next = 'done' WHERE id = ANY($1::bigint[])", [ids]),
+    }, 2);
+    assert.strictEqual(count, 4);
+    assert.deepStrictEqual(input.sort(), ['Handbook part 0', 'Handbook part 1', 'Prices part 0', 'Prices part 1']
+        .map(body => 'Screened introduction\n' + body));
 });
 
 test('a document whose hash left the release is deleted with its chunks', async () => {

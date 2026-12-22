@@ -38,9 +38,11 @@ const MOCKS = {
         requireAuth: (req, res, next) => (req.session?.user?.id ? next() : res.status(401).json({ error: 'Not authenticated' })),
     },
     '../../../core/aiAgent': {
+        getModelsForProvider: async (providerId) => providerId === 'fixture'
+            ? [{ id: 'm-known', serviceTiers: ['default', 'fast'] }] : [],
         getProviderForModel: async (id) => {
             if (!fx.knownModels.includes(id)) throw new Error('unknown model');
-            return { providerType: 'claude', url: '' };
+            return { providerId: 'fixture', providerType: 'claude', url: '' };
         },
     },
     '../../../core/llm/promptClassifier': { clearClassifierCache: () => {} },
@@ -280,4 +282,32 @@ test('tiers-for-user: a group that still lists standard is offered thinking', as
     fx.groups = [{ id: 'g1', allowedTiers: ['fast', 'standard'] }];
     const res = await dispatch({ method: 'GET', url: '/config/tiers-for-user' });
     assert.deepStrictEqual(Object.keys(res.body).sort(), ['fast', 'thinking']);
+});
+
+test('speed is opt-in and limited to the selected provider catalogue', async () => {
+    for (const url of ['/config/chat-models', '/config/chat-models-eu']) {
+        for (const serviceTier of ['ultrafast', 'other', 3]) {
+            const body = { fast: { modelId: 'm-known', serviceTier } };
+            assert.strictEqual((await dispatch({ method: 'POST', url, body })).statusCode, 400);
+        }
+    }
+    assert.deepStrictEqual(writes, []);
+    const fast = { modelId: 'm-known', serviceTier: 'fast', reasoningEffort: 'high' };
+    const url = '/config/chat-models';
+    assert.strictEqual((await dispatch({ method: 'POST', url, body: { fast } })).statusCode, 200);
+    fx.stored.chat_model_tiers = writes[0][1];
+    assert.deepStrictEqual((await dispatch({ method: 'GET', url })).body.fast, fast);
+});
+
+test('custom speed overrides are validated independently and kept across saves', async () => {
+    const url = '/config/custom-chat-models';
+    const tier = { id: 'custom:one', modelId: 'm-known', serviceTier: 'fast', euModelId: 'm-known', euServiceTier: 'default' };
+    const save = row => dispatch({ method: 'POST', url, body: { tiers: [row] } });
+    for (const patch of [{ euServiceTier: 'ultrafast' }, { modelId: 'missing' }, { serviceTier: 3 }]) {
+        assert.strictEqual((await save({ ...tier, ...patch })).statusCode, 400);
+    }
+    assert.deepStrictEqual(writes, []);
+    assert.strictEqual((await save(tier)).statusCode, 200);
+    assert.strictEqual(writes[0][1][0].serviceTier, 'fast');
+    assert.strictEqual(writes[0][1][0].euServiceTier, 'default');
 });

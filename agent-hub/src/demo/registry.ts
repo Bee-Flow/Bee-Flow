@@ -55,10 +55,8 @@ export const DEMO_FEATURES = {
         label: 'Privacy Shield',
         blurb: 'The organisation shield an admin actually configures: what it looks for, what it does when it finds it, what leaves your network — and a month of what it caught.',
         appPath: '/app/admin/security/guardrails',
-        // The Overview's posture heading, so the test waits for the shield
-        // document to have landed rather than for the tab strip, which
-        // renders before it.
-        expectText: 'How things stand',
+        // The summary appears once the organisation's policy has loaded.
+        expectText: 'Protection rules',
         /* The real organisation shield. This used to be a composite of the
            CONSUMER privacy panel ("for your account") and a chat — a readable
            demo of a screen no administrator is looking for. The evaluator's
@@ -75,7 +73,7 @@ export const DEMO_FEATURES = {
             // param; inside the marketing page's iframe that would write to a
             // URL it does not own. `null` switches it to local state.
             urlParam: null,
-            // The "What happened" tab — the evidence half. Opt-in per mount in
+            // Activity details. Opt-in per mount in
             // the product because its endpoints scope by session; the
             // org-settings mount is the one that offers it, and that is the
             // mount this demo is standing in for.
@@ -206,10 +204,8 @@ export const DEMO_FEATURES = {
         label: 'Compliance Center',
         blurb: 'A fictional insurance intermediary, graded against 44 checks across GDPR, the EU AI Act and ISO 27001 — with the DSR inbox, breach register, ROPA and Statement of Applicability behind the score.',
         appPath: '/app/admin/compliance',
-        // A check TITLE, not the score. The ring renders from `overview`
-        // alone, so pinning a number would pass while the 44-row check list
-        // was still missing. This string only appears once the checks have
-        // landed AND the fail/warn sort has run — it is the top open item.
+        // Wait for the first prioritised finding. Scores can render before
+        // the complete set of checks has been sorted by urgency.
         expectText: 'AI disclosure to users',
         /* ComplianceDemo, NOT ComplianceHub. The hub is a controlled
            component: it reports a section click through `onNavigate` and

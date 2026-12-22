@@ -139,7 +139,7 @@ async function dispatchAiToolCall(tc, callArgs, toolAudit, env) {
  * @returns {Promise<unknown>}
  */
 async function handleAiToolCall(tc, env) {
-    const { step, ctx, mode, policy, auditBase, shieldGate, allowedToolNames, messages } = env;
+    const { step, ctx, mode, auditBase, allowedToolNames, messages } = env;
     let args = {};
     try { args = typeof tc.function.arguments === 'string' ? JSON.parse(tc.function.arguments) : tc.function.arguments; }
     catch { args = {}; }
@@ -161,6 +161,8 @@ async function handleAiToolCall(tc, env) {
         // first-class integration_action — ai_step tool calls must not be
         // unmonitored.
         const toolAudit = { ...auditBase, step_id: `${step.id}:${tc.function.name}` };
+        const policy = await safety.resolveAutomationPolicy(ctx);
+        const shieldGate = stepShieldGate(step, mode, policy, auditBase);
         const gIn = await safety.guardToolInput(args, policy, toolAudit, mode, ctx);
         const { resolveIntegration: _resolveInteg } = require('../integrations/integrationToolMap');
         const argMeta = _resolveInteg(tc.function.name, gIn.value, { nextcloudUrl: ctx.nextcloudUrl });
@@ -169,7 +171,7 @@ async function handleAiToolCall(tc, env) {
         });
         const refusal = await shieldGate.refuse(tc.function.name, callArgs);
         if (refusal) return pushToolMessage(messages, tc, { error: refusal.modelError });
-        toolResult = await dispatchAiToolCall(tc, callArgs, toolAudit, env);
+        toolResult = await dispatchAiToolCall(tc, callArgs, toolAudit, { ...env, policy });
     } catch (e) {
         toolResult = { error: /** @type {Error} */ (e).message };
     }
@@ -177,8 +179,10 @@ async function handleAiToolCall(tc, env) {
     // args were guarded before, so a tool that returned personal
     // data handed it straight to the LLM — the one thing the shield
     // exists to prevent. Chat has done this since toolResultRedact.
+    const outputPolicy = await safety.resolveAutomationPolicy(ctx);
+    const outputGate = stepShieldGate(step, mode, outputPolicy, auditBase);
     try {
-        const gOut = await safety.guardToolOutput(toolResult, policy, { ...auditBase, step_id: `${step.id}:${tc.function.name}` }, mode, ctx);
+        const gOut = await safety.guardToolOutput(toolResult, outputPolicy, { ...auditBase, step_id: `${step.id}:${tc.function.name}` }, mode, ctx);
         toolResult = gOut.result;
     } catch (e) {
         // A `block` action on a tool result must not silently pass
@@ -191,7 +195,7 @@ async function handleAiToolCall(tc, env) {
         tool_call_id: tc.id,
         // What the model reads, with the categories this tool's
         // class forbids stripped out (BFSF-354).
-        content: await shieldGate.forModel(
+        content: await outputGate.forModel(
             typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult).slice(0, 30_000),
             tc.function.name,
         ),
@@ -290,14 +294,13 @@ async function runAiStepChat(call) {
         return { response, hitIterationCap: false, toolTally };
     }
     const { executeTool } = require('../tools/toolDispatcher');
-    const shieldGate = stepShieldGate(call.step, call.mode, call.policy, call.auditBase);
     // Names the model was actually offered this call. The model is
     // untrusted input: nothing stops a response from naming a tool
     // outside `tools` (hallucination, or a crafted prompt-injection
     // payload from step data). Dispatch must only ever run a tool the
     // catalog lookup above actually permitted for this user/org.
     const allowedToolNames = new Set(tools.map(t => t?.function?.name).filter(Boolean));
-    const env = { ...call, executeTool, shieldGate, allowedToolNames };
+    const env = { ...call, executeTool, allowedToolNames };
     let response;
     for (let iter = 0; iter < MAX_AI_STEP_TOOL_ITERATIONS; iter++) {
         response = await send(messages, { ...plain, tools, toolChoice: 'auto' });
@@ -329,5 +332,5 @@ module.exports = { runAiStepChat, MAX_AI_STEP_TOOL_ITERATIONS, dispatchAiToolCal
  *   answerTool?: { type: string, function: { name: string, description?: string, parameters: object } }|null,
  *   llmClient?: { chatForcedTool: (modelId: string, messages: unknown[], toolDef: unknown, options?: any) => Promise<any> } }} AiStepChatCall
  * @typedef {AiStepChatCall & { executeTool: typeof import('../tools/toolDispatcher').executeTool,
- *   shieldGate: ReturnType<typeof stepShieldGate>, allowedToolNames: Set<string> }} AiToolLoopEnv
+ *   allowedToolNames: Set<string> }} AiToolLoopEnv
  */

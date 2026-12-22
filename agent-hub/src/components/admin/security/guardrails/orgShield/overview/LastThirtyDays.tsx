@@ -29,7 +29,7 @@ export default function LastThirtyDays({ evidence, t, onGoTo }: Props) {
     const figures = [
         { id: 'replaced', n: evidence.replaced, cls: OUTCOME_TEXT.replaced, label: t('shield_overview.kpi_replaced', 'replaced') },
         { id: 'stopped', n: evidence.stopped, cls: OUTCOME_TEXT.stopped, label: t('shield_overview.kpi_stopped', 'stopped') },
-        { id: 'tool', n: toolGapCount(evidence), cls: OUTCOME_TEXT.tool, label: t('shield_overview.kpi_tool', 'left with a tool') },
+        { id: 'tool', n: toolGapCount(evidence), cls: OUTCOME_TEXT.tool, label: t('shield_management.overview_kpi_tool', 'detected in tool calls') },
     ];
     return (
         <section

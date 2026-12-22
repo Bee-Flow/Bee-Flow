@@ -90,7 +90,12 @@ export default function useTierConfigs(): TierConfigsState {
     const [expandedEuTier, setExpandedEuTier] = useState<string | null>(null);
 
     const update = (set: Dispatch<SetStateAction<TierConfig>>) => (tierKey: string, field: string, value: unknown) => {
-        set(prev => ({ ...prev, [tierKey]: { ...prev[tierKey], [field]: value } }));
+        set(prev => {
+            const current = prev[tierKey];
+            const next = { ...current, [field]: value };
+            if (field === 'modelId' && value !== current?.modelId) delete next.serviceTier;
+            return { ...prev, [tierKey]: next };
+        });
     };
 
     return {

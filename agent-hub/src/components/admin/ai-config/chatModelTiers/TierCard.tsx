@@ -34,9 +34,9 @@ interface TierCardProps {
 export default function TierCard(props: TierCardProps) {
     const { t } = useTranslation();
     const { tier, tierConfig, updateFn, defaults, expandedTier, setExpandedTier, chatModels, byProvider, hiddenModelIds, toggleHiddenModel } = props;
-    const hasSettings = !!defaults;
-    const isExpanded = hasSettings && expandedTier === tier.key;
     const selectedModel = chatModels.find(m => m.id === tierConfig.modelId);
+    const hasSettings = !!(defaults || selectedModel?.serviceTiers?.length || tierConfig.serviceTier);
+    const isExpanded = hasSettings && expandedTier === tier.key;
     const displayName = selectedModel ? getModelDisplayName(selectedModel) : null;
     const selectedLabel = selectedModel
         ? (displayName !== selectedModel.id ? displayName : selectedModel.id)

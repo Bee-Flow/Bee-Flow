@@ -1,3 +1,5 @@
+import { deepEqual } from '@/utils/deepEqual';
+import { changedSafeguards, readSafeguards, type SafeguardFields } from './safeguardFields';
 import type { CustomDataType, TestsDoc } from './ownData/ownDataModel';
 import { isCustomTypeId } from './ownData/ownDataModel';
 
@@ -8,7 +10,25 @@ import { isCustomTypeId } from './ownData/ownDataModel';
  * render, and so the hook stays about state and I/O.
  */
 
-type Doc = Record<string, unknown>;
+export type ShieldDoc = Record<string, unknown>;
+type Doc = ShieldDoc;
+
+export interface ShieldCapabilities {
+    pii_tokenize: boolean;
+    web_search_guard: boolean;
+    custom_data_types: boolean;
+    advanced_usage_monitoring: boolean;
+}
+
+export function capabilitiesOf(doc: Doc | null): ShieldCapabilities {
+    const data = doc?.capabilities as Partial<ShieldCapabilities> | undefined;
+    return {
+        pii_tokenize: data?.pii_tokenize === true,
+        web_search_guard: data?.web_search_guard === true,
+        custom_data_types: data?.custom_data_types === true,
+        advanced_usage_monitoring: data?.advanced_usage_monitoring === true,
+    };
+}
 
 /**
  * Per app, the kinds a tool class blocks that this app may receive anyway
@@ -58,7 +78,7 @@ export interface ShieldFields {
     piiCategories: string[];
     piiConfidenceThreshold: number;
     piiAction: string;
-    piiFailureMode: 'fail_open' | 'fail_closed';
+    safeguards: SafeguardFields;
     scanKnowledgeBases: boolean;
     showRawPayload: boolean;
 }
@@ -124,7 +144,7 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
         piiCategories: asList(data.piiDetectionCategories).filter(keep),
         piiConfidenceThreshold: typeof data.piiDetectionConfidenceThreshold === 'number' ? data.piiDetectionConfidenceThreshold : 0.7,
         piiAction: typeof data.piiDetectionAction === 'string' && data.piiDetectionAction ? data.piiDetectionAction : 'block',
-        piiFailureMode: data.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
+        safeguards: readSafeguards(data),
         // Defaults ON, like the server (core/kb/ingestPrivacy.scanEnabledFor):
         // switching Privacy Shield on did not mean "except the documents you
         // keep forever and quote to customers". `undefined` is a row saved
@@ -158,12 +178,14 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
  */
 export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
     const {
-        clamped_fields: _cf, clamped_tier: _ct, stalenessWarnings: _sw,
-        updatedAt: _ua, updatedBy: _ub,
+        clamped_fields: _cf, clamped_tier: _ct, stalenessWarnings: _sw, patternCollections: _pc,
+        updatedAt: _ua, updatedBy: _ub, capabilities: _caps,
+        revision: _rev, hasDraft: _hasDraft, draftFields: _draftFields,
         ...base
     } = doc || {};
     const payload: Doc = {
         ...base,
+        ...changedSafeguards(base, f.safeguards),
         enabled: f.enabled,
         euModeEnabled: f.euModeEnabled,
         webSearchGuardEnabled: f.webSearchGuard,
@@ -174,13 +196,10 @@ export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
         piiDetectionCategories: f.piiCategories,
         piiDetectionConfidenceThreshold: f.piiConfidenceThreshold,
         piiDetectionAction: f.piiAction,
-        piiFailureMode: f.piiFailureMode,
         privacy_scan_knowledge_bases: f.scanKnowledgeBases,
-        // SAVE-gated, not merely edit-gated. The control is hidden when the
-        // action is not `tokenize`, but the value used to be sent regardless,
-        // so an org that enabled it and then switched to Block kept a hidden
-        // transparency panel switched on for every one of its users.
-        showRawPayload: f.piiAction === 'tokenize' ? f.showRawPayload : false,
+        // A legacy full-document save has to clear an unavailable reveal
+        // setting. Managed edits leave untouched values out of the request.
+        showRawPayload: typeof _rev === 'string' || f.piiAction === 'tokenize' ? f.showRawPayload : false,
         dlpEnabled: f.dlpEnabled,
         dlpScope: f.dlpScope,
         dlpMode: f.dlpMode,
@@ -195,4 +214,38 @@ export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
     if (f.customDataTests !== null) payload.customDataTests = f.customDataTests;
     else delete payload.customDataTests;
     return payload;
+}
+
+/** A versioned edit sends only changed controls. Legacy servers need their full document. */
+export function buildShieldEdit(doc: Doc, snapshot: Doc, form: Doc, discardDraft = false): Doc {
+    if (typeof doc.revision !== 'string') return form;
+    const revision = doc.revision;
+    const patch: Doc = { enabled: form.enabled, revision };
+    if (discardDraft) return { ...patch, enabled: false, discardDraft: true };
+    const limits = capabilitiesOf(doc);
+    for (const [key, value] of Object.entries(form)) {
+        if (key !== 'toolPiiPolicy' && !deepEqual(value, snapshot[key])) patch[key] = value;
+    }
+    const tools = changedToolClasses(snapshot.toolPiiPolicy as ToolPiiPolicy, form.toolPiiPolicy as ToolPiiPolicy, limits.web_search_guard);
+    if (Object.keys(tools).length) patch.toolPiiPolicy = tools;
+    if (!limits.web_search_guard) omitWebSearchGuard(patch);
+    if (!limits.pii_tokenize && patch.piiDetectionAction === 'tokenize') delete patch.piiDetectionAction;
+    if (patch.piiDetectionAction && patch.piiDetectionAction !== 'tokenize' && snapshot.showRawPayload === true) {
+        patch.showRawPayload = false;
+    }
+    if (!limits.custom_data_types) delete patch.customDataTests;
+    return patch;
+}
+
+
+function changedToolClasses(before: ToolPiiPolicy, after: ToolPiiPolicy, canEditExternal: boolean): Partial<ToolPiiPolicy> {
+    const tools: Partial<ToolPiiPolicy> = {};
+    if (!deepEqual(before.internal, after.internal)) tools.internal = after.internal;
+    if (canEditExternal && !deepEqual(before.external, after.external)) tools.external = after.external;
+    return tools;
+}
+
+function omitWebSearchGuard(patch: Doc) {
+    delete patch.webSearchGuardEnabled;
+    delete patch.webSearchGuardPiiCategories;
 }

@@ -114,6 +114,73 @@ describe('the hub', () => {
         expect(shareServerFile).toHaveBeenCalledWith(`${C}/report.pdf`, 'compliance-report.pdf', 'application/pdf');
     });
 
+    it('keeps the settings and incident deadlines reachable while checks are paused', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak', organizationName: 'Oak and Pine' };
+        const controls = { organizationId: 'oak', revision: 'ab'.repeat(32), enabled: false, canManage: true, frameworks: [] };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceScreen />);
+        await fireEvent.press(await screen.findByTestId('compliance-manage'));
+        expect(mockRouter.push).toHaveBeenCalledWith('/org/compliance/frameworks');
+        expect(screen.queryByTestId('compliance-run')).toBeNull();
+        expect(await screen.findByText('#9 · Deletion request')).toBeTruthy();
+    });
+
+    it('never offers an ISO report on a locked plan even if an old score is present', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak' };
+        const controls = {
+            organizationId: 'oak', revision: 'ab'.repeat(32), enabled: true, canManage: true,
+            frameworks: [{ id: 'iso27001', locked: 'ceiling', enabled: false, active: false }],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceScreen />);
+        expect(await screen.findByTestId('compliance-manage')).toBeTruthy();
+        expect(screen.getByTestId('report-report')).toBeTruthy();
+        expect(screen.queryByTestId('report-soa')).toBeNull();
+        expect(screen.queryByTestId('framework-iso')).toBeNull();
+    });
+
+    it('retains ISO reports while checks are paused for an organisation with a licence', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak' };
+        const controls = {
+            organizationId: 'oak', revision: 'ab'.repeat(32), enabled: false, canManage: true,
+            frameworks: [{ id: 'iso27001', locked: null, enabled: false, active: false }],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceScreen />);
+        expect(await screen.findByTestId('report-soa')).toBeTruthy();
+        expect(screen.queryByTestId('framework-iso')).toBeNull();
+    });
+
+    it('checks a bookmarked ISO register before requesting any evidence', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak' };
+        const controls = { organizationId: 'oak', revision: 'ab'.repeat(32), enabled: true, canManage: true, frameworks: [] };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceSectionScreen section="iso_connectors" />);
+        expect(await screen.findByText('Not included in this plan')).toBeTruthy();
+        expect((api.get as jest.Mock).mock.calls.map(([url]) => url)).not.toContain(C + '/iso/connectors');
+    });
+
+    it('can pause GDPR without activating the paused module and respects licensed locks', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak', organizationName: 'Oak and Pine' };
+        const revision = 'ab'.repeat(32);
+        const controls = {
+            organizationId: 'oak', revision, enabled: false, canManage: true,
+            frameworks: [
+                { id: 'gdpr', locked: null, active: false, enabled: true },
+                { id: 'nis2', locked: 'ceiling', active: false, enabled: false },
+            ],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        (api.put as jest.Mock).mockResolvedValueOnce({ ...controls, revision: 'cd'.repeat(32) });
+        await render(<ComplianceSectionScreen section="frameworks" />);
+        await fireEvent.press(await screen.findByTestId('framework-toggle-nis2'));
+        expect(screen.queryByText('Save draft')).toBeNull();
+        await fireEvent.press(screen.getByTestId('framework-toggle-gdpr'));
+        await fireEvent.press(await screen.findByText('Save draft'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith(C + '/controls', { enabled: false, revision, frameworks: { gdpr: false } }));
+        expect(api.post).not.toHaveBeenCalled();
+    });
+
     it('runs every check on demand', async () => {
         await render(<ComplianceScreen />);
         expect(await screen.findByText('Run checks now')).toBeTruthy();
@@ -258,10 +325,67 @@ describe('a framework and the pages of their own', () => {
         await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${C}/checks/GDPR-Art30/auto-fix`, {}));
     });
 
+    it('names the specific chat and sends only the reviewed subject when changing replies', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak', organizationName: 'Oak and Pine' };
+        const controls = { organizationId: 'oak', revision: 'ab'.repeat(32), enabled: true, canManage: true,
+            frameworks: [{ id: 'gdpr', locked: null, active: true, enabled: true }],
+        };
+        const check = {
+            check_id: 'GDPR-Art35-project-ai-participation', regulation: 'GDPR', status: 'fail',
+            scope_id: 'project_chat:9', evidence: { subject_label: 'Weekly design review' }, autoFixId: 'project_ai_mode_mention',
+        };
+        const data = { ...ANSWERS, [C + '/controls']: controls, [C + '/checks']: [check] };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(data[path]));
+        await render(<ComplianceRecordScreen section="gdpr" id={check.check_id + '~' + check.scope_id} />);
+        await fireEvent.press(await screen.findByTestId('check-autofix'));
+        expect(await screen.findByText(/Weekly design review/)).toBeTruthy();
+        expect(api.post).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getAllByText('Switch to mentions only').at(-1)!);
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith(C + '/checks/' + check.check_id + '/auto-fix', { subjectId: check.scope_id }));
+    });
+
     it('enables a framework', async () => {
         await render(<ComplianceSectionScreen section="frameworks" />);
         await fireEvent.press(await screen.findByTestId('framework-toggle-nis2'));
         await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${C}/frameworks/nis2/enable`, {}));
+    });
+
+    it('expands only licensed framework settings and explains the shared host restriction', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak' };
+        const controls = {
+            organizationId: 'oak', revision: 'ab'.repeat(32), enabled: false, canManage: true, canPublishSecurityTxt: false,
+            frameworks: [
+                { id: 'cra', locked: null, active: false, enabled: false },
+                { id: 'aia', locked: 'ceiling', active: false, enabled: false },
+                { id: 'gdpr', locked: 'not_granted', active: false, enabled: false },
+            ],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceSectionScreen section="settings" />);
+        await fireEvent.press(await screen.findByTestId('settings-show-off'));
+        expect(await screen.findByTestId('setting-psirt_contact_email')).toBeTruthy();
+        expect(screen.getByText(/Only the organisation designated to manage this host/)).toBeTruthy();
+        expect(screen.queryByTestId('setting-security_txt_policy_enabled')).toBeNull();
+        expect(screen.queryByTestId('setting-legal_bases-contract')).toBeNull();
+        expect(screen.queryByTestId('setting-ai_content_marking_enabled')).toBeNull();
+    });
+
+    it('reviews the exact retention period before an organisation administrator can start deletion', async () => {
+        mockGate = { ...OPEN, organizationId: 'oak', organizationName: 'Oak and Pine' };
+        const controls = { organizationId: 'oak', revision: 'ab'.repeat(32), enabled: false, canManage: true, frameworks: [] };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === C + '/controls' ? controls : ANSWERS[path]));
+        await render(<ComplianceSectionScreen section="settings" />);
+        await fireEvent.changeText(await screen.findByTestId('setting-default_retention_days'), '90');
+        await fireEvent.press(screen.getByTestId('setting-memory_retention_enabled'));
+        await fireEvent.press(screen.getByText('Save'));
+        expect(await screen.findByText(/deleted after 90 days/)).toBeTruthy();
+        await fireEvent.press(screen.getByText('Cancel'));
+        expect(api.put).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByText('Save'));
+        await fireEvent.press(await screen.findByText('Confirm deletion policy'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith(C + '/settings', {
+            memory_retention_enabled: true, confirm_memory_retention: true, default_retention_days: 90,
+        }));
     });
 
     it('saves only the changed settings column', async () => {

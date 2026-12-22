@@ -20,6 +20,7 @@ const { createWithConfigGroup } = require('./configStoreGroup');
 const { pg, db } = pgliteDb();
 
 test.before(async () => {
+    process.env.MASTER_ENCRYPTION_KEY ??= 'config-group-fixture-encryption-key';
     await pg.exec(`CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
         INSERT INTO config (key, value) VALUES ('a', '{"n":1}')`);
 });
@@ -74,4 +75,25 @@ test('a throw rolls back and invalidates nothing', async () => {
     }), /boom/);
     assert.strictEqual(await valueOf('c'), undefined, 'the write is rolled back');
     assert.deepStrictEqual(h.written, []);
+});
+
+test('encrypted rows are committed and invalidated with their associated document', async () => {
+    const h = harness();
+    const key = 'org_fixture_shield_test_sets';
+    await h.withConfigGroup('fixture', async (io) => {
+        await io.setSecret(key, 'fixture sentence', 'fixture');
+        assert.strictEqual(await io.getSecret(key), 'fixture sentence');
+        await io.set('shield-fixture', { enabled: false });
+        assert.deepStrictEqual(h.written, []);
+    });
+    assert.doesNotMatch(await valueOf(key), /fixture sentence/);
+    assert.deepStrictEqual(h.written, [key, 'shield-fixture']);
+    await assert.rejects(() => h.withConfigGroup('fixture', async (io) => {
+        await io.setSecret(key, '');
+        await io.set('shield-fixture', { enabled: true });
+        throw new Error('injected failure');
+    }), /injected failure/);
+    assert.strictEqual(await valueOf('shield-fixture'), '{"enabled":false}');
+    assert.match(await valueOf(key), /config-v1/);
+    assert.deepStrictEqual(h.written, [key, 'shield-fixture']);
 });

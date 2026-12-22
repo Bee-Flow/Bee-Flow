@@ -68,7 +68,9 @@ const MOCKS = {
         runOne: async (...a) => { touched.push({ what: 'runOne', args: a }); },
     },
     '../../compliance/frameworkPolicy': {
-        activeRegulations: async () => new Set(['GDPR', 'CRA', 'NIS2', 'DORA']),
+        // Incident work remains available even when assessments are paused.
+        activeRegulations: async () => new Set(),
+        licensedRegulations: async () => new Set(['GDPR', 'CRA', 'NIS2', 'DORA']),
     },
     '../../compliance/events': { emit: (...a) => { touched.push({ what: 'emit', args: a }); } },
     '../../compliance/evidence/writeFailures': { onEvidenceWriteFailed: () => () => {} },
@@ -84,7 +86,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /compliance[\\/]incidents\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/](?:incidents|incidentAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }

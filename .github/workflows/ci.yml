@@ -255,6 +255,7 @@ jobs:
               - 'server/compliance/aiAct/signals.js'
               - 'server/core/aiAct/annexIii.js'
               - 'server/compliance/dsr/mask.js'
+              - 'server/compliance/frameworkControls.js'
               - 'server/config/orgRoles.json'
               - 'server/core/automationRunner/{execFlow,linearEdges}.js'
               - 'server/core/documents/documentContract.js'

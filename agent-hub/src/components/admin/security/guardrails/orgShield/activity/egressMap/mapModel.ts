@@ -54,6 +54,18 @@ export interface RawDestination {
     peer_ip?: string | null;
 }
 
+export interface RawOrigin { lat?: number | string | null; lon?: number | string | null; label?: string | null; country_code?: string | null; country_name?: string | null }
+
+/** A usable origin, or null: an unset BEEFLOW_SERVER_LOCATION draws pins without lines. */
+export function toOrigin(raw: RawOrigin | null | undefined): MapOrigin | null {
+    if (!raw) return null;
+    const lat = Number(raw.lat);
+    const lon = Number(raw.lon);
+    if (raw.lat === null || raw.lon === null || raw.lat === undefined || raw.lon === undefined) return null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { lat, lon, label: raw.label || null, country_code: raw.country_code || null, country_name: raw.country_name || null };
+}
+
 export interface MapDestination {
     host: string;
     total: number;

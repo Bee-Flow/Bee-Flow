@@ -115,7 +115,7 @@ export function LeavingCard({
             {env.hasWebSearchEnabled && <SearchRows f={f} readOnly={readOnly} licence={licence} t={t} />}
             <ToggleCard
                 title={t('admin.shield_integ_monitor', 'Check connected-app traffic for personal data')}
-                description={t('shield_checks.integ_monitor_desc', 'Every connected-app call is always logged. This also checks its content, so the reports can show what kind of data left.')}
+                description={t('shield_management.checks_integ_monitor_desc', 'Connected app calls record basic activity. Content scans can also record the data types detected in a call.')}
                 checked={f.monitorIntegrations}
                 onChange={f.setMonitorIntegrations}
                 disabled={readOnly}

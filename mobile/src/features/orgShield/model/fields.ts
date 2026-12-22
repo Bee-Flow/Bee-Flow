@@ -1,11 +1,6 @@
 /**
- * The shield document ↔ the editor's fields ↔ the PUT body. A port of the
- * web's useOrgShield.js `normaliseDoc`/`buildPayload` and orgShieldDirty.js.
- *
- * The PUT handler REBUILDS the row from the body, so a key left out comes back
- * as its default. The body is therefore the loaded document with the edited
- * fields laid over it, never an allow-list — minus the keys the GET adds and
- * the server writes itself (routes/orgPrivacyShield.js ECHOED).
+ * Normalise the policy for the editor. Older servers expect a complete
+ * document. A versioned save only sends changed settings and its revision.
  */
 
 import { PII_IDS } from './piiCatalog';
@@ -16,11 +11,16 @@ const DLP_MODES: readonly DlpMode[] = ['ask', 'auto_redact', 'block'];
 /** Response-only keys a save must not echo (routes/orgPrivacyShield.js ECHOED). */
 export const ECHOED_KEYS = [
     'stalenessWarnings',
+    'patternCollections',
     'clamped_fields',
     'clamped_tier',
     'updatedAt',
     'updatedBy',
     'implicitDefault',
+    'capabilities',
+    'draftFields',
+    'hasDraft',
+    'partialFailures',
 ] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -60,6 +60,21 @@ export function readTerm(raw: unknown, index: number): CustomTerm {
     };
 }
 
+function safeguardValues(doc: Record<string, unknown>) {
+    const scope = isRecord(doc.scope) ? doc.scope : {};
+    const failure = doc.piiFailureMode ?? doc.dlpFailureMode;
+    return {
+        scope: { userInput: scope.userInput !== false, agentOutput: scope.agentOutput !== false },
+        action: doc.action === 'redact' ? 'redact' : 'delete',
+        collectionIds: strings(doc.collectionIds),
+        piiFailureMode: failure === 'fail_open' ? 'fail_open' : 'fail_closed',
+        dlpFailureMode: doc.dlpFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
+        attachmentLargeInputPolicy: doc.attachmentLargeInputPolicy === 'fail_closed' ? 'fail_closed' : 'fail_open',
+        dlpAllowlistedHosts: strings(doc.dlpAllowlistedHosts),
+        webSearchGuardPiiCategories: strings(doc.webSearchGuardPiiCategories),
+    } as const;
+}
+
 /** The web's `normaliseDoc`: the server document → the values this editor edits. */
 export function normaliseDoc(doc: Record<string, unknown>): ShieldFields {
     const tpp = isRecord(doc.toolPiiPolicy) ? doc.toolPiiPolicy : {};
@@ -85,7 +100,7 @@ export function normaliseDoc(doc: Record<string, unknown>): ShieldFields {
         piiCategories: knownCategories(doc.piiDetectionCategories),
         piiConfidenceThreshold: typeof threshold === 'number' && Number.isFinite(threshold) ? threshold : 0.7,
         piiAction: typeof doc.piiDetectionAction === 'string' && doc.piiDetectionAction ? doc.piiDetectionAction : 'block',
-        piiFailureMode: doc.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
+        ...safeguardValues(doc),
         // Defaults ON, like core/kb/ingestPrivacy.scanEnabledFor.
         scanKnowledgeBases: doc.privacy_scan_knowledge_bases !== false,
         showRawPayload: doc.showRawPayload === true,
@@ -114,6 +129,15 @@ export function buildPayload(doc: Record<string, unknown>, f: ShieldFields): Rec
         piiDetectionConfidenceThreshold: f.piiConfidenceThreshold,
         piiDetectionAction: f.piiAction,
         piiFailureMode: f.piiFailureMode,
+        ...('revision' in doc ? {
+            dlpFailureMode: f.dlpFailureMode,
+            attachmentLargeInputPolicy: f.attachmentLargeInputPolicy,
+            dlpAllowlistedHosts: f.dlpAllowlistedHosts,
+            webSearchGuardPiiCategories: f.webSearchGuardPiiCategories,
+            collectionIds: f.collectionIds,
+            scope: f.scope,
+            action: f.action,
+        } : {}),
         privacy_scan_knowledge_bases: f.scanKnowledgeBases,
         // Save-gated: the switch is hidden unless the action is tokenize, and a
         // hidden transparency panel must not stay on after switching to Block.
@@ -156,8 +180,14 @@ export const FIELD_STAGE: Readonly<Record<string, StageId>> = {
     showRawPayload: 'processing',
     privacy_scan_knowledge_bases: 'processing',
     applyToAutomations: 'processing',
-    // Not on the web's list (it does not expose the switch); the phone does.
+    scope: 'detection',
+    collectionIds: 'detection',
+    action: 'detection',
     piiFailureMode: 'processing',
+    dlpFailureMode: 'processing',
+    attachmentLargeInputPolicy: 'processing',
+    dlpAllowlistedHosts: 'outbound',
+    webSearchGuardPiiCategories: 'outbound',
     dlpEnabled: 'outbound',
     dlpScope: 'outbound',
     dlpMode: 'outbound',

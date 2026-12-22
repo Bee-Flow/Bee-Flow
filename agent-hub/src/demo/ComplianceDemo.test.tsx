@@ -13,7 +13,7 @@
  *
  * Run: cd agent-hub && npx vitest run src/demo/ComplianceDemo.test.tsx
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import DemoHost from './DemoHost';
@@ -50,14 +50,18 @@ describe('the Compliance demo, section by section', () => {
     it('has a fixture for every route the rail and the header tabs lead to', async () => {
         const user = userEvent.setup();
         render(<DemoHost feature="compliance" />);
-        await waitFor(() => expect(document.querySelector('[data-testid="rail-row-overview"]')).not.toBeNull(), { timeout: 20_000 });
+        await user.click(await screen.findByRole('button', { name: 'Manage settings' }, { timeout: 20_000 }));
+        expect(await screen.findByRole('switch', { name: 'Run Compliance checks' })).toBeChecked();
+        await user.keyboard('{Escape}');
+        await user.click(await screen.findByRole('button', { name: 'Browse sections' }));
+        expect(await screen.findByTestId('rail-row-overview')).toBeInTheDocument();
         await settle();
 
         const rows = [...document.querySelectorAll<HTMLElement>('[data-testid^="rail-row-"]')]
             .map(el => el.getAttribute('data-testid') as string);
         expect(rows.length).toBeGreaterThan(15);
         const visited: string[] = [];
-        for (const testId of rows) {
+        for (const testId of rows.filter(id => id !== 'rail-row-overview')) {
             await user.click(screen.getByTestId(testId));
             await settle();
             visited.push(testId);

@@ -35,17 +35,25 @@ const { mockModule: mock } = require('../../testUtils/moduleMock');
 
 // Every store write lands in `touched`. A refused request must leave it empty.
 const touched = [];
+let policy = null;
+let databaseHome = 'org1';
+let allowTokenize = false;
 const ORG = { id: 'org1', nc_instance_id: 'nc1', nc_base_url: 'https://nc.example' };
 
 mock(path.join(SERVER, 'stores/userStore'), {
+    getUser: async () => ({ organizationId: databaseHome }),
     getOrganization: async () => ({ ...ORG }),
     updateOrganization: async (id, updates) => { touched.push({ what: 'updateOrganization', args: [id, updates] }); return true; },
     getAllUsers: async () => [],
     getPlan: async () => ({ id: 'plan1' }),
 });
 mock(path.join(SERVER, 'stores/configStore'), {
-    getConfig: async () => null,
-    setConfig: async (key, value) => { touched.push({ what: 'setConfig', args: [key, value] }); return true; },
+    getConfig: async () => policy,
+    mutateConfig: async (key, mutate) => {
+        policy = mutate(policy);
+        touched.push({ what: 'mutateConfig', args: [key, policy] });
+        return policy;
+    },
 });
 const fullSyncs = [];
 mock(path.join(SERVER, 'services/ncUserGroupSync'), {
@@ -55,7 +63,11 @@ mock(path.join(SERVER, 'services/ncUserGroupSync'), {
 mock(path.join(SERVER, 'services/orgHealth'), { event: () => {}, resolve: () => {} });
 mock(path.join(SERVER, 'auth/permissions'), {
     requireAuth: (req, res, next) => next(),
+    isSuperAdmin: () => false,
     isOrgAdminForOrg: async () => true,
+});
+mock(path.join(SERVER, 'license/index'), {
+    async resolveVerifiedOrgFeatures() { return { tier: 'community', features: new Set(allowTokenize ? ['pii_tokenize'] : []) }; },
 });
 mock(path.join(SERVER, 'auth/gateMeta'), { tagGate: (fn) => fn });
 
@@ -86,7 +98,7 @@ function dispatch({ method, url, body }) {
     });
 }
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; policy = null; databaseHome = 'org1'; allowTokenize = false; });
 
 /** Assert: refused with 400, the named field is in `details`, nothing written. */
 async function refuses(request, field) {
@@ -170,7 +182,7 @@ test('block means block, all the way into the stored shield', async () => {
         body: { ...ONBOARDING, deploymentMode: 'self-hosted', privacyShield: { enabled: true, piiDetectionAction: 'block', piiDetectionCategories: ['EMAIL'] } },
     });
     assert.strictEqual(res.statusCode, 200);
-    const shield = touched.find((t) => t.what === 'setConfig').args[1];
+    const shield = touched.find((t) => t.what === 'mutateConfig').args[1];
     assert.strictEqual(shield.piiDetectionAction, 'block');
     assert.deepStrictEqual(shield.piiDetectionCategories, ['EMAIL']);
 });
@@ -196,6 +208,34 @@ test('completing the onboarding starts a full sync in the background, on the sto
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(fullSyncs, ['org1']);
     assert.ok(touched.some((t) => t.what === 'updateOrganization' && t.args[1].ncOnboardingCompletedAt), 'the choice is stored before the sync starts');
+});
+
+test('onboarding cannot replace an existing policy or use cross-org admin access to initialize one', async () => {
+    const complete = () => dispatch({ method: 'POST', url: '/admin/org1/nc-onboarding/complete', body: { ...ONBOARDING } });
+    databaseHome = 'org2';
+    assert.strictEqual((await complete()).statusCode, 403);
+    assert.deepStrictEqual(touched, []);
+    databaseHome = 'org1';
+    policy = { enabled: false, piiDetectionAction: 'block', _managedRevision: 'existing-choice' };
+    const previous = policy;
+    assert.strictEqual((await complete()).statusCode, 200);
+    assert.deepStrictEqual(policy, previous);
+    assert.ok(!touched.some(t => t.what === 'mutateConfig'));
+});
+
+test('an empty policy only allows newly selecting tokenize when the target org has that feature', async () => {
+    const complete = () => dispatch({ method: 'POST', url: '/admin/org1/nc-onboarding/complete', body: {
+        ...ONBOARDING, privacyShield: { enabled: true, piiDetectionAction: 'tokenize' },
+    } });
+    const clamped = await complete();
+    assert.strictEqual(clamped.statusCode, 200);
+    assert.match(clamped.body.privacyShieldWarning, /Tokenization is unavailable/);
+    assert.strictEqual(policy.piiDetectionAction, 'block');
+    policy = null;
+    allowTokenize = true;
+    const allowed = await complete();
+    assert.strictEqual(allowed.statusCode, 200);
+    assert.strictEqual(policy.piiDetectionAction, 'tokenize');
 });
 
 test('a refused onboarding starts no sync', async () => {

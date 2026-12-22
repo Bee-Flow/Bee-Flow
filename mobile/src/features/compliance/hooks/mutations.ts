@@ -6,6 +6,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { saveControls } from '../api/controls';
 import {
     autoFixCheck,
     finishSetup,
@@ -32,11 +33,22 @@ function useInvalidating<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) 
 /** One register write, as its registry entry built it. */
 export const useComplianceWrite = () => useInvalidating((request: WriteRequest) => sendWrite(request));
 
+export const useSaveControls = () => {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: saveControls,
+        onSuccess: (saved) => client.setQueryData(complianceKeys.controls(saved.organizationId), saved),
+        onSettled: () => client.invalidateQueries({ queryKey: complianceKeys.all }),
+    });
+};
+
 export const useRunAllChecks = () => useInvalidating(() => runAllChecks());
 
 export const useRerunCheck = () => useInvalidating((checkId: string) => rerunCheck(checkId));
 
-export const useAutoFixCheck = () => useInvalidating((checkId: string) => autoFixCheck(checkId));
+export const useAutoFixCheck = () => useInvalidating(
+    ({ checkId, subjectId }: { checkId: string; subjectId?: string }) => autoFixCheck(checkId, subjectId),
+);
 
 export const useToggleFramework = () =>
     useInvalidating(({ id, enabled }: { id: string; enabled: boolean }) => setFrameworkEnabled(id, enabled));

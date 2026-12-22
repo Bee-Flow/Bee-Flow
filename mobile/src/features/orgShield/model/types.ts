@@ -47,6 +47,13 @@ export interface ShieldFields {
     /** 'block' | 'tokenize' (the server also knows 'warn'). */
     piiAction: string;
     piiFailureMode: FailureMode;
+    dlpFailureMode: FailureMode;
+    attachmentLargeInputPolicy: FailureMode;
+    dlpAllowlistedHosts: string[];
+    webSearchGuardPiiCategories: string[];
+    scope: { userInput: boolean; agentOutput: boolean };
+    action: 'redact' | 'delete';
+    collectionIds: string[];
     scanKnowledgeBases: boolean;
     showRawPayload: boolean;
 }
@@ -59,8 +66,7 @@ export interface StalenessWarning {
     reason: string;
 }
 
-/** `GET /api/org-privacy-shield/:orgId`, with the raw document kept: the PUT
- *  replaces the row, so every key this build does not edit travels back. */
+/** Server policy including dormant draft and version metadata, if supported. */
 export interface ShieldDoc {
     raw: Record<string, unknown>;
     clampedFields: string[];
@@ -73,6 +79,8 @@ export interface ShieldDoc {
 /** `PUT /api/org-privacy-shield/:orgId` → `{ ok, config, termErrors, clamped_fields?, clamped_tier? }`. */
 export interface ShieldSaveResult {
     config: Record<string, unknown> | null;
+    partialFailures: string[];
+    typeErrors: unknown[];
     termErrors: { id: string | null; label: string; error: string }[];
     clampedFields: string[];
     clampedTier: string | null;

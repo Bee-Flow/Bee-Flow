@@ -150,7 +150,7 @@ describe('the review card', () => {
         expect(within(reviewCard()).getByText('based on your settings and the last 30 days')).toBeInTheDocument();
         expect(screen.getByText('Tools may carry any personal data out')).toBeInTheDocument();
         expect(screen.getByText(
-            'No kind is held back from outside tools (0 of 21). In the last 30 days, 83 tool calls left with personal data — 26 of them outside Europe.',
+            'No kind is held back from outside tools (0 of 21). In the last 30 days, personal data was detected in 83 tool calls. The record associates 26 of these with a location outside Europe.',
         )).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /Hold kinds back/ }));
         expect(onGoTo).toHaveBeenLastCalledWith('detection');
@@ -163,7 +163,7 @@ describe('the review card', () => {
             evidence: EVIDENCE,
             f: { toolPiiPolicy: { external: { blockCategories: ['c0', 'c1'] }, internal: { blockCategories: [] } } },
         });
-        expect(screen.getByText('Personal data left Europe')).toBeInTheDocument();
+        expect(screen.getByText('Personal data detected on calls associated with locations outside Europe')).toBeInTheDocument();
         expect(screen.getByText(/^2 of 21 kinds are held back from outside tools\./)).toBeInTheDocument();
     });
 
@@ -225,7 +225,7 @@ describe('the step cards', () => {
 describe('with the shield off', () => {
     it('shows the switch and why nothing else is there', async () => {
         const { user, f } = setup({ f: { enabled: false } });
-        expect(screen.getByText(/Protection is off/)).toBeInTheDocument();
+        expect(screen.getByText(/New organisation checks and masking will stop/)).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'How things stand' })).toBeNull();
         await user.click(screen.getByRole('switch', { name: 'admin.shield_enable' }));
         expect(f.setEnabled).toHaveBeenCalledWith(true);

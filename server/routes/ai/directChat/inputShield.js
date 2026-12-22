@@ -120,4 +120,4 @@ function applyModerationViolation(messages, appendVolatile) {
     }
 }
 
-module.exports = { stripUnicodeSmuggling, logUnicodeSmuggling, resolveTurnOrgId, resolveTurnShield, applyModerationViolation };
+module.exports = { resolveCurrentTurnShield: resolvePolicy, stripUnicodeSmuggling, logUnicodeSmuggling, resolveTurnOrgId, resolveTurnShield, applyModerationViolation };

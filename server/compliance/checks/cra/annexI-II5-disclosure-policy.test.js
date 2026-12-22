@@ -240,7 +240,13 @@ test('unreachable security.txt (network error) with a reachable attested policy 
     assert.equal(r2.status, 'fail');
 });
 
-test('autoFix: refused without a policy URL, idempotent when already enabled, otherwise flips the setting via saveSettings', async () => {
+test('autoFix: only the host organisation can apply an attested policy and repeated application is idempotent', async t => {
+    const orgBefore = process.env.SECURITY_TXT_POLICY_ORG_ID;
+    process.env.SECURITY_TXT_POLICY_ORG_ID = ' org1 ';
+    t.after(() => {
+        if (orgBefore === undefined) delete process.env.SECURITY_TXT_POLICY_ORG_ID;
+        else process.env.SECURITY_TXT_POLICY_ORG_ID = orgBefore;
+    });
     state.settings = { ...READY };
     const refused = await check.autoFix('org1', { actorId: 'admin-1' });
     assert.equal(refused.changed, 0);
@@ -248,6 +254,10 @@ test('autoFix: refused without a policy URL, idempotent when already enabled, ot
     assert.deepEqual(state.saved, []);
 
     state.settings = { ...READY, vuln_disclosure_url: POLICY };
+    const foreign = await check.autoFix('org2', { actorId: 'admin-2' });
+    assert.equal(foreign.changed, 0);
+    assert.match(foreign.summary, /Only the organisation designated/);
+    assert.deepEqual(state.saved, []);
     const applied = await check.autoFix('org1', { actorId: 'admin-1' });
     assert.equal(applied.changed, 1);
     assert.deepEqual(state.saved, [{ orgId: 'org1', patch: { security_txt_policy_enabled: true } }]);

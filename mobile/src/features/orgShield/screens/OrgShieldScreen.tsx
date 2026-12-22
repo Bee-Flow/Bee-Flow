@@ -2,8 +2,7 @@
  * The organisation's Privacy Shield, as an editor — the phone's
  * OrgShieldEditor.jsx on its org-settings mount (own org, with the activity
  * tab). One draft across the four policy tabs, saved as one document by the
- * Save bar; the tab strip counts each tab's unsaved edits. The control tabs
- * are off while the shield is off, as on the web.
+ * Save bar. Servers that support versioned drafts allow editing while paused.
  */
 
 import { useRouter } from 'expo-router';
@@ -31,7 +30,7 @@ const NO_ENV: ShieldEnv = { hasWebSearchEnabled: false, hasEuModelsConfigured: f
 
 function useTabs(editor: ShieldEditor): TabBarItem<ShieldTab>[] {
     const t = useTranslation();
-    const off = !editor.fields?.enabled;
+    const off = !editor.fields?.enabled && !editor.doc.data?.raw.revision;
     const dirty = (id: ShieldTab) => editor.dirtyStages.find((s) => s.id === id)?.count ?? null;
     return [
         { id: 'overview', label: t('admin.shield_tab_overview', 'Overview'), icon: 'LayoutGrid', count: dirty('overview') },
@@ -42,7 +41,7 @@ function useTabs(editor: ShieldEditor): TabBarItem<ShieldTab>[] {
     ];
 }
 
-function Editor({ orgId }: { orgId: string }) {
+function Editor({ orgId, orgName }: { orgId: string; orgName?: string | null }) {
     const t = useTranslation();
     const editor = useShieldEditor(orgId);
     const guard = useGuardStatus(true);
@@ -51,7 +50,7 @@ function Editor({ orgId }: { orgId: string }) {
     useConfirmLeave(editor.dirty);
     const [tab, setTab] = useState<ShieldTab>('overview');
     const { doc, fields } = editor;
-    const header = <ScreenHeader title={t('settings.privacy_shield', 'Privacy Shield')} subtitle={t('mobile.orgShield.subtitle', 'What the organisation detects, hides and blocks')} />;
+    const header = <ScreenHeader title={t('settings.privacy_shield', 'Privacy Shield')} subtitle={orgName || t('mobile.orgShield.subtitle', 'What the organisation detects, hides and blocks')} />;
 
     if (doc.isLoading) return <Screen edges={['top']} inset>{header}<LoadingState label={t('admin.shield_loading', 'Loading settings...')} /></Screen>;
     // A failed load must not show defaults with Save live: one tap would write a blank shield.
@@ -63,21 +62,34 @@ function Editor({ orgId }: { orgId: string }) {
             </Screen>
         );
     }
-    // A tab switched off with the shield falls back to the overview.
     const active: ShieldTab = tabs.find((x) => x.id === tab)?.disabled ? 'overview' : tab;
-    const jump = editor.notice?.tabs[0] as ShieldTab | undefined;
     return (
         <Screen edges={['top']} inset>
             {header}
             <TabBar items={tabs} value={active} onChange={setTab} accessibilityLabel={t('admin.shield_tabs_label', 'Privacy Shield sections')} />
+            <EditorFeedback editor={editor} onJump={setTab} />
+            <Pane active={active} doc={doc.data} fields={fields} editor={editor} env={env} guard={guard.data ?? null} onGoTo={setTab} />
+            {active !== 'activity' && !editor.conflict ? <SaveBar dirty={editor.dirty} saving={editor.saving} onSave={editor.save} onDiscard={editor.discard} /> : null}
+        </Screen>
+    );
+}
+
+function EditorFeedback({ editor, onJump }: { editor: ShieldEditor; onJump: (tab: ShieldTab) => void }) {
+    const t = useTranslation();
+    const jump = editor.notice?.tabs[0] as ShieldTab | undefined;
+    return (
+        <>
+            {editor.conflict ? (
+                <Banner tone="warning" action={<Button label={t('privacy_compliance.policy_reload', 'Reload settings')} size="sm" variant="ghost" onPress={editor.reload} />}>
+                    {t('privacy_compliance.policy_conflict', 'Another administrator changed these settings. Reload their version and review your changes again.')}
+                </Banner>
+            ) : null}
             {editor.notice ? (
-                <Banner tone="warning" action={jump ? <Button label={t('mobile.orgShield.go_to_tab', 'Show me')} size="sm" variant="ghost" onPress={() => setTab(jump)} /> : undefined}>
+                <Banner tone="warning" action={jump ? <Button label={t('mobile.orgShield.go_to_tab', 'Show me')} size="sm" variant="ghost" onPress={() => onJump(jump)} /> : undefined}>
                     {editor.notice.text}
                 </Banner>
             ) : null}
-            <Pane active={active} doc={doc.data} fields={fields} editor={editor} env={env} guard={guard.data ?? null} onGoTo={setTab} />
-            {active !== 'activity' ? <SaveBar dirty={editor.dirty} saving={editor.saving} onSave={editor.save} onDiscard={editor.discard} /> : null}
-        </Screen>
+        </>
     );
 }
 
@@ -92,20 +104,20 @@ interface PaneProps {
 }
 
 function Pane({ active, doc, fields, editor, env, guard, onGoTo }: PaneProps) {
-    const licence = useShieldLicence();
+    const licence = useShieldLicence(doc);
     const set = editor.set;
     switch (active) {
         case 'detection':
-            return <DetectionPane fields={fields} set={set} webGuard={licence.webGuard} termErrors={editor.termErrors} />;
+            return <DetectionPane doc={doc} fields={fields} set={set} webGuard={licence.webGuard} customTypes={licence.customTypes} termErrors={editor.termErrors} />;
         case 'processing':
-            return <ProcessingPane fields={fields} set={set} tokenize={licence.tokenize} />;
+            return <ProcessingPane versioned={Object.hasOwn(doc.raw, 'revision')} fields={fields} set={set} tokenize={licence.tokenize} />;
         case 'outbound':
-            return <OutboundPane fields={fields} set={set} env={env} webGuard={licence.webGuard} />;
+            return <OutboundPane doc={doc} customTypes={licence.customTypes} fields={fields} set={set} env={env} webGuard={licence.webGuard} />;
         case 'activity':
-            return <ActivityPane licence={licence.activity} shieldEnabled={fields.enabled} />;
+            return <ActivityPane licence={licence.activity} shieldEnabled={doc.raw.enabled === true} />;
         default: {
             const posture = derivePosture(fields, { env, canTokenize: licence.tokenize.open, canGuardWebSearch: licence.webGuard.open, guard });
-            return <OverviewPane doc={doc} fields={fields} guard={guard} posture={posture} set={set} onGoTo={onGoTo} />;
+            return <OverviewPane doc={doc} fields={fields} guard={guard} posture={posture} set={set} onGoTo={onGoTo} discardDraft={editor.dirty || editor.saving || editor.conflict ? undefined : editor.discardDraft} />;
         }
     }
 }
@@ -131,5 +143,5 @@ export function OrgShieldScreen() {
             </Screen>
         );
     }
-    return <Editor orgId={access.organizationId} />;
+    return <Editor key={access.organizationId} orgId={access.organizationId} orgName={access.organization?.name} />;
 }

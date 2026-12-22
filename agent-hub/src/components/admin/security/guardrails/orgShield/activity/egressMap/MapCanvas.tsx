@@ -130,7 +130,7 @@ function MapView({ geo, model, origin, selected, hovered, onHover, onSelect, fil
                 width={geo.size.w}
                 height={geo.size.h}
                 role="group"
-                aria-label={t('egress_map.alt', 'World map of where your data went: your server, and a line to each place data was sent to.')}
+                aria-label={t('shield_management.egress_map_alt', 'World map of recorded tool call locations, including your own server.')}
                 className="block touch-pan-y cursor-grab active:cursor-grabbing select-none"
             >
                 <g transform={`translate(${zoom.transform.x},${zoom.transform.y}) scale(${zoom.transform.k})`}>

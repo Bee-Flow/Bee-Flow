@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import { CountBadge } from './CountBadge';
 import { cx, FOCUS_RING, TEXT_MD } from './cx';
 import { onRovingKeyDown } from './rovingFocus';
@@ -13,6 +14,7 @@ import { onRovingKeyDown } from './rovingFocus';
 interface TabItem<T extends string> {
     id: T;
     label: string;
+    icon?: LucideIcon;
     /** A small dot after the label, for "something changed here" where a count would say too much; the text is what a screen reader hears. */
     dot?: string;
     /** How many there are in this section, quiet after the label; left out while it is zero or unknown. */
@@ -32,25 +34,30 @@ interface TabsProps<T extends string> {
      * panel with many tabs, where a scrolled row hides tabs without a hint that they are there.
      */
     wrap?: boolean;
+    /** A page-level row with a persistent line marking the selected tab. */
+    variant?: 'pill' | 'underline';
 }
 
 export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
 export const tabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 
-export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, className, wrap = false }: TabsProps<T>) {
+export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, className, wrap = false, variant = 'pill' }: TabsProps<T>) {
+    const underline = variant === 'underline';
     const ids = items.map((item) => item.id);
     return (
         <div
             role="tablist"
             aria-label={label}
             className={cx(
-                'flex min-w-0 gap-1 py-1',
+                'flex min-w-0',
+                underline ? 'gap-4 border-b border-[var(--ui-border)]' : 'gap-1 py-1',
                 wrap ? 'flex-wrap' : 'overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
                 className,
             )}
         >
             {items.map((item) => {
                 const selected = item.id === value;
+                const Icon = item.icon;
                 return (
                     <button
                         key={item.id}
@@ -64,14 +71,16 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
                         tabIndex={selected ? 0 : -1}
                         onClick={() => onChange(item.id)}
                         className={cx(
-                            'inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[var(--ui-radius-md)] px-2.5 transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-10',
-                            selected
-                                ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]'
-                                : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                            'inline-flex shrink-0 items-center whitespace-nowrap transition-colors duration-[var(--ui-motion-fast)]',
+                            underline ? 'min-h-11 border-b-2 px-1' : 'h-8 rounded-[var(--ui-radius-md)] px-2.5 pointer-coarse:h-10',
+                            selected && (underline ? 'border-current font-semibold' : 'bg-[var(--ui-bg-selected)] font-medium'),
+                            !selected && (underline ? 'border-transparent' : 'hover:bg-[var(--ui-bg-hover)]'),
+                            selected ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]',
                             TEXT_MD,
                             FOCUS_RING,
                         )}
                     >
+                        {Icon && <Icon aria-hidden="true" className="mr-1.5 size-4 shrink-0" />}
                         {item.label}
                         <CountBadge count={item.count} testId={`tab-count-${item.id}`} />
                         {item.dot && (

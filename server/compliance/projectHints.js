@@ -37,6 +37,7 @@
  */
 
 const crypto = require('crypto');
+const { isCurrent } = require('./selection');
 const findingState = require('./findingState');
 const { projectPath } = require('../utils/appPaths');
 
@@ -97,12 +98,13 @@ function candidates({ projectId, role, rows, active, states, now = Date.now(), d
     const out = [];
     for (const h of HINTS) {
         if (!h.roles.includes(role)) continue;
-        if (!active || !active.has(h.regulation)) continue;
         const row = byCheck.get(h.checkId);
         if (!row || (row.status !== 'warn' && row.status !== 'fail')) continue;
+        const def = defs(h.checkId);
+        if (!active || !isCurrent(row, def || h, active)) continue;
         // An admin already decided about this finding: the project owner is
         // not asked to act on something the organisation accepted.
-        if (findingState.applies(findingState.stateFor(index, row), row, defs(h.checkId), now)) continue;
+        if (findingState.applies(findingState.stateFor(index, row), row, def, now)) continue;
         const offenders = Array.isArray(row.evidence?.offenders) ? row.evidence.offenders : [];
         const mine = offenders.find((/** @type {Record<string, any>} */ o) => String(o?.project_id) === String(projectId));
         const count = mine ? h.count(mine) : 0;

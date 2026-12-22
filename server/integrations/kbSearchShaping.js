@@ -7,6 +7,7 @@
  */
 
 'use strict';
+const { relevant, uniquePassages } = require('../core/kb/retrievalPolicy');
 
 /**
  * @typedef {{ id?: string | number, chunk_id?: string | number, document_id?: unknown, score?: number, rerank_score?: number,
@@ -46,7 +47,7 @@ function smallTalkCore(query) {
  */
 function scoredResults(chunks, scoreThreshold) {
     return chunks
-        .filter(c => (c.score || c.rerank_score || 0) >= scoreThreshold)
+        .filter(c => relevant(c, scoreThreshold))
         .map((c, i) => ({
             ...c,
             chunk_id: c.id ?? c.chunk_id ?? null,
@@ -58,47 +59,7 @@ function scoredResults(chunks, scoreThreshold) {
         }));
 }
 
-/**
- * The words of a chunk's body (headings left out), lowercased, longer than two.
- * @param {string | undefined} text
- * @returns {Set<string>}
- */
-function getTokenSet(text) {
-    if (!text) return new Set();
-    const body = text.replace(/^#{1,6}\s+.+$/gm, '').trim();
-    return new Set(body.toLowerCase().split(/\s+/).filter(t => t.length > 2));
-}
-
-/**
- * @param {Set<string>} a
- * @param {Set<string>} b
- */
-function jaccard(a, b) {
-    if (a.size === 0 && b.size === 0) return 1;
-    let inter = 0;
-    for (const t of a) { if (b.has(t)) inter++; }
-    return inter / (a.size + b.size - inter);
-}
-
-/**
- * Near-duplicate deduplication (Jaccard on word tokens, 0.85): the first of
- * each group of near-identical results is kept, in order.
- * @param {KbResult[]} results
- * @returns {KbResult[]}
- */
-function dedupeNearDuplicates(results) {
-    const dedupResults = [];
-    /** @type {Set<string>[]} */
-    const dedupSets = [];
-    for (const r of results) {
-        const ts = getTokenSet(r.content);
-        if (!dedupSets.some(ex => jaccard(ts, ex) >= 0.85)) {
-            dedupResults.push(r);
-            dedupSets.push(ts);
-        }
-    }
-    return dedupResults;
-}
+const dedupeNearDuplicates = uniquePassages;
 
 /**
  * Strip repeated heading breadcrumbs: when several chunks come from the same

@@ -101,17 +101,17 @@ test('its ledger rows are filed as a webpage, not as an automation', async () =>
 
 test('a granted tool call is scanned, prepared, dispatched, logged and scanned back', async () => {
     const s = await session();
-    const grantByTool = new Map([['gmail_send', { tool: 'gmail_send', fixedArgs: { from: 'a@b.c' } }]]);
+    const grantByTool = new Map([['gmail_send', { tool: 'gmail_send', fixedArgs: { from: 'sender@example.org' } }]]);
     const bridge = egress.makeToolBridge(s, { grantByTool, dispatch: async () => ({ ok: true }) });
 
     calls.length = 0;
-    const out = await bridge('gmail_send', { to: 'x@y.z' });
+    const out = await bridge('gmail_send', { to: 'recipient@example.org' });
     assert.deepStrictEqual(out, { ok: true });
     assert.deepStrictEqual(names(), [
-        'guardToolInput', 'prepareForEgress', 'logEgress', 'guardToolOutput',
+        'resolveAutomationPolicy', 'guardToolInput', 'prepareForEgress', 'logEgress', 'guardToolOutput',
     ]);
     // fixedArgs still merged server-side, and the guard sees the merged payload.
-    assert.deepStrictEqual(calls[0].payload, { to: 'x@y.z', from: 'a@b.c' });
+    assert.deepStrictEqual(calls.find(c => c.fn === 'guardToolInput').payload, { to: 'recipient@example.org', from: 'sender@example.org' });
 });
 
 test('an ungranted tool never reaches the guard or the ledger', async () => {
@@ -153,7 +153,7 @@ test('a fetch guards url, body AND request headers, then the response', async ()
 
     const guarded = calls.find(c => c.fn === 'guardToolInput');
     assert.deepStrictEqual(Object.keys(guarded.payload).sort(), ['body', 'headers', 'url']);
-    assert.deepStrictEqual(names(), ['guardToolInput', 'prepareForEgress', 'logEgress', 'guardToolOutput']);
+    assert.deepStrictEqual(names(), ['resolveAutomationPolicy', 'guardToolInput', 'prepareForEgress', 'logEgress', 'guardToolOutput']);
 });
 
 test('what travels is built from the GUARDED result, not the handler object', async () => {

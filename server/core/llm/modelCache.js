@@ -51,7 +51,7 @@ const _refreshing = new Map();
  * Get models for a provider, using cache with 60s TTL.
  * @param {string} providerId - The provider ID to fetch models for
  * @param {boolean} [forceRefresh=false] - Force a cache refresh
- * @returns {Promise<Array<{id, name}>>} List of models
+ * @returns {Promise<Array<{id, name, serviceTiers?: string[]}>>} List of models
  */
 async function getModelsForProvider(providerId, forceRefresh = false) {
     const now = Date.now();

@@ -165,8 +165,8 @@ async function logEgress({ toolName, toolArgs, result, error, blocked, probe, po
             model: auditBase.model || null,
             durationMs,
             preResolvedMeta: integMeta,
-            // The policy is already resolved per run — hand it over so the
-            // shared logger doesn't re-fetch the shield config per step.
+            // The logger checks that the organisation still monitors traffic
+            // when its asynchronous scan starts.
             shield: {
                 monitorIntegrations: !!policy.monitorIntegrations,
                 piiDetectionConfidenceThreshold: policy.confidence,

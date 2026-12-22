@@ -9,8 +9,11 @@ const configStore = require('../../stores/configStore');
 const { resolveRegexCollections } = require('./regexCollections.mts');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
+const { buildLegacyMirror } = require('./customTypes/migrate');
+const { shieldEntitlements } = require('./shieldEntitlements');
 const { applyCustomTypes, deriveCustomState } = require('./customTypes/resolve');
 const customTypeRegistry = require('./customTypes/registry');
+const { readActiveOrgPolicy, isShieldUnavailable, unavailableShieldPolicy } = require('./shieldAvailability');
 
 /**
  * The seams resolveOrgShield reads through. Production never touches this;
@@ -39,46 +42,34 @@ function _licenseModule() {
     return _license;
 }
 
+/** @typedef {import('./shieldPolicyTypes.mts').ShieldPolicy} ShieldPolicy */
+
 /**
- * Mutates `shield` in-place to enforce tier-driven clamps:
- *   - `web_search_guard` missing → webSearchGuardEnabled = false,
- *                                  webSearchGuardPiiCategories = []
- *
- * Safe to call with null/undefined; no-op when nothing to clamp.
- * Fails closed: a resolver error means community-tier clamps (strictest), as in routes/orgPrivacyShield.js.
- * @param shield
- * @param {{ organizationId?: string, userId?: string }} [opts]
+ * Saved tokenize is honoured independently of the current tier.
+ * @param {ShieldPolicy} shield
+ * @param {boolean} webSearchGuard
  */
-async function applyTierClampsToShield(shield, { organizationId, userId } = {}) {
-    if (!shield || typeof shield !== 'object') return shield;
-    let hasWebSearchGuard = false;
-    try {
-        const lic = _deps.license();
-        const tier = await lic.resolveTier({ organizationId, userId });
-        hasWebSearchGuard = lic.tiers.tierHasFeature(tier, 'web_search_guard');
-    } catch (err) { fallback('privacy/orgShield:tierClamps', err); /* leave `false`: strictest clamp applies */ }
-    // NOTE: we deliberately do NOT clamp `piiDetectionAction` down to 'block'
-    // here. An explicitly-saved "tokenize" is honored everywhere (text chat
-    // already reads the raw config and tokenizes; clamping only the attachment /
-    // file path produced the "files get blocked but text tokenizes" split).
-    // Entitlement is gated where the admin SELECTS the action (the SPA's
-    // `canTokenizePii`, which is grant- + operator-floor-aware); tokenizing is a
-    // privacy/safety action, so honoring the chosen value is the safe default.
-    if (!hasWebSearchGuard) {
-        shield.webSearchGuardEnabled = false;
-        shield.webSearchGuardPiiCategories = [];
-        // Tool-call PII blocking for EXTERNAL tools is the generalization of
-        // Web Search Guard, so it shares the same licence gate. Internal-tool
-        // blocking stays available on every tier (the data never leaves the
-        // box, and it's the differentiator a community org would want).
-        if (shield.toolPiiPolicy && shield.toolPiiPolicy.external) {
-            shield.toolPiiPolicy = {
-                ...shield.toolPiiPolicy,
-                external: { blockCategories: [] },
-            };
-        }
+function clampWebRules(shield, webSearchGuard) {
+    if (webSearchGuard) return shield;
+    shield.webSearchGuardEnabled = false;
+    shield.webSearchGuardPiiCategories = [];
+    if (shield.toolPiiPolicy?.external) {
+        shield.toolPiiPolicy = { ...shield.toolPiiPolicy, external: { blockCategories: [] } };
     }
     return shield;
+}
+
+/** @param {ShieldPolicy | null} shield @param {{organizationId?: string, userId?: string}} [options] */
+async function applyTierClampsToShield(shield, { organizationId } = {}) {
+    if (!shield || typeof shield !== 'object' || !organizationId) return shield;
+    const { capabilities } = await shieldEntitlements(organizationId, _deps.license());
+    return clampWebRules(shield, capabilities.web_search_guard);
+}
+
+/** @param {ShieldPolicy} shield @param {string} orgId */
+function hasLicensedRules(shield, orgId) {
+    return shield.webSearchGuardEnabled === true || !!shield.webSearchGuardPiiCategories?.length || !!shield.toolPiiPolicy?.external?.blockCategories?.length
+        || deriveCustomState(shield, orgId).types.some(type => !type.legacy);
 }
 
 /**
@@ -92,16 +83,34 @@ async function applyTierClampsToShield(shield, { organizationId, userId } = {}) 
 async function resolveOrgShield(orgId) {
     if (!orgId) return null;
 
-    const stored = await _deps.configStore.getConfig(`org_privacy_shield_${orgId}`);
-    if (!stored?.enabled) return null;
+    const stored = await readActiveOrgPolicy(orgId, _deps.configStore);
+    if (!stored) {
+        customTypeRegistry.syncOrg(orgId, []);
+        return null;
+    }
 
+    try {
+        return await resolveActiveShield(stored, orgId);
+    } catch (error) {
+        if (isShieldUnavailable(error)) throw error;
+        fallback('privacy/orgShield:resolveActive', error);
+        throw unavailableShieldPolicy();
+    }
+}
+
+/** @param {ShieldPolicy} stored @param {string} orgId */
+async function resolveActiveShield(stored, orgId) {
     // Clamps replace fields. Keep the cached row intact across lookups.
     const shield = { ...stored };
     const needsAI = shield.collectionIds?.length || !shield.piiDetectionAction;
-    const [, globalConfig] = await Promise.all([
-        applyTierClampsToShield(shield, { organizationId: orgId }),
-        needsAI ? _deps.getAIConfig() : null,
+    const [access, globalConfig] = await Promise.all([
+        hasLicensedRules(shield, orgId) ? shieldEntitlements(orgId, _deps.license()) : null,
+        needsAI ? _deps.getAIConfig().catch((error) => {
+            fallback('privacy/orgShield:ruleLibrary', error);
+            throw unavailableShieldPolicy();
+        }) : null,
     ]);
+    clampWebRules(shield, access?.capabilities.web_search_guard === true);
     const { rulesWithNames, stalenessWarnings } = resolveRegexCollections(
         shield.collectionIds, globalConfig?.regexGuardrails,
     );
@@ -113,7 +122,7 @@ async function resolveOrgShield(orgId) {
         // Only userInput / agentOutput are honoured at runtime; any lingering
         // toolInput / toolOutput from older saves is silently dropped.
         scope: shield.scope
-            ? { userInput: !!shield.scope.userInput, agentOutput: !!shield.scope.agentOutput }
+            ? { userInput: shield.scope.userInput !== false, agentOutput: shield.scope.agentOutput !== false }
             : { userInput: true, agentOutput: true },
         action: shield.action || 'delete',
         // The master switch governs detection. The explicit flag distinguishes a saved empty selection from legacy defaults.
@@ -207,7 +216,8 @@ async function resolveOrgShield(orgId) {
     // matcher. Adds customDataTypes + customTypesDigest; never mutates `shield`.
     // Custom types only read the original definitions. Reuse the memo keyed by
     // the stored row while narrowing the already clamped policy on resolved.
-    await applyCustomTypes(resolved, stored, orgId, { lic: _deps.license() });
+    const effective = await applyCustomTypes(resolved, stored, orgId, { featureEnabled: access?.capabilities.custom_data_types === true });
+    if (Array.isArray(stored.customDataTypes)) resolved.customSensitiveTerms = buildLegacyMirror(effective.customDataTypes);
     return resolved;
 }
 

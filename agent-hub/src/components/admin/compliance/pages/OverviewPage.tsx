@@ -1,3 +1,7 @@
+import { licensedFramework } from '../data/checkAvailability';
+import type { useComplianceControls } from '@/api/queries/complianceControls';
+import type { ComplianceOverview } from '../data/useComplianceCore';
+import PriorityOverview from './overview/PriorityOverview';
 import type { HistoryRow } from '../shared/miniBarsMath';
 import { useCallback, useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -57,13 +61,13 @@ const FRAMEWORK_CARDS: ReadonlyArray<{ fw: string; section: string; legacy: 'gdp
 ]);
 
 /** One framework's score as the overview summary carries it. */
-interface FrameworkScore { score: number; total: number; pass: number; warn: number; fail?: number; na?: number }
+interface FrameworkScore { score: number | null; total: number; pass: number; warn: number; fail?: number; na?: number }
 
 /** One framework's verification split (automated, attested, hybrid). */
 interface VerificationSummary { automated: { total: number; pass: number }; attestation: { total: number; pass: number }; hybrid: { total: number; pass: number } }
 
 /** `core.overview`: the scores the cards read (`legacy` keys are the pre-frameworks ones). */
-interface OverviewSummary {
+interface OverviewSummary extends ComplianceOverview {
     last_run_at?: string | null;
     frameworks_detail?: Partial<Record<string, FrameworkScore | null>> | null;
     verification_summary_by_framework?: Partial<Record<string, VerificationSummary | null>> | null;
@@ -75,6 +79,8 @@ interface OverviewSummary {
 interface OverviewCore {
     overview?: OverviewSummary | null;
     loading?: boolean;
+    failed?: boolean;
+    refresh?: () => Promise<void>;
     onboarded?: boolean | null;
     settings?: SetupSettings | null;
     autoDetect?: () => SetupSettings | null | undefined | Promise<SetupSettings | null | undefined>;
@@ -83,6 +89,9 @@ interface OverviewCore {
     checks?: CheckRecord[] | null;
     autoFix?: (checkId: string | undefined) => void;
     autoFixingId?: string | null;
+    confirmMentionOnly?: (ids: readonly string[]) => Promise<void>;
+    runNow?: () => unknown;
+    running?: boolean;
 }
 
 interface OverviewCounts {
@@ -124,6 +133,7 @@ interface OverviewPageArgs {
     isMobile?: boolean | undefined;
     data?: {
         core?: OverviewCore;
+        policy?: ReturnType<typeof useComplianceControls>;
         counts?: OverviewCounts | null;
         attention?: OverviewAttention;
         deadlines?: OverviewDeadlines;
@@ -192,7 +202,7 @@ export default function OverviewPage({
                     api={api}
                     dl={dl}
                     exportsEnabled={exportsEnabled}
-                    isoEnabled={frameworks.frameworks ? frameworks.isEnabled?.('iso27001') ?? null : null}
+                    isoEnabled={canExportIso(data.policy, frameworks)}
                 />
             </div>
         );
@@ -234,6 +244,22 @@ export default function OverviewPage({
                 </section>
             </div>
         );
+    }
+
+    if (data.policy) {
+        return <div className={isMobile ? 'flex flex-col gap-3' : 'px-4 pb-6 md:px-8 flex flex-col gap-3 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]'} data-testid="overview-page" data-tab="status">
+            <PriorityOverview policy={data.policy} overview={overview} items={attention.items ?? null} total={attention.attention?.total}
+                attentionFailed={attention.failed} deadlines={deadlines.items ?? null} deadlinesFailed={deadlines.failed}
+                checks={core.checks ?? []} onMentionOnly={core.confirmMentionOnly} navigate={navigate} onNavigate={onNavigate} onTab={onTab}
+                exportsEnabled={exportsEnabled} onRun={core.runNow} running={core.running}>
+                {core.failed && <div role="alert" className="flex flex-wrap items-center gap-2">
+                    <span>{t('compliance.priority_assessment_failed', 'The latest assessment could not be loaded.')}</span>
+                    {core.refresh && <Button variant="secondary" size="sm" onClick={() => void core.refresh?.()}>{t('compliance.hdr_refresh', 'Refresh')}</Button>}
+                </div>}
+                {setupNeeded && <SetupCard settings={core.settings} orgUsers={data.orgUsers ?? null} onAutoDetect={core.autoDetect}
+                    onFinish={core.finishSetup} onStepChange={step => setHeaderActions?.({ setupStep: step })} />}
+            </PriorityOverview>
+        </div>;
     }
 
     return (
@@ -302,6 +328,11 @@ export default function OverviewPage({
     );
 }
 
+function canExportIso(policy: ReturnType<typeof useComplianceControls> | undefined, frameworks: OverviewFrameworks) {
+    if (policy) return licensedFramework(policy, 'ISO27001');
+    return frameworks.frameworks ? frameworks.isEnabled?.('iso27001') ?? null : null;
+}
+
 function OverviewPageSection({ isMobile, frameworks, t, setupNeeded, overview, counts, core, nextAia, navigate }: { isMobile: boolean; frameworks: OverviewFrameworks; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; setupNeeded: boolean; overview: OverviewSummary | null; counts: OverviewCounts | null; core: OverviewCore; nextAia: CalendarItem | null; navigate: (sectionId: string, subId?: string, tab?: string) => void; }) {
     return <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-3 @max-[880px]/cpage:grid-cols-2 @max-[600px]/cpage:grid-cols-1'}`} data-testid="overview-scores">
         {FRAMEWORK_CARDS.map(card => {
@@ -322,13 +353,14 @@ function OverviewPageSection({ isMobile, frameworks, t, setupNeeded, overview, c
                         testId={`fw-score-card-${card.fw}`} />
                 );
             }
+            const score = overview?.frameworks_detail?.[card.fw] ?? overview?.[card.legacy] ?? null;
             return (
                 <FrameworkScoreCard
                     key={card.fw}
                     frameworkId={card.fw}
                     name={name}
                     icon={meta?.icon}
-                    score={overview?.frameworks_detail?.[card.fw] ?? overview?.[card.legacy] ?? null}
+                    score={score?.score != null ? { ...score, score: score.score } : null}
                     verification={overview?.verification_summary_by_framework?.[card.fw] ?? null}
                     soa={card.fw === 'iso27001' ? (counts?.soa ?? null) : null}
                     history={core.scoreHistory || []}

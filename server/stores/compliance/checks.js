@@ -10,10 +10,15 @@
 // Legacy column ↔ framework id. The three original frameworks keep their
 // columns so old sparkline consumers keep working; `scores` carries them too.
 const LEGACY_SCORE_COLUMNS = { gdpr_score: 'gdpr', aia_score: 'aia', iso_score: 'iso27001' };
+const { currentCustomResults } = require('./currentCustomResults');
 
 function _scoresObject(v) {
     if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+}
+
+function measurementParams(row) {
+    return [row.scope_revision ?? null, row.measured_regulations ?? null];
 }
 
 /**
@@ -27,8 +32,8 @@ function createChecks({ run, getAll, initDB }) {
         await run(`
             INSERT INTO compliance_checks
                 (organization_id, check_id, regulation, article, severity, status,
-                 evidence, details, scope_type, scope_id, run_type, framework_code)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)
+                 evidence, details, scope_type, scope_id, run_type, framework_code, scope_revision, measured_regulations)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)
         `, [
             row.organization_id || null,
             row.check_id,
@@ -42,24 +47,31 @@ function createChecks({ run, getAll, initDB }) {
             row.scope_id || null,
             row.run_type || 'scheduled',
             row.framework_code || null,
+            ...measurementParams(row),
         ]);
     }
 
-    async function getLatestPerCheck(orgId, { includeEvidence = false } = {}) {
+    async function getLatestPerCheck(orgId, { includeEvidence = false, onlyCurrent = false } = {}) {
         await initDB();
         const latest = `
             SELECT DISTINCT ON (check_id, scope_type, scope_id)
                 check_id, regulation, article, severity, status, evidence, details,
-                scope_type, scope_id, run_at, run_type, framework_code
+                scope_type, scope_id, run_at, run_type, framework_code, scope_revision, measured_regulations
             FROM compliance_checks
             WHERE organization_id = $1
-            ORDER BY check_id, scope_type, scope_id, run_at DESC
+            ${onlyCurrent ? `AND scope_revision IS NOT DISTINCT FROM (
+                SELECT scope_revision FROM compliance_controls WHERE organization_id = $1
+            ) AND COALESCE((SELECT enabled FROM compliance_controls WHERE organization_id = $1), TRUE)` : ''}
+            ORDER BY check_id, scope_type, scope_id, run_at DESC, id DESC
         `;
-        if (!includeEvidence) return getAll(latest, [orgId]);
+        if (!includeEvidence) {
+            const rows = await getAll(latest, [orgId]);
+            return onlyCurrent ? currentCustomResults(orgId, rows) : rows;
+        }
 
         // PDF only. One read for all subjects. Never label two different
         // projects with the most recent evidence for the entire check.
-        return getAll(`
+        const rows = await getAll(`
             WITH results AS (${latest}), evidence AS (
                 SELECT DISTINCT ON (check_id, subject_type, subject_id)
                     check_id, subject_type, subject_id, hash, captured_at, payload->>'status' AS status
@@ -75,6 +87,7 @@ function createChecks({ run, getAll, initDB }) {
              AND e.status = r.status AND e.captured_at >= r.run_at
             ORDER BY r.check_id, r.scope_type, r.scope_id
         `, [orgId]);
+        return onlyCurrent ? currentCustomResults(orgId, rows) : rows;
     }
 
     /**
@@ -88,7 +101,7 @@ function createChecks({ run, getAll, initDB }) {
         await initDB();
         return getAll(`
             SELECT DISTINCT ON (scope_type, scope_id)
-                scope_type, scope_id, status, evidence, run_at
+                scope_type, scope_id, status, evidence, run_at, scope_revision, measured_regulations
             FROM compliance_checks
             WHERE organization_id = $1 AND check_id = $2
             ORDER BY scope_type, scope_id, run_at DESC
@@ -107,11 +120,15 @@ function createChecks({ run, getAll, initDB }) {
         if (!ids.length) return [];
         return getAll(`
             SELECT DISTINCT ON (check_id, scope_type, scope_id)
-                check_id, status, evidence, scope_type, scope_id, run_at
+                check_id, status, evidence, scope_type, scope_id, run_at, scope_revision, measured_regulations
             FROM compliance_checks
             WHERE organization_id = $1 AND check_id = ANY($2::text[])
+              AND scope_revision IS NOT DISTINCT FROM (
+                  SELECT scope_revision FROM compliance_controls WHERE organization_id = $1
+              )
+              AND COALESCE((SELECT enabled FROM compliance_controls WHERE organization_id = $1), TRUE)
               AND run_at >= NOW() - ($3 || ' days')::interval
-            ORDER BY check_id, scope_type, scope_id, run_at DESC
+            ORDER BY check_id, scope_type, scope_id, run_at DESC, id DESC
         `, [orgId, ids, String(Math.max(1, Math.trunc(Number(maxAgeDays) || 3)))]);
     }
 
@@ -130,7 +147,7 @@ function createChecks({ run, getAll, initDB }) {
         await initDB();
         const scoped = typeof scopeId === 'string' && scopeId !== '';
         return getAll(`
-            SELECT status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code
+            SELECT check_id, regulation, status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code, scope_revision, measured_regulations
             FROM compliance_checks
             WHERE organization_id = $1 AND check_id = $2
             ${scoped ? 'AND scope_id IS NOT DISTINCT FROM $4' : ''}
@@ -160,8 +177,8 @@ function createChecks({ run, getAll, initDB }) {
         }
         await run(`
             INSERT INTO compliance_score_history
-                (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)
+                (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage, scope_revision, measured_regulations)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14)
         `, [
             row.organization_id || 'default',
             row.overall_score ?? null,
@@ -172,6 +189,7 @@ function createChecks({ run, getAll, initDB }) {
             row.run_type || 'scheduled',
             JSON.stringify(scores),
             row.coverage == null ? null : JSON.stringify(row.coverage),
+            ...measurementParams(row),
         ]);
     }
 
@@ -190,7 +208,7 @@ function createChecks({ run, getAll, initDB }) {
     async function getScoreHistory(orgId, days = 90) {
         await initDB();
         const rows = await getAll(`
-            SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage
+            SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage, scope_revision, measured_regulations
             FROM compliance_score_history
             WHERE organization_id = $1
               AND captured_at >= NOW() - ($2 || ' days')::interval

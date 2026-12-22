@@ -20,6 +20,7 @@
  *                           primary that audits, policies and training may set
  * A missing handler renders no button: the header never offers a dead control.
  */
+import { licensedFramework, type CheckPolicy } from '../data/checkAvailability';
 import {
     CalendarCheck, ClipboardList, FileCheck, FileDown, FolderArchive, Plus, RefreshCw, Rows3, ShieldCheck,
     Sprout, Timer, TriangleAlert,
@@ -58,6 +59,7 @@ type Handler = (() => void) | null | undefined;
 type Rows = unknown[] | null | undefined;
 
 export interface HeaderCtx {
+    policy?: CheckPolicy;
     section?: { id: string };
     counts?: Record<string, unknown> | null;
     core?: { checks?: unknown[] } | null;
@@ -140,6 +142,7 @@ export function ropaPill(lastReviewedAt: unknown, t: Translate, { locale = 'en',
 
 /** The SoA downloads that are live: the Export tab's two links, through `dl`. */
 export function soaExportItems(ctx: HeaderCtx, t: Translate): ExportItem[] {
+    if (!licensedFramework(ctx.policy, 'ISO27001')) return [];
     const { dl, api } = ctx;
     const items = [
         { id: 'soa_pdf', href: dl?.(`${api}/iso/soa.pdf`), label: t('compliance.hdr_soa_pdf', 'SoA (PDF)'), icon: FileDown },
@@ -243,6 +246,7 @@ export const REGISTER_SPECS: Record<string, SpecFn> = {
      * stays (disabled) and its tooltip says why, instead of a dead link.
      */
     soa(ctx, t) {
+        if (!licensedFramework(ctx.policy, 'ISO27001')) return EMPTY;
         const stats = ctx.soa?.soa?.stats;
         const approved = num(ctx.counts, 'soa.approved') ?? stats?.approved;
         const total = num(ctx.counts, 'soa.total') ?? stats?.total;

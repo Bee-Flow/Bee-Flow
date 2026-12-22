@@ -72,3 +72,15 @@ test('a lighter stage still swaps on a small prefix, or before the first round',
     await swap(first);
     assert.equal(first.modelId, 'm-fast');
 });
+
+test('a stage takes the destination speed even when two tiers share a model', async () => {
+    const turn = turnFor('fast', null);
+    turn.chatOptions = { serviceTier: 'ultrafast' };
+    turn.tiers.fast = { modelId: 'm-fast' };
+    await swap(turn);
+    assert.equal(turn.chatOptions.serviceTier, undefined);
+    turn.activeStageModelStageId = null;
+    turn.tiers.fast.serviceTier = 'default';
+    await swap(turn);
+    assert.equal(turn.chatOptions.serviceTier, 'default');
+});

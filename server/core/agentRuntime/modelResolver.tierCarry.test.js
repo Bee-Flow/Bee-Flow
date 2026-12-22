@@ -25,6 +25,8 @@ const ONE_MODEL_TIERS = {
     thinking: { modelId: 'gemma-4-26b-a4b', maxTokens: 8192, reasoningEffort: 'medium' },
 };
 
+/** @type {Record<string, unknown>} */
+const overrides = {};
 let classifierTier = 'thinking';
 /** @type {Record<string, unknown>[]} */
 let classifierOpts = [];
@@ -37,9 +39,15 @@ let turnReads = [];
 const restore = installResolveStub({
     '../aiAgent': { resolveModelId: (/** @type {string} */ m) => m || 'global-default' },
     '../../stores/configStore': {
-        getConfig: async (/** @type {string} */ key) => (key === 'chat_model_tiers' ? ONE_MODEL_TIERS : null),
+        getConfig: async (/** @type {string} */ key) => overrides[key] ?? (key === 'chat_model_tiers' ? ONE_MODEL_TIERS : null),
     },
-    '../entitlements/userTiers': { getPermittedTierKeys: async () => new Set(Object.keys(ONE_MODEL_TIERS)) },
+    '../entitlements/userTiers': {
+        getPermittedTierKeys: async () => new Set(Object.keys(ONE_MODEL_TIERS)),
+        loadGroupTierRule: async () => ({
+            user: { organizationId: 'south' },
+            tierPermittedByGroups: (/** @type {string} */ id) => id !== 'custom:restricted',
+        }),
+    },
     '../llm/promptClassifier': {
         classifyWithLLM: async (/** @type {string} */ _m, /** @type {unknown} */ _t, /** @type {Record<string, unknown>} */ opts) => {
             classifierOpts.push(opts);
@@ -140,4 +148,40 @@ test('auto without a conversation (a first run) reads nothing', async () => {
     assert.strictEqual(out.tierKey, 'thinking');
     assert.deepStrictEqual(turnReads, []);
     previousTurn = null;
+});
+
+test('an agent uses its own organisation tier and personal regional override on both paths', async () => {
+    const config = { organizationId: 'north', userOrgId: 'south' };
+    const custom = { id: 'custom:work', allowedTaskTypes: ['agent_chat'], modelId: 'local', serviceTier: 'fast', euModelId: 'regional', euServiceTier: 'default' };
+    overrides.custom_chat_model_tiers_org_north = [custom];
+    overrides.custom_chat_model_tiers_org_south = [{ ...custom, modelId: 'wrong-org' }];
+    overrides.chat_model_tiers_eu = { fast: { modelId: 'regional', serviceTier: 'default' } };
+    const deps = require('../llm/modelResolver');
+    const { resolveGenerationSettings } = require('./chatWithAgentPrep');
+    const { buildAdapterOptions } = require('./chatStream/adapterRoundSetup');
+    const who = { userId: 'member', userOrgId: 'north' };
+    try {
+        for (const [tierKey, expectedModel, speed] of [
+            ['custom:work', 'local', 'fast'], ['custom:work', 'regional', 'default'], ['fast', 'regional', 'default'],
+        ]) {
+            if (expectedModel === 'regional') overrides.user_eu_mode_member = true;
+            const resolved = await resolveAgentModelWithTier('tier:' + tierKey, 'hello', config, who);
+            assert.deepStrictEqual(resolved, { modelId: expectedModel, tierKey });
+            const generation = await resolveGenerationSettings(resolved.modelId, { ...who, tierKey }, deps);
+            assert.strictEqual(generation.serviceTier, speed);
+            const tierSettings = await deps.getTierConfig(tierKey, who);
+            const options = buildAdapterOptions(/** @type {any} */ ({
+                modelToUse: resolved.modelId, agent: { model: 'tier:auto' }, messageMetadata: {}, tools: [], tierSettings,
+            }), /** @type {any} */ ({ tierDefaults: () => deps.TIER_DEFAULTS }));
+            assert.strictEqual(options.serviceTier, speed);
+        }
+        overrides.custom_chat_model_tiers_org_north = [
+            { ...custom, allowedTaskTypes: ['direct_chat'] }, { ...custom, id: 'custom:restricted' },
+        ];
+        for (const name of ['work', 'restricted', 'missing']) {
+            await assert.rejects(resolveAgentModelWithTier('tier:custom:' + name, 'hello', config, who), /not available/);
+        }
+    } finally {
+        for (const key of Object.keys(overrides)) delete overrides[key];
+    }
 });

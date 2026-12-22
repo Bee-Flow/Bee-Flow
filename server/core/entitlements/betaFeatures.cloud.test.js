@@ -20,6 +20,7 @@ const userStorePath = path.resolve(__dirname, '..', '..', 'stores', 'userStore')
 const dbPath = path.resolve(__dirname, '..', '..', 'db');
 
 let mockUser = { id: 'u1', organizationId: 'org1', role: 'member', groups: '[]' };
+let billing = { status: 'active' };
 let mockPlanBeta = ['webpages'];      // plan.allowed_beta_features (null = unrestricted)
 let mockOrgActiveFeatures = [];        // org-admin active subset — must be IGNORED on cloud
 
@@ -38,7 +39,7 @@ const userStoreStub = {
     async getUser() { return mockUser; },
     async getAllGroups() { return []; },
     async getOrgEnabledBetaFeatures() { return mockOrgActiveFeatures; },
-    async getOrgSubscription(orgId) { return { plan_id: 'plan1', organization_id: orgId }; },
+    async getOrgSubscription(orgId) { return { plan_id: 'plan1', organization_id: orgId, ...billing }; },
     async getPlan() { return { id: 'plan1', allowed_beta_features: mockPlanBeta }; },
 };
 
@@ -96,6 +97,14 @@ function reset() {
     features = await beta.getUserBetaFeatures('u1', { user: mockUser });
     assert.strictEqual(features.length, beta.BETA_FEATURES.length,
         'cloud: a null (unrestricted) plan grants every beta in the registry');
+
+    // A broad allow-list still requires an active subscription or a valid trial.
+    for (const status of ['paused', 'incomplete', 'cancelled', 'trialing', 'past_due']) {
+        billing = { status, trial_end_date: '2021-01-01' };
+        assert.deepStrictEqual(await beta.getEffectiveOrgBetaAllowList('org1'), [], status);
+    }
+    billing = { status: 'active' };
+    assert.ok((await beta.getEffectiveOrgBetaAllowList('org1')).includes('compliance_hub_gdpr'));
 
     // 4. Downgrade — plan no longer lists webpages → revoked live, no re-seed.
     reset();

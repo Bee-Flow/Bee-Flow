@@ -7,7 +7,7 @@ import React from 'react';
 
 import { useTranslation } from '@/core/i18n';
 import { absoluteDate } from '@/shared/lib/display';
-import { Group, GroupedScroll, NoteRow, Text, ToggleRow } from '@/shared/ui';
+import { Banner, Button, Group, GroupedScroll, NoteRow, Text, ToggleRow } from '@/shared/ui';
 
 import { PostureGroup } from './PostureGroup';
 import { ShieldBanners } from './ShieldBanners';
@@ -21,6 +21,7 @@ export function OverviewPane({
     posture,
     set,
     onGoTo,
+    discardDraft,
 }: {
     doc: ShieldDoc;
     fields: ShieldFields;
@@ -28,10 +29,20 @@ export function OverviewPane({
     posture: Posture;
     set: (changes: Partial<ShieldFields>) => void;
     onGoTo: (tab: PostureTab) => void;
+    discardDraft?: () => void;
 }) {
     const t = useTranslation();
     return (
         <GroupedScroll>
+            {'revision' in doc.raw ? (
+                <Banner tone="info" action={doc.raw.hasDraft === true && !doc.raw.enabled && discardDraft ? (
+                    <Button label={t('privacy_compliance.discard_draft', 'Discard draft')} size="sm" variant="ghost" onPress={discardDraft} />
+                ) : undefined}>
+                    {doc.raw.enabled === true ? t('privacy_compliance.policy_on', 'Privacy Shield is on. Changes take effect after confirmation.')
+                        : doc.raw.hasDraft === true ? t('privacy_compliance.policy_draft', 'Privacy Shield is off. You are viewing the saved draft.')
+                            : t('privacy_compliance.policy_off', 'Privacy Shield is off. Changes are saved as a draft until you turn it on.')}
+                </Banner>
+            ) : null}
             <ShieldBanners doc={doc} guard={guard} />
             <Group>
                 <ToggleRow

@@ -1,10 +1,12 @@
 import { CalendarClock } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { useComplianceControls } from '@/api/queries/complianceControls';
 import { useTranslation } from '@/hooks/useTranslation';
 import RegulatoryCalendar, { type CalendarItem } from '../shared/RegulatoryCalendar';
 import { PAGE_FRAME } from './audits/auditForms';
 import FrameworkCandidateCard, { OwnFrameworkCard } from './frameworks/FrameworkCandidateCard';
 import type { CandidateFramework } from './frameworks/FrameworkCandidateCard';
+import ComplianceControlsEditor from './overview/ComplianceControlsEditor';
 import { logger } from '@/utils/logger';
 import { cx, TEXT_SM } from '@/ui/cx';
 
@@ -72,6 +74,7 @@ function GroupHeading({ id, label, hint }: GroupHeadingProps) {
 /** What the page reads from the hub's `data.frameworks` (the framework list and its actions). */
 interface FrameworksApi {
     frameworks?: FrameworkListEntry[] | null;
+    custom?: readonly unknown[] | null;
     failed?: boolean;
     busyId?: string | null;
     enable?: (id: string) => Promise<unknown>;
@@ -80,8 +83,9 @@ interface FrameworksApi {
 }
 
 interface FrameworksPageData {
+    policy?: ReturnType<typeof useComplianceControls>;
     bump?: () => void;
-    core?: { refresh?: () => Promise<unknown> };
+    core?: { refresh?: () => Promise<unknown>; overview?: { organization_name?: string | null; settings?: { org_name?: string | null } | null } | null };
     frameworks?: FrameworksApi;
     calendar?: { milestones?: CalendarItem[] | null; failed?: boolean };
 }
@@ -95,6 +99,30 @@ interface FrameworksPageProps {
     data?: FrameworksPageData;
 }
 
+function useFrameworkManagement(policy: FrameworksPageData['policy']) {
+    const [managing, setManaging] = useState<string | null>(null);
+    const triggers = useRef(new Map<string, HTMLButtonElement>());
+    const controls = policy?.failed ? null : policy?.controls;
+    const allowed = new Set(controls?.frameworks.filter(row => row.locked === null).map(row => row.id));
+    return {
+        managing, controls, allowed,
+        trigger(id: string) {
+            if (!controls?.canManage || !allowed.has(id)) return {};
+            return {
+                onManage: () => setManaging(id),
+                manageRef: (button: HTMLButtonElement | null) => {
+                    if (button) triggers.current.set(id, button);
+                    else triggers.current.delete(id);
+                },
+            };
+        },
+        close() {
+            setManaging(null);
+            if (managing) requestAnimationFrame(() => triggers.current.get(managing)?.focus());
+        },
+    };
+}
+
 export default function FrameworksPage(props: FrameworksPageProps) {
     const { navigate, onNavigate, isMobile = false, setHeaderActions, data = {}, now } = props;
     const { t } = useTranslation();
@@ -104,6 +132,7 @@ export default function FrameworksPage(props: FrameworksPageProps) {
     const list = fw.frameworks ?? null;
     const groups = useMemo(() => frameworkGroups(list), [list]);
     const milestones = cal.milestones ?? null;
+    const manage = useFrameworkManagement(data.policy);
 
     const openCustom = useCallback(() => navigate?.('custom'), [navigate]);
     useEffect(() => {
@@ -133,10 +162,12 @@ export default function FrameworksPage(props: FrameworksPageProps) {
             framework={f}
             now={now}
             busy={fw.busyId === f.id}
+            canChangeChecks={!data.policy}
             onEnable={enable}
             onDisable={disable}
-            onRelevance={relevance}
+            onRelevance={!data.policy || manage.allowed.has(f.id) ? relevance : undefined}
             onViewPlan={viewPlan}
+            {...manage.trigger(f.id)}
         />
     );
 
@@ -199,7 +230,7 @@ export default function FrameworksPage(props: FrameworksPageProps) {
                     />
                     <div className={GRID} data-testid="fw-grid">
                         {groups.available.map(card)}
-                        <OwnFrameworkCard onOpen={openCustom} />
+                        <OwnFrameworkCard onOpen={openCustom} frameworks={fw.custom} />
                     </div>
                 </section>
             </>
@@ -212,6 +243,19 @@ export default function FrameworksPage(props: FrameworksPageProps) {
                 <div className="flex flex-col gap-8 min-w-0">{body}</div>
                 {calendarCard}
             </div>
+            <FrameworkManagementDialog manage={manage} policy={data.policy} overview={core.overview} />
         </div>
     );
+}
+
+function FrameworkManagementDialog({ manage, policy, overview }: {
+    manage: ReturnType<typeof useFrameworkManagement>;
+    policy: FrameworksPageData['policy'];
+    overview: NonNullable<FrameworksPageData['core']>['overview'];
+}) {
+    const { controls, managing, close } = manage;
+    if (!policy || !controls?.canManage || !managing) return null;
+    return <ComplianceControlsEditor key={managing} frameworkId={managing} controls={controls}
+        organisation={overview?.organization_name || overview?.settings?.org_name || controls.organizationId}
+        save={policy.save} reload={policy.reload} onClose={close} />;
 }

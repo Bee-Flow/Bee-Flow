@@ -16,6 +16,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.NODE_ENV = 'test';
+delete process.env.REDIS_URL;
 
 const orgShield = require('./orgShield');
 const registry = require('./customTypes/registry');
@@ -38,7 +39,6 @@ test.before(() => {
 test.after(() => Object.assign(orgShield._deps, original));
 test.beforeEach(() => {
     registry._resetRegistry();
-    require('./customTypes/resolve')._resetFeatureMemo();
     for (const k of Object.keys(rows)) delete rows[k];
     tier = 'community';
 });
@@ -73,7 +73,6 @@ test('Community enforces only migrated types; Enterprise all', async () => {
     assert.deepEqual(r.piiDetectionCategories, ['Email', legacy[0].id]);
     assert.deepEqual(r.toolPiiPolicy.internal.blockCategories, []);
     tier = 'enterprise';
-    require('./customTypes/resolve')._resetFeatureMemo(); // the runtime remembers the answer for a minute
     r = await orgShield.resolveOrgShield('org1');
     assert.deepEqual(r.customDataTypes.map(t => t.id), [legacy[0].id, NEW.id]);
     assert.deepEqual(r.toolPiiPolicy.internal.blockCategories, [NEW.id]);
@@ -101,4 +100,41 @@ test('the self-check counts V8 fallbacks and red types by id, never by name', as
     assert.match(summary, /customTypes=2, re2Fallbacks=1/);
     assert.ok(lines.some(l => /data type cdt_[0-9a-f]{10} is invalid/.test(l)));
     assert.ok(!lines.some(l => l.includes('Geheim-label') || l.includes('Projectnaam')), 'names stay out of the log');
+});
+
+test('one target licence read controls every premium rule and distinguishes an outage from Community', async (t) => {
+    const license = orgShield._deps.license;
+    t.after(() => { orgShield._deps.license = license; });
+    const row = { enabled: true, webSearchGuardEnabled: true, customDataTypes: [NEW], piiDetectionCategories: [NEW.id],
+        toolPiiPolicy: { external: { blockCategories: ['Email'] } } };
+    rows.org_privacy_shield_org1 = row;
+    let reads = 0;
+    let state = 'enterprise';
+    orgShield._deps.license = () => ({
+        async resolveVerifiedOrgFeatures(id) {
+            assert.equal(id, 'org1');
+            reads++;
+            if (state === 'down') throw new Error('test licence unavailable');
+            return { tier: state, features: new Set(state === 'enterprise' ? ['web_search_guard', 'custom_data_types'] : []) };
+        },
+    });
+    let policy = await orgShield.resolveOrgShield('org1');
+    assert.equal(reads, 1);
+    assert.equal(policy.webSearchGuardEnabled, true);
+    assert.deepEqual(policy.toolPiiPolicy.external.blockCategories, ['Email']);
+    assert.ok(registry.lookup(NEW.id));
+    state = 'down';
+    await assert.rejects(() => orgShield.resolveOrgShield('org1'), { code: 'shield_access_unavailable' });
+    assert.ok(registry.lookup(NEW.id), 'the failed verification does not publish an empty registry');
+    state = 'community';
+    policy = await orgShield.resolveOrgShield('org1');
+    assert.equal(policy.webSearchGuardEnabled, false);
+    assert.deepEqual(policy.toolPiiPolicy.external.blockCategories, []);
+    assert.deepEqual(policy.customDataTypes, []);
+    assert.equal(row.webSearchGuardEnabled, true);
+    state = 'enterprise';
+    policy = await orgShield.resolveOrgShield('org1');
+    assert.equal(policy.webSearchGuardEnabled, true);
+    assert.ok(registry.lookup(NEW.id));
+    assert.equal(reads, 4);
 });

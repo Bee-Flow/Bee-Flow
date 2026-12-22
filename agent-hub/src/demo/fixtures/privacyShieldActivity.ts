@@ -154,6 +154,7 @@ const callsIn = (state: string) => DESTINATIONS.filter(d => d.location_state ===
 const OUTSIDE = DESTINATIONS.filter(d => d.location_state === 'outside');
 /** Calls that carried personal data, and the kinds found in them: some calls carried two. */
 const PII_EVENTS = DESTINATIONS.reduce((s, d) => s + d.pii_events, 0);
+const piiIn = (state: string) => DESTINATIONS.filter(d => d.location_state === state).reduce((s, d) => s + d.pii_events, 0);
 const TOOL_CATEGORIES = apportion(Math.round(PII_EVENTS * 1.25), [
     { category: 'Person', weight: 46 },
     { category: 'Email', weight: 24 },
@@ -202,7 +203,7 @@ export const GUARD_OVERVIEW = () => ({
         { surface: 'automation', weight: 15 }, { surface: 'notebook', weight: 5 },
     ]),
     health: { last_event_at: minutesAgo(38) },
-    window: { start: null, end: null, interval: 'day' },
+    window: { start: daysAgo(DAYS - 1), end: daysAgo(0), interval: 'day' },
 });
 
 export const INTEG_OVERVIEW = () => ({
@@ -216,6 +217,12 @@ export const INTEG_OVERVIEW = () => ({
         local_count: callsIn('local'),
         eu_count: callsIn('eu'),
         pii_events: PII_EVENTS,
+        pii_local_count: piiIn('local'),
+        pii_external_count: piiIn('eu') + PII_NON_EU,
+        pii_unresolved_count: piiIn('via_network') + piiIn('unknown'),
+        pii_blocked_count: 0,
+        pii_error_count: 0,
+        pii_success_count: PII_EVENTS,
         // The demo organisation checks connected-app content, so every call
         // was scanned: none is "not checked", none was blocked.
         clean_count: TOTAL_CALLS - PII_EVENTS,
@@ -257,7 +264,7 @@ export const INTEG_OVERVIEW = () => ({
         { category: 'Retrieved knowledge', count: 902 },
     ],
     health: { last_call_at: minutesAgo(6), scan_levels: { full: TOTAL_CALLS, basic: 0, none: 0 } },
-    window: { start: null, end: null, interval: 'day' },
+    window: { start: daysAgo(DAYS - 1), end: daysAgo(0), interval: 'day' },
 });
 
 /* ── The drill-down rows ────────────────────────────────────────────────

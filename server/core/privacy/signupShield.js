@@ -14,10 +14,10 @@
  * ('off' | 'basic' | 'strict') so any older / non-wizard caller still produces
  * a valid config. Returns null when the shield should be OFF (write nothing).
  *
- * Tier entitlements (e.g. community → forced 'block') are applied at read time
- * by applyTierClampsToShield in orgShield.js, so no clamping is done here.
+ * The organisation signup path verifies paid options before the first write.
+ * Read-time protection deliberately preserves previously saved actions.
  */
-const { ALL_PII_CATEGORY_IDS } = require('./piiDetection');
+const { ALL_PII_CATEGORY_IDS } = require('./piiDetection/categories');
 
 const VALID_PII_ACTIONS = ['block', 'tokenize', 'warn'];
 
@@ -71,4 +71,21 @@ function buildSignupShieldConfig(orgDetails = {}, { updatedBy = 'system-signup' 
     };
 }
 
-module.exports = { buildSignupShieldConfig, VALID_PII_ACTIONS };
+/**
+ * A trial may be granted later. Only a verified, current licence can select
+ * tokenisation now. Keep the requested protection on if billing is unavailable.
+ * @param {string | null} orgId
+ * @param {Parameters<typeof buildSignupShieldConfig>[0]} details
+ */
+async function buildLicensedSignupShield(orgId, details) {
+    const shield = buildSignupShieldConfig(details);
+    if (shield?.piiDetectionAction !== 'tokenize') return shield;
+    try {
+        if (orgId && (await require('./shieldEntitlements').shieldEntitlements(orgId)).capabilities.pii_tokenize) return shield;
+    } catch (error) {
+        require('../../utils/bestEffort').fallback('signupShield:licence', error);
+    }
+    return { ...shield, piiDetectionAction: 'block' };
+}
+
+module.exports = { buildSignupShieldConfig, buildLicensedSignupShield, VALID_PII_ACTIONS };

@@ -32,7 +32,14 @@ localIngest.wire({
     dispatchEmbedTexts,
     loadEmbeddingMigration: () => require('./embeddingMigration'),
 });
-localSearch.wire({ dispatchEmbedTexts });
+localSearch.wire({
+    dispatchEmbedTexts,
+    async embeddingSpace() {
+        const target = await require('../embed/resolveTarget').resolveEmbedTarget();
+        if (target) return [target.providerId, target.modelId, target.dimensions, target.endpoint];
+        return [await configStore.getConfig('azure_openai_embedding_endpoint'), await configStore.getConfig('azure_openai_embedding_model')];
+    },
+});
 localRerank.wire({ configStore, loadLlamaCppRerank: () => require('../rerank/llamaCppRerank') });
 
 const { trackEmbeddingCost, ingestLocally, deleteChunksLocally, getDocumentContent, purgeOrphanedChunks } = localIngest;

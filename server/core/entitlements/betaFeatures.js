@@ -1,9 +1,5 @@
 /**
- * Beta Features — Central registry + gating helpers
- *
- * Manages which beta features exist and which organizations have access.
- * Beta features are stored per-organization in the `beta_features` column
- * on the `organizations` table (JSON array of feature IDs).
+ * Beta grants are feature IDs stored in each organisation's beta_features column.
  *
  * Usage:
  *   const { requireBetaFeature, userHasBetaFeature } = require('./betaFeatures');
@@ -17,6 +13,7 @@
 // @typecheck
 const { exec, getOne, run } = require('../../db');
 const { tagGate } = require('../../auth/gateMeta');
+const { isCurrentSubscription } = require('../../license/subscriptionAccess');
 const { buildKey } = require('../../utils/buildInfo');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../shared/httpErrors');
@@ -163,8 +160,7 @@ async function setOrgBetaFeatures(orgId, features) {
  *     is the source of truth — `null` grants every beta in the registry, an
  *     array restricts to those ids. This deliberately leads over whatever the
  *     admin Security→Beta panel wrote, so the subscription is what customers
- *     actually get. Falls back to the admin grant only when the org has no
- *     resolvable subscription/plan.
+ *     actually get. A missing or inactive subscription grants no cloud betas.
  *
  * The org-admin "enabled" subset (`org_enabled_beta_features`) is still
  * intersected on top by callers — this function answers allow-list only.
@@ -184,6 +180,7 @@ async function getEffectiveOrgBetaAllowList(orgId) {
     try {
         const userStore = require('../../stores/userStore');
         const sub = await userStore.getOrgSubscription(orgId);
+        if (!isCurrentSubscription(sub)) return [];
         const plan = sub?.plan_id ? await userStore.getPlan(sub.plan_id) : null;
         if (plan) {
             const allowed = plan.allowed_beta_features; // null = unrestricted

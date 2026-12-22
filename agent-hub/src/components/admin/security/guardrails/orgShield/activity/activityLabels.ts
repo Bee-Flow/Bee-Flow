@@ -96,7 +96,7 @@ const ACTIONS: WordTable = {
 export const OUTCOME_WORDS: WordTable = {
     replaced: { key: 'shield_activity.outcome_replaced', en: 'Replaced with placeholders' },
     stopped: { key: 'shield_activity.outcome_stopped', en: 'Stopped' },
-    tool: { key: 'shield_activity.outcome_tool', en: 'Left with a tool, unchanged' },
+    tool: { key: 'shield_management.activity_outcome_tool', en: 'Personal data detected in a tool call' },
     passed: { key: 'shield_activity.outcome_passed', en: 'Let through' },
     clean: { key: 'shield_activity.outcome_clean', en: 'No personal data' },
     unchecked: { key: 'shield_activity.outcome_unchecked', en: 'Not checked for personal data' },
@@ -106,7 +106,7 @@ export const OUTCOME_WORDS: WordTable = {
 export const OUTCOME_SHORT_WORDS: WordTable = {
     replaced: { key: 'shield_activity.outcome_short_replaced', en: 'Replaced' },
     stopped: { key: 'shield_activity.outcome_stopped', en: 'Stopped' },
-    tool: { key: 'shield_activity.outcome_short_tool', en: 'Left unchanged' },
+    tool: { key: 'shield_management.activity_short_tool_detected', en: 'Personal data detected' },
     passed: { key: 'shield_activity.outcome_passed', en: 'Let through' },
     clean: { key: 'shield_activity.outcome_clean', en: 'No personal data' },
     unchecked: { key: 'shield_activity.outcome_short_unchecked', en: 'Not checked' },

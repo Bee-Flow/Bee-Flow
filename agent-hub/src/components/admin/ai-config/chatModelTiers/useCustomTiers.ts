@@ -94,7 +94,13 @@ export default function useCustomTiers(confirm: ConfirmFn): CustomTiersState {
     };
 
     const updateCustomTier = (id: string, patch: Partial<CustomTier>) => {
-        setCustomTiers(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
+        setCustomTiers(prev => prev.map(tier => {
+            if (tier.id !== id) return tier;
+            const next = { ...tier, ...patch };
+            if (next.modelId !== tier.modelId) delete next.serviceTier;
+            if (next.euModelId !== tier.euModelId) delete next.euServiceTier;
+            return next;
+        }));
     };
 
     const renameCustomTier = (currentId: string, newLabel: string) => {

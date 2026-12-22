@@ -60,6 +60,7 @@ export interface RowCheck extends CheckRecord {
     finding_state?: FindingStateView | null;
     verification: string;
     remediationLink?: string | null;
+    autoFixId?: string | null;
 }
 
 type Translate = (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;

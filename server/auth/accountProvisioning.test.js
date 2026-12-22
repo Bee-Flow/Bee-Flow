@@ -6,6 +6,8 @@
  * feature flag, hard failure (not a warning) on a taken name/domain, the
  * free-email domain exemption, and exactly one trial grant on the right target.
  */
+// The isolated signup flow has no cross-replica permissions subscriber.
+delete process.env.REDIS_URL;
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const Module = require('node:module');
@@ -64,8 +66,6 @@ Module._load = function (request, parent, isMain) {
                 maybeAutoGrantOrgTrial: (id) => stubs.trialCalls.push({ org: id }),
                 maybeAutoGrantConsumerTrial: (id) => stubs.trialCalls.push({ user: id }),
             };
-        case '../core/privacy/signupShield':
-            return { buildSignupShieldConfig: () => ({ piiDetectionCategories: ['email'], piiDetectionAction: 'block' }) };
         case '../core/privacy/userShieldDefaults':
             return { buildUserShieldConfig: () => ({ enabled: true, piiDetectionAction: 'tokenize', piiDetectionCategories: [] }) };
         case '../utils/emailService':
@@ -440,10 +440,23 @@ describe('finalizeAccount', () => {
         assert.deepEqual(stubs.trialCalls, []);
     });
 
-    test('an org founder gets an org-scoped shield key', async () => {
-        await run({ newOrgName: 'Acme', email: 'f@acme.com' });
-        assert.ok(stubs.setConfigCalls.some(c => c.key === 'org_privacy_shield_acme'));
-    });
+    for (const licence of ['community', 'entitled', 'unavailable']) {
+        test(`an org founder can select tokenisation only with a current grant (${licence})`, async t => {
+            const queried = [];
+            t.mock.method(require('../core/privacy/shieldEntitlements'), 'shieldEntitlements', async orgId => {
+                queried.push(orgId);
+                if (licence === 'unavailable') throw new Error('test licence unavailable');
+                return { capabilities: { pii_tokenize: licence === 'entitled' } };
+            });
+            const privacyShield = { enabled: true, piiDetectionCategories: ['Email'], piiDetectionAction: 'tokenize' };
+            await run({ newOrgName: 'Acme', email: 'admin@acme.example', orgDetails: { privacyShield } });
+            assert.deepEqual(queried, ['acme']);
+            const { value } = stubs.setConfigCalls.find(c => c.key === 'org_privacy_shield_acme');
+            assert.equal(value.enabled, true);
+            assert.deepEqual(value.piiDetectionCategories, ['Email']);
+            assert.equal(value.piiDetectionAction, licence === 'entitled' ? 'tokenize' : 'block');
+        });
+    }
 
     test('a consumer gets a user-scoped shield key', async () => {
         await run({});

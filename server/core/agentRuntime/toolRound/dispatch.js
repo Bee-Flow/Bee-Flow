@@ -87,7 +87,7 @@ async function dispatchToolCall(rc, deps, { toolCall, toolName, toolArgs, fixedP
         toolCall,
         toolName,
         toolArgs,
-        finalToolResult: guardToolOutput(rc.regexConfig, probed.result.value),
+        finalToolResult: outputAtDispatch(rc, probed.result.value),
         outboundProbe,
         blocked: false,
         // The egress logger runs in the results loop — a DIFFERENT
@@ -303,6 +303,16 @@ function logFailedEgress(rc, deps, { toolCall, toolName, toolArgs, toolErr, outb
 }
 
 /**
+ * Live policies are checked after all calls have settled, before output is
+ * exposed. A fixed policy can check the result immediately.
+ * @param {import('../toolRoundExecutor').ToolRoundContext} rc
+ * @param {unknown} result
+ */
+function outputAtDispatch(rc, result) {
+    return rc.resolveToolPrivacy ? result : guardToolOutput(rc.regexConfig, result);
+}
+
+/**
  * Regex Guardrails — Tool Output scope.
  * @param {import('../toolRoundExecutor').RoundRegexConfig} regexConfig
  * @param {unknown} toolResult
@@ -316,4 +326,4 @@ function guardToolOutput(regexConfig, toolResult) {
     return `[Tool output redacted - contains ${ruleNames} content]`;
 }
 
-module.exports = { dispatchToolCall };
+module.exports = { dispatchToolCall, guardToolOutput };

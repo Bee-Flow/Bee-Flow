@@ -113,7 +113,13 @@ preloadStubs(require, {
     '../stores/azureServiceUsageStore': {},
     '../core/llm/modelCosts': { computeCostSplit: () => ({ input_cost: 0, output_cost: 0 }) },
     '../stores/serverGeoResolver': { countryFlag: () => '' },
-    '../license': { serverLicenseGovernsOrgs: () => true },
+    '../license': {
+        serverLicenseGovernsOrgs: () => true,
+        async resolveVerifiedOrgFeatures(orgId) {
+            assert.equal(orgId, 'org_a');
+            return { features: new Set(['advanced_usage_monitoring']) };
+        },
+    },
     // The admin dashboard's organisation (auth/adminOrg.mts): every caller here administers org_a.
     '../auth/permissions': { resolveAdminOrgId: async () => 'org_a' },
 });

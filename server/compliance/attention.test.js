@@ -51,7 +51,7 @@ function deps(over = {}) {
     return {
         complianceStore: { getLatestPerCheck: async () => [], getSettings: async () => ({ breach_recipients: ['dpo'] }) },
         registry: { get: (id) => DEFS[id] || null, getAll: () => Object.values(DEFS) },
-        frameworkPolicy: { activeRegulations: async () => new Set(['GDPR', 'AIA', 'ISO27001']) },
+        frameworkPolicy: { activeRegulations: async () => new Set(['GDPR', 'AIA', 'ISO27001']), licensedRegulations: async () => new Set(['GDPR', 'AIA', 'ISO27001']) },
         dsrStore: { listOpenWithDeadlines: async () => [] },
         incidentStore: { listOpenClocks: async () => [] },
         soaStore: { getStats: async () => ({ total: 93, approved: 93, todo: 0 }) },
@@ -103,7 +103,7 @@ test('per-source rows collapse into one item per check; check ids with parenthes
     const out = await attention.build('org1', {
         now: NOW,
         deps: deps({
-            frameworkPolicy: { activeRegulations: async () => new Set(['AIA', 'NIS2']) },
+            frameworkPolicy: { activeRegulations: async () => new Set(['AIA', 'NIS2']), licensedRegulations: async () => new Set(['AIA', 'NIS2']) },
             complianceStore: {
                 getSettings: async () => ({}),
                 getLatestPerCheck: async () => [
@@ -344,7 +344,7 @@ test('badge skips disabled registers and reuses loaded latest results and settin
         now: NOW, limit: 0, countOnly: true, settings: {},
         latest: [{ check_id: 'GDPR-Art32-dlp-enabled', status: 'fail', details: 'DLP off', run_at: at(NOW) }],
         deps: deps({
-            frameworkPolicy: { activeRegulations: async () => new Set(['GDPR']) },
+            frameworkPolicy: { activeRegulations: async () => new Set(['GDPR']), licensedRegulations: async () => new Set(['GDPR']) },
             complianceStore: { getLatestPerCheck: unused, getSettings: unused },
             soaStore: { getStats: unused }, obligationStore: { listObligations: unused },
             aiActAssessmentStore: { listForOrg: unused },
@@ -358,9 +358,29 @@ test('badge skips disabled registers and reuses loaded latest results and settin
 
 test('unknown framework visibility leaves the attention list incomplete and empty', async () => {
     const out = await attention.build('o', { deps: deps({
-        frameworkPolicy: { activeRegulations: async () => { throw new Error('unavailable'); } },
+        frameworkPolicy: { licensedRegulations: async () => new Set(), activeRegulations: async () => { throw new Error('unavailable'); } },
         soaStore: { getStats: async () => ({ todo: 4 }) },
     }) });
     assert.equal(out.complete, false);
     assert.equal(out.total, 0);
+});
+
+test('register deadlines are still shown when checks are paused', async () => {
+    const out = await attention.build('org1', {
+        now: NOW,
+        deps: deps({
+            frameworkPolicy: {
+                activeRegulations: async () => new Set(),
+                licensedRegulations: async () => new Set(['GDPR']),
+            },
+            dsrStore: { listOpenWithDeadlines: async () => [{ id: 8, due_at: at(NOW - H), request_type: 'deletion' }] },
+            complianceStore: {
+                getLatestPerCheck: async () => assert.fail('paused check activity must not be read'),
+                getSettings: async () => ({}),
+            },
+        }),
+    });
+    assert.equal(out.complete, true);
+    assert.equal(out.total, 1);
+    assert.equal(out.items[0].source, 'register');
 });

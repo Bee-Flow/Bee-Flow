@@ -27,7 +27,10 @@ const ismsDocStore = require('../../stores/ismsDocStore');
 const isoControls = require('../../compliance/iso/controls');
 const { readinessCounts } = require('../../compliance/iso/readiness');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
-const { resolveOrgId, _isoChecksByControl, _recordSoaEvidence, _buildClauseConformity } = require('./shared');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
+const { resolveOrgId, _isoChecksByControl, readActiveRegulations, _recordSoaEvidence, _buildClauseConformity } = require('./shared');
+const { loadIsoMeasurements, isoHistory } = require('../../usecases/compliance/isoMeasurements');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -85,7 +88,7 @@ const HistoryQuery = z.object({
 /** @type {Record<string, string>} */
 const SOA_SOURCE_FOR_BUCKET = { auto: 'auto', connector: 'connector', attest: 'attest', physical: 'inherited' };
 
-router.get('/iso/soa', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/soa', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const [entries, stats] = await Promise.all([
         soaStore.listEntries(orgId),
@@ -113,7 +116,7 @@ router.get('/iso/soa', requireAuth, requirePermission('admin_compliance'), async
 // decision (INSERT … DO NOTHING in the store). Physical controls get the
 // inherited-from-IaaS justification template pre-filled — still editable, and
 // excluding a control remains an explicit human decision on the row.
-router.post('/iso/soa/seed', requireAuth, requirePermission('admin_compliance'), validate({ body: SeedBody }), async (req, res) => {
+router.post('/iso/soa/seed', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: SeedBody }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const provider = String(req.body?.provider || 'our IaaS provider').slice(0, 120);
@@ -136,7 +139,7 @@ router.post('/iso/soa/seed', requireAuth, requirePermission('admin_compliance'),
     res.json({ inserted, total: isoControls.CONTROLS.length });
 });
 
-router.put('/iso/soa/:ref', requireAuth, requirePermission('admin_compliance'), validate({ body: SoaPatch }), async (req, res) => {
+router.put('/iso/soa/:ref', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: SoaPatch }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const ref = String(req.params.ref);
@@ -172,7 +175,7 @@ router.put('/iso/soa/:ref', requireAuth, requirePermission('admin_compliance'), 
  */
 const SOA_HISTORY_MAX = 500;
 
-router.get('/iso/soa/history', requireAuth, requirePermission('admin_compliance'), validate({ query: HistoryQuery }), async (/** @type {import('express').Request<{}, any, any, { limit?: number }>} */ req, res) => {
+router.get('/iso/soa/history', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ query: HistoryQuery }), async (/** @type {import('express').Request<{}, any, any, { limit?: number }>} */ req, res) => {
     const orgId = await resolveOrgId(req);
     // Clamped rather than refused: asking for more rows than the trail shows
     // is not a mistake worth a 400. A limit that is not a number is.
@@ -202,10 +205,11 @@ router.get('/iso/soa/history', requireAuth, requirePermission('admin_compliance'
 // "% ISO compliant": auditors attack that instantly. Number one is control
 // verification (automated + connector buckets only), number two is SoA
 // decision progress across all 93 rows.
-router.get('/iso/readiness', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/readiness', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
+    const active = await readActiveRegulations(orgId, { req });
     const [latest, soaStats, history, docs] = await Promise.all([
-        complianceStore.getLatestPerCheck(orgId),
+        loadIsoMeasurements(orgId, active),
         soaStore.getStats(orgId).catch((e) => fallback('routes/compliance/isoSoa:anon', e, null)),
         complianceStore.getScoreHistory(orgId, 365).catch((e) => fallback('routes/compliance/isoSoa:anon#2', e, [])),
         ismsDocStore.listDocs(orgId).catch((e) => fallback('routes/compliance/isoSoa:anon#3', e, [])),
@@ -224,7 +228,8 @@ router.get('/iso/readiness', requireAuth, requirePermission('admin_compliance'),
     // it), and warn-only controls count neither verified nor failing.
     const { verified, failing, unchecked } = readinessCounts(verifiable, checksByControl, statusByCheck);
     const published = docs.filter(d => d.status === 'published');
-    const clauses = await _buildClauseConformity(orgId);
+    const clauses = await _buildClauseConformity(orgId, { req });
+    const points = isoHistory(history, active);
     res.json({
         controls: {
             verifiable_total: verifiable.length,
@@ -232,10 +237,8 @@ router.get('/iso/readiness', requireAuth, requirePermission('admin_compliance'),
             catalog_total: isoControls.CONTROLS.length,
         },
         soa: soaStats,
-        operating_since: history.length ? history[0].captured_at : null,
-        history_points: history
-            .filter(h => h.iso_score !== null && h.iso_score !== undefined)
-            .map(h => ({ captured_at: h.captured_at, score: h.iso_score })),
+        operating_since: points.find(point => !point.historical)?.captured_at ?? null,
+        history_points: points,
         policies: {
             published: published.length,
             total: docs.length,

@@ -6,6 +6,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
+import { getControls } from '../api/controls';
 import {
     fetchChoices,
     fetchRaw,
@@ -27,6 +28,14 @@ import {
 } from '../api/endpoints';
 import { complianceKeys } from '../api/keys';
 import type { RecordType } from '../model/types';
+
+export const useControls = (orgId?: string | null) =>
+    useQuery({
+        queryKey: complianceKeys.controls(orgId || ''),
+        queryFn: ({ signal }) => getControls(orgId || '', signal),
+        enabled: Boolean(orgId),
+        retry: false,
+    });
 
 export const useCounts = (enabled: boolean) =>
     useQuery({ queryKey: complianceKeys.counts(), queryFn: ({ signal }) => getCounts(signal), enabled, staleTime: 30_000 });

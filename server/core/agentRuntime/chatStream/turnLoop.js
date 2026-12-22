@@ -331,11 +331,26 @@ async function runToolRound(t, st, { currentToolCalls, contentBuffer, signal, te
     return { bailReason: await dispatchRound(t, st, { currentToolCalls: _prepared.currentToolCalls, signal }) };
 }
 
+/** @param {Parameters<typeof dispatchRound>[0]} t */
+function toolPrivacyResolver(t) {
+    return async () => {
+        const { resolveShieldFor, mergeWithOrgShield } = require('../../privacy/orgShield');
+        const { agentLocalRegexConfig } = require('../guardrailsRunner');
+        const dlpShield = await resolveShieldFor({ orgId: t.agent.organization_id, userId: t.userId });
+        const regexConfig = mergeWithOrgShield(dlpShield, agentLocalRegexConfig(t.agent, t.globalConfig));
+        return {
+            dlpShield, regexConfig,
+            webSearchGuardEnabled: !!dlpShield?.webSearchGuardEnabled || !!t.agent.config?.webSearchGuardEnabled,
+            webSearchGuardPiiCategories: dlpShield?.webSearchGuardPiiCategories || [],
+        };
+    };
+}
+
 /** One round's tool policy and dispatch (./toolRoundGate); resolves to the bail reason, if any. */
 function dispatchRound(t, st, { currentToolCalls, signal }) {
     return dispatchToolRound({
         currentToolCalls, toolCalls: st.toolCalls, signal, onEvent: t.onEvent, messages: t.messages,
-        durableMessages: t.durableMessages, persistDurable: t.persistDurable, dlpShield: t.dlpShield,
+        durableMessages: t.durableMessages, persistDurable: t.persistDurable, dlpShield: t.dlpShield, resolveToolPrivacy: toolPrivacyResolver(t),
         regexConfig: t.regexConfig, webSearchGuardEnabled: t.webSearchGuardEnabled,
         webSearchGuardPiiCategories: t.webSearchGuardPiiCategories, toolParamsMap: t.toolParamsMap,
         userAuth: t.userAuth, userId: t.userId, agent: t.agent, agentId: t.agentId,

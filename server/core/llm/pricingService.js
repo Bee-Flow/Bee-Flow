@@ -185,10 +185,10 @@ function _perM(entry, field) {
 
 /**
  * What the data says beyond the flat input/output rate: the per-tier rates
- * (batch / flex / priority) and the long-context tier ("above N tokens the
+ * (batch / flex / priority / ultrafast) and the long-context tier ("above N tokens the
  * whole request is billed at ...").
  *
- *   tiers      { batch|flex|priority: { input, output, cacheRead? } } absolute USD/1M
+ *   tiers      { batch|flex|priority|ultrafast: { input, output, cacheRead? } } absolute USD/1M
  *   longCtx    { threshold, input, output, cacheRead? } absolute USD/1M, or null
  *
  * Only fields the entry carries are returned; modelCosts falls back to its own
@@ -197,7 +197,11 @@ function _perM(entry, field) {
  */
 function _extras(entry) {
     const tiers = {};
-    for (const [tier, suffix] of [['batch', '_batches'], ['flex', '_flex'], ['priority', '_priority']]) {
+    for (const [tier, suffix] of [
+        ['batch', '_batches'], ['flex', '_flex'], ['priority', '_priority'],
+        ['priority', '_fast'], ['ultrafast', '_ultrafast'],
+    ]) {
+        if (tiers[tier]) continue;
         const input = _perM(entry, `input_cost_per_token${suffix}`);
         const output = _perM(entry, `output_cost_per_token${suffix}`);
         if (input === undefined || output === undefined) continue;

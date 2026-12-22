@@ -8,6 +8,8 @@
  * Run: cd server && node --test auth/admin/featureAccessRoutes.inOrg.test.js
  */
 
+delete process.env.REDIS_URL;
+
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -24,6 +26,7 @@ const mk = (id, org, extra = {}) => ({ id, username: id, email: `${id}@fa.test`,
 const ADMIN_A = mk('fa-admin-a', ORG_A, { orgRole: 'org_admin' });
 // A member of A who holds the organisation-admin permission only through a group of B.
 const CROSS = mk('fa-cross', ORG_A, { groups: ['fa-b-admins'] });
+const GROUP_HOME = mk('fa-group-home', ORG_B, { groups: ['fa-b-admins'] });
 const ROOT = mk('fa-root', null, { role: 'admin', orgRole: '' });
 
 let api;
@@ -33,9 +36,9 @@ before(async () => {
     userStore = require('../../stores/userStore');
     await userStore.initDB();
     for (const id of [ORG_A, ORG_B]) await userStore.createOrganization({ id, name: id }, { autoGrantTrial: false });
-    await userStore.createGroup({ id: 'fa-b-admins', name: 'B admins', organizationId: ORG_B, permissions: ['org_admin', 'manage_users'] });
+    await userStore.createGroup({ id: 'fa-b-admins', name: 'B admins', organizationId: ORG_B, orgRole: 'org_admin', permissions: ['org_admin', 'manage_users'] });
     await userStore.createGroup({ id: 'fa-a-team', name: 'A team', organizationId: ORG_A, permissions: [] });
-    for (const u of [ADMIN_A, CROSS, ROOT]) await userStore.createUser({ ...u, passwordHash: 'x' });
+    for (const u of [ADMIN_A, CROSS, GROUP_HOME, ROOT]) await userStore.createUser({ ...u, passwordHash: 'x' });
     api = h.serve('/', require('./featureAccessRoutes'), { user: ADMIN_A });
 }, { timeout: 120_000 });
 
@@ -78,4 +81,17 @@ test('the product flag follows only the home organisation and never includes the
     const on = await read();
     assert.equal(on.privacyShieldOrgId, ORG_A);
     assert.ok(!JSON.stringify(on).includes('private-example'));
+});
+
+test('management discovery follows the verified home organisation admin role, even while disabled', async () => {
+    const store = require('../../stores/configStore');
+    const read = async user => (await api.call('GET', '/my-entitlements', { user })).body;
+    await store.setConfig('org_privacy_shield_' + ORG_A, { enabled: false, piiAllowTerms: ['private-fixture'] });
+    await store.setConfig('org_privacy_shield_' + ORG_B, { enabled: false });
+    const direct = await read(ADMIN_A);
+    assert.equal(direct.privacyShieldOrgId, null);
+    assert.equal(direct.privacyShieldManageOrgId, ORG_A);
+    assert.equal((await read(GROUP_HOME)).privacyShieldManageOrgId, ORG_B);
+    assert.equal((await read(CROSS)).privacyShieldManageOrgId, null);
+    assert.ok(!JSON.stringify(direct).includes('private-fixture'));
 });

@@ -67,7 +67,7 @@ const DOC_COPY_COLUMNS = Object.freeze([
  * those the table actually has are used (`embedding` exists with pgvector
  * only, `page_start` since K6). `source_uri` is deliberately absent.
  */
-const CHUNK_COPY_COLUMNS = Object.freeze(['chunk_id', 'lang', 'title', 'content', 'tsv', 'embedding', 'chunk_type', 'page_start']);
+const CHUNK_COPY_COLUMNS = Object.freeze(['chunk_id', 'lang', 'title', 'content', 'tsv', 'embedding', 'chunk_type', 'page_start', 'retrieval_context']);
 
 /**
  * A database handle: the pool (`db.run`) or a transaction client.

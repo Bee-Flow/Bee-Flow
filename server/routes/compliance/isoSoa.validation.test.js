@@ -30,7 +30,9 @@ const Module = require('module');
 const touched = [];
 const pass = (req, res, next) => next();
 
+let isoLicensed = true;
 const MOCKS = {
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(isoLicensed ? ['ISO27001'] : []) },
     '../../stores/complianceStore': {
         listEvidence: async () => [], getLatestPerCheck: async () => [], getScoreHistory: async () => [],
     },
@@ -66,7 +68,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /compliance[\\/]isoSoa\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/](?:isoSoa|frameworkAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -80,7 +82,7 @@ const { dispatcher } = require('../../testUtils/routeHarness');
 
 const dispatch = dispatcher(router);
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; isoLicensed = true; });
 
 async function refuses(request, field) {
     const res = await dispatch(request);
@@ -161,4 +163,18 @@ test('a misspelled history filter is refused, not dropped into the default page'
     const res = await dispatch({ method: 'GET', url: '/iso/soa/history?limti=10' });
     assert.strictEqual(res.statusCode, 400);
     assert.ok(res.body.details.some((d) => d.path === 'query'));
+});
+
+test('SoA refuses direct reads and writes without the ISO licence', async () => {
+    isoLicensed = false;
+    for (const request of [
+        { method: 'GET', url: '/iso/soa' },
+        { method: 'POST', url: '/iso/soa/seed', body: {} },
+        { method: 'PUT', url: '/iso/soa/A.5.1', body: { status: 'approved' } },
+    ]) {
+        const response = await dispatch(request);
+        assert.strictEqual(response.statusCode, 403, request.url);
+        assert.strictEqual(response.body.error, 'feature_locked');
+    }
+    assert.deepStrictEqual(touched, []);
 });

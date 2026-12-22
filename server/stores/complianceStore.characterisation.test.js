@@ -47,7 +47,15 @@ const STORED_SETTINGS = {
 };
 let settingsRow = null;
 let evidenceHead = null;
-function answer(sql) {
+function answer(sql, params) {
+    const insert = sql.match(/^INSERT INTO compliance_settings \(([^)]+)\).* RETURNING \*$/is);
+    if (insert) {
+        const columns = insert[1].split(',').map(col => col.trim());
+        const incoming = Object.fromEntries(columns.map((col, i) => [col, params[i]]));
+        const conflicts = Object.fromEntries([...sql.matchAll(/(\w+) = EXCLUDED\.\w+/g)]
+            .map(([, col]) => [col, incoming[col]]));
+        return { rows: [settingsRow ? { ...settingsRow, ...conflicts } : incoming], rowCount: 1 };
+    }
     if (/^SELECT \* FROM compliance_settings/i.test(sql)) return { rows: settingsRow ? [{ ...settingsRow }] : [], rowCount: settingsRow ? 1 : 0 };
     if (/FROM compliance_score_history/i.test(sql)) {
         return { rows: [
@@ -80,7 +88,7 @@ function answer(sql) {
     return undefined;
 }
 
-const mock = createRecordingDb({ onQuery: (sql) => answer(sql) });
+const mock = createRecordingDb({ onQuery: answer });
 const rec = (via) => (sql, params) => TRACE.push({ via, sql: norm(sql), params: params === undefined ? null : params });
 const db = {
     ...mock.db,

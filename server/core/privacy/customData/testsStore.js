@@ -334,7 +334,17 @@ function createTestsStore({ configStore = null, log = null } = {}) {
         await s.setSecret(key, JSON.stringify(doc), { orgId, integration: 'custom_data_tests', ...(auditCtx || {}) });
     }
 
-    return { readTests, writeTests };
+    /**
+     * @param {(key: string, value: string, orgId: string) => Promise<void>} setSecret
+     * @param {string} orgId
+     * @param {Record<string, TestEntry>} doc
+     */
+    async function writeTestsInGroup(setSecret, orgId, doc) {
+        assertSize(doc);
+        await setSecret(testsKeyFor(orgId), Object.keys(doc).length ? JSON.stringify(doc) : '', orgId);
+    }
+
+    return { readTests, writeTests, writeTestsInGroup };
 }
 
 const defaultStore = createTestsStore();

@@ -37,3 +37,11 @@ test("a self-hosted round carries the asker's organisation, for the per-organisa
 test('a hosted round does not carry it: only the self-hosted adapter reads it', () => {
     assert.strictEqual(buildAdapterOptions(turn({ _adapterIsLocal: false }), DEPS).orgId, undefined);
 });
+
+test('agent speed is independent from user metadata and belongs to the actual model', () => {
+    const tierSettings = { modelId: 'model', serviceTier: 'default' };
+    const messageMetadata = { serviceTier: 'ultrafast' };
+    const opts = turn({ modelToUse: 'model', tierSettings, messageMetadata });
+    assert.strictEqual(buildAdapterOptions(opts, DEPS).serviceTier, 'default');
+    assert.strictEqual(buildAdapterOptions({ ...opts, modelToUse: 'other' }, DEPS).serviceTier, undefined);
+});

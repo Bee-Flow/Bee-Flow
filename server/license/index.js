@@ -26,6 +26,7 @@ const verify = require('./verify');
 const tiers = require('./tiers');
 const adminIssuance = require('./adminIssuance');
 const { tierFromPlanName } = require('./tierResolution');
+const { isCurrentSubscription, resolveTierFromSubscription } = require('./subscriptionAccess');
 const { bestEffort, fallback } = require('../utils/bestEffort');
 
 const COMMUNITY_FALLBACK = 'community';
@@ -213,29 +214,6 @@ async function getBestTierForOrgs(/** @type {Array<string | null | undefined>} *
     return best;
 }
 
-/**
- * Map a subscription row to a tier, honouring trial windows and payment status.
- * Returns null when the subscription is missing/inactive/expired.
- *
- * Active states that grant tier: 'active', 'trialing' (within trial_end_date).
- * Inactive: 'suspended', 'manual_action_required', 'cancelled', 'past_due', expired trial without payment.
- */
-function resolveTierFromSubscription(/** @type {SubscriptionRow | null | undefined} */ sub) {
-    if (!sub) return null;
-    const status = sub.status;
-    if (status === 'cancelled' || status === 'suspended' || status === 'manual_action_required' || status === 'past_due') return null;
-    if (status === 'trialing') {
-        if (!sub.trial_end_date) return null;
-        const trialEnd = new Date(sub.trial_end_date).getTime();
-        if (!Number.isFinite(trialEnd) || trialEnd <= Date.now()) {
-            if (sub.payment_status !== 'paid') return null;
-        }
-    }
-    const tier = sub.plan_tier || tierFromPlanName(sub.plan_name);
-    if (!tier || !tiers.isValidTier(tier)) return null;
-    return tiers.normalizeTier(tier);
-}
-
 async function resolveTierFromOrgSubscription(/** @type {string} */ organizationId) {
     try {
         const sub = await getUserStore().getOrgSubscription(organizationId);
@@ -282,8 +260,18 @@ function resolveTierFromLicense(/** @type {import('./store').LicenseRecord | nul
 // "a feature enabled in the subscription works" hold for connector orgs whose
 // tier (Free → community) doesn't natively include the feature. Org-scoped
 // only — plan grants are an organisation concept.
-async function getOrgGrantedFeatures(/** @type {string | null | undefined} */ organizationId) {
+async function getOrgGrantedFeatures(/** @type {string | null | undefined} */ organizationId, { verified = false } = {}) {
     if (!organizationId) return [];
+    if (verified) {
+        if (!subscriptionsEnabled()) return [];
+        try {
+            const subscription = await getUserStore().getOrgSubscription(organizationId);
+            if (!isCurrentSubscription(subscription)) return [];
+        } catch (error) {
+            if (error?.code === '42P01') return [];
+            throw error;
+        }
+    }
     const set = new Set();
     let limits = null;
     // (a) Additive plan grants — the plan's `allowed_features` list (the core
@@ -291,11 +279,12 @@ async function getOrgGrantedFeatures(/** @type {string | null | undefined} */ or
     // mechanism on both cloud and self-hosted.
     try {
         limits = await getUserStore().getEffectiveLimits(organizationId);
+        if (verified && !['active', 'trialing'].includes(limits?.status || '')) return [];
         if (limits && Array.isArray(limits.allowed_features)) {
             for (const f of limits.allowed_features) set.add(f);
         }
     } catch (e) {
-        if (!(e && e.code === '42P01')) { /* swallow non-missing-table errors as before */ }
+        if (verified && e?.code !== '42P01') throw e;
     }
     // (b) Cloud only: derive licence features from the plan's beta allow-list
     // (`allowed_beta_features`, surfaced on the effective limits above so we
@@ -336,6 +325,17 @@ async function hasFeature(/** @type {LicenseScope} */ scope, /** @type {string} 
     if (tiers.tierHasFeature(tier, feature)) return true;
     const orgId = typeof scope === 'string' ? scope : scope?.organizationId;
     return orgGrantsFeature(orgId, feature);
+}
+
+/**
+ * Resolve tiers and valid plan grants for a target organisation. Editor
+ * callers must distinguish a licence read failure from a Community plan.
+ * @param {string} organizationId
+ */
+async function resolveVerifiedOrgFeatures(organizationId) {
+    const tier = await getTierForOrg(organizationId);
+    const granted = await getOrgGrantedFeatures(organizationId, { verified: true });
+    return { tier, features: new Set([...tiers.getFeaturesForTier(tier), ...granted]) };
 }
 
 async function hasTier(/** @type {LicenseScope} */ scope, /** @type {string} */ requiredTier) {
@@ -725,6 +725,7 @@ module.exports = {
     getBestTierForOrgs,
     resolveTier,
     hasFeature,
+    resolveVerifiedOrgFeatures,
     orgGrantsFeature,
     getOrgGrantedFeatures,
     hasTier,
@@ -750,5 +751,4 @@ module.exports = {
 };
 
 /** @typedef {string | { organizationId?: string | null, userId?: string | null } | null | undefined} LicenseScope */
-/** @typedef {{ status?: string, trial_end_date?: string | Date | null, payment_status?: string | null, plan_id?: string, plan_name?: string | null,
- *   plan_tier?: string | null, billing_cycle_start?: string | Date | null, stripe_subscription_id?: string | null }} SubscriptionRow */
+/** @typedef {import('./subscriptionAccess').SubscriptionRow} SubscriptionRow */

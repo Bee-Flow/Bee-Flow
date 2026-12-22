@@ -27,13 +27,9 @@ const MESSAGE_TONE: Record<string, string> = {
  * refresh or a close) — clicking away in the sidebar silently discarded the
  * lot. Naming the stages, as clickable chips, means the pending work is
  * visible from wherever you are and one click away from being reviewed.
- *
- * ── Why Save stays enabled when nothing changed ───────────────────────────
- * It LOOKS idle (grey) when clean, but it is not disabled: a clean re-save is
- * how the server migrates a document's legacy terms.
  */
 export function ShieldSaveBar({
-    isDirty, dirtyStages = [], message, saving, canSave, onSave, onDiscard, onGoTo, t,
+    isDirty, dirtyStages = [], message, saving, canSave, onSave, onDiscard, onGoTo, onClose, onDiscardDraft, saveLabel, dangerous, t,
 }: {
     isDirty: boolean;
     dirtyStages?: DirtyChip[];
@@ -43,11 +39,15 @@ export function ShieldSaveBar({
     onSave: () => void;
     onDiscard?: () => void;
     onGoTo?: (id: string) => void;
+    onClose?: () => void;
+    onDiscardDraft?: () => void;
+    saveLabel?: string;
+    dangerous?: boolean;
     t: TranslateFn;
 }) {
     return (
         <div className="shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
-        <div className={cx('flex items-center flex-wrap gap-2 px-6 py-3 [@media(max-height:780px)]:py-2', TEXT_SM, SHIELD_ROW)}>
+        <div className={cx('flex items-center flex-wrap gap-x-2 gap-y-1 px-3 py-3 max-sm:py-2 md:px-8 [@media(max-height:780px)]:py-2', TEXT_SM, SHIELD_ROW)}>
             {isDirty ? (
                 <DirtySummary stages={dirtyStages} onGoTo={onGoTo} t={t} />
             ) : (
@@ -65,21 +65,29 @@ export function ShieldSaveBar({
                 </span>
             )}
 
-            <div className="flex-1" />
-
-            {isDirty && onDiscard && (
-                <Button variant="ghost" size="sm" onClick={onDiscard}>
-                    {t('admin.shield_discard', 'Discard')}
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+                {isDirty && onDiscard && (
+                    <Button variant="ghost" size="sm" className="max-sm:min-h-11!" onClick={onDiscard}>
+                        {t('admin.shield_discard', 'Discard')}
+                    </Button>
+                )}
+                {onClose && (
+                    <Button variant="ghost" size="sm" className="max-sm:min-h-11!" onClick={onClose} disabled={saving}>{t('common.close', 'Close')}</Button>
+                )}
+                {onDiscardDraft && (
+                    <Button variant="secondary" size="sm" className="max-sm:min-h-11!" onClick={onDiscardDraft} disabled={saving}>
+                        {t('privacy_compliance.discard_draft', 'Discard draft')}
+                    </Button>
+                )}
+                <Button
+                    variant={dangerous ? 'danger' : isDirty ? 'primary' : 'secondary'}
+                    size="sm" className="max-sm:min-h-11!"
+                    onClick={onSave}
+                    disabled={saving || !canSave}
+                >
+                    {saving ? t('admin.guard_saving', 'Saving...') : saveLabel || t('shield_shell.save_changes', 'Save changes')}
                 </Button>
-            )}
-            <Button
-                variant={isDirty ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={onSave}
-                disabled={saving || !canSave}
-            >
-                {saving ? t('admin.guard_saving', 'Saving...') : t('shield_shell.save_changes', 'Save changes')}
-            </Button>
+            </div>
         </div>
         </div>
     );
@@ -103,7 +111,7 @@ function DirtySummary({ stages, onGoTo, t }: { stages: DirtyChip[]; onGoTo?: (id
                             type="button"
                             onClick={() => onGoTo?.(stage.id)}
                             className={cx(
-                                'inline-flex items-center gap-1.5 font-medium px-2 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]',
+                                'inline-flex items-center gap-1.5 font-medium px-2 py-0.5 max-sm:min-h-11! rounded-[var(--ui-radius-sm)] max-w-full whitespace-normal [overflow-wrap:anywhere] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]',
                                 TEXT_XS, FOCUS_RING,
                             )}
                         >

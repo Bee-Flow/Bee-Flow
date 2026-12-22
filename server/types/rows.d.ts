@@ -1073,14 +1073,26 @@ declare namespace DbRow {
         evidence: Json | null;
         framework_code: string | null;
         id: number;
+        measured_regulations: string[] | null;
         organization_id: string | null;
         regulation: string;
         run_at: Date;
         run_type: string | null;
         scope_id: string | null;
+        scope_revision: string | null;
         scope_type: string | null;
         severity: string;
         status: string;
+    }
+    /** Row of `compliance_controls`. */
+    interface ComplianceControls {
+        choices: Json;
+        draft_choices: Json;
+        enabled: boolean;
+        organization_id: string;
+        revision: string;
+        scope_changed_at: Date | null;
+        scope_revision: string | null;
     }
     /** Row of `compliance_custom_checks`. */
     interface ComplianceCustomChecks {
@@ -1192,11 +1204,13 @@ declare namespace DbRow {
         gdpr_score: number | null;
         id: number;
         iso_score: number | null;
+        measured_regulations: string[] | null;
         na: number | null;
         organization_id: string;
         overall_score: number | null;
         pass: number | null;
         run_type: string | null;
+        scope_revision: string | null;
         scores: Json | null;
         warn: number | null;
     }
@@ -2243,6 +2257,7 @@ declare namespace DbRow {
         knowledge_base_id: string;
         lang: string | null;
         page_start: number | null;
+        retrieval_context: string | null;
         source_uri: string | null;
         tenant_id: string;
         title: string | null;

@@ -1,18 +1,4 @@
-/**
- * The Privacy Shield editor's tab strip.
- *
- * The load-bearing test here is the routing one. This component is mounted on
- * TWO unrelated routes — the org settings page and the admin console — so a
- * tab that writes a PATH segment would navigate the admin console out of
- * itself, and would also fight AdvancedSettings, which pushState's its own
- * 3-segment URL whenever the pathname differs. The tab therefore lives in a
- * query parameter, and "the pathname does not move" is the assertion that
- * keeps it that way.
- *
- * Run: npx vitest run src/components/admin/guardrails/orgShield/OrgShieldEditor.tabs.test.jsx
- */
-
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -35,289 +21,211 @@ import { asMock } from '@/test/mocks';
 const ORG_ID = 'org-alpha';
 const SHIELD = {
     enabled: true,
+    capabilities: { pii_tokenize: true, web_search_guard: true, custom_data_types: true, advanced_usage_monitoring: true },
     piiDetectionCategories: ['Email'],
     piiDetectionConfidenceThreshold: 0.7,
     piiDetectionAction: 'block',
-    toolPiiPolicy: { external: { blockCategories: [] }, internal: { blockCategories: [] } },
+    toolPiiPolicy: { external: { blockCategories: [] as string[] }, internal: { blockCategories: [] as string[] } },
 };
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
 
 const PATH = '/app/settings/organisation/privacy';
+let activity: ReturnType<typeof ok>;
+let monitoring: boolean;
+let policy: typeof SHIELD & { customDataTypes?: Array<{ id: string; name: string }> };
 
 beforeEach(() => {
     window.history.replaceState({}, '', PATH);
+    activity = ok({ summary: { total_calls: 0, pii_events: 0 } });
+    monitoring = true;
+    policy = SHIELD;
     asMock(authFetch).mockReset();
     asMock(authFetch).mockImplementation(async (url: string, opts) => {
+        if (url.includes('/api/usage/integrations/overview')) return activity;
         if (url.includes('/auth/organizations')) return ok([{ id: ORG_ID, name: 'Alpha BV' }]);
         if (url.includes('/ai/config/chat-models-eu')) return ok({});
         if (url.includes('/ai/config')) return ok({ searchProvider: 'serper' });
         if (url.includes('/api/org-privacy-shield/')) {
             if (opts?.method === 'PUT') return ok({ ok: true, config: SHIELD });
-            return ok(SHIELD);
+            return ok({ ...policy, capabilities: { ...policy.capabilities, advanced_usage_monitoring: monitoring } });
         }
         return ok({});
     });
 });
 
-const renderEditor = async (props = {}) => {
+async function renderEditor(props = {}) {
     renderWithClient(<OrgShieldEditor orgId={ORG_ID} {...props} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Overview/ })).toBeInTheDocument());
-};
+    await screen.findByText('Protection on');
+}
 
-describe('OrgShieldEditor tabs', () => {
-    it('offers exactly five tabs, "Your own data" third, and lands on Overview', async () => {
+async function moreSettings(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Manage settings' }));
+    await user.click(screen.getByText('More settings'));
+}
+
+describe('Privacy Shield navigation', () => {
+    it('lands on a policy summary without a duplicate tab strip or editable switches', async () => {
         await renderEditor();
-        const tabs = screen.getAllByRole('tab');
-        // Anchored at the start, not equality: each tab also carries its own
-        // read-out (see the summaries test below), so the accessible name is
-        // the label followed by the current value. The step number in front
-        // is decoration and must not be part of the name.
-        expect(tabs).toHaveLength(5);
-        // The org's own kinds sit right after the built-in ones: they are
-        // found in the same scan, so they are the same stage of the path.
-        ['Overview', 'What we look for', 'Your own data', 'When we find something', 'Leaving your org'].forEach((label, i) => {
-            expect(tabs[i]).toHaveAccessibleName(new RegExp(`^${label}`));
-        });
-        expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Protection rules' })).toBeVisible();
+        expect(screen.getByRole('heading', { name: 'Current policy' })).toBeVisible();
+        expect(screen.queryByRole('tablist')).toBeNull();
+        expect(screen.queryByRole('switch')).toBeNull();
+        expect(window.location.search).toBe('');
     });
 
-    it('is a pipeline: each stage shows the value it currently holds', async () => {
-        // The strip doubles as a read-out, so the whole policy is legible
-        // without opening three panes — and a stage whose value is a problem
-        // says so where you can see it from any pane.
+    it('counts custom types separately from the built-in catalogue', async () => {
+        const custom = 'cdt_0123456789';
+        policy = {
+            ...SHIELD,
+            piiDetectionCategories: ['Email', custom],
+            customDataTypes: [{ id: custom, name: 'Fictional project code' }],
+            toolPiiPolicy: { ...SHIELD.toolPiiPolicy, external: { blockCategories: ['Email', 'Person', custom] } },
+        };
         await renderEditor();
-        // SHIELD has one category of 21 at the Balanced level, action
-        // 'block', no last check and no kind held back from outside tools.
-        expect(screen.getByRole('tab', { name: /What we look for/ }).textContent).toContain('1 of 21 · Balanced');
-        expect(screen.getByRole('tab', { name: /When we find something/ }).textContent).toContain('stopped');
-        expect(screen.getByRole('tab', { name: /Leaving your org/ }).textContent).toContain('no last check · tools open');
-        // The optional last check is the one thing on the review list.
-        expect(screen.getByRole('tab', { name: /Overview/ }).textContent).toContain('1 to review');
-        expect(screen.getByRole('tab', { name: /Your own data/ }).textContent).toContain('none yet');
+        expect(screen.getByText('3 data types blocked for external tools')).toBeVisible();
+        expect(screen.getByText('2 of 21 built-in + 1 custom')).toBeVisible();
+        expect(screen.getByText('1 of 21 built-in + 1 custom')).toBeVisible();
+        expect(screen.getByText('0 of 21 built-in')).toBeVisible();
     });
 
-    it('counts the org\'s own types apart from the 21 built-in kinds', async () => {
-        // Their ids ride in the same category list, so a naive count would
-        // read "2/21" for one built-in kind plus one custom type.
-        asMock(authFetch).mockImplementation(async (url: string) => {
-            if (url.includes('/auth/organizations')) return ok([{ id: ORG_ID, name: 'Alpha BV' }]);
-            if (url.includes('/ai/config')) return ok({});
-            if (url.includes('/api/org-privacy-shield/')) {
-                return ok({
-                    ...SHIELD,
-                    piiDetectionCategories: ['Email', 'cdt_0123456789'],
-                    customDataTypes: [{ id: 'cdt_0123456789', name: 'Codes', method: 'words', tokenKey: 'code', origin: 'created', words: { values: ['A'] } }],
-                });
-            }
-            return ok({});
-        });
-        await renderEditor();
-        expect(screen.getByRole('tab', { name: /What we look for/ }).textContent).toContain('1 of 21 ·');
-        expect(screen.getByRole('tab', { name: /Your own data/ }).textContent).toContain('1 type');
-    });
-
-    it('the bookends that draw the flow are decoration, not destinations', async () => {
-        // "Message" and "AI model" picture what the pipeline runs between.
-        // They are not places you can go, so they must not be tabs — four
-        // tabs and seven tab stops would be a lie to a keyboard user.
-        await renderEditor();
-        expect(screen.getAllByRole('tab')).toHaveLength(5);
-        expect(screen.queryByRole('tab', { name: /AI model/ })).toBeNull();
-    });
-
-    it('surfaces zero-categories on the strip itself', async () => {
-        // The misconfiguration this screen exists to catch: shield on, nothing
-        // ticked, so nothing is ever found. Visible from every pane now, not
-        // only from the Overview summary.
-        asMock(authFetch).mockImplementation(async (url: string, opts) => {
-            if (url.includes('/auth/organizations')) return ok([{ id: ORG_ID, name: 'Alpha BV' }]);
-            if (url.includes('/ai/config/chat-models-eu')) return ok({});
-            if (url.includes('/ai/config')) return ok({ searchProvider: 'serper' });
-            if (url.includes('/api/org-privacy-shield/')) {
-                if (opts?.method === 'PUT') return ok({ ok: true });
-                return ok({ ...SHIELD, piiDetectionCategories: [] });
-            }
-            return ok({});
-        });
-        await renderEditor();
-        expect(screen.getByRole('tab', { name: /What we look for/ }).textContent).toContain('0 of 21');
-        expect(screen.getByRole('tab', { name: /Overview/ }).textContent).toMatch(/2 to review/);
-    });
-
-    it('moves selection AND focus with the arrow keys', async () => {
-        // Two things at once, and the second is the fragile one. The strip is
-        // built from a `Tab` component that must be declared at MODULE level:
-        // declared inside ShieldPipeline it is a new component type on every
-        // render, so React replaces all five buttons whenever anything
-        // changes — and the focus this test asserts lands on a node that no
-        // longer exists, dropping the keyboard user back to the body.
+    it('separates local detections from the location of other network calls', async () => {
         const user = userEvent.setup();
-        await renderEditor();
-
-        const overview = screen.getByRole('tab', { name: /Overview/ });
-        overview.focus();
-        await user.keyboard('{ArrowRight}');
-
-        const detection = screen.getByRole('tab', { name: /What we look for/ });
-        expect(detection).toHaveAttribute('aria-selected', 'true');
-        expect(detection).toHaveFocus();
-
-        await user.keyboard('{End}');
-        const last = screen.getByRole('tab', { name: /Leaving your org/ });
-        expect(last).toHaveAttribute('aria-selected', 'true');
-        expect(last).toHaveFocus();
+        activity = ok({
+            summary: { total_calls: 338, pii_events: 30, pii_local_count: 30, pii_external_count: 0, pii_unresolved_count: 0, via_network_count: 149 },
+            health: { scan_levels: { full: 338 } },
+        });
+        await renderEditor({ showActivityTab: true });
+        expect(await screen.findByText('Personal data detected in 30 tool calls')).toBeVisible();
+        expect(screen.getByText('All 30 were listed under your own server.')).toBeVisible();
+        expect(screen.getByText('149 of 338 calls used a global network')).toBeVisible();
+        expect(screen.queryByText(/carried personal data out|personal data left/i)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Why unknown?' }));
+        expect(screen.getByText(/cannot confirm where it was processed/)).toBeVisible();
     });
 
-    it('skips a disabled stage when arrowing, rather than landing on it', async () => {
-        // With the shield off the three policy stages are disabled, so the
-        // only arrow destinations are Overview and What happened.
-        asMock(authFetch).mockImplementation(async (url: string, opts) => {
-            if (url.includes('/auth/organizations')) return ok([{ id: ORG_ID, name: 'Alpha BV' }]);
-            if (url.includes('/ai/config/chat-models-eu')) return ok({});
-            if (url.includes('/ai/config')) return ok({ searchProvider: 'serper' });
-            if (url.includes('/api/org-privacy-shield/')) {
-                if (opts?.method === 'PUT') return ok({ ok: true });
-                return ok({ ...SHIELD, enabled: false });
-            }
-            return ok({});
+    it('omits empty detection locations and reports a singular finding', async () => {
+        activity = ok({
+            summary: { total_calls: 8, pii_events: 1, pii_local_count: 0, pii_external_count: 1, pii_unresolved_count: 0 },
+            health: { scan_levels: { full: 8 } },
+        });
+        await renderEditor({ showActivityTab: true });
+        expect(await screen.findByText('Personal data detected in 1 tool call')).toBeVisible();
+        expect(screen.getByText('1 external')).toBeVisible();
+        expect(screen.queryByText(/0 unresolved/)).toBeNull();
+    });
+
+    it.each([
+        [0, 0, 'No tool calls recorded in this period'],
+        [9, 0, 'No tool scans recorded in this period'],
+        [9, 6, 'No personal data detected in the scanned calls'],
+    ] as const)('reports %s calls and %s scans without claiming every call was checked', async (total, checked, expected) => {
+        activity = ok({ summary: { total_calls: total, pii_events: 0 }, health: { scan_levels: { full: checked } } });
+        await renderEditor({ showActivityTab: true });
+        expect(await screen.findByText(expected)).toBeVisible();
+        if (checked) expect(screen.getByText('6 of 9 calls checked')).toBeVisible();
+    });
+
+    it('opens the destination list from the keyboard-accessible activity map', async () => {
+        activity = ok({
+            summary: { total_calls: 2, pii_events: 0 },
+            map: {
+                destinations: [{ dest_host: 'reports.example', total: 2, country_code: 'NL' }],
+                geo_db: { available: true }, attribution: { text: 'Example map provider' },
+            },
         });
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-
-        screen.getByRole('tab', { name: /Overview/ }).focus();
-        await user.keyboard('{ArrowRight}');
-
-        expect(screen.getByRole('tab', { name: /What happened/ })).toHaveFocus();
-        expect(screen.getByRole('tab', { name: /What we look for/ })).toBeDisabled();
+        const link = await screen.findByRole('button', { name: 'Open the activity map and destination list' });
+        // Even before layout or when the atlas is unavailable, the list remains reachable.
+        expect(link).toHaveTextContent('Open the activity map and destination list');
+        expect(screen.getByText(/Example map provider/)).toBeVisible();
+        link.focus();
+        await user.keyboard('{Enter}');
+        expect(new URLSearchParams(window.location.search).get('tab')).toBe('activity');
     });
 
-    it('explains itself IN the app, not by leaving it', async () => {
-        // It used to be an <a> to docs.beeflow.nl: it abandoned a screen that
-        // may hold unsaved edits, it is unreachable on an air-gapped
-        // self-host, and the page it pointed at documented an older version of
-        // this very screen.
-        const user = userEvent.setup();
-        await renderEditor();
-
-        const button = screen.getByRole('button', { name: /How this works/ });
-        expect(button.tagName).toBe('BUTTON');
-        expect(button).not.toHaveAttribute('href');
-
-        await user.click(button);
-        const dialog = await screen.findByRole('dialog');
-        expect(dialog).toBeInTheDocument();
-        // The two things an admin most often gets wrong about this screen.
-        expect(dialog.textContent).toMatch(/step 4 replaces the default action in step 3/i);
-        expect(dialog.textContent).toMatch(/internal models excluded/i);
-        expect(dialog.textContent).toMatch(/LOWER percentage finds MORE/i);
+    it('shows an unavailable response separately from an empty period', async () => {
+        activity = { ...ok({}), ok: false, status: 503 };
+        await renderEditor({ showActivityTab: true });
+        expect(await screen.findByText('Activity could not be loaded')).toBeVisible();
+        expect(screen.queryByText(/No tool calls recorded/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /Open the activity map/ })).toBeNull();
     });
 
-    it('the explainer can hand you straight to the pane it just described', async () => {
-        const user = userEvent.setup();
-        await renderEditor();
-
-        await user.click(screen.getByRole('button', { name: /How this works/ }));
-        const dialog = await screen.findByRole('dialog');
-        await user.click(within(dialog).getByRole('button', { name: /Open the matrix/ }));
-
-        // The panel closes and the strip moves — an explanation you have to
-        // dismiss and then navigate from yourself is a worse docs page.
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(screen.getByRole('tab', { name: /What we look for/ })).toHaveAttribute('aria-selected', 'true');
+    it('does not open a deep link or request activity after a plan downgrade', async () => {
+        monitoring = false;
+        window.history.replaceState({}, '', PATH + '?tab=activity');
+        await renderEditor({ showActivityTab: true });
+        expect(screen.getByText('Activity reporting')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'View activity' })).toBeNull();
+        expect(asMock(authFetch).mock.calls.filter(([url]) => String(url).includes('/api/usage/'))).toHaveLength(0);
     });
 
-    it('keeps the pathname byte-identical when a tab is clicked', async () => {
-        // THE regression test for the routing decision. A path-segment tab
-        // would rewrite this to /app/settings/organisation/privacy/detection —
-        // and on the admin console mount it would navigate away entirely.
+    it('focuses the external IBAN rule and returns focus to Manage settings', async () => {
         const user = userEvent.setup();
         await renderEditor();
+        const ruleLink = screen.getByRole('button', { name: 'Review tool rules' });
+        ruleLink.focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('switch', { name: 'Block IBANs in external tools' })).toHaveFocus();
+        expect(window.location.pathname).toBe(PATH);
+        expect(new URLSearchParams(window.location.search).get('tab')).toBe('settings');
+        const allRules = screen.getByRole('button', { name: 'All tool rules' });
+        allRules.focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('radiogroup', { name: /How strict should we be/ })).toBeVisible();
+        expect(screen.getByRole('region', { name: 'Privacy Shield sections' })).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Privacy Shield settings' }));
+        await user.click(screen.getByRole('button', { name: 'Overview' }));
+        expect(screen.getByRole('button', { name: 'Manage settings' })).toHaveFocus();
+    });
 
-        await user.click(screen.getByRole('tab', { name: /Leaving your org/ }));
-
+    it('routes to advanced panes without rewriting the path', async () => {
+        const user = userEvent.setup();
+        await renderEditor();
+        await moreSettings(user);
+        await user.click(screen.getByRole('button', { name: 'Leaving your org' }));
         expect(window.location.pathname).toBe(PATH);
         expect(new URLSearchParams(window.location.search).get('tab')).toBe('outbound');
+        expect(screen.getByText('Check before sending')).toBeVisible();
+        expect(screen.queryByText('When we find personal data')).toBeNull();
     });
 
-    it('honours ?tab= on mount', async () => {
-        window.history.replaceState({}, '', `${PATH}?tab=processing`);
+    it.each([
+        ['detection', 'How strict should we be?'],
+        ['processing', 'When we find personal data'],
+        ['outbound', 'Check before sending'],
+        ['nonsense', 'Current policy'],
+    ])('honours the existing %s deep link', async (tab, text) => {
+        window.history.replaceState({}, '', PATH + '?tab=' + tab);
         await renderEditor();
-        expect(screen.getByRole('tab', { name: /When we find something/ })).toHaveAttribute('aria-selected', 'true');
+        const target = tab === 'detection' ? screen.getByRole('radiogroup', { name: text }) : screen.getByText(text);
+        expect(target).toBeVisible();
     });
 
-    it('falls back to Overview for an unknown tab rather than rendering nothing', async () => {
-        window.history.replaceState({}, '', `${PATH}?tab=nonsense`);
-        await renderEditor();
-        expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
-    });
-
-    it('does not write the default tab into the URL on mount', async () => {
-        // Normalising on mount would litter the admin console's URL and race
-        // its own replaceState.
-        await renderEditor();
-        expect(window.location.search).toBe('');
-    });
-
-    it('puts each control on exactly one tab', async () => {
+    it('keeps Help inside the app and offers a link to the matrix', async () => {
         const user = userEvent.setup();
         await renderEditor();
-
-        // Overview is a read-only summary plus the master switch.
-        expect(screen.getByText('Kinds of data')).toBeInTheDocument();
-        expect(screen.queryByText('When we find personal data')).toBeNull();
-
-        await user.click(screen.getByRole('tab', { name: /What we look for/ }));
-        expect(screen.getByRole('radio', { name: /Balanced/ })).toBeInTheDocument();
-        expect(screen.queryByText('When we find personal data')).toBeNull();
-
-        // Steps 3 and 4 are two panes: each shows its own card only. They
-        // used to share one pane, which made ?tab=processing and
-        // ?tab=outbound the same screen.
-        await user.click(screen.getByRole('tab', { name: /When we find something/ }));
-        expect(screen.getByText('When we find personal data')).toBeInTheDocument();
-        expect(screen.queryByRole('radio', { name: /Balanced/ })).toBeNull();
-        expect(screen.queryByText('Check before sending')).toBeNull();
-
-        await user.click(screen.getByRole('tab', { name: /Leaving your org/ }));
-        expect(screen.getByText('Check before sending')).toBeInTheDocument();
-        expect(screen.queryByText('When we find personal data')).toBeNull();
+        await moreSettings(user);
+        const help = screen.getByRole('button', { name: 'How this works' });
+        expect(help.tagName).toBe('BUTTON');
+        await user.click(help);
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent(/step 4 replaces the default action in step 3/i);
+        expect(dialog).toHaveTextContent(/internal models excluded/i);
+        expect(dialog).toHaveTextContent(/LOWER percentage finds MORE/i);
+        await user.click(within(dialog).getByRole('button', { name: /Open the matrix/ }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByRole('radiogroup', { name: /How strict should we be/ })).toBeVisible();
     });
 
-    it('disables the control tabs while the shield is off', async () => {
-        asMock(authFetch).mockImplementation(async (url: string) => {
-            if (url.includes('/auth/organizations')) return ok([{ id: ORG_ID, name: 'Alpha BV' }]);
-            if (url.includes('/ai/config/chat-models-eu')) return ok({});
-            if (url.includes('/ai/config')) return ok({});
-            if (url.includes('/api/org-privacy-shield/')) return ok({ ...SHIELD, enabled: false });
-            return ok({});
-        });
-        await renderEditor();
-
-        // Three panes of inert switches would be worse than saying why.
-        expect(screen.getByRole('tab', { name: /What we look for/ })).toBeDisabled();
-        expect(screen.getByRole('tab', { name: /When we find something/ })).toBeDisabled();
-        expect(screen.getByRole('tab', { name: /Leaving your org/ })).toBeDisabled();
-        expect(screen.getByRole('tab', { name: /Your own data/ })).toBeDisabled();
-        expect(screen.getByRole('tab', { name: /Overview/ })).toBeEnabled();
-        expect(screen.getByText(/Protection is off/i)).toBeInTheDocument();
-    });
-
-    it('lets the Overview summary jump to the tab that owns a setting', async () => {
-        const user = userEvent.setup();
-        await renderEditor();
-        // The summary never duplicates a control; it points at one. Each step
-        // card's link opens the tab that owns that step.
-        await user.click(screen.getByRole('button', { name: 'Change What we look for' }));
-        expect(screen.getByRole('tab', { name: /What we look for/ })).toHaveAttribute('aria-selected', 'true');
-    });
-
-    it('does not touch the URL at all when the host opts out', async () => {
-        // GuardrailsHub owns its own URL; a tab click there must not write one.
+    it('leaves the URL alone when the host manages its own tabs', async () => {
         const user = userEvent.setup();
         await renderEditor({ urlParam: null });
-        await user.click(screen.getByRole('tab', { name: /Leaving your org/ }));
+        await moreSettings(user);
+        await user.click(screen.getByRole('button', { name: 'Leaving your org' }));
+        expect(screen.getByText('Check before sending')).toBeVisible();
         expect(window.location.search).toBe('');
-        expect(screen.getByRole('tab', { name: /Leaving your org/ })).toHaveAttribute('aria-selected', 'true');
     });
 });

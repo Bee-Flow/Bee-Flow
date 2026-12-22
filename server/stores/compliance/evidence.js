@@ -61,7 +61,7 @@ function createEvidence({ run, getOne, getAll, withTransaction, initDB, loadChai
      *
      * @returns {Promise<{id:number, seq:number|null, hash:string}>}
      */
-    async function addEvidence(row) {
+    async function addEvidence(row, transaction = null) {
         await initDB();
         const chain = loadChain();
         const orgId = row.organization_id || null;
@@ -87,7 +87,7 @@ function createEvidence({ run, getOne, getAll, withTransaction, initDB, loadChai
             return rows[0];
         }
 
-        return withTransaction(async (client) => {
+        const append = async (client) => {
             await client.query(`SELECT pg_advisory_xact_lock(hashtext('beeflow:evidence:' || $1))`, [orgId]);
             const head = await client.query(`
                 SELECT seq, hash FROM compliance_evidence
@@ -108,7 +108,8 @@ function createEvidence({ run, getOne, getAll, withTransaction, initDB, loadChai
             `, [orgId, ...common, seq, prevHash, hash]);
             const out = rows[0] || { id: null, seq, hash };
             return { id: out.id, seq: out.seq != null ? Number(out.seq) : seq, hash: out.hash || hash };
-        });
+        };
+        return transaction ? append(transaction) : withTransaction(append);
     }
 
     /** Newest chained link of an org — `{seq, hash}` or null when nothing is chained yet. */

@@ -26,7 +26,8 @@ const registry = require('../../compliance/registry');
 const userStore = require('../../stores/userStore');
 const frameworks = require('../../compliance/frameworks');
 const { onEvidenceWriteFailed } = require('../../compliance/evidence/writeFailures');
-const { resolveOrgId, REGULATION_KEY, computeVerificationSummary, activeResultsFilter } = require('./shared');
+const { resolveOrgId, REGULATION_KEY, computeVerificationSummary, activeResultsFilter, readLicensedRegulations } = require('./shared');
+const { redactSettings } = require('../../usecases/compliance/settingsAccess');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
@@ -35,7 +36,9 @@ const { requireAuth, requirePermission } = require('../../auth/permissions');
 // ───────────────── Score model ─────────────────
 // Shared with the runner's per-run snapshot — see compliance/score.js.
 
-const { SEVERITY_WEIGHT, computeScore, scoresByFramework, activeSnapshot } = require('../../compliance/score');
+const { SEVERITY_WEIGHT, computeScore, scoresByFramework, activeSnapshot, forRegulation } = require('../../compliance/score');
+const { historicalFrameworkScores } = require('../../usecases/compliance/reportData');
+const { includesCheck } = require('../../compliance/selection');
 const { fallback } = require('../../utils/bestEffort');
 const { coveredScope } = require('../monitoringOrg.mts');
 
@@ -43,14 +46,17 @@ const AUTO_RUN_STALE_MS = 6 * 60 * 60 * 1000;
 const recentlyStarted = new Map();
 
 /** @param {string} orgId */
-function refreshStale(orgId) {
+function refreshStale(orgId, revision = null) {
+    const key = `${orgId}:${revision ?? ''}`;
     const now = Date.now();
-    const last = recentlyStarted.get(orgId) || 0;
+    const last = recentlyStarted.get(key) || 0;
     if (now - last < AUTO_RUN_STALE_MS) return;
     if (recentlyStarted.size >= 5000) recentlyStarted.delete(recentlyStarted.keys().next().value);
-    recentlyStarted.set(orgId, now);
-    runner.runAll(orgId, { runType: 'scheduled' }).catch(e => {
-        if (recentlyStarted.get(orgId) === now) recentlyStarted.delete(orgId);
+    recentlyStarted.set(key, now);
+    runner.runAll(orgId, { runType: 'scheduled' }).then(rows => {
+        if (!rows.length && recentlyStarted.get(key) === now) recentlyStarted.delete(key);
+    }).catch(e => {
+        if (recentlyStarted.get(key) === now) recentlyStarted.delete(key);
         log.warn('[Compliance] background refresh failed:', e.name);
     });
 }
@@ -70,35 +76,17 @@ async function organizationName(orgId) {
     return (await coveredScope(named, false, (id) => userStore.getOrganization(id))).organizationName;
 }
 
-router.get('/overview', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
-    const orgId = await resolveOrgId(req);
-    const isActive = await activeResultsFilter(orgId, { req });
-    const activeRegs = isActive.active;
-    const [settings, initial, name] = await Promise.all([
-        complianceStore.getSettings(orgId), complianceStore.getLatestPerCheck(orgId), organizationName(orgId),
-    ]);
-    let latest = initial.filter(isActive);
-    let firstScanRan = false;
-    if (!latest.length && activeRegs.size) {
-        // Concurrent first visits share the scheduler's sweep in runner.js.
-        await runner.runAll(orgId, { runType: 'scheduled' });
-        firstScanRan = true;
-        latest = (await complianceStore.getLatestPerCheck(orgId)).filter(isActive);
-    }
-    const lastRunAt = latest.reduce((latestAt, row) =>
-        !latestAt || new Date(row.run_at) > new Date(latestAt) ? row.run_at : latestAt, null);
-    if (lastRunAt && Date.now() - new Date(lastRunAt).getTime() > AUTO_RUN_STALE_MS) refreshStale(orgId);
-
+function overviewScores(latest, activeRegs) {
     // Legacy keys (gdpr/aia/iso) stay for the existing clients …
     /** @type {Record<string, ReturnType<typeof computeScore>>} */
     const perRegulation = {};
     for (const reg of Object.keys(REGULATION_KEY)) {
         if (!activeRegs.has(reg)) continue;
-        perRegulation[/** @type {Record<string, string>} */ (REGULATION_KEY)[reg]] = computeScore(latest.filter((/** @type {Record<string, any>} */ r) => r.regulation === reg));
+        perRegulation[/** @type {Record<string, string>} */ (REGULATION_KEY)[reg]] = scoreIfMeasured(forRegulation(latest, reg));
     }
     // … and every active framework lands under frameworks.<id>, with its
     // own verification split (a shared check counts once per framework).
-    const byFramework = scoresByFramework(latest, activeRegs || undefined);
+    const byFramework = scoresByFramework(latest, activeRegs);
     /** @type {Record<string, unknown>} */
     const frameworkScores = {};
     /** @type {Record<string, ReturnType<typeof computeVerificationSummary>>} */
@@ -107,27 +95,56 @@ router.get('/overview', requireAuth, requirePermission('admin_compliance'), asyn
         if (s == null) continue;
         frameworkScores[fwId] = s.score;
         const reg = frameworks.regulationOf(fwId);
-        const rows = latest.filter((/** @type {Record<string, any>} */ r) => {
-            const def = registry.get(r.check_id);
-            if (def?.regulation === reg || r.regulation === reg) return true;
-            return Array.isArray(def?.frameworks) && def.frameworks.some(f => f.regulation === reg);
-        });
+        const rows = forRegulation(latest, reg);
         frameworkVerification[fwId] = computeVerificationSummary(rows);
     }
+    return {
+        ...perRegulation, frameworks: frameworkScores,
+        frameworks_detail: byFramework, verification_summary_by_framework: frameworkVerification,
+    };
+}
+
+router.get('/overview', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+    const orgId = await resolveOrgId(req);
+    const isActive = await activeResultsFilter(orgId, { req });
+    const activeRegs = isActive.active;
+    const [settings, initial, name, licensed] = await Promise.all([
+        complianceStore.getSettings(orgId), complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true }), organizationName(orgId),
+        readLicensedRegulations(orgId, { req }),
+    ]);
+    let latest = initial.filter(isActive);
+    let firstScanRan = false;
+    if (!latest.length && activeRegs.size && !activeRegs.scopeRevision) {
+        // Concurrent first visits share the scheduler's sweep in runner.js.
+        const measured = await runner.runAll(orgId, { runType: 'scheduled' });
+        firstScanRan = measured.length > 0;
+        latest = (await complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true })).filter(isActive);
+    }
+    const lastRunAt = latest.reduce((latestAt, row) =>
+        !latestAt || new Date(row.run_at) > new Date(latestAt) ? row.run_at : latestAt, null);
+    if (activeRegs.size && ((lastRunAt && Date.now() - new Date(lastRunAt).getTime() > AUTO_RUN_STALE_MS)
+        || (!lastRunAt && activeRegs.scopeRevision))) {
+        refreshStale(orgId, activeRegs.scopeRevision);
+    }
+    const scores = overviewScores(latest, activeRegs);
+    const history = activeRegs.scopeRevision
+        ? await historyFor(orgId, req, 365, activeRegs) : [];
+    const historical = latest.length ? null : history.at(-1) ?? null;
+    const historicalFrameworks = historicalFrameworkScores(history, scores.frameworks_detail);
     res.json({
         organization_id: orgId,
         // The name the hub's subtitle shows; null for the shared 'default' bucket or a failed lookup.
         organization_name: name,
         onboarded: !!settings.onboarded_at,
-        settings,
-        overall: computeScore(latest),
-        ...perRegulation,
-        frameworks: frameworkScores,
-        frameworks_detail: byFramework,
+        settings: redactSettings(orgId, licensed, settings),
+        overall: scoreIfMeasured(latest),
+        ...scores,
         verification_summary: computeVerificationSummary(latest),
-        verification_summary_by_framework: frameworkVerification,
         last_run_at: lastRunAt,
-        total_checks: registry.getAll().filter(check => activeRegs.has(check.regulation)).length,
+        total_checks: registry.getAll().filter(check => includesCheck(check, activeRegs)).length,
+        historical,
+        historical_frameworks: historicalFrameworks,
+        active_regulations: [...activeRegs],
         first_scan_ran: firstScanRan,
         score_formula: {
             weights: SEVERITY_WEIGHT,
@@ -143,40 +160,14 @@ router.get('/report.pdf', requireAuth, requirePermission('admin_compliance'), as
     const actorId = req.session?.user?.id || null;
     const isActive = await activeResultsFilter(orgId, { req });
     const [latest, org] = await Promise.all([
-        complianceStore.getLatestPerCheck(orgId, { includeEvidence: true }).then(results => results.filter(isActive)),
+        complianceStore.getLatestPerCheck(orgId, { includeEvidence: true, onlyCurrent: true }).then(results => results.filter(isActive)),
         userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/overview:anon', e, null)),
     ]);
-    const { GUI_DEFAULTS } = require('../../i18n/defaults/en');
-    const rows = [];
-    for (const r of latest) {
-        const def = registry.get(r.check_id);
-        rows.push({
-            regulation: r.regulation,
-            article: r.article,
-            severity: r.severity,
-            verification: def?.verification || 'automated',
-            title: GUI_DEFAULTS[def?.titleKey] || r.check_id,
-            status: r.status,
-            details: r.details,
-            scope_id: r.scope_id || null,
-            evidence_hash: r.evidence_hash || null,
-        });
-    }
-    /** @type {Record<string, ReturnType<typeof computeScore>>} */
-    const reportScores = {};
-    for (const reg of Object.keys(REGULATION_KEY)) {
-        if (!isActive.active.has(reg)) continue;
-        reportScores[/** @type {Record<string, string>} */ (REGULATION_KEY)[reg]] = computeScore(latest.filter((/** @type {Record<string, any>} */ r) => r.regulation === reg));
-    }
+    const { reportData } = require('../../usecases/compliance/reportData');
+    const history = isActive.active.scopeRevision ? await historyFor(orgId, req, 365, isActive.active) : [];
+    const report = reportData({ latest, active: isActive.active, history, orgName: org?.name || orgId });
     const { buildComplianceReport } = require('../../utils/compliancePdf');
-    const { buffer, hash } = await buildComplianceReport({
-        orgName: org?.name || orgId,
-        generatedAt: new Date().toISOString(),
-        overall: computeScore(latest),
-        ...reportScores,
-        verificationSummary: computeVerificationSummary(latest),
-        rows,
-    });
+    const { buffer, hash } = await buildComplianceReport(report);
     // The PDF still goes out if the ledger write fails, but "who exported
     // the compliance report, when" is exactly what the trail is for, so the
     // rejection is reported rather than swallowed.
@@ -194,14 +185,43 @@ router.get('/report.pdf', requireAuth, requirePermission('admin_compliance'), as
     res.send(buffer);
 });
 
-// Score-over-time trend for the Overview sparkline. One row per full sweep.
+function scoreIfMeasured(rows) {
+    const score = computeScore(rows);
+    return rows.length ? score : { ...score, score: null };
+}
+
+/**
+ * @param {string} orgId
+ * @param {import('express').Request<any, any, any, any>} req
+ * @param {number} days
+ * @param {import('../../compliance/selection').Selection} active
+ */
+async function historyFor(orgId, req, days, active) {
+    const licensed = await readLicensedRegulations(orgId, { req });
+    if (!licensed.size) return [];
+    const rows = await complianceStore.getScoreHistory(orgId, days);
+    return rows.map(row => {
+        const measured = row.measured_regulations;
+        const legacyMeasured = Object.entries(row.scores || {}).filter(([, score]) => score != null)
+            .map(([id]) => frameworks.regulationOf(id));
+        const matchingScope = (row.scope_revision ?? null) === (active.scopeRevision ?? null)
+            && (Array.isArray(measured)
+                ? measured.length === active.size && measured.every(reg => active.has(reg))
+                : active.size > 0 && legacyMeasured.every(reg => active.has(reg)));
+        const snapshot = activeSnapshot(row, licensed);
+        return {
+            ...snapshot,
+            measured_regulations: Array.isArray(measured) ? measured.filter(reg => licensed.has(reg)) : null,
+            historical: !matchingScope,
+        };
+    });
+}
+
+// One point per full sweep. Historical points retain their original scope.
 router.get('/score-history', requireAuth, requirePermission('admin_compliance'), validate({ query: HistoryQuery }), /** @param {import('express').Request<{}, any, any, { days?: number }>} req */ async (req, res) => {
     const orgId = await resolveOrgId(req);
-    const days = req.query.days ?? 90;
     const { active } = await activeResultsFilter(orgId, { req });
-    if (!active.size) return res.json([]);
-    const rows = await complianceStore.getScoreHistory(orgId, days);
-    res.json(rows.map(row => activeSnapshot(row, active)));
+    res.json(await historyFor(orgId, req, req.query.days ?? 90, active));
 });
 
 module.exports = router;

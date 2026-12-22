@@ -149,6 +149,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
     MOCK_IDS[request] = mockId;
     require.cache[mockId] = { id: mockId, filename: mockId, loaded: true, exports: exportsObj };
 }
+const toolRunnerPath = require.resolve('../../usecases/skills/skillTestTools');
 const originalResolve = Module._resolveFilename;
 // The parent key covers `test.test.js` as well as `test.js`. It used to match
 // only the route, so a `require('../../core/llm/llmClient')` FROM THIS FILE
@@ -160,7 +161,7 @@ const originalResolve = Module._resolveFilename;
 // requiring a module; the regression guard at the bottom of this file fails
 // the moment a real one gets pulled back in.
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /routes[\\/]skills[\\/]test(\.test)?\.js$/.test(parent.filename)
+    if (parent && (parent.filename === toolRunnerPath || /routes[\\/]skills[\\/]test(\.test)?\.js$/.test(parent.filename))
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -644,6 +645,22 @@ describe('the Privacy Shield tool block lists (BFSF-354)', () => {
         assert.ok(lastCall('quickKBSearch'), 'the search ran');
         assert.ok(!out.includes(SYNTH_EMAIL), 'the model still reads the blocked value');
         assert.match(out, /\[blocked:email\]/);
+    });
+
+    test('a policy outage after dispatch keeps the model from repeating a completed call', async (t) => {
+        const execute = await executorOfATurn();
+        let reads = 0;
+        t.mock.method(MOCKS['../../core/privacy/orgShield'], 'resolveShieldFor', async () => {
+            if (++reads === 1) return null;
+            throw require('../../core/privacy/shieldAvailability').unavailableShieldPolicy();
+        });
+        await assert.rejects(() => execute('kb_search', { query: 'billing' }), { code: 'shield_access_unavailable' });
+        const first = lastCall('quickKBSearch');
+        assert.ok(first);
+        const held = await execute('kb_search', { query: 'billing' });
+        assert.match(held, /Do not retry/);
+        assert.strictEqual(lastCall('quickKBSearch'), first);
+        assert.strictEqual(reads, 2);
     });
 
     test('no shield: the search runs and the passage is untouched', async () => {

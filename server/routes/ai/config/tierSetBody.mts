@@ -20,6 +20,7 @@ const { bodyOf, worded } = nodeRequire('../../../core/http/schemaParts.js') as t
 
 const TIER_TEXT = 'A tier is an object: { modelId, label, … }, or null for the default.';
 const Tier = z.object({
+    serviceTier: z.enum(['default', 'fast', 'ultrafast']).optional(),
     modelId: z.string({ error: typeError({ invalid: 'A tier\'s modelId is text.' }) }).optional(),
 }, { error: typeError({ invalid: TIER_TEXT }) }).passthrough().nullish();
 

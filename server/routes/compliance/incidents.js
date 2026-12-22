@@ -41,6 +41,7 @@ const complianceStore = require('../../stores/complianceStore');
 const incidentStore = require('../../stores/incidentStore');
 const runner = require('../../compliance/runner');
 const frameworkPolicy = require('../../compliance/frameworkPolicy');
+const { _isCra, _requireCra, _writableIncident } = require('./incidentAccess');
 const events = require('../../compliance/events');
 const { onEvidenceWriteFailed } = require('../../compliance/evidence/writeFailures');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
@@ -120,13 +121,6 @@ function _reportedViaForEvidence(v) {
     if (!v) return null;
     const s = String(v);
     return /@/.test(s) ? 'email' : s.slice(0, 100);
-}
-
-function _isCra(incident) {
-    if (!incident) return false;
-    if (incident.kind === 'vulnerability') return true;
-    const regimes = Array.isArray(incident.regimes) ? incident.regimes : [];
-    return regimes.includes('CRA');
 }
 
 /**
@@ -229,17 +223,6 @@ const IncidentQuery = z.object({
 const NoBody = bodyOf({});
 
 /**
- * 409 framework_disabled when the org has not enabled the CRA framework.
- * @param {string} orgId
- */
-async function _requireCra(/** @type {import('express').Request} */ req, orgId, /** @type {import('express').Response} */ res) {
-    const active = await frameworkPolicy.activeRegulations(orgId, { req });
-    if (active.has('CRA')) return true;
-    res.status(409).json({ error: 'framework_disabled', regulation: 'CRA', framework: 'cra' });
-    return false;
-}
-
-/**
  * @param {string} raw
  */
 function _parseId(raw) {
@@ -253,7 +236,12 @@ router.get('/incidents', requireAuth, requirePermission('admin_compliance'), val
     if (kind && !incidentStore.VALID_KINDS.includes(kind)) {
         return res.status(400).json({ error: 'invalid_kind', allowed: incidentStore.VALID_KINDS });
     }
-    res.json(await incidentStore.listIncidents(orgId, { status: req.query.status, kind }));
+    const hasCra = (await frameworkPolicy.licensedRegulations(orgId, { req })).has('CRA');
+    if (!hasCra && kind === 'vulnerability') {
+        return res.status(409).json({ error: 'framework_disabled', regulation: 'CRA', framework: 'cra' });
+    }
+    const rows = await incidentStore.listIncidents(orgId, { status: req.query.status, kind });
+    res.json(hasCra ? rows : rows.filter(row => !_isCra(row)));
 });
 
 router.post('/incidents', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateIncident }), async (req, res) => {
@@ -333,7 +321,9 @@ router.patch('/incidents/:id', requireAuth, requirePermission('admin_compliance'
     try {
         const orgId = await resolveOrgId(req);
         const actorId = req.session?.user?.id || null;
-        const id = parseInt(req.params.id, 10);
+        const id = _parseId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'not found' });
+        if (!(await _writableIncident(req, res, orgId, id))) return;
         const updated = await incidentStore.updateIncident(orgId, id, req.body || {}, actorId);
         if (!updated) return res.status(404).json({ error: 'not found' });
         // Attestation stamps (authority/subjects notified) belong in the
@@ -366,10 +356,9 @@ router.post('/incidents/:id/cra-report', requireAuth, requirePermission('admin_c
         const id = _parseId(req.params.id);
         if (!id) return res.status(404).json({ error: 'not found' });
         const body = req.body;
-        const incident = await incidentStore.getIncident(orgId, id);
-        if (!incident) return res.status(404).json({ error: 'not found' });
+        const incident = await _writableIncident(req, res, orgId, id);
+        if (!incident) return;
         if (!_isCra(incident)) return res.status(409).json({ error: 'not_cra_incident', message: 'This incident is not under the CRA regime.' });
-        if (!(await _requireCra(req, orgId, res))) return;
         const updated = await incidentStore.stampCraReport(orgId, id, {
             stage: /** @type {'early_warning'|'full'} */ (body.stage),
             reportedVia: body.reported_via,
@@ -404,8 +393,8 @@ router.post('/incidents/:id/customer-notified', requireAuth, requirePermission('
         const actorId = req.session?.user?.id || null;
         const id = _parseId(req.params.id);
         if (!id) return res.status(404).json({ error: 'not found' });
-        const incident = await incidentStore.getIncident(orgId, id);
-        if (!incident) return res.status(404).json({ error: 'not found' });
+        const incident = await _writableIncident(req, res, orgId, id);
+        if (!incident) return;
         const updated = await incidentStore.stampCustomerNotified(orgId, id, actorId);
         await _recordIncidentEvidence(orgId, id, {
             action: 'customer_notified',
@@ -448,8 +437,8 @@ router.post('/incidents/:id/notify-recipients', requireAuth, requirePermission('
         const orgId = await resolveOrgId(req);
         const actorId = req.session?.user?.id || null;
         if (!id) return res.status(404).json({ error: 'not found' });
-        const incident = await incidentStore.getIncident(orgId, id);
-        if (!incident) return res.status(404).json({ error: 'not found' });
+        const incident = await _writableIncident(req, res, orgId, id);
+        if (!incident) return;
         const settings = await complianceStore.getSettings(orgId);
         const recipients = (Array.isArray(settings.breach_recipients) ? settings.breach_recipients : [])
             .filter((/** @type {string | string[]} */ r) => typeof r === 'string' && r.includes('@'));

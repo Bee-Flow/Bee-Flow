@@ -194,7 +194,7 @@ function _stringifyPayload(toolArgs, result) {
  * @param {{ toolName: string, toolArgs?: unknown, result?: unknown, error?: Error|string, blocked?: boolean,
  *   probe?: unknown, source: string, model?: string | null, durationMs?: number,
  *   ids: Record<string, unknown>, isDryRun?: boolean, servedFromCache?: boolean,
- *   shield?: { monitorIntegrations?: boolean, piiDetectionConfidenceThreshold?: number }, session?: Express.Session | null,
+ *   shield?: { applyToAutomations?: boolean, monitorIntegrations?: boolean, piiDetectionConfidenceThreshold?: number }, session?: Express.Session | null,
  *   fullScan?: (text: string, threshold?: number) => Promise<{ hasPii?: boolean, entities?: unknown[] } | null>,
  *   preResolvedMeta?: Record<string, unknown> | null }} o
  *   `result`: Tool result (scanned when monitoring is on); `error`: Marks the row status 'error';
@@ -224,15 +224,6 @@ function logToolEgress(o) {
             const organizationId = ids.organization_id
                 || (ids.user_id ? await _orgForUser(ids.user_id) : null);
 
-            // Shield: passed by the automation path, fetched for the chat paths.
-            let shield = o.shield;
-            if (shield === undefined && organizationId) {
-                try {
-                    const configStore = _deps.configStore();
-                    shield = await configStore.getConfig(`org_privacy_shield_${organizationId}`);
-                } catch (_) { shield = null; }
-            }
-
             // Resolve the integration WITH ctx — this is what fills
             // server_endpoint for Nextcloud/YouTrack/n8n on the chat paths.
             let meta = o.preResolvedMeta;
@@ -246,7 +237,19 @@ function logToolEgress(o) {
             }
             if (!meta) return; // internal tool — nothing left the platform
 
-            // Content scanning — gated by the org toggle; the row is not.
+            // Check the switch when detached content inspection starts. A
+            // caller's snapshot can narrow monitoring (automation opt-out).
+            let shield = o.shield;
+            if (organizationId) {
+                try {
+                    const { readActiveOrgPolicy } = require('../privacy/shieldAvailability');
+                    shield = await readActiveOrgPolicy(String(organizationId), _deps.configStore());
+                    if (o.source === 'automation' && shield?.applyToAutomations === false) shield = null;
+                } catch (err) {
+                    fallback('core/integrations/integrationLogging:shieldPolicy', err);
+                    shield = null;
+                }
+            }
             const monitor = shield?.monitorIntegrations === true;
             let scanLevel = 'none';
             /** @type {string[]} */

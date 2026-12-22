@@ -103,7 +103,7 @@ const SignupStepPrivacy = ({ signupData, setSignupData, handleSignupNext, setSig
                 {isPersonal
                     ? t('signup.privacy_tune_later_personal', 'You can fine-tune these settings later in Settings → Account → Privacy Shield.')
                     : enabled ? t('signup.privacy_tune_later')
-                        : t('privacy_compliance.signup_off', 'Privacy Shield will be hidden for this organisation. A server administrator can enable it later.')}
+                        : t('privacy_compliance.signup_off', 'Privacy Shield will be off. An organisation administrator can turn it on later in settings.')}
             </p>
 
             {/* Footer buttons — only standalone (legacy). Wizard shell owns nav. */}

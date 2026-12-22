@@ -48,9 +48,10 @@ vi.mock('../components/licensing/Gate', () => ({
 let entitlementsLoading = false;
 let entitlementsError = null;
 let privacyShieldOrgId = null;
+let privacyShieldManageOrgId;
 let ceiling = new Set();
 vi.mock('../components/licensing/EntitlementsContext', () => ({
-    useEntitlements: () => ({ privacyShieldOrgId, loading: entitlementsLoading, error: entitlementsError, degraded: false, inCeiling: (id) => ceiling.has(id) }),
+    useEntitlements: () => ({ privacyShieldOrgId, privacyShieldManageOrgId, loading: entitlementsLoading, error: entitlementsError, degraded: false, inCeiling: (id) => ceiling.has(id) }),
 }));
 
 vi.mock('../components/licensing/LicenseContext', () => ({
@@ -227,6 +228,7 @@ beforeEach(() => {
     entitlementsLoading = false;
     entitlementsError = null;
     privacyShieldOrgId = null;
+    privacyShieldManageOrgId = undefined;
     complianceCounts = null;
     countsHookOpts.length = 0;
     window.history.replaceState({}, '', '/app/settings');
@@ -487,8 +489,28 @@ describe('AdvancedSettings — Compliance Center', () => {
         expect(screen.queryByRole('tablist')).toBeNull();
     });
 
-    it('never opens the editor for an entitlement from a different organisation', async () => {
-        privacyShieldOrgId = 'org2';
+    it('keeps the home organisation and the same way back while Shield is off', async () => {
+        privacyShieldManageOrgId = 'org1';
+        const homeOrganization = { id: 'org1', name: 'Meridian Community' };
+        const { container } = await mount({ user: { ...admin, homeOrganization } });
+        await click(rowByLabel(container, 'Privacy & Compliance'));
+        expect(screen.getByText('Meridian Community')).toBeVisible();
+        expect(screen.getByTestId('section-compliance').dataset.onback).toBe('null');
+        const user = userEvent.setup();
+        screen.getByRole('tab', { name: 'Compliance' }).focus();
+        await user.keyboard('{ArrowRight}');
+        expect(screen.getByRole('tabpanel', { name: 'Privacy Shield' })).toHaveTextContent('org1');
+        expect(screen.getByText('Meridian Community')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Back' }));
+        expect(titleBar(container)).toHaveTextContent('Settings');
+    });
+
+    it.each([
+        ['explicit management refusal on an active Shield', 'org1', null],
+        ['access for another organisation', 'org2', undefined],
+    ])('keeps the editor closed for %s', async (_label, activeOrg, managedOrg) => {
+        privacyShieldOrgId = activeOrg;
+        privacyShieldManageOrgId = managedOrg;
         await mount({ user: admin, path: '/app/settings/organisation/privacy' });
         expect(panel()).toBe('section-preferences');
     });

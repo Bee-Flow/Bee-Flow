@@ -209,6 +209,7 @@ function tierFields(model: RoleModel, base: Record<string, unknown>): Record<str
     const o = model.options;
     return {
         temperature: o?.temperature ?? base.temperature,
+        serviceTier: o?.serviceTier,
         reasoningEffort: o?.reasoningEffort ?? base.reasoningEffort,
         reasoningSummary: o?.reasoningSummary ?? base.reasoningSummary,
         budgetTokens: o?.budgetTokens,
