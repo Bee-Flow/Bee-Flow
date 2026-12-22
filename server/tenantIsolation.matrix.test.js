@@ -75,6 +75,8 @@ before(async () => {
         await userStore.createOrganization({ id, name }, { autoGrantTrial: false });
         await userStore.setOrgSubscription(id, { plan_id: plan.id, status: 'active' });
     }
+    // B's administrator can edit an active policy. A has no policy to edit.
+    await require('./stores/configStore').setConfig(`org_privacy_shield_${ORG_B}`, { enabled: true });
     await userStore.createGroup({ id: GROUP_B_PLAIN, organizationId: ORG_B, name: 'Org B plain group', permissions: [], roles: [] });
     for (const u of [USER_A, USER_B, ADMIN_A, USER_B_ADMIN]) await userStore.createUser({ ...u, passwordHash: 'x' });
     // Stores initialise their schema on first use; PGlite is one session, so one at a time.
@@ -130,6 +132,21 @@ for (const f of FIXTURES) {
         });
     }
 }
+
+test('orgPrivacyShield: administering A grants neither activation in A nor the editor in B', async () => {
+    const { api } = created.get('orgPrivacyShield');
+    const own = `/api/org-privacy-shield/${ORG_A}`;
+    const other = `/api/org-privacy-shield/${ORG_B}`;
+    const member = await api.call('GET', other, { user: USER_AB });
+    assert.equal(member.status, 200);
+    assert.equal(member.body.enabled, true);
+    assert.equal(Object.hasOwn(member.body, 'piiDetectionCategories'), false);
+    assert.equal((await api.call('GET', `${other}/effective`, { user: USER_AB })).status, 403);
+    assert.equal((await api.call('GET', `${other}/effective`, { user: USER_B_ADMIN })).status, 200);
+    const activation = await api.call('PUT', own, { user: ADMIN_A, body: { enabled: true } });
+    assert.equal(activation.status, 404);
+    assert.deepEqual((await api.call('GET', own, { user: ADMIN_A })).body, { enabled: false });
+});
 
 // ── A management right holds in the organisation it was granted in ─────────
 // USER_AB holds manage_knowledge and manage_agents in org A only. Org B is in
