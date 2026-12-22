@@ -45,3 +45,9 @@ for (const type of ['agent', 'direct']) {
 test('an agent link cannot resolve a conversation belonging to a different agent', async () => {
     assert.equal(await resolveConversationLink(PREFIX, 'member', 'agent', 'other-agent'), null);
 });
+
+test('only eight lowercase hexadecimal characters trigger short link resolution', async () => {
+    for (const id of ['abcdef1', 'abcdef123', 'ABCDEF12', 'abcdef1%', 'abcdef1_']) {
+        assert.equal(await resolveConversationLink(id, 'member', 'direct'), id);
+    }
+});

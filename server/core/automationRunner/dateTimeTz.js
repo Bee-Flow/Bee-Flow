@@ -12,7 +12,7 @@
 const { formatterFor, partsInZone, wallToInstant, daysInMonth } = require('../../utils/wallClock');
 
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i;
-const ISO_LIKE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[TtZz+\-]|\s+\d)/;
+const ISO_DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Values of the step's `epochUnit`. */
 const EPOCH_UNITS = new Set(['auto', 'seconds', 'ms']);
@@ -46,6 +46,19 @@ function timezoneError(tz) {
 }
 
 /**
+ * Detect a date or datetime prefix before allowing the legacy Date fallback.
+ * @param {string} s
+ */
+function looksLikeIso(s) {
+    const date = ISO_DATE_PREFIX_RE.exec(s);
+    if (!date) return false;
+    const suffix = s.slice(date[0].length);
+    if (!suffix || 'TtZz+-'.includes(suffix[0])) return true;
+    const trimmed = suffix.trimStart();
+    return trimmed !== suffix && trimmed[0] >= '0' && trimmed[0] <= '9';
+}
+
+/**
  * Read an ISO-shaped string. Returns a Date, null for an impossible date, and
  * undefined when the string is not ISO shaped (the caller falls back).
  * @param {string} s @param {string} tz
@@ -53,7 +66,7 @@ function timezoneError(tz) {
  */
 function parseIsoStrict(s, tz) {
     const m = ISO_RE.exec(s);
-    if (!m) return ISO_LIKE_RE.test(s) ? null : undefined;
+    if (!m) return looksLikeIso(s) ? null : undefined;
     const y = +m[1]; const mo = +m[2]; const d = +m[3];
     const h = m[4] ? +m[4] : 0; const mi = m[5] ? +m[5] : 0; const sec = m[6] ? +m[6] : 0;
     if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) return null;

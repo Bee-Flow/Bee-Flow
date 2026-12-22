@@ -58,6 +58,13 @@ test('ISO spelling variants still enforce dates and offset fields', async () => 
     assert.strictEqual((await run({ op: 'parse', input: '2028-02-29t10:00:00+01:30' })).iso, '2028-02-29T08:30:00.000Z');
 });
 
+test('malformed ISO dates with whitespace use strict validation while legacy dates still parse', async () => {
+    for (const input of ['2026-02-30  10:00', '2026-02-30\t10:00']) {
+        await assert.rejects(run({ op: 'parse', input }), (e) => e.errorClass === 'datetime_unresolved_input', input);
+    }
+    assert.strictEqual((await run({ op: 'parse', input: 'January 1, 2026 UTC' })).iso, '2026-01-01T00:00:00.000Z');
+});
+
 test('zero whole wall days preserves either instant during a DST overlap', async () => {
     for (const [offset, hour] of [['+02:00', '00'], ['+01:00', '01']]) {
         const step = { op: 'addDays', input: `2026-10-25T02:30:00${offset}`, timezone: 'Europe/Amsterdam' };

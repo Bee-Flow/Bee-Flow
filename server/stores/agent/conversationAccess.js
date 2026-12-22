@@ -173,7 +173,7 @@ async function agentOfConversation(conversationId) {
  * @returns {Promise<string | null>}
  */
 async function resolveConversationLink(prefix, viewerId, type, agentId) {
-    if (!/^[0-9a-f]{8}$/.test(prefix)) return prefix;
+    if (prefix.length !== 8 || [...prefix].some((char) => !'0123456789abcdef'.includes(char))) return prefix;
     const table = tableFor(type);
     const candidates = agentId
         ? await getAll(`SELECT id FROM ${table} WHERE id LIKE $1 AND agent_id = $2`, [`${prefix}%`, agentId])
