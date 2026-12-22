@@ -228,6 +228,19 @@ test(`the shipped index stays under ${INDEX_CHAR_CEILING} chars (${COMPACT_INDEX
     assert.ok(renderExtensionIndex({ compact: true }).length <= COMPACT_INDEX_CHAR_CEILING, `compact index is ${renderExtensionIndex({ compact: true }).length} chars`);
 });
 
+test('property summaries save index space while data vocabulary keeps its full first sentence', () => {
+    const description = 'A whole number the server assigns on create: 1, 2, 3 and on per table.';
+    const fullSentence = description.slice(0, -1);
+    const items = /** @type {const} */ ([
+        { family: 'props', name: 'chart.sample', description },
+        { family: 'data', name: 'fieldType.sample', description },
+    ]);
+    assert.equal(gloss(description), fullSentence);
+    const index = renderIndexOf(items);
+    assert.match(index, /^props: chart\.sample — [^\n]+…$/m);
+    assert.ok(index.includes(`data: fieldType.sample — ${fullSentence}`));
+});
+
 // ── app_inspect_catalog ─────────────────────────────────────────────────────
 
 test('app_inspect_catalog serves the full entry of every extension item by name', () => {
