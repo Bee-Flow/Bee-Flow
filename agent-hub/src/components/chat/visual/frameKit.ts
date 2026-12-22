@@ -6,7 +6,7 @@
  */
 
 /** MCP Apps variable name -> the Bee Flow token it reads (agent-hub's --ui-* custom properties). */
-const TOKEN_OF: Readonly<Record<string, string>> = Object.freeze({
+const MCP_APP_TOKENS = {
     '--color-background-primary': '--ui-bg-surface',
     '--color-background-secondary': '--ui-bg-subtle',
     '--color-background-tertiary': '--ui-bg-app',
@@ -24,18 +24,22 @@ const TOKEN_OF: Readonly<Record<string, string>> = Object.freeze({
     '--color-border-primary': '--ui-border',
     '--color-border-secondary': '--ui-border-strong',
     '--color-ring-primary': '--ui-focus',
-    '--color-accent': '--ui-accent',
-    '--color-on-accent': '--ui-on-primary',
     '--border-radius-sm': '--ui-radius-sm',
     '--border-radius-md': '--ui-radius-lg',
     '--border-radius-lg': '--ui-radius-xl',
-});
+};
+
+const HTML_VISUAL_TOKENS = {
+    ...MCP_APP_TOKENS,
+    '--color-accent': '--ui-accent',
+    '--color-on-accent': '--ui-on-primary',
+};
 
 type FrameTheme = 'light' | 'dark';
 
 export interface HostStyle {
     theme: FrameTheme;
-    /** MCP Apps style variables with the page's current values. */
+    /** The frame's style variables with the page's current values. */
     variables: Record<string, string>;
 }
 
@@ -54,12 +58,11 @@ function themeOf(root: HTMLElement): FrameTheme {
     return 'light';
 }
 
-/** The chat's current look, for a frame drawn now. */
-export function readHostStyle(doc: Document = document): HostStyle {
+function readFrameStyle(doc: Document, tokens: Readonly<Record<string, string>>): HostStyle {
     const root = doc.documentElement;
     const computed = getComputedStyle(root);
     const variables: Record<string, string> = {};
-    for (const [name, token] of Object.entries(TOKEN_OF)) {
+    for (const [name, token] of Object.entries(tokens)) {
         const value = safeCssValue(computed.getPropertyValue(token));
         if (value) variables[name] = value;
     }
@@ -67,6 +70,16 @@ export function readHostStyle(doc: Document = document): HostStyle {
     variables['--font-sans'] = font ?? 'system-ui, sans-serif';
     variables['--font-mono'] = 'ui-monospace, SFMono-Regular, Menlo, monospace';
     return { theme: themeOf(root), variables };
+}
+
+/** Chat styles for a Bee Flow HTML visual. */
+export function readHostStyle(doc: Document = document): HostStyle {
+    return readFrameStyle(doc, HTML_VISUAL_TOKENS);
+}
+
+/** MCP Apps SDKs validate the names of variables in the initialization result. */
+export function readMcpAppStyle(doc: Document = document): HostStyle {
+    return readFrameStyle(doc, MCP_APP_TOKENS);
 }
 
 /** `:root { ... }` with the variables, for the head of a show_visual frame. */

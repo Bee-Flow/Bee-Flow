@@ -92,6 +92,9 @@ services:
       - SERVER_PUBLIC_HOST=localhost:3001
       - SERVER_PROTOCOL=http
       - CLIENT_PUBLIC_HOST=localhost:5176
+      # Use a separate loopback origin, for example http://127.0.0.1:3001.
+      - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
+      - SANDBOX_FRAME_ANCESTORS=${SANDBOX_FRAME_ANCESTORS:-}
       # Security keys (YubiKey / FIDO2): optional parent domain for the WebAuthn
       # relying-party ID. Empty = the page's host, or CLIENT_PUBLIC_HOST when the
       # page is on a subdomain of it. See auth/securityKeys/relyingParty.js.

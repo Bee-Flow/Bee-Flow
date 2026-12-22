@@ -21,6 +21,7 @@ export default {
     "rich_visuals.frame.link_title": "The app wants to open this link",
     "rich_visuals.frame.link_open": "Open link",
     "rich_visuals.frame.network_blocked": "This app asks for network access ({domains}); it is not available here.",
+    "rich_visuals.frame.sandbox_unavailable": "The secure frame could not load. The chat answer is still available.",
     "rich_visuals.frame.message_title": "The app wants to send this message for you",
     "rich_visuals.frame.message_send": "Send",
     "rich_visuals.frame.message_cancel": "Cancel",

@@ -11,8 +11,9 @@
  * Only messages whose source is this frame's own window reach `onMessage` (an opaque frame's origin is "null", so the
  * window is what identifies it). The height is set on the element, never by the frame itself.
  */
-import { useEffect, useEffectEvent, useRef } from 'react';
-import { cx } from '@/ui/cx';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import type { DeclaredNetwork } from './frameDocument';
 import { sandboxFrameUrl, sandboxOrigin } from './sandboxConfig';
 
@@ -20,6 +21,7 @@ const FRAME_SANDBOX = 'allow-scripts';
 const NO_PERMISSIONS = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; payment 'none'; usb 'none'";
 const PROXY_READY = 'ui/notifications/sandbox-proxy-ready';
 const RESOURCE_READY = 'ui/notifications/sandbox-resource-ready';
+const PROXY_READY_TIMEOUT_MS = 10_000;
 
 /** How the chat posts to a frame: its window, any origin (an opaque frame has none to name). */
 export type FramePost = (message: unknown) => void;
@@ -40,18 +42,24 @@ function isProxyReady(data: unknown): boolean {
 }
 
 export default function VisualFrame({ title, doc, height, network = null, onMessage, className }: VisualFrameProps) {
+    const { t } = useTranslation();
     const ref = useRef<HTMLIFrameElement>(null);
     const proxy = sandboxOrigin();
+    const proxyState = useRef<'waiting' | 'ready' | 'unavailable'>('waiting');
+    const [proxyUnavailable, setProxyUnavailable] = useState(false);
     // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the frame is sandboxed without allow-same-origin, so its origin is opaque ("null") and no target origin can name it; the message goes to this frame's own contentWindow only and carries nothing the frame does not show anyway
     const post: FramePost = (message) => { ref.current?.contentWindow?.postMessage(message, '*'); };
     const handle = useEffectEvent((event: MessageEvent) => {
         const win = ref.current?.contentWindow;
         if (!win || event.source !== win) return;
         if (proxy && isProxyReady(event.data)) {
+            if (proxyState.current !== 'waiting') return;
+            proxyState.current = 'ready';
             // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the frame is sandboxed without allow-same-origin, so its origin is opaque ("null") and no target origin can name it; the message goes to this frame's own contentWindow only and carries nothing the frame does not show anyway
             win.postMessage({ jsonrpc: '2.0', method: RESOURCE_READY, params: { html: doc, title, sandbox: FRAME_SANDBOX } }, '*');
             return;
         }
+        if (proxy && proxyState.current !== 'ready') return;
         onMessage(event.data, post);
     });
     useEffect(() => {
@@ -62,6 +70,20 @@ export default function VisualFrame({ title, doc, height, network = null, onMess
     useEffect(() => {
         if (ref.current) ref.current.style.height = `${height}px`;
     }, [height]);
+    useEffect(() => {
+        if (!proxy) return;
+        const timer = window.setTimeout(() => {
+            if (proxyState.current !== 'waiting') return;
+            proxyState.current = 'unavailable';
+            setProxyUnavailable(true);
+        }, PROXY_READY_TIMEOUT_MS);
+        return () => window.clearTimeout(timer);
+    }, [proxy]);
+    if (proxyUnavailable) {
+        return <p role="status" className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
+            {t('rich_visuals.frame.sandbox_unavailable', 'The secure frame could not load. The chat answer is still available.')}
+        </p>;
+    }
     return (
         <iframe
             ref={ref}

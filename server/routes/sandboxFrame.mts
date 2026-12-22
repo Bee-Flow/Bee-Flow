@@ -12,8 +12,8 @@
  * What the page itself enforces, by header (the inner srcdoc frame inherits this policy):
  *   - Content-Security-Policy: nothing but inline script and style, data:/blob: images, fonts and media, plus the
  *     origins an MCP App declared (`connect` / `resource` query values, validated like the server validated them:
- *     core/conversation/mcpAppHost.mts cspOrigin, at most 16 each); `frame-ancestors` only the web app's own origin
- *     (CLIENT_PUBLIC_HOST), so no other site can frame it;
+ *     core/conversation/mcpAppHost.mts cspOrigin, at most 16 each); `frame-ancestors` lists the web app and any
+ *     embedding origins that the operator explicitly trusts;
  *   - no caching, no referrer, no sniffing, no camera, microphone or location.
  *
  * Open on purpose (auth/openRoutes.js): the frame carries no session (it is another host), and the page is the same
@@ -22,14 +22,14 @@
 
 import { createRequire } from 'node:module';
 import type { Request, Response, Router } from 'express';
-import { sandboxOrigin, appOrigin } from '../core/conversation/sandboxOrigin.mts';
+import { sandboxOrigin, sandboxFrameAncestors } from '../core/conversation/sandboxOrigin.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
 const log = nodeRequire('../telemetry/log') as { warn: (msg: string) => void };
 const { cspOrigin } = nodeRequire('../core/conversation/mcpAppHost.mts') as typeof import('../core/conversation/mcpAppHost.mts');
 
-export { sandboxOrigin, appOrigin };
+export { sandboxOrigin };
 
 const MAX_DOMAINS = 16;
 const MAX_QUERY_CHARS = 4096;
@@ -78,8 +78,8 @@ function originList(raw: unknown, protocols: readonly string[]): string[] | null
     return out.length > MAX_DOMAINS ? null : out;
 }
 
-/** The page's policy: inline code only, the declared origins, framed by the web app alone. */
-export function proxyCsp(connect: string[], resource: string[], ancestor: string | null): string {
+/** The page's policy: inline code, declared network origins and trusted frame ancestors. */
+export function proxyCsp(connect: string[], resource: string[], ancestors: string[]): string {
     const res = resource.join(' ');
     const with_ = (base: string) => (res ? `${base} ${res}` : base);
     return [
@@ -96,7 +96,7 @@ export function proxyCsp(connect: string[], resource: string[], ancestor: string
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `frame-ancestors ${ancestor ?? "'none'"}`,
+        `frame-ancestors ${ancestors.length ? ancestors.join(' ') : "'none'"}`,
     ].join('; ');
 }
 
@@ -118,11 +118,11 @@ export function makeSandboxFrameRouter(env: NodeJS.ProcessEnv = process.env): Ro
             res.status(400).type('text/plain').send('Bad network list');
             return;
         }
-        const ancestor = appOrigin(env);
-        if (!ancestor) log.warn('[SandboxFrame] CLIENT_PUBLIC_HOST is not set: the sandbox page cannot be framed by the web app');
+        const ancestors = sandboxFrameAncestors(env);
+        if (!ancestors.length) log.warn('[SandboxFrame] No trusted frame ancestors are configured for the sandbox page');
         res.set({
             'Content-Type': 'text/html; charset=utf-8',
-            'Content-Security-Policy': proxyCsp(connect, resource, ancestor),
+            'Content-Security-Policy': proxyCsp(connect, resource, ancestors),
             'Cache-Control': 'no-store',
             'Referrer-Policy': 'no-referrer',
             'X-Content-Type-Options': 'nosniff',
