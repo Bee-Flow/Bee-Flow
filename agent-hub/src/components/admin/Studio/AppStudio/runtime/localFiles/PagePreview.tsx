@@ -1,4 +1,4 @@
-import { paint } from './pixels';
+import { paintPreview, usePreviewWidth } from './previewScale';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
@@ -63,33 +63,44 @@ function Drawing({ sheet, edit, showRegions }: Pick<PreviewProps, 'sheet' | 'edi
     </div>;
 }
 
-interface CopyProps {
+const ORIGINAL: readonly Region[] = [];
+
+interface LayerProps {
+    width: number;
     canvas: HTMLCanvasElement;
     regions: readonly Region[];
     split: number;
-    onCopyPaint: PreviewProps['onCopyPaint'];
+    onCopyPaint?: PreviewProps['onCopyPaint'];
 }
 
-function CopyLayer({ canvas, regions, split, onCopyPaint }: CopyProps) {
+function PreviewLayer({ canvas, width, regions, split, onCopyPaint }: LayerProps) {
     const ref = useRef<HTMLCanvasElement>(null);
     useLayoutEffect(() => {
         const copy = ref.current;
         if (!copy) return;
         try {
-            const ctx = copy.getContext('2d');
-            if (!ctx) throw new Error('Canvas context unavailable');
-            ctx.drawImage(canvas, 0, 0);
-            paint(copy, regions);
-            onCopyPaint(true);
+            paintPreview(canvas, copy, regions);
+            onCopyPaint?.(true);
         } catch {
             // Clear any original pixels copied before the mask failed to paint.
-            copy.width = canvas.width;
-            onCopyPaint(false);
+            copy.width = width;
+            onCopyPaint?.(false);
         }
-    }, [canvas, regions, onCopyPaint]);
+    }, [canvas, width, regions, onCopyPaint]);
     const clipPath = 'inset(0 0 0 ' + split + '%)';
-    return <canvas aria-hidden="true" ref={ref} style={{ clipPath }} width={canvas.width} height={canvas.height}
-        className="absolute inset-0 h-full w-full bg-white" />;
+    const height = Math.max(1, Math.round(canvas.height * width / canvas.width));
+    return <canvas aria-hidden="true" ref={ref} style={{ clipPath }} width={width} height={height}
+        className={onCopyPaint ? 'absolute inset-0 h-full w-full bg-white' : 'absolute inset-0 h-full w-full'} />;
+}
+
+function PreviewLayers({ canvas, regions, split, onCopyPaint }: Omit<LayerProps, 'width'>) {
+    const width = usePreviewWidth(canvas);
+    if (!width) return null;
+    return <>
+        {width < canvas.width && (!onCopyPaint || split > 0) &&
+            <PreviewLayer canvas={canvas} width={width} regions={ORIGINAL} split={0} />}
+        {onCopyPaint && <PreviewLayer canvas={canvas} width={width} regions={regions} split={split} onCopyPaint={onCopyPaint} />}
+    </>;
 }
 
 function usePreview({ file, index, sheet, loaded }: PreviewProps) {
@@ -139,7 +150,7 @@ export default function PagePreview(props: PreviewProps) {
         <div className="relative mx-auto bg-white shadow-sm" style={size}>
             <div ref={host} className={showCopy && copySplit === 0 ? 'invisible' : undefined} />
             {canvas && <>
-                {showCopy && <CopyLayer canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={onCopyPaint} />}
+                <PreviewLayers canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={showCopy ? onCopyPaint : undefined} />
                 {showDrawing && <Drawing sheet={sheet} edit={edit} showRegions={view === 'regions'} />}
                 {comparison && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
             </>}
