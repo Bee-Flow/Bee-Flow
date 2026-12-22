@@ -59,7 +59,7 @@ const ANSWERS: Record<string, unknown> = {
     '/auth/groups': [{ id: 'g1', name: 'Sales', description: 'Sellers', organizationId: 'o1', allowedTiers: [], perUserCostLimit: 25 }],
     '/auth/org-roles': {
         roles: [
-            { id: 'member', permissions: ['member', 'use_apps'] },
+            { id: 'member', permissions: ['member', 'use_apps', 'admin_compliance'] },
             { id: 'org_admin', permissions: ['org_admin', 'manage_users', 'use_notebooks'] },
         ],
         editablePermissions: ['use_notebooks', 'use_apps'],
@@ -445,6 +445,7 @@ describe('RolesScreen and RoleScreen', () => {
     it('counts a role’s members and lists them', async () => {
         await renderScreen(<RoleScreen id="member" />);
         expect(await screen.findByText('1 member')).toBeTruthy();
+        expect(screen.queryByText('Compliance Center')).toBeNull();
         await press('role-holders');
         expect(mockRouter.push).toHaveBeenCalledWith('/org/members?role=member');
     });

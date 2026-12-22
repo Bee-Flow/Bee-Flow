@@ -93,6 +93,7 @@ describe('Make a full screen in the regular editor', () => {
         expect(current().selectedNodeId).toBe(node.id);
         await user.click(button('Use in a page'));
         expect(current().definition!.screens!.at(-1)!.kind).toBeUndefined();
+        await user.click(button('Insert'));
         expect(button('All components')).toBeVisible();
         await user.click(button('Fill screen'));
         expect(singleCodeNode(current().definition!.screens!.at(-1))?.id).toBe(node.id);
@@ -159,6 +160,7 @@ describe('Make a full screen in the regular editor', () => {
 
     it('keeps new placements separate and distinguishes screens with the same component', async () => {
         const { user, current } = editor();
+        await user.click(button('Insert'));
         await user.click(button('Reusable components'));
         await user.type(screen.getByLabelText('New component name'), 'ACTIVITY SUMMARY');
         expect(button('Create and add')).toBeDisabled();
@@ -252,6 +254,16 @@ describe('A screen choice respects the app and pending edits', () => {
         await user.click(button('Create full screen'));
         await screen.findByRole('button', { name: 'Use in a page' });
         expect(onCommit.mock.calls[0][0].screens![1]).toMatchObject({ name: 'Totals', kind: 'code' });
+    });
+
+    it('explains an unavailable sandbox and keeps the original screen and requested name', async () => {
+        serveCode(() => ({ status: 503, body: { code: 'studio_compiler_isolation', error: 'Unavailable' } }));
+        const { user, onCommit } = editor();
+        await user.click(button('Add screen'));
+        await user.type(screen.getByLabelText('New component name'), 'Expenses{Enter}');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Your app is unchanged');
+        expect(screen.getByLabelText('New component name')).toHaveValue('Expenses');
+        expect(onCommit).not.toHaveBeenCalled();
     });
 
     it('ignores a late result after the draft changed and locks new screens while AI is editing', async () => {

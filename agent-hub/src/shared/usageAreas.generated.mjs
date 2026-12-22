@@ -150,6 +150,7 @@ const SOURCES = Object.freeze({
     studio_ai_route: { area: 'system' },
     nextcloud_assistant: { area: 'system' },
     template_chat: { area: 'system', interactive: true },
+    mcp_setup: { area: 'system', interactive: true },
     playbook: { area: 'system' },
     // The default logUsage writes when a caller names nothing.
     unknown: { area: OTHER_AREA },

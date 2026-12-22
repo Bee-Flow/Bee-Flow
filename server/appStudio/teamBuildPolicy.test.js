@@ -24,10 +24,14 @@ switchMatrix(test, teamBuildSwitch, async ({ on, orgId }) => {
     assert.equal(await teamBuildOn(orgId), on);
 });
 
-test('off unless the installation turns it on: unset is off, and an organisation cannot turn it on against the installation', async () => {
-    assert.equal(teamBuildSwitch.defaultOn, false);
+test('team is available by default, and an organisation cannot turn it on against an installation off switch', async () => {
+    assert.equal(teamBuildSwitch.defaultOn, true);
     assert.equal(teamBuildSwitch.env, 'STUDIO_APP_TEAM_BUILD_ENABLED');
-    await withSwitchCase(teamBuildSwitch, { name: 'unset', env: undefined, organization: true, on: false }, async () => {
+    await withSwitchCase(teamBuildSwitch, { name: 'unset', env: undefined, organization: undefined, on: true }, async () => {
+        assert.equal(await teamBuildOn('org_switch_test'), true);
+        assert.equal(teamBuildSwitch.installationOn(), true);
+    });
+    await withSwitchCase(teamBuildSwitch, { name: 'installation off', env: '0', organization: true, on: false }, async () => {
         assert.equal(await teamBuildOn('org_switch_test'), false);
         assert.equal(teamBuildSwitch.installationOn(), false);
     });

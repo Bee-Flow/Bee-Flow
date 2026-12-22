@@ -42,6 +42,7 @@ const MOCKS = {
     '../auth': { resolveUserOrgIds: async () => new Set(['org1']) },
     '../auth/permissions': {
         requireAuth: pass,
+        isSuperAdmin: req => req.session.user.role === 'admin',
         isOrgAdminForOrg: async (req, orgId) => req.session.user.orgAdmin === true && orgId === 'org1',
     },
     '../license': { resolveTier: async () => 'enterprise', tiers: { tierHasFeature: () => true } },
@@ -77,7 +78,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /routes[\\/]orgPrivacyShield(Apps)?\.js$/.test(parent.filename)
+    if (parent && /routes[\\/](orgPrivacyShield(Apps)?|orgShieldAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -91,11 +92,11 @@ test.after(() => { Module._resolveFilename = originalResolve; restoreRegistry();
 // harness has to answer one the way index.js does.
 const { terminalErrorHandler } = require('../core/http/terminalErrorHandler');
 
-function dispatch({ method, url, body, orgAdmin = true }) {
+function dispatch({ method, url, body, orgAdmin = true, platform = false }) {
     return new Promise((resolve, reject) => {
         const req = {
             method, url, originalUrl: url, path: url, body, query: {}, headers: {},
-            session: { user: { id: 'u1', orgAdmin } }, get() { return undefined; },
+            session: { user: { id: 'u1', orgAdmin, role: platform ? 'admin' : 'user' } }, get() { return undefined; },
         };
         const res = {
             statusCode: 200, headersSent: false,
@@ -144,12 +145,18 @@ async function refused(request, field) {
 test.beforeEach(() => {
     touched.length = 0;
     for (const k of Object.keys(rows)) delete rows[k];
+    rows[ORG_KEY] = { enabled: true };
 });
 
 // ═══ The org shield ═════════════════════════════════════════════════
 
-test('the page\'s own body for a fresh org still saves', async () => {
-    const res = await dispatch({ method: 'PUT', url: '/org1', body: pageBody() });
+test('only an operator sees the setup form and can provision a new organisation', async () => {
+    delete rows[ORG_KEY];
+    assert.deepStrictEqual((await dispatch({ method: 'GET', url: '/org1' })).body, { enabled: false });
+    const denied = await dispatch({ method: 'PUT', url: '/org1', body: pageBody() });
+    assert.strictEqual(denied.statusCode, 404);
+    assert.strictEqual(touched.length, 0);
+    const res = await dispatch({ method: 'PUT', url: '/org1', body: pageBody(), platform: true });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(rows[ORG_KEY].enabled, true);
 });
@@ -274,14 +281,14 @@ test('a save without exceptions writes no appExemptions key at all', async () =>
 });
 
 test('a client that does not send exceptions (an older page, the mobile app) keeps the stored ones', async () => {
-    rows[ORG_KEY] = { toolPiiPolicy: { external: { blockCategories: ['Person', 'Email'], appExemptions: { outlook: ['Person', 'Email'] } } } };
+    rows[ORG_KEY] = { enabled: true, toolPiiPolicy: { external: { blockCategories: ['Person', 'Email'], appExemptions: { outlook: ['Person', 'Email'] } } } };
     const res = await dispatch({ method: 'PUT', url: '/org1', body: withExemptions(undefined, ['Email', IBAN]) });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.deepStrictEqual(rows[ORG_KEY].toolPiiPolicy.external.appExemptions, { outlook: ['Email'] }, 'kept, narrowed to what is still blocked');
 });
 
 test('an empty exception list removes the stored ones', async () => {
-    rows[ORG_KEY] = { toolPiiPolicy: { external: { blockCategories: ['Email'], appExemptions: { outlook: ['Email'] } } } };
+    rows[ORG_KEY] = { enabled: true, toolPiiPolicy: { external: { blockCategories: ['Email'], appExemptions: { outlook: ['Email'] } } } };
     const res = await dispatch({ method: 'PUT', url: '/org1', body: withExemptions({}) });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.ok(!('appExemptions' in rows[ORG_KEY].toolPiiPolicy.external));
@@ -330,6 +337,17 @@ test('the mobile app\'s echo of the secure default saves', async () => {
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(rows[USER_KEY].enabled, true);
     assert.ok(!('implicitDefault' in rows[USER_KEY]));
+});
+
+test('only an explicit false turns personal detection off, keeping the other preferences', async () => {
+    const body = personalBody({ euModeEnabled: true });
+    delete body.piiDetectionEnabled;
+    await dispatch({ method: 'PUT', url: '/user/me', body });
+    assert.equal(rows[USER_KEY].piiDetectionEnabled, true);
+    await dispatch({ method: 'PUT', url: '/user/me', body: { ...body, piiDetectionEnabled: false } });
+    assert.equal(rows[USER_KEY].enabled, true);
+    assert.equal(rows[USER_KEY].euModeEnabled, true);
+    assert.equal(rows[USER_KEY].piiDetectionEnabled, false);
 });
 
 test('a personal save that leaves out `enabled` is refused, not read as "shield off"', async () => {

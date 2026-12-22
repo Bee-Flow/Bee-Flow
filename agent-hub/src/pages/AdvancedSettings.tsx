@@ -13,6 +13,7 @@ import { useViewport } from '../hooks/useViewport';
 import { renderSettingsContent } from './settings/shell/renderSettingsContent';
 import { SettingsAreaPage, SettingsTitleBar } from './settings/shell/SettingsFrame';
 import { findActiveNavItem, getVisibleNavItems } from './settings/shell/settingsShellData';
+import { PhonePrivacyCompliance } from './settings/shell/PhonePrivacyCompliance';
 import { SettingsNavList } from './settings/shell/SettingsNavList';
 import { useComplianceNavigation } from './settings/shell/useComplianceNavigation';
 import { useDefaultAgentPreference } from './settings/shell/useDefaultAgentPreference';
@@ -113,7 +114,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
 
     const {
         canSeeOrg, canUseLearning, entitlementsLoading, entitlementsUnknown, projectsOn, canSeeCompliance,
-        showComplianceNav, isSelfHosted, isConsumerAccount, isPlatformAdmin,
+        showComplianceNav, shieldOrg, isSelfHosted, isConsumerAccount, isPlatformAdmin,
     } = useSettingsAccess(user);
     // The badge on the Compliance row (a phone's; a desktop opens Compliance in
     // the admin dashboard): ONE cheap call, no poll, `attention_open` only; an
@@ -137,6 +138,14 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
     useSettingsBounces({
         activeTab, setActiveTab, entitlementsLoading, canUseLearning, isMobile, phoneExemptTab,
     });
+
+    // An expired plan or removed grant must not leave a blank product
+    // frame, expose a title, or send an unauthorised request on a bookmark.
+    const unavailable = (activeTab === 'privacy' && !shieldOrg)
+        || (activeTab === 'org_compliance' && !canSeeCompliance);
+    useEffect(() => {
+        if (isMobile && !entitlementsLoading && unavailable) setActiveTab('preferences');
+    }, [isMobile, entitlementsLoading, unavailable, setActiveTab]);
 
     // A desktop opens the organisation's pages in the admin dashboard: an old
     // /app/settings/organisation/<sub> address (a bookmark, a Stripe return, a
@@ -242,6 +251,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
             isMobile={isMobile}
             rows={navRows}
             showComplianceNav={!!showComplianceNav}
+            showShieldNav={!!shieldOrg}
             complianceBadge={complianceBadge}
             showConsumerRows={showConsumerRows}
             onNavClick={handleNavClick}
@@ -264,8 +274,15 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
                     {navList}
                 </SettingsAreaPage>
             );
-        } else if (activeTab === 'org_compliance') {
-            page = <div className="h-full overflow-hidden" data-testid="settings-compliance-frame">{content}</div>;
+        } else if (activeTab === 'org_compliance' || activeTab === 'privacy') {
+            page = (
+                <PhonePrivacyCompliance
+                    active={activeTab} shieldOrg={shieldOrg} compliance={canSeeCompliance}
+                    onChange={setActiveTab} onBack={() => setMobileDetail(false)}
+                >
+                    {content}
+                </PhonePrivacyCompliance>
+            );
         } else {
             page = (
                 <SettingsAreaPage width={wide ? 'wide' : 'reading'} header={<SettingsTitleBar titleLabel={titleLabel} onBack={() => setMobileDetail(false)} />}>

@@ -40,6 +40,8 @@ export interface Entitlements {
     superAdmin: boolean;
     /** The resolver could not answer; every list is empty and means nothing. */
     degraded: boolean;
+    /** Only the home organisation with a saved, enabled policy. */
+    privacyShieldOrgId?: string | null;
     ceiling: KindLists;
     effective: KindLists;
     /** Capability id → why it is not effective ('not_granted' | 'ceiling' | …). */
@@ -99,6 +101,8 @@ export interface AccessSnapshot {
     organization: OrgBrand | null;
     isSuperAdmin: boolean;
     isOrgAdmin: boolean;
+    /** Server decision for the home organisation, including group grants. */
+    isHomeOrgAdmin: boolean;
     simpleMode: boolean;
     featureFlags: FeatureFlags;
     permissions: readonly string[];

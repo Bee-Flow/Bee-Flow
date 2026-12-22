@@ -33,11 +33,11 @@ export const ORGANISATION: Destination[] = [
     destination({
         id: 'org-privacy',
         label: { i18nKey: 'mobile.sitemap.org_privacy.label', en: 'Your privacy settings' },
-        hint: { i18nKey: 'mobile.sitemap.org_privacy.hint', en: 'Your own Privacy Shield, PII handling and data-subject requests' },
+        hint: { i18nKey: 'mobile.sitemap.org_privacy.hint', en: 'Request a copy, correction or deletion' },
         icon: 'Shield',
         href: '/org/privacy',
         group: 'Organisation',
-        keywords: ['gdpr', 'pii', 'dsr', 'shield', 'redaction', 'compliance'],
+        keywords: ['gdpr', 'dsr'],
     }),
     destination({
         id: 'webpages',

@@ -30,7 +30,7 @@ export interface VendorStatus {
     previous?: { version: string; revision: string } | null;
     release?: VendorRelease | null;
     check?: {
-        id: string; revision: string; toolchain: string; stage: 'compiler' | 'runtime' | 'passed';
+        id: string; revision: string; toolchain: string; stage: 'isolation' | 'compiler' | 'runtime' | 'passed';
         at: string; ok: boolean; bundle?: string;
     } | null;
 }

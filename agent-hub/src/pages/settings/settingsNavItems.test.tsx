@@ -81,13 +81,8 @@ describe('settingsNavItems — the label a row shows', () => {
         expect(MOBILE_VISIBLE_TOP_TABS).toContain('help_support');
     });
 
-    /* The phone trim has a second half: ids a phone reaches that are not
-     * top-level tabs at all. It exists for exactly one section — Compliance —
-     * and the pair of assertions below is what keeps it that way: the extra id
-     * must NOT be a top-level tab (otherwise it belongs in the list above and
-     * the exception is dead weight), and it must not silently grow. */
-    it('lets Compliance — and only Compliance — through as a non-top-level phone tab', () => {
-        expect(MOBILE_EXTRA_TABS).toEqual(['org_compliance']);
+    it('allows the two privacy and compliance addresses as nested phone tabs', () => {
+        expect(MOBILE_EXTRA_TABS).toEqual(['org_compliance', 'privacy']);
         for (const id of MOBILE_EXTRA_TABS) {
             expect(MOBILE_VISIBLE_TOP_TABS).not.toContain(id);
             expect(SETTINGS_NAV_ROW_IDS).not.toContain(id);

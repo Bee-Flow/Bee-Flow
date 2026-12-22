@@ -1,6 +1,6 @@
 /**
- * The switch for code in apps that runs in the browser's sealed frame: the react_block today,
- * later code components and code screens. One switch of ./featureSwitch.mts:
+ * The switch for code in apps that runs in the browser's sealed frame: a react_block,
+ * a code component or a code screen. One switch of ./featureSwitch.mts:
  *
  *   STUDIO_APP_CODE_ENABLED   env, per installation; default on (react_block exists today)
  *   "app_code"                the organisation's setting; false turns it off there
@@ -36,8 +36,8 @@ export const appCodeSwitch = defineSwitch({
 });
 
 /**
- * The switch for code components (and, later, what is built on them: the capability broker,
- * code screens, organisation libraries). Off by default; it works only while code in apps
+ * All apps can use managed components, screens and organisation libraries by default.
+ * Administrators can opt out. Project code runs only while code in apps
  * (appCodeSwitch) is on as well. Off means the app_code_* builder tools refuse with its sentence
  * and no code component is drawn (definitionForViewer takes the build pin out), while a
  * react_block keeps following appCodeSwitch alone.
@@ -45,7 +45,7 @@ export const appCodeSwitch = defineSwitch({
 export const codeComponentsSwitch = defineSwitch({
     name: 'app_code_components',
     env: 'STUDIO_APP_CODE_COMPONENTS_ENABLED',
-    defaultOn: false,
+    defaultOn: true,
     label: 'Code components in apps',
     requires: appCodeSwitch,
 });

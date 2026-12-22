@@ -19,7 +19,7 @@ const ncApp = (id: string, label: string, actions: Array<[string, string]>) => (
 });
 
 const catalog = {
-    flags: {},
+    flags: { privacyShield: true },
     steps: [{ id: 'blk1', title: 'Fast websearch', category: 'Research', params: [{}], outputFields: [{}], available: true }],
     agents: [{ id: 'ag1', name: 'Quote assistant', canUse: true }, { id: 'ag2', name: 'Quote checker', canUse: false, reason: 'Not published' }],
     apps: [
@@ -345,7 +345,7 @@ describe('AddStepRibbon (design 5a)', () => {
     describe('Bee Flow\'s own steps and tools', () => {
         it('sit on the tab of their job: Code and Call a web service on Logic, the tools beside them', async () => {
             const user = userEvent.setup();
-            const native = { ...catalog, flags: { code: true }, apps: [
+            const native = { ...catalog, flags: { code: true, privacyShield: true }, apps: [
                 ncApp('agent-search', 'Web Search', [['agent_search', 'Search the web']]),
                 ncApp('memory', 'Memory', [['memory_search', 'Search memory'], ['memory_remember', 'Remember']]),
                 ncApp('kb-ingest', 'Knowledge Base Ingest', [['knowledge_base_ingest', 'Add to knowledge base']]),

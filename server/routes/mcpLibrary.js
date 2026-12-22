@@ -33,6 +33,10 @@ const members = require('../core/customIntegrations/mcpLibrary/members');
 const policyModule = require('../core/customIntegrations/mcpLibrary/policy');
 const { bestEffort } = require('../utils/bestEffort');
 const { sessionUser } = require('../core/http/sessionUser');
+const { GUIDE_TOPICS, GUIDE_PROBLEMS, QUESTION_LIMIT } = require('../shared/mcp/guide.mts');
+const setup = require('../usecases/mcpSetup/guide.mts');
+const oauth = require('../core/customIntegrations/mcpLibrary/oauth.mts');
+const signIn = require('./mcpLibrarySignIn');
 
 const router = express.Router();
 
@@ -42,6 +46,7 @@ router.use(requireActiveOrgForMutations());
 // Connecting out is the expensive and the abusable part: one probe is one
 // outbound session to a host the caller picked.
 const connectLimit = perUserRateLimit({ windowMs: 60_000, max: 12, name: 'mcp-library-connect' });
+const guideLimit = perUserRateLimit({ windowMs: 60_000, max: 8, name: 'mcp-library-guide' });
 
 // ── Schemas ─────────────────────────────────────────────────────────
 
@@ -53,6 +58,7 @@ const CATALOG_ID = worded('catalogId is a library id.').regex(/^[a-z0-9_]{2,40}$
 const URL_TEXT = 'url is an https address.';
 const Url = worded(URL_TEXT).trim().min(1, URL_TEXT).max(2048, 'That address is too long.');
 const Credential = worded('The key must be text.').max(4096, 'The key is at most 4096 characters.');
+const FlowId = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const Auth = z.object({
     style: z.enum(['none', 'bearer', 'header'], { error: () => 'Authentication is none, bearer or header.' }),
     header: worded('header is a header name.').max(64).optional(),
@@ -65,6 +71,7 @@ const Access = z.object({
 
 const ProbeBody = z.object({
     catalogId: CATALOG_ID.optional(),
+    flowId: FlowId.optional(),
     url: Url.optional(),
     auth: Auth.optional(),
     credential: Credential.optional(),
@@ -72,13 +79,15 @@ const ProbeBody = z.object({
 
 const InstallBody = z.object({
     catalogId: CATALOG_ID.optional(),
+    flowId: FlowId.optional(),
     url: Url.optional(),
     auth: Auth.optional(),
     name: worded('name must be text.').trim().max(120, 'A name is at most 120 characters.').optional(),
     description: worded('description must be text.').max(500, 'A description is at most 500 characters.').optional(),
     credential: Credential.optional(),
-    credentialMode: z.enum(['shared', 'personal'], { error: () => "credentialMode is 'shared' or 'personal'." }).default('shared'),
+    credentialMode: z.enum(['shared', 'personal'], { error: () => "credentialMode is 'shared' or 'personal'." }).default('personal'),
     tools: ToolList.optional(),
+    review: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     access: Access.prefault({ mode: 'everyone' }),
 }).strict().refine(b => b.catalogId || b.url, { message: 'Pick a server from the library or enter an address.' });
 
@@ -90,6 +99,23 @@ const UpdateBody = z.object({
 }).strict();
 
 const CredentialBody = z.object({ value: Credential.min(1, 'Enter the key.') }).strict();
+const FlowBody = z.object({ flowId: FlowId }).strict();
+const MemberCredentialBody = z.union([CredentialBody, FlowBody]);
+const Count = z.number().int().min(0).max(100);
+const Help = {
+    locale: z.string().regex(/^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$/).default('en'),
+    question: z.string().trim().max(QUESTION_LIMIT).optional(),
+    webSearch: z.boolean().default(false),
+    problem: z.enum(GUIDE_PROBLEMS).optional(),
+};
+const OrgGuideBody = z.object({
+    ...Help, topic: z.enum(GUIDE_TOPICS), catalogId: CATALOG_ID.optional(),
+    counts: z.object({ read: Count, other: Count, selected: Count, apps: Count }).strict().optional(),
+}).strict();
+const MemberGuideBody = z.object({
+    ...Help, topic: z.enum(['connect', 'key', 'problem', 'use', 'apps']),
+}).strict();
+const StartBody = z.object({ locale: Help.locale }).strict();
 
 const ServerWideBody = z.object({
     access: z.object({
@@ -136,14 +162,47 @@ router.put('/policy', requireAuth, requireSuperAdmin, validate({ body: PolicyBod
     res.json({ policy });
 });
 
-// ── Members: their own keys ─────────────────────────────────────────
+// Public client identifiers are also the URL of the metadata document.
+router.get('/oauth/:catalogId/client.json', (req, res) => {
+    const metadata = oauth.metadataDocument(req.params.catalogId);
+    if (!metadata) throw new HttpError(404, 'not_found', 'Not found');
+    res.set('Cache-Control', 'public, max-age=300').json(metadata);
+});
+
+router.get('/oauth/status', requireAuth, (req, res) => {
+    res.set('Cache-Control', 'no-store').json(oauth.status(req.session.mcpSignIn, sessionUser(req).id));
+});
+
+router.post('/oauth/cancel', requireAuth, validate({ body: FlowBody }), async (req, res) => {
+    await signIn.clear(req, req.body.flowId);
+    res.status(204).end();
+});
+
+// ── Members: their own connections ──────────────────────────────────
 
 router.get('/me', requireAuth, async (req, res) => {
     res.json(await members.listForMember(req));
 });
 
-router.put('/me/:id/credential', requireAuth, connectLimit, validate({ body: CredentialBody }), /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
-    res.json(await members.saveOwnCredential(req, req.params.id, req.body.value));
+router.post('/me/:id/guide', requireAuth, guideLimit, validate({ body: MemberGuideBody }), /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
+    const caller = await members.memberGuideContext(req, req.params.id);
+    res.set('Cache-Control', 'no-store').json(await setup.guide({ ...caller, session: req.session }, req.body));
+});
+
+router.post('/me/:id/oauth/start', requireAuth, connectLimit, validate({ body: StartBody }), async (req, res) => {
+    await signIn.start(req, res, await signIn.member(req, String(req.params.id)));
+});
+
+router.get('/me/oauth/:catalogId/callback', requireAuth, async (req, res) => {
+    await signIn.callback(req, res, true);
+});
+
+router.put('/me/:id/credential', requireAuth, connectLimit, validate({ body: MemberCredentialBody }), /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
+    const { flowId, value } = req.body;
+    const login = flowId ? oauth.approved(req.session.mcpSignIn, await signIn.member(req, req.params.id), flowId) : undefined;
+    const result = await members.saveOwnCredential(req, req.params.id, value, login);
+    if (login) await signIn.clear(req, flowId);
+    res.json(result);
 });
 
 router.delete('/me/:id/credential', requireAuth, /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
@@ -157,6 +216,10 @@ router.delete('/me/:id/credential', requireAuth, /** @param {import('express').R
  * @typedef {import('express').Request & { libraryRow?: Awaited<ReturnType<typeof service.loadOrgRow>> }} LibraryReq
  */
 const org = express.Router();
+org.get('/oauth/:catalogId/callback', requirePrimaryOrgAdmin({ sessionOrgId: signIn.callbackOrgId }),
+    requireFeature('mcp_marketplace'), async (req, res) => {
+        await signIn.callback(req, res, false);
+    });
 org.use(requirePrimaryOrgAdmin(), requireFeature('mcp_marketplace'));
 /** The organisation requirePrimaryOrgAdmin set. @param {{ primaryOrgId?: string }} req */
 const orgIdOf = (req) => /** @type {string} */ (req.primaryOrgId);
@@ -176,12 +239,32 @@ org.get('/', async (req, res) => {
     res.json(await service.getLibrary({ orgId: orgIdOf(req), isServerAdmin: isSuperAdmin(req) }));
 });
 
+org.post('/oauth/:catalogId/start', connectLimit, validate({ body: StartBody }), async (req, res) => {
+    await signIn.start(req, res, await signIn.installer(req, String(req.params.catalogId)));
+});
+
+org.post('/guide', guideLimit, validate({ body: OrgGuideBody }), async (req, res) => {
+    const { REMOTE_CATALOG } = require('../core/customIntegrations/mcpLibrary/catalog');
+    const policy = await policyModule.getPolicy();
+    if (policy.remote === 'off') throw new HttpError(403, 'policy_off', 'Adding services is disabled.');
+    const allowed = REMOTE_CATALOG.filter(e => (!e.selfHosted || policyModule.allowsCustomUrls(policy))
+        && (!e.auth.signIn || oauth.metadataDocument(e.id)));
+    const entry = allowed.find(e => e.id === req.body.catalogId);
+    if (req.body.catalogId && !entry) throw new HttpError(404, 'catalog_entry_not_found', 'Service unavailable.');
+    const choices = req.body.topic === 'choose' ? allowed : [];
+    res.set('Cache-Control', 'no-store').json(await setup.guide({
+        userId: sessionUser(req).id, orgId: orgIdOf(req), session: req.session, member: false, entry, choices,
+    }, req.body));
+});
+
 org.post('/probe', connectLimit, validate({ body: ProbeBody }), async (req, res) => {
-    res.json(await service.probe(req.body));
+    res.json(await service.probe(await signIn.installInput(req)));
 });
 
 org.post('/servers', connectLimit, validate({ body: InstallBody }), async (req, res) => {
-    const server = await service.install({ orgId: orgIdOf(req), actorUserId: sessionUser(req).id, input: req.body });
+    const input = await signIn.installInput(req);
+    const server = await service.install({ orgId: orgIdOf(req), actorUserId: sessionUser(req).id, input });
+    if (req.body.flowId) await signIn.clear(req, req.body.flowId);
     res.status(201).json({ server });
 });
 

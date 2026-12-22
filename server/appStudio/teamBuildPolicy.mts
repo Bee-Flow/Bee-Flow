@@ -2,11 +2,12 @@
  * Building one app with several AI agents at once, under a coordinator
  * (usecases/ai/appStudioBuilder/team/): the switch that turns it on, and its limits.
  *
- *   STUDIO_APP_TEAM_BUILD_ENABLED    env, per installation; default OFF
+ *   STUDIO_APP_TEAM_BUILD_ENABLED    env, per installation; default ON (0 turns it off)
  *   "app_team_build"                 the organisation's setting; false turns it off there
  *
- * Off means the route of a team run answers 404 and the assistant offers no such mode: the
- * assistant then works exactly as it does without this module (one agent per turn).
+ * Available means the builder may offer Team as an explicit work choice. It does not change the
+ * assistant's ordinary turn: that remains one assistant unless the person chooses Team. Off means
+ * the team route answers 404 and Team is not offered.
  *
  * The limits are read on every run, so an operator's change takes effect at the next run. Each
  * is a ceiling with a generous default; 0 means no limit:
@@ -43,7 +44,7 @@ import { envInt } from '../utils/envNumber.mts';
 export const teamBuildSwitch = defineSwitch({
     name: 'app_team_build',
     env: 'STUDIO_APP_TEAM_BUILD_ENABLED',
-    defaultOn: false,
+    defaultOn: true,
     label: 'Building an app with several AI agents',
 });
 

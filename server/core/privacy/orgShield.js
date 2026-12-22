@@ -6,6 +6,7 @@
  */
 // @typecheck
 const configStore = require('../../stores/configStore');
+const { resolveRegexCollections } = require('./regexCollections.mts');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 const { applyCustomTypes, deriveCustomState } = require('./customTypes/resolve');
@@ -17,7 +18,7 @@ const customTypeRegistry = require('./customTypes/registry');
  */
 const _deps = {
     configStore,
-    getAIConfig: () => require('../aiAgent').getAIConfig(),
+    getAIConfig: () => configStore.getConfig('ai'),
     license: () => _licenseModule(),
 };
 
@@ -40,7 +41,6 @@ function _licenseModule() {
 
 /**
  * Mutates `shield` in-place to enforce tier-driven clamps:
- *   - `pii_tokenize` missing → piiDetectionAction → 'block'
  *   - `web_search_guard` missing → webSearchGuardEnabled = false,
  *                                  webSearchGuardPiiCategories = []
  *
@@ -92,48 +92,19 @@ async function applyTierClampsToShield(shield, { organizationId, userId } = {}) 
 async function resolveOrgShield(orgId) {
     if (!orgId) return null;
 
-    const shield = await _deps.configStore.getConfig(`org_privacy_shield_${orgId}`);
-    if (!shield?.enabled) return null;
+    const stored = await _deps.configStore.getConfig(`org_privacy_shield_${orgId}`);
+    if (!stored?.enabled) return null;
 
-    // Apply tier-driven clamps before any further resolution so a
-    // pre-clamp stored row can't sneak a tokenize PII action or active
-    // Web Search Guard past the licence on a community install.
-    await applyTierClampsToShield(shield, { organizationId: orgId });
-
-    // Need global regex config to resolve collection IDs to actual rules
-    const globalConfig = await _deps.getAIConfig();
-    const globalRegexConfig = globalConfig.regexGuardrails || {};
-    const globalRules = globalRegexConfig.rules || [];
-    const globalCollections = globalRegexConfig.collections || [];
-
-    const rulesWithNames = [];
-    const stalenessWarnings = [];
-    if (shield.collectionIds?.length > 0) {
-        for (const colId of shield.collectionIds) {
-            const collection = globalCollections.find(c => c.id === colId);
-            if (!collection) {
-                // The collection was deleted but the shield still references it
-                // → the org's regex guard silently stops firing. Surface this to
-                // the admin UI without blowing up the runtime (the existing
-                // behaviour of silently skipping is preserved).
-                stalenessWarnings.push({ collectionId: colId, reason: 'collection_not_found' });
-                continue;
-            }
-            const resolvedRules = [];
-            for (const ruleId of collection.ruleIds || []) {
-                const rule = globalRules.find(r => r.id === ruleId);
-                if (rule?.pattern) {
-                    resolvedRules.push({ name: rule.name, pattern: rule.pattern });
-                } else {
-                    stalenessWarnings.push({ collectionId: colId, ruleId, reason: 'rule_not_found' });
-                }
-            }
-            if (resolvedRules.length === 0) {
-                stalenessWarnings.push({ collectionId: colId, reason: 'collection_empty' });
-            }
-            rulesWithNames.push(...resolvedRules);
-        }
-    }
+    // Clamps replace fields. Keep the cached row intact across lookups.
+    const shield = { ...stored };
+    const needsAI = shield.collectionIds?.length || !shield.piiDetectionAction;
+    const [, globalConfig] = await Promise.all([
+        applyTierClampsToShield(shield, { organizationId: orgId }),
+        needsAI ? _deps.getAIConfig() : null,
+    ]);
+    const { rulesWithNames, stalenessWarnings } = resolveRegexCollections(
+        shield.collectionIds, globalConfig?.regexGuardrails,
+    );
 
     const resolved = {
         enabled: true,
@@ -149,7 +120,7 @@ async function resolveOrgShield(orgId) {
         explicitPiiCategories: shield.explicitPiiCategories === true,
         piiDetectionCategories: shield.piiDetectionCategories || [],
         piiDetectionConfidenceThreshold: shield.piiDetectionConfidenceThreshold,
-        piiDetectionAction: shield.piiDetectionAction || globalConfig.piiDetectionAction || 'block',
+        piiDetectionAction: shield.piiDetectionAction || globalConfig?.piiDetectionAction || 'block',
         // Policy when PII detection can't fully run (guard unreachable / GLiNER
         // model not ready). Falls back to the DLP failure mode for older saves,
         // then fail_closed (BFSF-269).
@@ -234,7 +205,9 @@ async function resolveOrgShield(orgId) {
     // (Community keeps only migrated types), the category lists normalised,
     // and the process registry synced so a scan can turn an id back into a
     // matcher. Adds customDataTypes + customTypesDigest; never mutates `shield`.
-    await applyCustomTypes(resolved, shield, orgId, { lic: _deps.license() });
+    // Custom types only read the original definitions. Reuse the memo keyed by
+    // the stored row while narrowing the already clamped policy on resolved.
+    await applyCustomTypes(resolved, stored, orgId, { lic: _deps.license() });
     return resolved;
 }
 
@@ -511,6 +484,31 @@ async function selfCheckOrgShields() {
 }
 
 /**
+ * Personal accounts can keep EU routing and upload search restrictions
+ * without personal detection. Older records default to detection on.
+ * @param {{ piiDetectionEnabled?: boolean, piiDetectionCategories?: string[], piiDetectionConfidenceThreshold?: number,
+ *   piiDetectionAction?: string, piiFailureMode?: string, showRawPayload?: boolean, privacy_scan_knowledge_bases?: boolean }} shield
+ */
+function personalDetection(shield) {
+    const scan = shield.piiDetectionEnabled !== false;
+    const block = shield.piiDetectionAction === 'block';
+    const failureMode = shield.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed';
+    return {
+        explicitPiiCategories: !scan,
+        piiDetectionCategories: scan && Array.isArray(shield.piiDetectionCategories) ? shield.piiDetectionCategories : [],
+        piiDetectionConfidenceThreshold: typeof shield.piiDetectionConfidenceThreshold === 'number' ? shield.piiDetectionConfidenceThreshold : 0.7,
+        piiDetectionAction: block ? 'block' : 'tokenize',
+        piiFailureMode: failureMode,
+        privacyScanEnabled: scan,
+        privacyAction: block ? 'block' : 'redact',
+        privacyScope: 'external',
+        privacyFailureMode: failureMode,
+        privacy_scan_knowledge_bases: scan && shield.privacy_scan_knowledge_bases !== false,
+        showRawPayload: scan && !!shield.showRawPayload,
+    };
+}
+
+/**
  * Resolve a *user-level* privacy shield for consumer accounts (no org).
  * Stored under `user_privacy_shield_${userId}` by the consumer Privacy
  * Shield settings panel. Returns null when the user hasn't enabled it,
@@ -551,21 +549,13 @@ async function resolveUserShield(userId, { allowImplicitDefault = true } = {}) {
         stalenessWarnings: [],
         scope: { userInput: true, agentOutput: true },
         action: 'delete',
-        // PII — the user opted in via the consumer panel; the master
-        // `enabled` flag above propagates through the gate at request time.
-        piiDetectionCategories: Array.isArray(shield.piiDetectionCategories) ? shield.piiDetectionCategories : [],
-        piiDetectionConfidenceThreshold: typeof shield.piiDetectionConfidenceThreshold === 'number' ? shield.piiDetectionConfidenceThreshold : 0.7,
-        piiDetectionAction: ['block', 'tokenize'].includes(shield.piiDetectionAction) ? shield.piiDetectionAction : 'tokenize',
-        piiFailureMode: shield.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
+        ...personalDetection(shield),
         attachmentLargeInputPolicy: shield.attachmentLargeInputPolicy === 'fail_closed' ? 'fail_closed' : 'fail_open',
-        // Same default as the org shield, same reason (K4).
-        privacy_scan_knowledge_bases: shield.privacy_scan_knowledge_bases !== false,
         // DLP / web-search guard are org-only features
         euModeEnabled: !!shield.euModeEnabled,
         webSearchGuardEnabled: false,
         disableSearchOnUpload: !!shield.disableSearchOnUpload,
         monitorIntegrations: false,
-        showRawPayload: !!shield.showRawPayload,
         webSearchGuardPiiCategories: [],
         // Consumer accounts get no tool-class PII blocking (an org-only
         // feature) — return the empty shape so callers can read it uniformly.
@@ -579,11 +569,6 @@ async function resolveUserShield(userId, { allowImplicitDefault = true } = {}) {
         // "Your own data" is an org feature.
         customDataTypes: [],
         customTypesDigest: '',
-        // Canonical Privacy fields (mirror of org synth path).
-        privacyScanEnabled: !!shield.enabled,
-        privacyAction: shield.piiDetectionAction === 'block' ? 'block' : 'redact',
-        privacyScope: 'external',
-        privacyFailureMode: 'fail_closed',
     };
 }
 

@@ -46,6 +46,25 @@ test('a change to one action touches its tests and its screens, not the tests of
     assert.deepEqual(imp.affected.tests.map((t) => t.id), ['t_a']);
 });
 
+test('public settings, record triggers, access and removed targets select the corresponding tests', () => {
+    const changed = [
+        { id: 'rights', kind: 'access', target: {} },
+        { id: 'record', kind: 'trigger', target: { triggerId: 'trg_new' } },
+        { id: 'guest', kind: 'public', target: { screenId: 'scr_other' } },
+        { id: 'gone', kind: 'screen', target: { screenId: 'scr_orders' } },
+    ];
+    const v = variant((d, m) => {
+        d.screens = d.screens.filter(s => s.id !== 'scr_orders');
+        delete d.actions.act_intake;
+        d.triggers = [{ id: 'trg_new', kind: 'record' }];
+        d.publicAccess = { screenIds: ['scr_other'] };
+        m.roleMapping = { default: 'staff' };
+    });
+    const tests = [...TESTS, ...changed.map(t => ({ ...t, name: t.id }))];
+    const imp = computeImpact({ publishedDef: sampleDef(), publishedModel: sampleModel(), ...v, tests });
+    assert.deepEqual(imp.affected.tests.map(t => t.id).sort(), ['gone', 'guest', 'record', 'rights', 't_b']);
+});
+
 test('a screen test follows its screen and the actions its clicks ran', () => {
     const tests = [
         { id: 's_screen', name: 'orders screen', kind: 'screen', target: { screenId: 'scr_orders' }, touch: null },

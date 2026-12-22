@@ -14,9 +14,12 @@
 const log = require('../../../telemetry/log');
 const dlpRunner = require('../../../core/dlp/dlpRunner');
 const { startPrivacyScanPhase, messageText } = require('../../../core/agentRuntime/phaseEvents');
-const { sanitizeMessagesUnicode } = require('../../../utils/unicodeSanitizer');
+const { sanitizeMessagesUnicode, sanitizeUnicode } = require('../../../utils/unicodeSanitizer');
 const { mergeWithOrgShield } = require('../../../core/privacy/orgShield');
-const { applyRegexGuardrails } = require('../../../core/agentRuntime/guardrailsRunner');
+const { applyInputRegex } = require('../../../usecases/ai/directChat/inputRegexGate');
+const { inputPolicy } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
+const { inputCategories } = require('../../../core/privacy/piiDetection/inputProtection');
+const { buildReverseReplacer } = require('../../../core/dlp/applyTokenMapToOutbound');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { buildTokenPreservationAddendum } = require('../../../core/dlp/tokenPreservationPrompt');
 const { STOP } = require('./privacyScans');
@@ -127,7 +130,7 @@ async function appendUserMessage({ messages, message, attachments, adapter, mode
 }
 
 /** Unicode Smuggling Defense (must run FIRST). */
-function stripUnicodeSmuggling({ messages, send, userOrgForTiers, userId, notebookId }) {
+function stripUnicodeSmuggling({ messages, message, send, userOrgForTiers, userId, notebookId }) {
     const unicodeResult = sanitizeMessagesUnicode(messages);
     if (unicodeResult.smugglingDetected) {
         log.warn(`[NotebookChat] 🚨 Unicode smuggling stripped: ${unicodeResult.totalStripped} hidden chars`);
@@ -145,7 +148,9 @@ function stripUnicodeSmuggling({ messages, send, userOrgForTiers, userId, notebo
             action_taken: 'stripped',
             source: 'notebook',
         }).catch((e) => bestEffort('routes/ai/notebookChat/inputGates:stripUnicodeSmuggling', e));
+        return sanitizeUnicode(message).clean;
     }
+    return message;
 }
 
 /**
@@ -155,7 +160,7 @@ function stripUnicodeSmuggling({ messages, send, userOrgForTiers, userId, notebo
  * tokenize/block actions. detectPii() calls the PII Guard service.
  * @returns {Promise<typeof STOP | { piiTokenMap: object|null, _assistantTokenisationInfo: object|null, _userPiiCategories: string[] }>}
  */
-async function runInputPiiGate({ messages, docShield, notebookId, modelId, send, res }) {
+async function runInputPiiGate({ messages, docShield, aiConfig, notebookId, modelId, send, res }) {
     let piiTokenMap = null;
     // Privacy-panel parity with directChat: assembled once per turn, emitted
     // to the client (live) AND persisted on the assistant message (so the
@@ -164,26 +169,20 @@ async function runInputPiiGate({ messages, docShield, notebookId, modelId, send,
     // surfacing the exact tokenised prompt / token map (org opt-in).
     let _assistantTokenisationInfo = null;
     let _userPiiCategories = [];
-    let _showRawPayload = false;
+    const policy = inputPolicy(aiConfig, false, docShield, null);
+    const _showRawPayload = docShield?.showRawPayload === true;
     try {
         const orgShield = docShield;
         const orgPiiEnabled = !!orgShield?.enabled;
-        _showRawPayload = !!orgShield?.showRawPayload;
-        // Hydrate the conversation-scoped token map (keyed on notebookId
-        // here, matching the mergeTokenMap key below) before tokenisation
-        // runs so turn 2+ reuses tokens minted on turn 1 instead of
-        // leaking them to the LLM as literal text. Idempotent.
-        let existingTokenMap = null;
-        if (notebookId) {
-            try { existingTokenMap = await require('../../../core/dlp/dlpRunner').getConversationTokenMapAsync(notebookId); }
-            catch (err) { bestEffort('routes/ai/notebookChat/inputGates:runInputPiiGate', err); /* hydration is best-effort */ }
-        }
-        if (orgPiiEnabled) {
+        if (policy.enabled && policy.action !== 'allow' && inputCategories(aiConfig, docShield).length) {
+            // The one hydration at turn start seeded the map. Include new
+            // tokens from the document and attachments scanned since then.
+            const existingTokenMap = dlpRunner.getConversationTokenMap(notebookId);
             const { validateInputForPii } = require('../../../core/privacy/piiDetection');
             const _np = startPrivacyScanPhase(send, messageText(messages[messages.length - 1]));
             let piiResult;
             try {
-                piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, null, existingTokenMap, { onProgress: _np.onProgress });
+                piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, null, existingTokenMap, { aiConfig, onProgress: _np.onProgress });
             } finally {
                 _np.end();
             }
@@ -225,24 +224,24 @@ async function runInputPiiGate({ messages, docShield, notebookId, modelId, send,
             }
         }
     } catch (piiError) {
-        if (piiError?.message?.includes('PII Detected')) {
+        if (piiError?.piiEntities || piiError?.message?.includes('PII Detected')) {
             send('error', { error: piiError.message, violationCodes: piiError.violationCodes });
             res.end();
             return STOP;
         }
-        if (piiError?.privacyUnavailable) {
+        if (piiError?.privacyUnavailable || policy.failureMode === 'fail_closed') {
             // Fail_closed: detection degraded (guard down / model not ready) —
             // block instead of sending unmasked legal text to the LLM.
-            log.warn(`[NotebookChat] 🛑 Privacy protection unavailable (${piiError.degradedReason || 'degraded'}) — blocking (fail_closed)`);
+            log.warn('[NotebookChat] Privacy protection unavailable, blocking the turn');
             send('dlp_blocked', {
                 reason: 'pii_unavailable',
-                kind: piiError.privacyUnavailableKind || 'unavailable',
-                message: piiError.message,
+                kind: piiError?.privacyUnavailableKind || 'unavailable',
+                message: piiError?.privacyUnavailable ? piiError.message : 'Privacy protection is unavailable. Please try again later.',
             });
             res.end();
             return STOP;
         }
-        // Service unavailable → fail-open
+        log.warn('[NotebookChat] Privacy protection unavailable, continuing under fail_open');
     }
     return { piiTokenMap, _assistantTokenisationInfo, _userPiiCategories };
 }
@@ -264,41 +263,16 @@ function addTokenPreservation(messages, notebookId) {
     } catch (err) { fallback('routes/ai/notebookChat/inputGates:addTokenPreservation', err); /* addendum is best-effort */ }
 }
 
-/**
- * Regex Guardrails (org Privacy Shield + input check).
- * @returns {{ regexConfig: any, stop?: true }}
- */
-function runInputRegex({ orgShieldConfig, messages, message, send, res, userOrgForTiers, userId, notebookId }) {
-    // Resolve org-wide regex rules; mirrors directChat.js:2348-2393
-    let regexConfig = mergeWithOrgShield(orgShieldConfig, null); // no notebook-local overrides
-
-    // Input regex check: block/redact before the model sees the message.
-    // Match on the typed message, but redact the content the model will
-    // receive: the PII gate above may have tokenised it, and without an
-    // attachment image it also carries the attachment text. Redacting the
-    // raw `message` put the real values back and dropped the attachments.
-    const _rxLast = messages[messages.length - 1];
-    const _rxTextPart = Array.isArray(_rxLast?.content) ? _rxLast.content.find(p => p.type === 'text') : null;
-    const inputRx = applyRegexGuardrails({
-        text: message,
-        redactBase: typeof _rxLast?.content === 'string' ? _rxLast.content : (_rxTextPart ? _rxTextPart.text : message),
-        regexConfig, scope: 'userInput', emit: send, direction: 'input',
+/** Mask both the model input and the stored typed message, without saving attachment bodies. */
+function runInputRegex({ orgShieldConfig, messages, message, piiTokenMap, send, res, userOrgForTiers, userId, notebookId }) {
+    const regexConfig = mergeWithOrgShield(orgShieldConfig, null);
+    const replace = piiTokenMap && buildReverseReplacer(piiTokenMap);
+    const result = applyInputRegex({
+        messages, message, tokenizedMessage: replace ? replace(message) : message, regexConfig, send,
         audit: { organization_id: userOrgForTiers || null, user_id: userId || null, conversation_id: notebookId || null, source: 'notebook' },
     });
-    if (inputRx.action !== 'pass') {
-        log.info(`[NotebookChat RegexGuard] User input violated rules: ${inputRx.ruleNames}, action: ${regexConfig.action}`);
-    }
-    if (inputRx.action === 'redact') {
-        if (typeof _rxLast.content === 'string') {
-            _rxLast.content = inputRx.processedText;
-        } else if (_rxTextPart) {
-            _rxTextPart.text = inputRx.processedText;
-        }
-    } else if (inputRx.action === 'block') {
-        res.end();
-        return { regexConfig, stop: true };
-    }
-    return { regexConfig };
+    if (result.blocked) res.end();
+    return { regexConfig, stop: result.blocked, tokenizedMessage: result.tokenizedMessage ?? '' };
 }
 
 module.exports = {

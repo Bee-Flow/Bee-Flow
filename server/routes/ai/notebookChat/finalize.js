@@ -15,6 +15,7 @@ const notebookConversationStore = require('../../../stores/notebookConversationS
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { checkRegexPatterns } = require('../../../core/privacy/guardrails');
 const dlpRunner = require('../../../core/dlp/dlpRunner');
+const { restorationInfo } = require('../../../core/privacy/restorationInfo.mts');
 const { canonicalHtml } = require('../../../agents/notebooks/aiDocWriter');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
@@ -61,55 +62,23 @@ function restoreForDisplay({ _untok, fullContent, notebookId, docPiiTokenMap, pi
 }
 
 /**
- * Assistant "Privacy protection" panel (parity with directChat).
- * For Legal/Notebook the PII almost always comes from the SOURCES (doc/KB/
- * tool scans), not the user's chat line — so input PII rarely fires. The
- * tokens the model echoed from those sources are restored for display by
- * `_untok`; surface exactly those (token → real) so the user can SEE what
- * was tokenised. Falls back to the notebook vault's protected-state badge.
- * Skipped when input PII already populated the panel above.
- * @param {{ _assistantTokenisationInfo: TokenisationInfo | null, _untok: Untokeniser, notebookId: string, modelId: string, send: Send }} turn
- * @returns {TokenisationInfo | null} the panel info, as given or newly built
+ * @param {{ _assistantTokenisationInfo: TokenisationInfo | null, _untok: Untokeniser,
+ *   shield: Parameters<typeof restorationInfo>[0]['shield'], notebookId: string, modelId: string, send: Send }} turn
+ * @returns {TokenisationInfo | null}
  */
-function buildPrivacyPanel({ _assistantTokenisationInfo, _untok, notebookId, modelId, send }) {
+function buildPrivacyPanel({ _assistantTokenisationInfo, _untok, shield, notebookId, modelId, send }) {
+    if (_assistantTokenisationInfo) return _assistantTokenisationInfo;
     try {
-        if (!_assistantTokenisationInfo) {
-            const replaced = (_untok && typeof _untok.getReplacedTokens === 'function') ? _untok.getReplacedTokens() : null;
-            if (replaced && replaced.size > 0) {
-                let restoredCount = 0;
-                for (const [, info] of replaced) restoredCount += info.count || 0;
-                // Show the FULL notebook map so the panel's TOKEN MAPPING lists
-                // EVERY value tokenised in this dossier (sources + document +
-                // chat), not just the few echoed in this reply — the user asked
-                // to see all converted values, not only the chat ones.
-                const convMap = dlpRunner.getConversationTokenMap(notebookId) || {};
-                const tokenMap = Object.keys(convMap).length
-                    ? { ...convMap }
-                    : Object.fromEntries([...replaced].map(([t, i]) => [t, i.value]));
-                const catSet = new Set();
-                for (const tok of Object.keys(tokenMap)) { const mm = /^\[([a-z0-9_]+)_\d+\]$/.exec(tok); if (mm) catSet.add(mm[1]); }
-                _assistantTokenisationInfo = {
-                    source: 'restored', action: 'restore', count: Object.keys(tokenMap).length,
-                    restoredCount, categories: [...catSet], provider: modelId || null, automatic: true, tokenMap,
-                };
-                send('tokenisation_info', _assistantTokenisationInfo);
-            } else {
-                const convMap = dlpRunner.getConversationTokenMap(notebookId) || {};
-                const convEntries = Object.entries(convMap);
-                if (convEntries.length > 0) {
-                    const catSet = new Set();
-                    for (const [tok] of convEntries) { const m = /^\[([a-z0-9_]+)_\d+\]$/.exec(tok); if (m) catSet.add(m[1]); }
-                    _assistantTokenisationInfo = {
-                        source: 'conversation_vault', action: 'protected', count: convEntries.length,
-                        categories: [...catSet], provider: modelId || null, automatic: true,
-                        tokenMap: Object.fromEntries(convEntries),
-                    };
-                    send('tokenisation_info', _assistantTokenisationInfo);
-                }
-            }
-        }
-    } catch (err) { fallback('routes/ai/notebookChat/finalize:buildPrivacyPanel', err); /* the panel is best-effort — never break the turn */ }
-    return _assistantTokenisationInfo;
+        const info = restorationInfo({
+            shield, replaced: _untok?.getReplacedTokens?.(), provider: modelId,
+            getVault: () => dlpRunner.getConversationTokenMap(notebookId),
+        });
+        if (info) send('tokenisation_info', info);
+        return info;
+    } catch (err) {
+        fallback('routes/ai/notebookChat/finalize:buildPrivacyPanel', err);
+        return null;
+    }
 }
 
 /**

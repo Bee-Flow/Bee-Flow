@@ -18,8 +18,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const { ALLOWED_ENV, buildMcpChildEnv } = require('./mcpChildEnv');
 
@@ -91,21 +89,41 @@ test('the result never aliases the parent environment', () => {
     assert.strictEqual(source.PATH, '/usr/bin', 'mutating the child env reached back into the parent');
 });
 
-test('neither spawn site spreads the whole environment any more', () => {
-    // Genuinely textual: the property that regressed. Checked against the
-    // source because the spawn happens inside an SDK transport constructor
-    // that a unit test cannot reach without standing up a real MCP server.
-    const src = fs.readFileSync(path.join(__dirname, 'mcpManager.js'), 'utf8');
-    assert.ok(
-        !/env:\s*\{\s*\.\.\.process\.env/.test(src),
-        'mcpManager still hands a child `{ ...process.env, ... }` — that is the whole finding',
-    );
-    const uses = src.match(/env:\s*buildMcpChildEnv\(/g) || [];
-    assert.strictEqual(
-        uses.length,
-        2,
-        'expected both spawn sites (the runtime one and the /test one) to build their env through '
-        + 'the allow-list; the test path spawns exactly the same third-party command and must not '
-        + 'be the looser of the two',
-    );
+test('the real discovery and action paths both give the transport only the child environment', async t => {
+    require('../boot/featureModules');
+    const manager = require('./mcpManager');
+    const mcpStore = require('../stores/mcpStore');
+    const configStore = require('../stores/configStore');
+    const capture = [];
+    const key = 'demo-service-credential';
+    const server = { id: 'test-env', enabled: true, command: 'node', required_credentials: [{ key: 'SERVICE_KEY' }], tools_cache: [{ name: 'read' }] };
+    class Transport {
+        constructor(opts) { capture.push(opts.env); }
+    }
+    class Client {
+        async connect() {}
+        async listTools() { return { tools: server.tools_cache }; }
+        async callTool() { return { content: [{ type: 'text', text: 'ok' }] }; }
+        async close() {}
+    }
+    manager._setSdkForTests({ Client, StdioClientTransport: Transport });
+    t.mock.method(mcpStore, 'getServer', async () => server);
+    t.mock.method(configStore, 'getSecret', async () => key);
+    const previous = process.env.INTERNAL_EXAMPLE_ONLY;
+    process.env.INTERNAL_EXAMPLE_ONLY = 'test-secret-of-the-host';
+    t.after(async () => {
+        if (previous === undefined) delete process.env.INTERNAL_EXAMPLE_ONLY;
+        else process.env.INTERNAL_EXAMPLE_ONLY = previous;
+        await manager.disconnectUser('test-owner');
+    });
+    const check = await manager.testCommand('node', [], { SERVICE_KEY: key });
+    assert.equal(check.success, true);
+    assert.equal(await manager.callTool(server.id, 'read', {}, 'test-owner'), 'ok');
+    assert.equal(capture.length, 2);
+    for (const child of capture) {
+        assert.equal(child.SERVICE_KEY, key);
+        assert.equal(child.INTERNAL_EXAMPLE_ONLY, undefined);
+        assert.equal(child.MASTER_ENCRYPTION_KEY, undefined);
+        assert.deepStrictEqual(child, buildMcpChildEnv({ SERVICE_KEY: key }));
+    }
 });

@@ -316,3 +316,23 @@ test('setRelevance: rejects an unknown value or framework', async () => {
     await assert.rejects(() => policy.setRelevance('o1', 'nope', 'relevant', 'a'), policy.UnknownFrameworkError);
     assert.strictEqual(saved.length, 0);
 });
+
+test('the hub is required even if ISO, AI Act and custom capabilities are still granted', async () => {
+    lic.effective.delete('compliance_hub_gdpr');
+    lic.effective.add('compliance_hub_custom');
+    assert.strictEqual(await policy.isHubActive('org-off'), false);
+    assert.deepStrictEqual([...await policy.activeRegulations('org-off')], []);
+    lic.effective.add('compliance_hub_gdpr');
+    assert.strictEqual(await policy.isHubActive('org-on'), true);
+    assert.strictEqual(await policy.isHubActive('org-off'), false);
+});
+
+test('concurrent events share one pending resolution per org and retry after an outage', async () => {
+    lic.degraded = true;
+    const events = await Promise.allSettled(Array.from({ length: 10 }, () => policy.isHubActive('o1')));
+    assert.ok(events.every(e => e.status === 'rejected' && e.reason.code === 'entitlement_unavailable'));
+    assert.strictEqual(lic.resolves, 1);
+    lic.degraded = false;
+    await Promise.all([policy.isHubActive('o1'), policy.activeRegulations('o1'), policy.resolve('o1')]);
+    assert.strictEqual(lic.resolves, 2);
+});

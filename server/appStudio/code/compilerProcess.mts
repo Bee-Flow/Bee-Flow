@@ -14,6 +14,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { envInt } from '../../utils/envNumber.mts';
 
+export const ISOLATION_CODE = 'BF3004';
+export const ISOLATION_MESSAGE = 'The server could not start the isolated Studio compiler. Ask the administrator to check the Linux launcher, Landlock and seccomp.';
+
 export const OUTPUT_MAX = 2 * 1024 * 1024;
 const WATCH_MS = 10;
 const GO_PROCS = '2';
@@ -49,6 +52,8 @@ export function _poolState(): { running: number; waiting: number } {
 
 export interface RunResult {
     exitCode: number | null;
+    /** Launcher could not enforce isolation or start the restricted program. */
+    isolationFailed?: boolean;
     output: string;
     stopped: null | 'timeout' | 'memory';
     peakKb: number;
@@ -85,7 +90,7 @@ const LAUNCHER = fileURLToPath(new URL('../../node_modules/.bin/studio-compiler'
 
 /** Unwrapped runs are only for tests that exercise the raw compiler process. */
 function command(exe: string, dir: string, args: string[], roots?: string[]): [string, string[]] {
-    if (!roots || process.platform !== 'linux') return [exe, args];
+    if (!roots) return [exe, args];
     return [LAUNCHER, [dir, ...roots, '--', exe, ...args]];
 }
 
@@ -98,6 +103,9 @@ function compilerEnv(limits: RunLimits): Record<string, string> {
 
 /** Run one compiler in `dir`. Neither process gets the host environment or inherits extra fds. */
 export function runCompiler(exe: string, dir: string, args: string[], limits: RunLimits): Promise<RunResult> {
+    if (limits.readRoots && process.platform !== 'linux') {
+        return Promise.resolve({ isolationFailed: true, exitCode: null, output: '', stopped: null, peakKb: 0, truncated: false });
+    }
     const [bin, params] = command(exe, dir, args, limits.readRoots);
     const max = limits.maxOutput ?? OUTPUT_MAX;
     const readPeak = limits.readPeakKb || peakResidentKb;
@@ -142,6 +150,10 @@ export function runCompiler(exe: string, dir: string, args: string[], limits: Ru
             done = true;
             if (timer) clearTimeout(timer);
             if (watch) clearInterval(watch);
+            // The Linux launcher reserves 125 and 126. Do not retry unconfined or expose stderr.
+            if (bin === LAUNCHER && (exitCode === 125 || exitCode === 126 || !child.pid)) {
+                return resolve({ isolationFailed: true, exitCode, output: '', stopped, peakKb, truncated });
+            }
             resolve({ exitCode, output: Buffer.concat(chunks).toString('utf8'), stopped, peakKb, truncated });
         };
         child.on('error', () => finish(null));

@@ -524,11 +524,11 @@ async function runRestCall(deps, run, { integration, connStore, toolName, args, 
  * holds the credential material loaded so far, for the caller's scrub.
  * @param {string} prefixedName
  * @param {Record<string, unknown>} args
- * @param {{ userId: string | null, draftIntegration: CustomIntegrationRow | null, connectionOverrideId: string | null, unattended: boolean }} opts
+ * @param {{ userId: string | null, draftIntegration: CustomIntegrationRow | null, connectionOverrideId: string | null, unattended: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} opts
  * @param {typeof RUN_DEPS} deps
  * @param {{ secretValues: string[] }} run
  */
-async function runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended }, deps, run) {
+async function runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, view }, deps, run) {
     const isDraft = !!draftIntegration;
     const gate = await openRunGate(deps, isDraft);
     if ('refusal' in gate) return gate;
@@ -540,10 +540,10 @@ async function runToolCall(prefixedName, args, { userId, draftIntegration, conne
     const access = await authoriseRun(deps, connStore, integration, { userId, isDraft, unattended });
     if ('refusal' in access) return access;
 
-    // mcp_remote → delegate, then apply the same scrub/truncate.
     if (integration.kind === 'mcp_remote') {
         return deps.callRemoteMcpTool(integration, {
             prefixedName, toolName: parsed.toolName, args, userId, secretValues: run.secretValues,
+            ...(!isDraft && !unattended && view ? { view } : {}),
         });
     }
     return runRestCall(deps, run, {
@@ -560,7 +560,7 @@ async function runToolCall(prefixedName, args, { userId, draftIntegration, conne
  * @param {string} prefixedName  full tool name, e.g. cint_ab12cd34ef5_list_invoices
  * @param {Record<string, unknown>} args  model-provided arguments
  * @param {{ userId?: string | null, draftIntegration?: CustomIntegrationRow | null,
- *   connectionOverrideId?: string | null, unattended?: boolean }} [opts]  `userId` is the
+ *   connectionOverrideId?: string | null, unattended?: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} [opts]  `userId` is the
  *   running user (org + credential resolution); `draftIntegration` a shaped row for the
  *   builder's test route, which skips the status and capability checks (the route
  *   pre-authorizes) and runs the WORKING definition; `connectionOverrideId` an explicit
@@ -568,11 +568,11 @@ async function runToolCall(prefixedName, args, { userId, draftIntegration, conne
  * @param {typeof RUN_DEPS} [deps]  the collaborators (tests)
  */
 async function executeCustomIntegrationTool(prefixedName, args, {
-    userId = null, draftIntegration = null, connectionOverrideId = null, unattended = false,
+    userId = null, draftIntegration = null, connectionOverrideId = null, unattended = false, view,
 } = {}, deps = RUN_DEPS) {
     const run = { secretValues: /** @type {string[]} */ ([]) };
     try {
-        const out = await runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended }, deps, run);
+        const out = await runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, view }, deps, run);
         return 'refusal' in out ? { error: scrubSecrets(String(out.refusal), run.secretValues) } : out;
     } catch (err) {
         // Unexpected failure: log a scrubbed message, return a fixed string

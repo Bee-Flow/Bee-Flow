@@ -38,9 +38,9 @@ const dlpRunner = require('../dlp/dlpRunner');
 const guardrailEventStore = require('../../stores/guardrailEventStore');
 // The runner takes these when it loads: swap them before requiring it.
 swap(aiAgent, 'getAIConfig', async () => fx.aiConfig);
-swap(orgShield, 'resolveShieldFor', async () => fx.shield);
+swap(orgShield, 'resolveShieldFor', async () => { fx.resolutions++; return fx.shield; });
 swap(orgShield, 'mergeWithOrgShield', () => ({ enabled: false }));
-swap(dlpRunner, 'getConversationTokenMapAsync', async () => ({}));
+swap(dlpRunner, 'getConversationTokenMapAsync', async () => { fx.vaultReads++; return {}; });
 swap(dlpRunner, 'mergeTokenMap', () => {});
 swap(guardrailEventStore, 'logGuardrailEvent', async () => {});
 const { runInputGuardrails } = require('./guardrailsRunner');
@@ -55,13 +55,13 @@ function emailDetector(text) {
 }
 
 let n = 0;
-function turn(text, globalConfig = {}) {
+function turn(text, globalConfig = {}, resolvedShield = undefined) {
     const userMessage = `${text} (${++n})`;
     return runInputGuardrails({
         agent: { id: 'agent-7', name: 'Contract reader', organization_id: 'org-1', config: {} },
         messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: userMessage }],
         userMessage,
-        globalConfig,
+        globalConfig, resolvedShield,
         onEvent: () => {},
         conversationId: undefined,
         source: 'agent_stream',
@@ -74,6 +74,16 @@ beforeEach(() => {
     fx.detect = emailDetector;
     fx.aiConfig = { piiDetectionEnabled: false, piiDetectionAction: 'block' };
     fx.scans = 0;
+    fx.resolutions = 0;
+    fx.vaultReads = 0;
+});
+
+test('explicitly empty scope skips the scanner, the token vault and scan progress', async () => {
+    fx.shield = { ...fx.shield, piiDetectionCategories: [], explicitPiiCategories: true };
+    const r = await turn('no scan selected');
+    assert.equal(r.piiReport.status, 'disabled');
+    assert.equal(fx.vaultReads, 0);
+    assert.equal(fx.scans, 0);
 });
 
 test('DLP takes over: deferred_to_dlp, and the PII gate does not scan', async () => {
@@ -116,4 +126,15 @@ test('nothing found: clean, with no categories; the report never holds a value',
     assert.deepEqual(clean.piiReport, { status: 'clean', decision: null, categories: [] });
     const found = await turn('mail ada@example.org');
     assert.ok(!JSON.stringify(found.piiReport).includes('ada@'), 'category ids only');
+});
+
+test('reuses the server preflight policy including a resolved null', async () => {
+    const off = await turn('mail ada@example.org', {}, null);
+    assert.equal(off.piiReport.status, 'disabled');
+    assert.equal(fx.resolutions, 0);
+    const on = await turn('mail ada@example.org', {}, fx.shield);
+    assert.equal(on.piiReport.decision, 'tokenised');
+    assert.equal(fx.resolutions, 0);
+    await turn('hello there');
+    assert.equal(fx.resolutions, 1, 'a standalone call still resolves policy');
 });

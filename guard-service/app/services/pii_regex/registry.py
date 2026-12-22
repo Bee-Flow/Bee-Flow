@@ -414,6 +414,9 @@ _SPECS: tuple[PatternSpec, ...] = (
     PatternSpec(
         "TaxIdentificationNumber", _NL, nl._KVK_RE, pre_anchor=nl._KVK_ANCHOR_RE
     ),
+    PatternSpec(
+        "BankAccountNumber", _NL, nl._ACCOUNT_RE, pre_anchor=nl._ACCOUNT_ANCHOR_RE
+    ),
     # Dutch zorgverzekering polisnummer — the category that was invisible in
     # EVERY tier mode (regex had no NL pattern; model recall 0.07). There is
     # no checksum and no fixed national layout (insurers issue 8-10 chars,

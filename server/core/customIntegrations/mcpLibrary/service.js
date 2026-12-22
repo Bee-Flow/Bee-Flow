@@ -23,7 +23,7 @@
  * Credentials, for a server that needs a key:
  *   'shared'   the installing admin's key is lent to the whole org;
  *   'personal' every member adds their own (Settings → Connections), the
- *              admin's key only proves the connection works.
+ *              admin keeps their own key and never lends it.
  *
  * Every mutation writes an access-audit row: names, ids, counts — never a
  * key, never tool arguments.
@@ -35,8 +35,11 @@ const { publicCatalog } = require('./catalog');
 const { getPolicy, checkUrl, allowsCustomUrls } = require('./policy');
 const { isLibraryRow, runningDefinition } = require('./gate');
 const def = require('./definition');
+const credentials = require('./credentials');
+const { signInEntry } = require('./oauth.mts');
 
 const deps = require('./deps');
+const { orgGroups, readAccess, checkAccess, applyAccess, revokeAccess } = require('./access');
 const { bestEffort, fallback } = require('../../../utils/bestEffort');
 
 const store = () => deps.store();
@@ -49,10 +52,10 @@ const mcpClient = () => deps.mcpClient();
 /**
  * @typedef {NonNullable<Awaited<ReturnType<typeof import('../../../stores/orgCustomIntegrationStore').getById>>>} LibraryRow
  * @typedef {{ specVersion?: number, meta?: { source?: string, catalogId?: string, docsUrl?: string }, mcp?: import('./definition').LibraryMcpBlock }} LibraryDefinition
- * @typedef {Awaited<ReturnType<typeof import('../../../stores/userStore').getAllGroups>>[number]} OrgGroup
+ * @typedef {import('./access').OrgGroup} OrgGroup
  * @typedef {Awaited<ReturnType<typeof import('../../../stores/integrationConnectionStore').listGrants>>[number]} ConnectionGrant
  * @typedef {Awaited<ReturnType<typeof getPolicy>>} LibraryPolicy
- * @typedef {{ mode?: string, groupIds?: string[] } | null | undefined} AccessInput
+ * @typedef {import('./access').AccessInput} AccessInput
  * @typedef {{ id?: string, name?: string, description?: string | null, icon?: string | null, category?: string | null, transport?: string, status?: string, enabled?: boolean, tools_cache?: unknown, required_credentials?: unknown }} ServerWideRow
  */
 
@@ -80,6 +83,7 @@ const POLICY_REFUSAL = {
     host_not_allowed: 'That host is not on the list your server administrator allows.',
     not_https: 'Only https addresses are allowed.',
     invalid_url: 'That is not a valid https address.',
+    url_parameters: 'Use the address without extra parameters. Paste any key in the separate key field.',
 };
 
 /**
@@ -90,6 +94,19 @@ function assertPolicyAllows(policy, url) {
     const verdict = checkUrl(policy, url);
     if (!verdict.allowed) throw new HttpError(403, `policy_${verdict.reason}`, POLICY_REFUSAL[verdict.reason] || 'Not allowed.');
     return verdict;
+}
+
+/** Require a catalogue choice for an official address. Even a matching URL
+ * cannot be used to change the credential header or pose as another brand.
+ * @param {ReturnType<typeof def.resolveTarget>} target
+ */
+async function checkInstallTarget(target) {
+    const policy = await getPolicy();
+    const verdict = assertPolicyAllows(policy, target.url);
+    if (verdict.official && (!target.entry || target.entry.selfHosted)) {
+        throw new HttpError(400, 'use_catalog', 'Choose this service in the library so Bee Flow uses the right sign-in method.');
+    }
+    return { policy, verdict };
 }
 
 /**
@@ -114,88 +131,6 @@ async function invalidate(orgId) {
     try { await entitlements().invalidateForOrg(orgId); } catch (err) { bestEffort('core/customIntegrations/mcpLibrary/service:invalidate#2', err); /* best effort */ }
 }
 
-/** @param {string} orgId */
-async function orgGroups(orgId) {
-    const all = await userStore().getAllGroups();
-    return (all || []).filter(g => g && g.organizationId === orgId);
-}
-
-/**
- * @param {string} capId
- * @param {string[]} orgList
- * @param {OrgGroup[]} groups
- */
-function readAccess(capId, orgList, groups) {
-    const groupIds = groups
-        .filter(g => Array.isArray(g.granted_capabilities) && g.granted_capabilities.includes(capId))
-        .map(g => g.id);
-    if (orgList.includes(capId)) return { mode: 'everyone', groupIds };
-    return { mode: groupIds.length ? 'groups' : 'nobody', groupIds };
-}
-
-/**
- * Who may use `capId`: everyone in the org, or only `groupIds` (groups of
- * THIS org; anything else is refused, not skipped). Writes the org list and
- * every org group that changes.
- */
-/**
- * Refuse an access choice naming no group, or a group outside this org.
- * @param {OrgGroup[]} groups
- * @param {AccessInput} access
- */
-function checkAccess(groups, access) {
-    const mode = access && access.mode === 'groups' ? 'groups' : 'everyone';
-    const chosen = new Set(mode === 'groups' ? (access.groupIds || []) : []);
-    if (mode === 'groups') {
-        if (chosen.size === 0) throw new HttpError(400, 'groups_required', 'Pick at least one group, or give everyone access.');
-        const known = new Set(groups.map(g => g.id));
-        for (const id of chosen) {
-            if (!known.has(id)) throw new HttpError(400, 'unknown_group', 'One of the groups is not part of your organisation.');
-        }
-    }
-    return { mode, chosen };
-}
-
-/**
- * @param {string} orgId
- * @param {string} capId
- * @param {AccessInput} access
- */
-async function applyAccess(orgId, capId, access) {
-    const us = userStore();
-    const groups = await orgGroups(orgId);
-    const { mode, chosen } = checkAccess(groups, access);
-
-    const orgList = await us.getOrgEnabledIntegrations(orgId);
-    const hasOrg = orgList.includes(capId);
-    if (mode === 'everyone' && !hasOrg) await us.setOrgEnabledIntegrations(orgId, [...orgList, capId]);
-    if (mode === 'groups' && hasOrg) await us.setOrgEnabledIntegrations(orgId, orgList.filter((/** @type {string} */ x) => x !== capId));
-
-    for (const g of groups) {
-        const current = Array.isArray(g.granted_capabilities) ? g.granted_capabilities : [];
-        const has = current.includes(capId);
-        const want = chosen.has(g.id);
-        if (has === want) continue;
-        await us.updateGroup(g.id, { grantedCapabilities: want ? [...current, capId] : current.filter((/** @type {string} */ x) => x !== capId) });
-    }
-    return { mode, groupIds: [...chosen] };
-}
-
-/**
- * Remove `capId` from the org list and every org group (uninstall).
- * @param {string} orgId
- * @param {string} capId
- */
-async function revokeAccess(orgId, capId) {
-    const us = userStore();
-    const orgList = await us.getOrgEnabledIntegrations(orgId);
-    if (orgList.includes(capId)) await us.setOrgEnabledIntegrations(orgId, orgList.filter((/** @type {string} */ x) => x !== capId));
-    for (const g of await orgGroups(orgId)) {
-        const current = Array.isArray(g.granted_capabilities) ? g.granted_capabilities : [];
-        if (current.includes(capId)) await us.updateGroup(g.id, { grantedCapabilities: current.filter((/** @type {string} */ x) => x !== capId) });
-    }
-}
-
 /**
  * The org-wide lend grant of a server's shared key, if there is one.
  * @param {ConnectionGrant[] | null | undefined} grants
@@ -211,7 +146,9 @@ function sharedGrantFor(grants, integrationId) {
  * @returns {Promise<ConnectionGrant[]>}
  */
 async function listOrgGrants(orgId) {
-    try { return await connStore().listGrants({ orgId }); } catch (_) { return []; }
+    // Unknown is not "none": a personal key edit could otherwise overwrite
+    // or delete the organisation's shared connection.
+    return connStore().listGrants({ orgId });
 }
 
 /**
@@ -229,19 +166,35 @@ async function resolveAdminSecret(row, actorUserId, auth) {
         const own = await cs.getDefaultConnection(actorUserId, providerOf(row.id));
         connId = own ? own.id : null;
     }
+    if (!connId && auth.signIn) throw new HttpError(409, 'sign_in_required', 'Sign in under Settings → Connections first.');
     if (!connId) return null;
     const full = await cs.getConnectionWithSecret(connId);
-    return (full && full.secret && typeof full.secret === 'object') ? full.secret : null;
+    if (!full && auth.signIn) throw new HttpError(409, 'sign_in_required', 'Sign in under Settings → Connections first.');
+    if (!full) return null;
+    verifyAdminEndpoint(row, full);
+    return credentials.forRun(full, actorUserId, libraryDefinition(row).mcp.url, auth.signIn);
+}
+
+/**
+ * @param {LibraryRow} row
+ * @param {NonNullable<Awaited<ReturnType<typeof import('../../../stores/integrationConnectionStore').getConnectionWithSecret>>>} full
+ */
+function verifyAdminEndpoint(row, full) {
+    const endpoint = new URL(libraryDefinition(row).mcp.url);
+    if (full.orgId !== row.orgId || full.provider !== providerOf(row.id) || full.status !== 'active'
+        || full.secretMeta?.boundOrigin !== endpoint.origin
+        || (full.secretMeta.boundEndpoint && full.secretMeta.boundEndpoint !== endpoint.href)) {
+        throw new HttpError(409, 'reconnect_required', 'Reconnect this account before checking the tools.');
+    }
 }
 
 /** Store (or replace) `userId`'s own key for a server, bound to its origin. */
-async function upsertOwnConnection(/** @type {{row: any, userId: any, auth: any, url: any, value: any, label?: any}} */ { row, userId, auth, url, value, label }) {
+async function upsertOwnConnection(/** @type {{row: any, userId: any, auth: any, url: any, value: any, label?: any, login?: import('./oauth.mts').Account}} */ { row, userId, auth, url, value, label, login }) {
     const cs = connStore();
     const provider = providerOf(row.id);
-    const secretObject = { [auth.credential.key]: value };
-    const secretMeta = { boundOrigin: new URL(url).origin, fields: [auth.credential.key] };
+    const { secretObject, secretMeta } = credentials.forStorage(auth, url, { [auth.credential.key]: value }, login);
     const own = await cs.getDefaultConnection(userId, provider);
-    if (own) {
+    if (own?.kind === 'mcp' && own.orgId === row.orgId) {
         await cs.updateConnectionSecret(own.id, secretObject, secretMeta);
         return own.id;
     }
@@ -262,6 +215,7 @@ function authOfRow(row) {
     const cred = Array.isArray(mcp.credentials) && mcp.credentials[0] ? mcp.credentials[0] : null;
     return {
         authStyle: mcp.authStyle,
+        signIn: signInEntry(libraryDefinition(row).meta?.catalogId || '')?.id,
         header: mcp.header,
         valueTemplate: mcp.valueTemplate,
         credential: cred ? { key: cred.key, label: cred.label } : null,
@@ -277,7 +231,7 @@ function authOfRow(row) {
 function shapeInstalled(row, { orgList, groups, grants, policy }) {
     const d = libraryDefinition(row);
     const mcp = d.mcp || /** @type {Partial<import('./definition').LibraryMcpBlock>} */ ({});
-    const meta = d.meta || /** @type {LibraryDefinition['meta']} */ ({});
+    const meta = d.meta ?? {};
     const allow = Array.isArray(mcp.toolAllowList) ? new Set(mcp.toolAllowList) : null;
     const discovered = Array.isArray(mcp.discoveredTools) ? mcp.discoveredTools : [];
     const tools = discovered.map(t => ({ ...t, enabled: allow ? allow.has(t.name) : true }));
@@ -300,11 +254,13 @@ function shapeInstalled(row, { orgList, groups, grants, policy }) {
         blockedByPolicy: !verdict.allowed,
         blockedReason: verdict.allowed ? null : verdict.reason,
         authStyle: auth.authStyle,
+        signIn: !!auth.signIn,
         credential: auth.credential,
         // Shared = the org-wide lend grant exists; that grant, not the
         // informational lend_mode column, is what the credential resolver reads.
         credentialMode: auth.authStyle === 'none' ? 'none' : (sharedGrantFor(grants, row.id) ? 'shared' : 'personal'),
         tools,
+        hasAppResources: mcp.hasAppResources,
         enabledToolCount: tools.filter(t => t.enabled).length,
         access: readAccess(capId, orgList, groups),
         installedAt: row.activatedAt || row.createdAt,
@@ -330,7 +286,8 @@ async function listServerWide(orgId, orgList, groups) {
     } catch (err) { fallback('core/customIntegrations/mcpLibrary/service:listServerWide', err); /* nothing is available when the resolver is down */ }
     return servers.map(s => {
         const capId = `mcp:${s.id}`;
-        const tools = Array.isArray(s.tools_cache) ? s.tools_cache : [];
+        const { modelVisibleTool } = require('../../conversation/mcpAppHost.mts');
+        const tools = Array.isArray(s.tools_cache) ? s.tools_cache.filter(modelVisibleTool) : [];
         return {
             id: s.id,
             capId,
@@ -340,7 +297,8 @@ async function listServerWide(orgId, orgList, groups) {
             category: s.category || null,
             runsOn: s.transport === 'http' ? 'remote' : 'server',
             status: s.status || 'unknown',
-            tools: tools.slice(0, 100).map(t => ({ name: t.name, description: String(t.description || '').slice(0, 300) })),
+            tools: tools.slice(0, 100).map(t => ({ name: t.name, description: String(t.description || '').slice(0, 300), ...(t.ui?.resourceUri ? { hasApp: true } : {}) })),
+            hasApps: tools.some(t => !!t.ui?.resourceUri),
             toolCount: tools.length,
             credentials: (Array.isArray(s.required_credentials) ? s.required_credentials : []).map(c => c.label || c.key),
             available: available.has(capId),
@@ -365,7 +323,7 @@ async function getLibrary({ orgId, isServerAdmin = false }) {
     const installed = rows.map(r => shapeInstalled(r, { orgList, groups, grants, policy }));
     const catalog = publicCatalog().map(e => ({
         ...e,
-        allowed: e.selfHosted ? allowsCustomUrls(policy) : policy.remote !== 'off',
+        allowed: e.selfHosted ? allowsCustomUrls(policy) : policy.remote !== 'off' && e.signInAvailable !== false,
         installedIds: installed.filter(i => i.catalogId === e.id).map(i => i.id),
     }));
     return {
@@ -375,6 +333,7 @@ async function getLibrary({ orgId, isServerAdmin = false }) {
             allowedHosts: policy.remote === 'allowlist' ? policy.allowedHosts : [],
         },
         isServerAdmin: !!isServerAdmin,
+        richVisuals: await require('../../conversation/richVisualsSetting.mts').richVisualsEnabled(orgId, deps.configStore()),
         catalog,
         installed,
         serverWide: await listServerWide(orgId, orgList, groups),
@@ -386,38 +345,34 @@ async function getLibrary({ orgId, isServerAdmin = false }) {
 
 /**
  * Check an endpoint before installing: connect, list tools, store nothing.
- * @param {{ catalogId?: string | null, url?: string | null, auth?: import('./definition').CustomAuthInput | null, credential?: unknown }} input
+ * @param {{ catalogId?: string | null, url?: string | null, auth?: import('./definition').CustomAuthInput | null, credential?: unknown, login?: import('./oauth.mts').Account }} input
  */
-async function probe({ catalogId, url, auth, credential }) {
+async function probe({ catalogId, url, auth, credential, login }) {
     def.checkCredentialValue(credential);
     const target = def.resolveTarget({ catalogId, url, auth });
-    assertPolicyAllows(await getPolicy(), target.url);
-    const secretObject = def.secretObjectFor(target.auth, credential);
-    const { tools, warnings } = await def.discover({ url: target.url, auth: target.auth, secretObject });
-    return { url: target.url, tools: def.slimTools(tools), warnings: warnings || [] };
+    await checkInstallTarget(target);
+    const secretObject = credentials.forSetup(target.auth, credential, login, target.url);
+    const { tools, warnings, hasAppResources } = await def.discover({ url: target.url, auth: target.auth, secretObject });
+    const actions = def.slimTools(tools);
+    return { url: target.url, tools: actions, review: def.reviewId(actions), warnings: warnings || [], ...(hasAppResources && { hasAppResources }) };
 }
 
 // ── Install ──────────────────────────────────────────────────────────
 
 /**
- * Install in one go: check the policy, connect and list tools with the
- * admin's key, then create, store the key, activate, lend and grant. A
- * failure after the row exists removes everything it made, so a failed
- * install leaves nothing half-done behind.
- * @param {{ orgId: string, actorUserId: string, input: InstallInput }} args
- *
- * @typedef {{ catalogId?: string | null, url?: string | null, auth?: import('./definition').CustomAuthInput | null, credential?: string | null, credentialMode?: string, tools?: string[] | null, access?: AccessInput, name?: unknown, description?: unknown }} InstallInput
+ * @param {string} orgId
+ * @param {InstallInput} input
  */
-async function install({ orgId, actorUserId, input }) {
-    const { catalogId = null, url = null, auth = null, credential = null, credentialMode = 'shared', tools = null, access } = input;
+async function prepareInstall(orgId, input) {
+    const { catalogId, url, auth, credential, credentialMode, access } = input;
     def.checkCredentialValue(credential);
     const target = def.resolveTarget({ catalogId, url, auth });
-    const policy = await getPolicy();
-    const verdict = assertPolicyAllows(policy, target.url);
+    const { policy, verdict } = await checkInstallTarget(target);
 
     const needsKey = target.auth.authStyle !== 'none';
-    const mode = needsKey ? (credentialMode === 'personal' ? 'personal' : 'shared') : 'none';
-    const secretObject = def.secretObjectFor(target.auth, credential);
+    const mode = needsKey ? (credentialMode === 'shared' ? 'shared' : 'personal') : 'none';
+    if (mode === 'shared' && target.auth.signIn) throw new HttpError(409, 'personal_required', 'Each person signs in to their own account.');
+    const secretObject = credentials.forSetup(target.auth, credential, input.login, target.url);
     if (mode === 'shared' && !secretObject) {
         throw new HttpError(400, 'credential_required', 'Add the key the whole organisation will use.');
     }
@@ -428,14 +383,45 @@ async function install({ orgId, actorUserId, input }) {
 
     const discovered = await def.discover({ url: target.url, auth: target.auth, secretObject });
     const advertised = discovered.tools || [];
+    return { target, policy, verdict, mode, secretObject, discovered, advertised };
+}
+
+/**
+ * @param {InstallInput} input
+ * @param {import('../customMcpClient').NormalizedTool[]} advertised
+ */
+function selectActions(input, advertised) {
+    const { tools } = input;
+    if (input.review && def.reviewId(def.slimTools(advertised)) !== input.review) {
+        throw new HttpError(409, 'review_changed', 'The actions changed. Check the connection again before installing.');
+    }
     if (advertised.length === 0) throw new HttpError(422, 'no_tools', 'The server offers no tools.');
     const names = new Set(advertised.map(t => t.name));
-    const chosen = Array.isArray(tools) ? [...new Set(tools)] : [...names];
+    // Discovery is not consent. This also protects API callers that skip the
+    // wizard, including when a new tool appears between probe and install.
+    const chosen = Array.isArray(tools) ? [...new Set(tools)] : advertised
+        .filter(t => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint !== true)
+        .map(t => t.name);
     for (const n of chosen) {
         if (!names.has(n)) throw new HttpError(400, 'unknown_tool', `The server does not offer a tool called "${n}".`);
     }
     if (chosen.length === 0) throw new HttpError(400, 'no_tools_selected', 'Switch on at least one tool.');
+    return chosen;
+}
 
+/**
+ * Install in one go: check the policy, connect and list tools with the
+ * admin's key, then create, store the key, activate, lend and grant. A
+ * failure after the row exists removes everything it made, so a failed
+ * install leaves nothing half-done behind.
+ * @param {{ orgId: string, actorUserId: string, input: InstallInput }} args
+ *
+ * @typedef {{ catalogId?: string | null, url?: string | null, auth?: import('./definition').CustomAuthInput | null, credential?: string | null, login?: import('./oauth.mts').Account, credentialMode?: string, tools?: string[] | null, review?: string, access?: AccessInput, name?: unknown, description?: unknown }} InstallInput
+ */
+async function install({ orgId, actorUserId, input }) {
+    const { access, credential } = input;
+    const { target, policy, verdict, mode, secretObject, discovered, advertised } = await prepareInstall(orgId, input);
+    const chosen = selectActions(input, advertised);
     const name = (input.name && String(input.name).trim()) || (target.entry ? target.entry.name : new URL(target.url).hostname);
     const description = (input.description && String(input.description).trim()) || (target.entry ? target.entry.description : null);
 
@@ -446,6 +432,7 @@ async function install({ orgId, actorUserId, input }) {
             url: target.url, auth: target.auth, entry: target.entry,
             discoveredTools: advertised, toolAllowList: chosen,
         });
+        if (discovered.hasAppResources) definition.mcp.hasAppResources = true;
         const { validateCustomIntegration } = require('../validateCustomIntegration');
         const validation = validateCustomIntegration(definition, { kind: 'mcp_remote', strict: true, slug: row.slug, librarySource: true });
         if (!validation.ok) {
@@ -456,7 +443,7 @@ async function install({ orgId, actorUserId, input }) {
 
         let connectionId = null;
         if (secretObject) {
-            connectionId = await upsertOwnConnection({ row, userId: actorUserId, auth: target.auth, url: target.url, value: credential.trim(), label: name });
+            connectionId = await upsertOwnConnection({ row, userId: actorUserId, auth: target.auth, url: target.url, value: credential?.trim(), login: input.login, label: name });
         }
 
         const { buildMcpToolsCache } = require('../mcpToolsCache');
@@ -513,6 +500,9 @@ async function reactivate(row, definition, actorUserId) {
     const shared = !!sharedGrantFor(await listOrgGrants(row.orgId), row.id);
     const allow = Array.isArray(definition.mcp.toolAllowList) ? definition.mcp.toolAllowList : null;
     const { tools } = await def.discover({ url: definition.mcp.url, auth, secretObject, toolAllowList: allow });
+    if (def.changedActions(definition.mcp.discoveredTools || [], def.slimTools(tools)).length) {
+        throw new HttpError(409, 'refresh_required', 'The actions changed. Check for new actions before continuing.');
+    }
     if (!tools || tools.length === 0) throw new HttpError(422, 'no_tools', 'None of the switched-on tools is offered by the server any more.');
     const { buildMcpToolsCache } = require('../mcpToolsCache');
     await store().saveDefinition(row.id, definition, actorUserId);
@@ -603,11 +593,16 @@ async function refresh({ orgId, row, actorUserId }) {
     assertPolicyAllows(policy, d.mcp.url);
     const auth = authOfRow(row);
     const secretObject = await resolveAdminSecret(row, actorUserId, auth);
-    const { tools } = await def.discover({ url: d.mcp.url, auth, secretObject });
+    const { tools, hasAppResources } = await def.discover({ url: d.mcp.url, auth, secretObject });
     const before = new Set((d.mcp.discoveredTools || []).map(t => t.name));
     const advertised = new Set((tools || []).map(t => t.name));
-    const allow = (Array.isArray(d.mcp.toolAllowList) ? d.mcp.toolAllowList : []).filter(n => advertised.has(n));
-    const next = { ...d, mcp: { ...d.mcp, discoveredTools: def.slimTools(tools), toolAllowList: allow } };
+    const discoveredTools = def.slimTools(tools);
+    const changedTools = def.changedActions(d.mcp.discoveredTools || [], discoveredTools);
+    const allow = (Array.isArray(d.mcp.toolAllowList) ? d.mcp.toolAllowList : [])
+        .filter(n => advertised.has(n) && !changedTools.includes(n));
+    const next = { ...d, mcp: { ...d.mcp, discoveredTools, toolAllowList: allow } };
+    if (hasAppResources) next.mcp.hasAppResources = true;
+    else delete next.mcp.hasAppResources;
     const newTools = [...advertised].filter(n => !before.has(n));
     let updated;
     if (row.status === 'active' && allow.length > 0) {
@@ -627,7 +622,7 @@ async function refresh({ orgId, row, actorUserId }) {
     const [orgList, groups, grants] = await Promise.all([
         userStore().getOrgEnabledIntegrations(orgId), orgGroups(orgId), listOrgGrants(orgId),
     ]);
-    return { server: shapeInstalled(updated, { orgList, groups, grants, policy }), newTools };
+    return { server: shapeInstalled(updated, { orgList, groups, grants, policy }), newTools, changedTools };
 }
 
 /**
@@ -651,7 +646,8 @@ async function setSharedCredential({ orgId, row, actorUserId, value }) {
     const cs = connStore();
     const grant = sharedGrantFor(await listOrgGrants(orgId), row.id);
     if (grant) {
-        await cs.updateConnectionSecret(grant.connection_id, secretObject, { boundOrigin: new URL(d.mcp.url).origin, fields: [auth.credential.key] });
+        const endpoint = new URL(d.mcp.url);
+        await cs.updateConnectionSecret(grant.connection_id, secretObject, { boundOrigin: endpoint.origin, boundEndpoint: endpoint.href, fields: [auth.credential.key] });
     } else {
         const connectionId = await upsertOwnConnection({ row, userId: actorUserId, auth, url: d.mcp.url, value: secretObject[auth.credential.key] });
         await cs.shareConnection({ connectionId, grantorUserId: actorUserId, granteeType: 'org', granteeId: null });

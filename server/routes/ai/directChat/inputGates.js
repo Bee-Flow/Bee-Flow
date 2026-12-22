@@ -38,6 +38,7 @@ async function runInputGates({ req, res, send, userId, convId, message, messages
 
     // Must run FIRST, before moderation, PII and regex guardrails.
     const unicodeResult = stripUnicodeSmuggling(messages, send);
+    if (unicodeResult.smugglingDetected && message) message = require('../../../utils/unicodeSanitizer').sanitizeUnicode(message).clean;
     const userOrgId = await resolveTurnOrgId(req);
     logUnicodeSmuggling(unicodeResult, { userOrgId, userId, convId, modelId });
 
@@ -87,11 +88,15 @@ async function runInputGates({ req, res, send, userId, convId, message, messages
     }
 
     const regexConfig = await resolveRegexConfig(orgShield, shieldSource);
-    if (!applyInputRegex({ messages, message, regexConfig, send })) {
+    // Count interventions without adding identities or conversation ids.
+    const audit = { organization_id: userOrgId || null, source: 'direct' };
+    const regex = applyInputRegex({ messages, message: message || '', tokenizedMessage, regexConfig, send, audit });
+    if (regex.blocked) {
         send('done', {});
         res.end();
         return undefined;
     }
+    tokenizedMessage = regex.tokenizedMessage;
     return { userOrgId, moderationViolation, _userPrivacyMeta, _assistantTokenisationInfo, orgShield, webSearchGuardEnabled, piiTokenMap, tokenizedMessage, regexConfig };
 }
 

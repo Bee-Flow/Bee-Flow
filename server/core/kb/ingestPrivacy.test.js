@@ -161,6 +161,15 @@ test('a legacy "warn" org is marked, and its text is left exactly alone', async 
     assert.deepStrictEqual(r.piiCategories, ['Email']);
 });
 
+test('no selected categories means no detector health probe or false clean result', async () => {
+    const shield = { enabled: true, explicitPiiCategories: true, piiDetectionCategories: [] };
+    const { deps: d, calls } = deps({ shield });
+    d.guardInstalled = () => assert.fail('inactive category scan');
+    const r = await applyShield({ orgId: 'o1', text: TEXT, deps: d });
+    assert.strictEqual(r.piiStatus, 'none');
+    assert.strictEqual(calls.scan.length, 0);
+});
+
 test('a shield that is off leaves documents unflagged, not amber', async () => {
     // "unscanned" on every document of an org that never asked for scanning
     // would be an alarm about a promise nobody made.
@@ -186,14 +195,14 @@ test('a crash anywhere in the check is unscanned, never a thrown ingest', async 
     const boom = { resolveShieldFor: async () => { throw new Error('config down'); } };
     const r1 = await applyShield({ orgId: 'o1', text: TEXT, deps: boom });
     assert.strictEqual(r1.piiStatus, 'unscanned');
-    assert.match(r1.reason, /config down/);
+    assert.equal(r1.reason, 'Privacy settings unavailable');
 
     const { deps: d } = deps({ scan: () => { throw new Error('guard exploded'); } });
     const r2 = await applyShield({ orgId: 'o1', text: TEXT, deps: d });
     assert.strictEqual(r2.outcome, OUTCOME.PASS);
     assert.strictEqual(r2.text, TEXT);
     assert.strictEqual(r2.piiStatus, 'unscanned');
-    assert.match(r2.reason, /guard exploded/);
+    assert.equal(r2.reason, 'Privacy scan failed');
 });
 
 test('empty text is not worth a scan', async () => {

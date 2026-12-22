@@ -3,12 +3,7 @@
 /**
  * GET /api/compliance/counts[?keys=a,b] — the numbers on the Compliance rail.
  *
- *   → { attention_open, last_run, frameworks, frameworks_summary, dsr,
- *       incidents, ropa, dpia, risks, soa, policies, audits, training,
- *       connectors, evidence, onboarded, setup_step }
- *
- * A clone of routes/studio/counts.js's discipline — the same three rules, for
- * the same reason (not becoming an entitlement oracle, never lying with a 0):
+ * Dashboard counts and the Settings navigation badge.
  *
  *   1. Every key applies the SAME gate the screen behind it sits behind: the
  *      ISO registers (soa/policies/audits/training/connectors/risks) only when
@@ -18,20 +13,11 @@
  *   2. Every key is counted with the SAME scoping its list route uses (the
  *      store function is named per kind), so the rail never says "DSR 4" over
  *      an inbox that shows three.
- *   3. Every key is counted inside its own try/catch: one store falling over
- *      drops one number, never the response. A body with a dropped number is
- *      PARTIAL and is never cached — an omitted key is exactly the shape the
- *      client reads as "unknown, render nothing", so caching it would turn a
- *      transient store error into a minute of a silent rail row.
+ *   3. A failed store omits its number. Never cache an incomplete body.
+ *   4. Never trigger a check run here. Only the overview can ask the runner.
  *
- * And one rule of its own: THIS ENDPOINT NEVER TRIGGERS A CHECK RUN. It reads
- * `getLatestPerCheck`; the auto-run on staleness lives in overview.js and only
- * there. The test injects a runner that throws to pin this.
- *
- * Cached 60 s per ORG (not per user — every admin of an org sees the same
- * numbers) with `Cache-Control: private, no-store`; `invalidate(orgId)` is
- * called by the runner after a sweep and by the event handlers. `?keys=`
- * filters the cached body (the Settings-nav badge only wants attention_open).
+ * Cached up to 60 s per org and viewer. The Settings badge needs only
+ * attention_open, so a cold badge never builds a whole dashboard.
  *
  * Dependencies are injectable (`createCountsRouter(deps)`) so the test
  * exercises gating/omission/caching/no-runner without a database.
@@ -106,7 +92,7 @@ function makeLazyDeps(loaders, overrides = {}) {
     return /** @type {CountsDeps} */ (d);
 }
 
-const toneOfScore = (/** @type {number | null | undefined} */ s) => (s == null ? 'none' : s >= 80 ? 'good' : s >= 60 ? 'warn' : 'bad');
+const toneOfScore = (/** @type {number | null | undefined} */ s, open = 0) => (s == null ? 'none' : s >= 85 && open === 0 ? 'good' : s >= 60 ? 'warn' : 'bad');
 /**
  * @param {Record<string, any>[]} rows
  * @param {string} col
@@ -141,6 +127,15 @@ async function loadContext(req, orgId, d) {
         for (const p of ctx.policy) if (p.enabled && !p.locked) ctx.active.add(p.regulation);
     }
     return ctx;
+}
+
+/** @param {Record<string, any>} d @param {Record<string, any>} ctx */
+async function attentionTotal(d, ctx) {
+    const { total, complete } = await d.attention.build(ctx.orgId, {
+        limit: 0, countOnly: true, req: ctx.req, latest: ctx.latest, settings: ctx.settings,
+    });
+    if (!complete) throw new Error('attention incomplete');
+    return total;
 }
 
 const isoActive = (/** @type {{ active: Set<string> | null }} */ ctx) => !!ctx.active && ctx.active.has('ISO27001');
@@ -201,11 +196,7 @@ const KINDS = [
         // compliance/attention.build — the same list the Overview shows.
         key: 'attention_open',
         gate: () => true,
-        count: async (ctx, d) => {
-            const a = await d.attention.build(ctx.orgId, { limit: 0, req: ctx.req });
-            if (!a.complete) throw new Error('attention incomplete');
-            return a.total;
-        },
+        count: (ctx, d) => attentionTotal(d, ctx),
     },
     {
         // routes/compliance/overview.js last_run_at — newest run_at of the latest rows.
@@ -232,11 +223,12 @@ const KINDS = [
             // scoresByFramework gates on REGULATION CODES, not framework ids —
             // ctx.active is that set; activeIds only shapes the output below.
             const by = d.score.scoresByFramework(rows, ctx.active);
-            /** @type {Record<string, { score: number | null, tone: string }>} */
+            /** @type {Record<string, { score: number | null, tone: string, open: number }>} */
             const out = {};
             for (const id of activeIds) {
                 const s = by[id]?.score ?? null;
-                out[id] = { score: s, tone: toneOfScore(s) };
+                const open = (by[id]?.warn ?? 0) + (by[id]?.fail ?? 0);
+                out[id] = { score: s, tone: toneOfScore(s, open), open };
             }
             return out;
         },
@@ -508,9 +500,6 @@ function createCountsRouter(overrides = null) {
     const router = express.Router();
     const now = () => (typeof d.now === 'function' ? d.now() : Date.now());
 
-    const cacheGet = (/** @type {string} */ key) => countsCache.get(key, now());
-    const cacheSet = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ body) => countsCache.set(key, body, now());
-
     // Gates resolved per request so requiring this module never touches the
     // auth layer (and its db) at load time — the runner injects this module
     // lazily from inside a sweep.
@@ -532,13 +521,19 @@ function createCountsRouter(overrides = null) {
         // The server cache is the only cache: no-store keeps the browser from
         // answering the visibilitychange catch-up fetch with a stale body.
         res.set('Cache-Control', 'private, no-store');
-        const cached = cacheGet(orgId);
-        if (cached) return res.json(pickKeys(cached, req.query.keys));
-        // A failed count rejects to the terminal error handler (a 500); a
-        // misspelled `keys` in pickKeys stays the caller's 400.
-        const counted = await computeCounts(req, orgId, d);
-        if (!counted.partial) cacheSet(orgId, counted.body);
-        return res.json(pickKeys(counted.body, req.query.keys));
+        const badge = typeof req.query.keys === 'string' && req.query.keys.trim() === 'attention_open';
+        const viewer = String(req.session?.user?.id ?? '');
+        const body = await countsCache.load(orgId, viewer, badge, async () => {
+            if (!badge) return computeCounts(req, orgId, d);
+            try {
+                const total = await attentionTotal(d, { orgId, req });
+                return { body: { attention_open: total }, partial: false };
+            } catch (e) {
+                log.warn('[ComplianceCounts] badge unavailable:', /** @type {Error} */ (e).name);
+                return { body: {}, partial: true };
+            }
+        }, now);
+        return res.json(pickKeys(body, req.query.keys));
     });
 
     router.__clearCacheForTests = () => countsCache.clear();

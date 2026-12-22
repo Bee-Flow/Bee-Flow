@@ -210,11 +210,6 @@
       "count": 1
     }
   },
-  "appStudio/appTests/runTests.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/archive.js": {
     "complexity": {
       "count": 1
@@ -2437,11 +2432,6 @@
       "count": 1
     }
   },
-  "compliance/checks/gdpr/art32-dlp-enabled.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "compliance/checks/gdpr/art35-chat-monitoring-safeguards.js": {
     "complexity": {
       "count": 1
@@ -2485,14 +2475,6 @@
   },
   "compliance/checks/iso27001/a8-10-deletion.js": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "compliance/checks/iso27001/a8-12-dlp.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -2717,7 +2699,7 @@
   },
   "compliance/runner.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "max-depth": {
       "count": 1
@@ -2830,9 +2812,6 @@
   "core/agentRuntime/contextEnrichment.js": {
     "complexity": {
       "count": 2
-    },
-    "max-depth": {
-      "count": 2
     }
   },
   "core/agentRuntime/finalizeTurn.js": {
@@ -2842,7 +2821,7 @@
   },
   "core/agentRuntime/guardrailsRunner.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "core/agentRuntime/historyHydrator.js": {
@@ -3591,11 +3570,6 @@
       "count": 3
     },
     "max-params": {
-      "count": 1
-    }
-  },
-  "core/customIntegrations/customMcpClient.js": {
-    "complexity": {
       "count": 1
     }
   },
@@ -4751,11 +4725,6 @@
       "count": 1
     }
   },
-  "core/mcpManager.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/meetingNotes/actionItems.js": {
     "complexity": {
       "count": 2
@@ -4906,11 +4875,6 @@
       "count": 6
     }
   },
-  "core/privacy/chatSignals.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/privacy/customData/assist.js": {
     "complexity": {
       "count": 2
@@ -4962,11 +4926,6 @@
     }
   },
   "core/privacy/customTypes/registry.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/privacy/customTypes/resolve.js": {
     "complexity": {
       "count": 1
     }
@@ -5085,7 +5044,7 @@
       "count": 3
     },
     "max-depth": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 1
@@ -5133,7 +5092,7 @@
       "count": 3
     },
     "max-depth": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 2
@@ -6914,10 +6873,10 @@
   },
   "routes/ai/notebookChat/finalize.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-depth": {
-      "count": 4
+      "count": 1
     }
   },
   "routes/ai/notebookChat/inputGates.js": {
@@ -7191,11 +7150,6 @@
     }
   },
   "routes/compliance/machinery.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "routes/compliance/overview.js": {
     "complexity": {
       "count": 1
     }
@@ -9411,11 +9365,6 @@
       "count": 1
     }
   },
-  "usecases/ai/appStudioBuilder/promptAssembly.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "usecases/ai/appStudioBuilder/toolCallEvents.js": {
     "complexity": {
       "count": 1
@@ -9530,16 +9479,6 @@
   },
   "usecases/ai/directChat/finalizeRows.js": {
     "max-depth": {
-      "count": 1
-    }
-  },
-  "usecases/ai/directChat/inputRegexGate.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "usecases/ai/directChat/memoryProtection.js": {
-    "complexity": {
       "count": 1
     }
   },

@@ -23,11 +23,10 @@ const registry = require('../../compliance/registry');
 const frameworks = require('../../compliance/frameworks');
 const { computeScore, scoresByFramework, scoreNumbers, SEVERITY_WEIGHT } = require('../../compliance/score');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
-const { resolveOrgId, activeResultsFilter } = require('./shared');
+const { resolveOrgId, readActiveRegulations } = require('./shared');
 const findingState = require('../../compliance/findingState');
 const { makeFindingStateRouter } = require('./findingStates');
 
-function _frameworkPolicy() { return require('../../compliance/frameworkPolicy'); }
 function _customStore() {
     try { return require('../../stores/customFrameworkStore'); } catch { return null; }
 }
@@ -167,16 +166,23 @@ router.get('/checks', requireAuth, requirePermission('admin_compliance'), valida
     if (fwParam && !frameworks.byId(fwParam) && !frameworks.isCustomId(fwParam)) {
         return res.status(400).json({ error: 'unknown_framework', framework: fwParam });
     }
-    const [latest, isActive, active, stateRows] = await Promise.all([
+    const [latest, active, stateRows] = await Promise.all([
         complianceStore.getLatestPerCheck(orgId),
-        activeResultsFilter(orgId, { req }),
-        _frameworkPolicy().activeRegulations(orgId, { req }),
+        readActiveRegulations(orgId, { req }),
         // Decisions are an annotation: unreadable → the table still renders.
         typeof complianceStore.listFindingStates === 'function'
             ? complianceStore.listFindingStates(orgId).catch((e) => fallback('routes/compliance/checks:anon', e, []))
             : [],
     ]);
     const states = findingState.indexStates(stateRows);
+    // The definition below owns the regulation, including a moved check's
+    // older rows. Group once instead of rescanning every subject for each id.
+    const byCheck = new Map();
+    for (const result of latest) {
+        const group = byCheck.get(result.check_id) || [];
+        group.push(result);
+        byCheck.set(result.check_id, group);
+    }
     const rows = [];
 
     // For global checks: one row per check def.
@@ -184,7 +190,7 @@ router.get('/checks', requireAuth, requirePermission('admin_compliance'), valida
     for (const def of registry.getAll()) {
         if (!active.has(def.regulation)) continue;
         if (!_countsFor(def, fwParam)) continue;
-        const matches = latest.filter(r => r.check_id === def.id && isActive(r));
+        const matches = byCheck.get(def.id) || [];
         if (def.scope === 'per-source' && matches.length > 0) {
             // A retired slot (its subject no longer exists) is history, not a row.
             for (const r of matches) {
@@ -216,26 +222,24 @@ const HistoryQuery = z.object({
 
 router.get('/checks/:id/history', requireAuth, requirePermission('admin_compliance'), validate({ query: HistoryQuery }), async (req, res) => {
     const orgId = await resolveOrgId(req);
+    const active = await readActiveRegulations(orgId, { req });
+    const check = registry.get(req.params.id);
+    if (check && !active.has(check.regulation)) return res.json([]);
     const scopeId = typeof req.query.scope_id === 'string' ? req.query.scope_id : null;
     const rows = scopeId
         ? await complianceStore.getCheckHistory(orgId, req.params.id, 100, { scopeId })
         : await complianceStore.getCheckHistory(orgId, req.params.id, 100);
-    res.json(rows);
+    res.json(check ? rows : rows.filter(row => active.has(row.regulation)));
 });
 
 router.post('/checks/run', requireAuth, requirePermission('admin_compliance'), validate({ body: RunBody }), async (req, res, next) => {
     try {
         const orgId = await resolveOrgId(req);
+        const active = await readActiveRegulations(orgId, { req });
         const results = await runner.runAll(orgId, { runType: 'manual' });
-        let scores = {};
-        try {
-            // scoresByFramework filters on REGULATION CODES (score.js keys its
-            // output by framework id but gates on fw.regulation) — hand it the
-            // active regulation set, not a set of ids, or every score is null.
-            const active = await _frameworkPolicy().activeRegulations(orgId, { req });
-            scores = scoreNumbers(scoresByFramework(results, active));
-        } catch { scores = scoreNumbers(scoresByFramework(results)); }
-        res.json({ ran: results.length, score: computeScore(results), scores });
+        const visible = results.filter(r => active.has(r.regulation));
+        const scores = scoreNumbers(scoresByFramework(visible, active));
+        res.json({ ran: visible.length, score: computeScore(visible), scores });
     } catch (e) {
         if (e && e.status && e.body) return res.status(e.status).json(e.body);
         next(e);

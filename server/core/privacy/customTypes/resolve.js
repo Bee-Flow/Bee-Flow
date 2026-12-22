@@ -57,7 +57,7 @@ function deriveCustomState(shield, orgId) {
 }
 
 /**
- * @param {string[]} list  a stored category list
+ * @param {string[] | undefined} list  a stored category list
  * @param {{ types: any[], lazilyMigrated: boolean }} state
  */
 function withMigratedIds(list, state) {
@@ -105,23 +105,36 @@ async function hasCustomDataFeature(orgId, lic = null, opts = {}) {
     return value;
 }
 
+/** @typedef {{ explicitPiiCategories?: boolean, piiDetectionCategories?: string[] }} CategorySelection */
+
 /**
- * @param {any} resolved  the object resolveOrgShield is building (mutated)
- * @param {any} shield    the stored row (read only)
+ * Choose the same categories for a compliance check and a live scan.
+ * This part is read only. It never changes the running detector registry.
+ * @param {CategorySelection} shield    the stored row (read only)
  * @param {string} orgId
  * @param {{ lic?: any, featureCacheMs?: number }} [opts]
  */
-async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
+async function effectiveCustomSelection(shield, orgId, opts = {}) {
     const state = deriveCustomState(shield, orgId);
     const featureEnabled = state.types.some(t => !t.legacy)
         ? await hasCustomDataFeature(orgId, opts.lic, { cacheMs: opts.featureCacheMs ?? RUNTIME_FEATURE_CACHE_MS })
         : false;
     const enforced = state.types.filter(t => t.status !== 'invalid' && (featureEnabled || t.legacy));
-    registry.syncOrg(orgId, enforced);
     const ids = new Set(enforced.map(t => t.id));
+    const categories = keepKnown(withMigratedIds(shield.piiDetectionCategories, state), ids);
+    return { enforced, ids, piiDetectionCategories: shield.explicitPiiCategories ? categories : withBuiltinDefault(categories) };
+}
 
-    const categories = keepKnown(withMigratedIds(resolved.piiDetectionCategories, state), ids);
-    resolved.piiDetectionCategories = shield.explicitPiiCategories ? categories : withBuiltinDefault(categories);
+/**
+ * @param {any} resolved  the object resolveOrgShield is building (mutated)
+ * @param {CategorySelection} shield    the stored row (read only)
+ * @param {string} orgId
+ * @param {{ lic?: any, featureCacheMs?: number }} [opts]
+ */
+async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
+    const { enforced, ids, piiDetectionCategories } = await effectiveCustomSelection(shield, orgId, opts);
+    registry.syncOrg(orgId, enforced);
+    resolved.piiDetectionCategories = piiDetectionCategories;
     const policy = resolved.toolPiiPolicy;
     if (policy && typeof policy === 'object') {
         const ext = keepKnown(policy.external?.blockCategories || [], ids);
@@ -154,4 +167,5 @@ module.exports = {
     keepKnown,
     hasCustomDataFeature,
     applyCustomTypes,
+    effectiveCustomSelection,
 };

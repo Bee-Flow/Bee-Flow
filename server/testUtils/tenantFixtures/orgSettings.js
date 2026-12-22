@@ -56,15 +56,16 @@ const FIXTURES = [
         bodies: { 'PUT /api/cowork/policy/:orgId': { readOnly: false } },
     }),
     ...orgArea('orgPrivacyShield', '/api/org-privacy-shield', () => require('../../routes/orgPrivacyShield'), {
-        memberReads: ['GET /api/org-privacy-shield/:orgId', 'GET /api/org-privacy-shield/:orgId/effective'],
+        memberReads: ['GET /api/org-privacy-shield/:orgId'],
         adminRoutes: [
-            'PUT /api/org-privacy-shield/:orgId', 'POST /api/org-privacy-shield/:orgId/custom-data/assist',
+            'PUT /api/org-privacy-shield/:orgId', 'GET /api/org-privacy-shield/:orgId/effective',
+            'POST /api/org-privacy-shield/:orgId/custom-data/assist',
             'POST /api/org-privacy-shield/:orgId/custom-data/assist/preview', 'POST /api/org-privacy-shield/:orgId/custom-data/test',
             'POST /api/org-privacy-shield/:orgId/custom-data/tune',
             'GET /api/org-privacy-shield/:orgId/app-exemption-apps',
         ],
         bodies: {
-            'PUT /api/org-privacy-shield/:orgId': { enabled: false },
+            'PUT /api/org-privacy-shield/:orgId': { enabled: true },
             'POST /api/org-privacy-shield/:orgId/custom-data/assist': { type: SHIELD_TYPE, expectLookalikes: [] },
             'POST /api/org-privacy-shield/:orgId/custom-data/assist/preview': { type: SHIELD_TYPE },
             'POST /api/org-privacy-shield/:orgId/custom-data/test': { type: SHIELD_DRAFT, sentences: [{ id: 's1', text: 'A matrix sentence.' }] },

@@ -20,6 +20,8 @@ export interface ChecksFields {
     applyToAutomations: boolean;
     setApplyToAutomations: Setter<boolean>;
     dlpEnabled: boolean;
+    dlpScope: ShieldFields['dlpScope'];
+    setDlpScope: Setter<ShieldFields['dlpScope']>;
     setDlpEnabled: Setter<boolean>;
     dlpMode: ShieldFields['dlpMode'];
     setDlpMode: Setter<ShieldFields['dlpMode']>;

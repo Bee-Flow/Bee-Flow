@@ -57,7 +57,7 @@ beforeEach(resetPane);
 describe('BuilderChatPane', () => {
     it.each([true, false])('keeps the author’s text editable and sends the visible settings only if selected (%s)', async (include) => {
         const user = userEvent.setup();
-        const initialBrief = { request: 'Triage new requests', direction: 'free', method: 'code', intro: 'Start a draft.', sentIntro: 'Use table tbl_0123.', instructions: ['Use assigned roles.'] };
+        const initialBrief = { request: 'Triage new requests', direction: 'free', intro: 'Start a draft.', sentIntro: 'Use table tbl_0123.', instructions: ['Use assigned roles.'] };
         const openTests = vi.fn();
         mockAuthFetchStreams(sseResponse([
             sse('message', { content: 'I built a review screen.' }),
@@ -66,6 +66,7 @@ describe('BuilderChatPane', () => {
         ]));
         renderPane({ definition: BLANK_APP, initialBrief, chrome: { openTests } });
         expect(screen.getByText('Review your request')).toBeVisible();
+        expect(screen.getByText('Editable draft')).toBeVisible();
         expect(screen.queryByTestId('app-assistant-example-brief')).toBeNull();
         const box = screen.getByLabelText('Message the AI builder');
         expect(box).toHaveValue(initialBrief.request);
@@ -90,10 +91,21 @@ describe('BuilderChatPane', () => {
         expect(streamCalls()).toHaveLength(1);
     });
 
+    it('adds a layout suggestion without removing the design review or sending anything', async () => {
+        const initialBrief = { request: 'Triage requests', direction: 'free', intro: 'Review first.', instructions: ['Keep our colours.'] };
+        const aiDraft = { text: 'Start with a dashboard.', n: 1 };
+        renderPane({ definition: BLANK_APP, initialBrief, chrome: { aiDraft } });
+        expect(screen.getByText('Review your request')).toBeVisible();
+        const box = screen.getByLabelText('Message the AI builder');
+        await waitFor(() => expect(box).toHaveValue('Triage requests\nStart with a dashboard.'));
+        expect(screen.getByRole('checkbox', { name: /Include these instructions/ })).toBeChecked();
+        expect(streamCalls()).toHaveLength(0);
+    });
+
     it('shows the header and the welcome of a blank app before any conversation', () => {
         renderPane({ definition: BLANK_APP });
         expect(screen.getByText('Assistant')).toBeInTheDocument();
-        expect(screen.getByText('What should the app do? Tell me in your own words.')).toBeInTheDocument();
+        expect(screen.getByText('What would you like to build?')).toBeInTheDocument();
         expect(screen.getAllByTestId('app-assistant-example-brief')).toHaveLength(3);
     });
 

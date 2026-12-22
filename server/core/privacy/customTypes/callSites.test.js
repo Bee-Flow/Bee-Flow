@@ -71,7 +71,7 @@ test('chat DLP: found without a guard; fail_open redacts, fail_closed blocks', a
     const open = await run({});
     assert.equal(open.action, 'redact');
     assert.equal(open.redactedText, 'Status of [project_code_1] for customer [customer_number_1], please');
-    assert.equal(open.scanStatus, 'ok');
+    assert.equal(open.scanStatus, 'failed', 'custom matches must not turn a missing guard into a successful scan');
     assert.deepEqual(open.findings.map(f => f.source), ['custom', 'custom']);
     const closed = await run({ piiFailureMode: 'fail_closed' });
     assert.equal(closed.action, 'block');

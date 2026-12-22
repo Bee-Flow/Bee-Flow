@@ -37,10 +37,13 @@ const SCHEDULER_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const LOCK_KEY = 0xBEEF1C5;
 /** @type {NodeJS.Timeout | null} */
 let _timer = null;
+/** @type {NodeJS.Timeout | null} */
+let _initial = null;
 let _running = false;
 
 function _defaultDeps() {
     return {
+        isHubActive: require('./frameworkPolicy').isHubActive,
         runner: require('./runner'),
         userStore: require('../stores/userStore'),
         pool: require('../db').pool,
@@ -113,6 +116,7 @@ async function _runAllOrgs(deps = null) {
         }
         for (const orgId of orgIds) {
             try {
+                if (!await d.isHubActive(orgId)) continue;
                 await d.runner.runAll(orgId, { runType: 'scheduled' });
             } catch (e) {
                 log.warn(`[ComplianceScheduler] org="${orgId}" run failed:`, /** @type {Error} */ (e).message);
@@ -137,12 +141,13 @@ async function _runAllOrgs(deps = null) {
 
 function start() {
     if (_timer) return;
-    const initial = setTimeout(() => {
+    _initial = setTimeout(() => {
+        _initial = null;
         _runAllOrgs().catch(e =>
             log.warn('[ComplianceScheduler] initial sweep failed:', e.message)
         );
     }, 90 * 1000);
-    if (initial.unref) initial.unref();
+    _initial.unref();
 
     _timer = setInterval(() => {
         _runAllOrgs().catch(e =>
@@ -154,6 +159,7 @@ function start() {
 }
 
 function stop() {
+    if (_initial) { clearTimeout(_initial); _initial = null; }
     if (_timer) { clearInterval(_timer); _timer = null; }
 }
 

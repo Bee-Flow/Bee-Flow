@@ -114,7 +114,7 @@ test('with the shield off the AI reads raw data: a warning, even without known p
     shieldOn = false;
     const r = await check.evaluate('org1', { id: 'project_comment_thread:t-auto' }, deps());
     assert.strictEqual(r.status, 'warn');
-    assert.match(r.details, /Privacy Shield is off/);
+    assert.match(r.details, /Input protection could not be confirmed/);
     shieldOn = true;
     assert.strictEqual((await check.evaluate('org1', { id: 'project_comment_thread:t-auto' }, deps())).status, 'pass');
 });

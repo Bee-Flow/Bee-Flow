@@ -18,6 +18,7 @@ const CATALOG = {
         { id: 'use_forms', name: 'Forms', description: 'See the published forms', group: 'studio' },
         { id: 'use_approvals', name: 'Approvals', description: 'See approvals', group: 'studio' },
         { id: 'manage_users', name: 'Manage Users', description: 'Add and remove people', group: 'actions' },
+        { id: 'admin_compliance', name: 'Compliance Center', group: 'admin' },
         { id: 'admin_monitoring', name: 'Usage & Monitoring', description: 'See usage', group: 'admin', held: false },
     ],
     limits: { customRoles: 50, extraRoles: 20 },
@@ -111,6 +112,23 @@ describe('Role drawer', () => {
         expect(screen.getByText('Add, remove, and assign roles to organisation members')).toBeInTheDocument();
         expect(screen.queryByTestId('perm-manage_users')).not.toBeInTheDocument();
         expect(screen.getByTestId('perm-use_notebooks')).toBeChecked();
+    });
+
+    it('keeps dormant permissions when an unrelated setting is saved without the product', async () => {
+        const user = userEvent.setup();
+        const reviewer = CATALOG.roles.find((r) => r.id === 'role_a')!;
+        reviewer.permissions.push('admin_compliance');
+        try {
+            renderSection();
+            await openRole(user, 'Reviewer');
+            expect(screen.queryByTestId('perm-admin_compliance')).toBeNull();
+            expect(screen.queryByText('Compliance Center')).toBeNull();
+            await user.click(screen.getByTestId('perm-manage_users'));
+            await user.click(screen.getByRole('button', { name: 'Save' }));
+            await waitFor(() => expect(calls[0]?.body).toEqual({ permissions: [...reviewer.permissions, 'manage_users'] }));
+        } finally {
+            reviewer.permissions.pop();
+        }
     });
 
     it('saves a custom role through the custom update and shows a refusal in plain words', async () => {

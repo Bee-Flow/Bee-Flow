@@ -48,7 +48,7 @@ async function finalizeStreamTurn(turn) {
     // synthesiseTokenisationInfo).
     let _assistantTokenisationInfo = turn._assistantTokenisationInfo;
     if (!_assistantTokenisationInfo) {
-        _assistantTokenisationInfo = synthesiseTokenisationInfo({ ut: turn._ut, conversation, modelToUse, onEvent }, PRIVACY);
+        _assistantTokenisationInfo = synthesiseTokenisationInfo({ shield: turn.dlpShield, ut: turn._ut, conversation, modelToUse, onEvent }, PRIVACY);
     }
     if (_assistantTokenisationInfo) {
         if (_captureRaw && _rawResponseBuffer) {

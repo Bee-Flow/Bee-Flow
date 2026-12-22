@@ -33,13 +33,13 @@ function subjectsOf(t: TranslateFn, form: ChatMonitoringForm): string[] {
 /** The client-side preview: the register's fields, from the form as it stands. */
 function previewActivity(t: TranslateFn, form: ChatMonitoringForm): RopaActivityView {
     const days = Number(form.retention_days) || 90;
-    const categories = [t('chat_monitoring.ropa.data_counts', 'Weekly counts per chat type (employees) and daily counts (website visitors) of how the Privacy Shield handled messages')];
+    const categories = [t('chat_monitoring.ropa.data_counts', 'Weekly counts per chat type (employees) and daily counts (website visitors) of how privacy checks handled messages')];
     if (form.signals.includes('kinds')) categories.push(t('chat_monitoring.ropa.data_kinds', 'Counts of the kinds of personal data found, without the values; health data is never counted'));
     categories.push(t('chat_monitoring.ropa.data_small_groups', 'These counts can relate to identifiable people in small groups'));
     return {
-        name: t('chat_monitoring.ropa.name', 'Chat signals: checking whether the Privacy Shield works'),
-        purpose: t('chat_monitoring.ropa.purpose', 'Checking whether the Privacy Shield works on chat messages (GDPR Art. 32(1)(d)) and keeping this register accurate (Art. 30(1)(c)). Never used to evaluate employees, their performance, absence or health.'),
-        processing: t('chat_monitoring.ropa.processing', 'For each counted message, the outcome the Privacy Shield already decided (and, when switched on, the kinds of personal data it found) is turned into a counter inside the same request. The message is not stored for this.'),
+        name: t('chat_monitoring.ropa.name', 'Chat signals: checking whether the privacy checks work'),
+        purpose: t('chat_monitoring.ropa.purpose', 'Checking whether the privacy checks work on chat messages (GDPR Art. 32(1)(d)) and keeping this register accurate (Art. 30(1)(c)). Never used to evaluate employees, their performance, absence or health.'),
+        processing: t('chat_monitoring.ropa.processing', 'For each counted message, the existing privacy check outcome (and, when switched on, the kinds of personal data found) is turned into a counter inside the same request. The message is not stored for this.'),
         retention: t('chat_monitoring.ropa.retention', '{days} days. Whole weeks (days for website visitors) are deleted once all of them are older than {days} days.', { days }),
         legal_basis: legalBasisText(t, form.legal_basis),
         data_categories: categories,

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { activeCourses, courseLessons, earnedBadgesFromProgress, isCourseComplete, xpFromProgress, getCourse, XP_PER_MASTERY } from './courses';
 import { readCompletedMap, readMasteredMap } from './learningProgress';
-import { LESSON_PLAYER_OPEN_EVENT, TOUR_START_EVENT, lessonIdIsPureTour } from './lessons';
+import { LESSON_PLAYER_OPEN_EVENT, TOUR_START_EVENT, lessonIdIsPureTour, getLesson, lessonVisible } from './lessons';
 import LessonPlayer from './player/LessonPlayer';
 import { useTranslation } from '../../hooks/useTranslation';
 import { lessonPlays } from '../../pages/settings/learning/curriculum';
-import { useLicenseContext } from '../licensing/LicenseContext';
+import { useLessonFeatures } from './useLessonFeatures';
 import { logger } from '../../utils/logger';
 
 /**
@@ -28,7 +28,7 @@ interface ActiveLesson {
 
 export default function LessonPlayerHost({ user, onNavigate }: LessonPlayerHostProps) {
     const { t } = useTranslation();
-    const { hasFeature } = useLicenseContext();
+    const hasFeature = useLessonFeatures(user);
     const [active, setActive] = useState<ActiveLesson | null>(null); // { lessonId, courseId, layout }
     const beforeBadgesRef = useRef<Set<string | undefined>>(new Set());
     const beforeXpRef = useRef(0);
@@ -94,7 +94,7 @@ export default function LessonPlayerHost({ user, onNavigate }: LessonPlayerHostP
         return { newBadges, courseComplete, courseTitle, xp, nextLesson };
     }, [user, hasFeature, t]);
 
-    if (!active) return null;
+    if (!active || !lessonVisible(getLesson(active.lessonId), user, hasFeature)) return null;
 
     return (
         <LessonPlayer

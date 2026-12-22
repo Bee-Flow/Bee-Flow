@@ -67,3 +67,16 @@ test('a lookup without candidates, or with something that is no list, answers an
     assert.deepEqual(await vault.lookupTokens('u-token', /** @type {any} */ (null)), new Map());
     assert.deepEqual(await vault.lookupTokens('', [{ category: 'person', value: 'Alice' }]), new Map());
 });
+
+test('a search can continue past a page without matches and stops after the last stored entry', async () => {
+    const user = 'u-search';
+    await vault.recordTokens(user, { '[person_1]': 'Alpha', '[person_2]': 'Bravo', '[person_3]': 'Charlie' });
+    await pg.query(`UPDATE pii_vault_entries SET last_used_at = NOW() WHERE user_id = $1`, [user]);
+    const ordered = await pg.query('SELECT token FROM pii_vault_entries WHERE user_id = $1 ORDER BY id', [user]);
+    const search = ordered.rows[2].token;
+    const first = await vault.listForUser(user, { search, limit: 2 });
+    assert.deepEqual(first, { entries: [], total: 3, nextOffset: 2 });
+    const last = await vault.listForUser(user, { search, limit: 2, offset: first.nextOffset });
+    assert.deepEqual(last.entries.map(row => row.token), [search]);
+    assert.equal(last.nextOffset, null);
+});

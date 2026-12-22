@@ -62,7 +62,7 @@ function AppNameField({ app, locked, isManaged, ownerOnly = false, noteRefusal, 
                     }
                 }}
                 aria-label={t('app_studio.header.name_aria', 'App name')}
-                className="min-w-12 w-48 rounded border px-2 py-1 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-secondary)] [border-color:var(--accent-primary)] [color:var(--text-primary)]!"
+                className="min-w-12 w-48 @max-[760px]/edhead:flex-1 rounded border px-2 py-1 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-secondary)] [border-color:var(--accent-primary)] [color:var(--text-primary)]!"
             />
         );
     }
@@ -72,7 +72,7 @@ function AppNameField({ app, locked, isManaged, ownerOnly = false, noteRefusal, 
             onClick={() => !locked && !isManaged && !ownerOnly && setEditingName(true)}
             title={isManaged ? t('managed_part.read_only_hint', 'Read-only: this part is managed by a Solution stage.')
                 : ownerOnly ? t('studio_builders.owner_only', 'Only the owner of this app can do that.') : t('app_studio.header.rename', 'Rename app')}
-            className="group inline-flex min-w-12 shrink items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+            className="group inline-flex min-w-12 shrink @max-[760px]/edhead:flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
             data-testid="app-name"
         >
             <span className="truncate max-w-[14rem]">{app?.name || t('app_studio.header.untitled', 'Untitled app')}</span>

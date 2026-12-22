@@ -5,7 +5,7 @@
  * GDPR Art. 32(1)(d) — does the Privacy Shield cover chat messages?
  *
  * Reads only the chat signals totals (chat_signal_counts), after suppression:
- * per counted chat type, how many turns completed a Privacy Shield scan
+ * per counted chat type, how many turns completed a privacy scan
  * before reaching the model, and whether found personal data was protected.
  * Never a per-person, per-agent or per-conversation figure.
  *
@@ -86,8 +86,8 @@ function rulesFired({ raw, turns, found, gap }) {
 
 /** @type {Record<string, (s: string, f: ReturnType<typeof sup.surfaceFigures>) => string>} */
 const RULE_TEXT = {
-    unscanned_external: (s, f) => `${LABEL[s]}: ${pctWords(f.pct.unscanned_external)} of turns reached an external or unknown model without a completed Privacy Shield scan.`,
-    failed_closed: (s, f) => `${LABEL[s]}: ${pctWords(f.pct.failed_closed)} of turns were stopped because the Privacy Shield scan failed.`,
+    unscanned_external: (s, f) => `${LABEL[s]}: ${pctWords(f.pct.unscanned_external)} of turns reached an external or unknown model without a completed privacy scan.`,
+    failed_closed: (s, f) => `${LABEL[s]}: ${pctWords(f.pct.failed_closed)} of turns were stopped because the privacy scan failed.`,
     sent_unprotected: (s, f) => `${LABEL[s]}: of the turns where personal data was found, a large share was sent anyway (${pctWords(f.pct.sent_unprotected)} of all turns).`,
 };
 
@@ -104,7 +104,6 @@ module.exports = {
     titleKey: 'chat_monitoring.checks.gdpr_art32_chat_cov.title',
     descriptionKey: 'chat_monitoring.checks.gdpr_art32_chat_cov.desc',
     remediationKey: 'chat_monitoring.checks.gdpr_art32_chat_cov.fix',
-    remediationLink: 'admin/security/guardrails',
 
     /**
      * @param {string} orgId
@@ -177,7 +176,7 @@ module.exports = {
             status: 'pass',
             evidence,
             details: `${words(sup.band(sum.turns))} turns on ${judged.length} chat type${judged.length === 1 ? '' : 's'} in ${WINDOW_DAYS} days; `
-                + `${pctWords(scannedPct)} completed a Privacy Shield scan; ${protectedText}. Counts are approximate. ${NOT_COUNTED}`,
+                + `${pctWords(scannedPct)} completed a privacy scan; ${protectedText}. Counts are approximate. ${NOT_COUNTED}`,
         };
     },
 

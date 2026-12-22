@@ -27,8 +27,10 @@
  *   STUDIO_APP_DESIGN_BRIEF_TEMPERATURE  its sampling temperature (default 1, range 0..2)
  */
 
+import { studioCacheHints, type ScopeDraft } from '../../../usecases/ai/appStudioBuilder/studioCache.mts';
 import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createHash } from 'node:crypto';
+import { noteModelUsage } from '../../../usecases/ai/appStudioBuilder/studioUsage.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -44,7 +46,6 @@ const { FONT_ROLE_FAMILIES } = nodeRequire('../../../appStudio/appFontRoles.js')
 /** The families design.fonts.heading can name that suit a heading (the monospace ones do not). */
 const HEADING_FONTS = Object.keys(FONT_ROLE_FAMILIES).filter((id) => FONT_ROLE_FAMILIES[id].kind !== 'mono');
 const { isFreshDraft } = nodeRequire('../../../appStudio/builderTools/templateTools.js') as { isFreshDraft: (draft: unknown) => boolean };
-const { trackUsageTotals } = nodeRequire('../../../core/providers/usageNormalizer.js') as { trackUsageTotals: (totals: object, usage: unknown) => unknown };
 const log = nodeRequire('../../../telemetry/log.js') as { info: (m: string) => void; warn: (m: string) => void };
 
 type PresetRow = { id: string; description: string };
@@ -126,7 +127,7 @@ export function renderDesignSeed(seed: DesignSeed, { core = false }: { core?: bo
     return lines.join('; ');
 }
 
-type Draft = { appId?: string | null; builderSessionId?: string | null; def?: object | null };
+type Draft = ScopeDraft & { def?: object | null };
 
 /** True while nothing has decided the app's look yet. */
 export function lookIsOpen(draftWrap: Draft, approvedPlan: unknown): boolean {
@@ -229,6 +230,7 @@ type RoundResponse = { content?: string | null; usage?: unknown } | null | undef
 type StreamFn = (adapter: unknown, cfg: unknown, modelId: string, messages: unknown[], options: object, opts: object) => Promise<RoundResponse>;
 
 export interface BriefRequest {
+    draftWrap?: ScopeDraft;
     adapter: unknown;
     cfg: { providerType?: string };
     modelId: string;
@@ -246,7 +248,7 @@ export interface BriefRequest {
  * Ask for the brief. Resolves to its text, or null on any failure, an empty answer or a timeout:
  * the build goes on either way. Tokens the call used are added to the turn's usage totals.
  */
-export async function requestDesignBrief({ adapter, cfg, modelId, ask, seed, userId, usageTotals, signal, stream, env = process.env }: BriefRequest): Promise<string | null> {
+export async function requestDesignBrief({ adapter, cfg, modelId, ask, seed, userId, usageTotals, signal, stream, draftWrap, env = process.env }: BriefRequest): Promise<string | null> {
     const { timeoutMs, temperature } = designBriefSettings(env);
     const run: StreamFn = stream || (nodeRequire('../../../usecases/ai/appStudioBuilder/modelStream.js') as { streamWithRetry: StreamFn }).streamWithRetry;
     const abort = new AbortController();
@@ -261,6 +263,7 @@ export async function requestDesignBrief({ adapter, cfg, modelId, ask, seed, use
     try {
         const call = run(adapter, cfg, modelId, designBriefMessages(ask, seed), {
             maxTokens: DESIGN_BRIEF_MAX_TOKENS, temperature, reasoningEffort: 'none', userId: String(userId),
+            ...(draftWrap && studioCacheHints({ draftWrap, userId, modelId, cfg, agentKind: 'brief' })),
         }, { send: () => {}, signal: abort.signal, retries: 0 });
         // A late rejection after the timeout won must not surface as unhandled.
         call.catch(() => {});
@@ -269,7 +272,7 @@ export async function requestDesignBrief({ adapter, cfg, modelId, ask, seed, use
             log.warn(`[AppStudioBuilder] design brief skipped: no answer within ${timeoutMs}ms`);
             return null;
         }
-        if (response.usage) trackUsageTotals(usageTotals, response.usage); // the turn's one usage row, like a build round
+        if (response.usage) noteModelUsage(usageTotals, response.usage, modelId, cfg.providerType); // the turn's one usage row, like a build round
         const brief = cleanBrief(response.content);
         log.info(`[AppStudioBuilder] design brief ${brief ? `${brief.length} chars` : 'empty'} in ${Date.now() - startedAt}ms (temperature ${temperature})`);
         return brief;

@@ -9,7 +9,7 @@ const packageDir = (name: string) => path.resolve(import.meta.dirname, '../../no
 
 export type VendorCheck = {
     id: string; revision: string; toolchain: string; at: string; ok: boolean;
-    stage: 'compiler' | 'runtime' | 'passed'; bundle?: string;
+    stage: 'isolation' | 'compiler' | 'runtime' | 'passed'; bundle?: string;
 };
 
 export type VendorDecision = {

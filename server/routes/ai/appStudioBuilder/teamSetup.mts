@@ -2,7 +2,7 @@
  * App Studio Builder: everything a team run needs BEFORE its stream opens (./teamStream.mts), and
  * everything that can refuse it. A refusal here is plain JSON with a status the client can branch on:
  *
- *   404 team_build_off     team builds are off (the installation, or the app's organisation)
+ *   404 team_build_off     team builds are disabled (the installation, or the app's organisation)
  *   402 subscription_limit the person's allowance is spent
  *   404                    not an app this person builds
  *   400 invalid_request    neither a message nor a plan to start
@@ -33,11 +33,14 @@ import type { TeamRunLease } from '../../../stores/studioApp/teamRunLease.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { sessionUser } = nodeRequire('../../../core/http/sessionUser') as { sessionUser: (req: Request) => { id: string } };
+const { sanitizeEditorContext } = nodeRequire('../../../usecases/ai/appStudioBuilder/turnNotes') as {
+    sanitizeEditorContext: (raw: Record<string, unknown> | null | undefined) => Obj | null;
+};
 
 type Obj = Record<string, unknown>;
 export type Draft = Obj & { def: Obj; appId: string; userId: string; orgId?: string | null; builderSessionId: string; buildRole?: string };
 export type SessionReq = Request & { session?: { user?: { organizationId?: string | null } } };
-export type TeamRequestBody = { message?: string; appId: string; builderSessionId?: string | null; modelTier?: string; workMode?: TeamWorkMode; start?: { planId: string } };
+export type TeamRequestBody = { message?: string; appId: string; builderSessionId?: string | null; modelTier?: string; workMode?: TeamWorkMode; context?: unknown; start?: { planId: string } };
 
 export const MESSAGE_TEXT = 'message is what you ask the assistant to build, in at most 20000 characters.';
 
@@ -94,6 +97,8 @@ export interface Ready {
     request: string;
     /** What the saved conversation keeps as the person's line of this turn. */
     said: string;
+    /** Whitelisted editor selection for the coordinator only; null for a plan start. */
+    editorContext: Obj | null;
     approval: boolean;
     /** The coordinator's questions before a plan, in the work modes that ask first; null otherwise. */
     ask: { mode: 'describe' | 'plan'; prior: unknown; closed: boolean } | null;
@@ -187,6 +192,19 @@ function askOf(workMode: TeamWorkMode | undefined, priorSnapshot: Obj | null): R
     return { mode: workMode, prior: priorSnapshot?.reviewQuestions ?? null, closed: !!priorSnapshot?.questionsMeta };
 }
 
+/** Use the assistant turn's existing whitelist, while excluding Data mode so its menu cannot replace the team menu. */
+function teamEditorContext(raw: unknown): Obj | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const checked = sanitizeEditorContext(raw as Record<string, unknown>);
+    if (!checked) return null;
+    const { dataView: _dataView, ...selection } = checked;
+    return Object.keys(selection).length ? selection : null;
+}
+
+function editorContextForPlan(startPlan: Ready['startPlan'], raw: unknown): Obj | null {
+    return startPlan ? null : teamEditorContext(raw);
+}
+
 /** The models of a run: the person's own for the coordinator, and the agents' (or the refusal of the person's tier). */
 async function modelsOf(m: Modules, tiersFor: Obj, body: TeamRequestBody, priorSnapshot: Obj | null): Promise<Pick<Ready, 'model' | 'agentModel' | 'agentTierMissing' | 'agentTiers'> | Refusal> {
     const picked = await m.models.resolveBuilderModel({ ...tiersFor, continueToken: null, priorSnapshot, modelTier: body.modelTier ?? 'auto' });
@@ -226,6 +244,8 @@ export async function prepareRun(req: SessionReq, res: Response, lease: TeamRunL
         m, userId, draftWrap, priorSnapshot, orgId, ...models, runId, ...plans,
         request: plans.startPlan ? plans.startPlan.request : String(body.message),
         said: plans.startPlan ? 'Start the plan.' : String(body.message),
+        // A start executes a previously approved plan; it never takes fresh editor instructions.
+        editorContext: editorContextForPlan(plans.startPlan, body.context),
         approval: teamPlanWaits(body.workMode),
         ask: askOf(body.workMode, priorSnapshot),
     };

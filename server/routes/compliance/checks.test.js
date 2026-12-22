@@ -125,6 +125,11 @@ const runner = {
 };
 
 const complianceStore = {
+    getScoreHistory: async () => [{
+        captured_at: RUN_AT, scores: { gdpr: 84, nis2: 90, iso27001: 72 },
+        overall_score: 78, gdpr_score: 84, iso_score: 72, pass: 10,
+        coverage: { populations: [{ check_id: 'NIS2-Art21(2)(j)-admin-mfa', sample: ['hidden project'] }] },
+    }],
     getLatestPerCheck: async (orgId) => { calls.latest.push(orgId); return LATEST; },
     getCheckHistory: async (orgId, id, limit, opts) => {
         calls.history.push(opts === undefined ? { orgId, id, limit } : { orgId, id, limit, opts });
@@ -200,7 +205,7 @@ test.before(async () => {
         req.session = req.headers['x-test-user'] ? { isAuthenticated: true, user: { id: req.headers['x-test-user'] } } : {};
         next();
     });
-    app.use('/api/compliance', router);
+    app.use('/api/compliance', router, require('./overview'));
     app.use(require('../../core/http/terminalErrorHandler').terminalErrorHandler);
     server = http.createServer(app);
     await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -222,6 +227,18 @@ const getJson = async (p, init) => {
 };
 
 // ── GET /checks ────────────────────────────────────────────────────────────
+
+test('score history hides disabled frameworks, their samples and incomparable totals', async () => {
+    ACTIVE_REGS.delete('ISO27001');
+    try {
+        const { status, body } = await getJson('/score-history');
+        assert.equal(status, 200);
+        assert.deepEqual(body, [{
+            captured_at: RUN_AT, scores: { gdpr: 84 }, overall_score: null, gdpr_score: 84,
+            iso_score: null, pass: null, fail: null, warn: null, na: null, coverage: null,
+        }]);
+    } finally { ACTIVE_REGS.add('ISO27001'); }
+});
 
 test('GET /checks: one row per active check, per-source checks fan out, a check with no result is pending', async () => {
     const { status, body } = await getJson('/checks');
@@ -346,15 +363,22 @@ test('POST /checks/run scores against REGULATION CODES — an id set would empty
     assert.equal(body.score.total, 4, 'the overall counters come from the same run');
 });
 
-test('POST /checks/run: a failing policy read degrades to every built-in framework rather than to no scores', async () => {
+test('POST /checks/run: a failing policy read reveals no inactive framework or score', async () => {
     const orig = frameworkPolicy.activeRegulations;
     frameworkPolicy.activeRegulations = async () => { throw new Error('policy down'); };
     try {
         const { status, body } = await getJson('/checks/run', { method: 'POST' });
-        assert.equal(status, 200);
-        assert.ok(Object.keys(body.scores).length > 3, 'the documented fallback: score everything rather than nothing');
-        assert.equal(body.scores.gdpr, 40);
+        assert.equal(status, 503);
+        assert.equal(body.code, 'framework_policy_unavailable');
+        assert.equal(calls.runAll.length, 0);
     } finally { frameworkPolicy.activeRegulations = orig; }
+});
+
+test('disabled frameworks cannot surface through check history', async () => {
+    const { status, body } = await getJson('/checks/NIS2-Art21(2)(j)-admin-mfa/history');
+    assert.equal(status, 200);
+    assert.deepEqual(body, []);
+    assert.deepEqual(calls.history, []);
 });
 
 // ── POST /checks/:id/run ───────────────────────────────────────────────────
@@ -420,7 +444,7 @@ test('the run and auto-fix bodies are closed: an unknown field is refused by nam
 // ── The gate ───────────────────────────────────────────────────────────────
 
 test('every route asks for admin_compliance, on top of requireAuth', () => {
-    assert.equal(permissionsAsked.length, 6, 'six routes: list, history, run-all, run-one, auto-fix, finding state');
+    assert.equal(permissionsAsked.length, 9, 'the six check routes and the three overview routes');
     assert.deepEqual([...new Set(permissionsAsked)], ['admin_compliance']);
 });
 
@@ -480,4 +504,26 @@ test('GET /checks: a decided finding carries its public state; a retired subject
         LATEST.pop();
         delete complianceStore.listFindingStates;
     }
+});
+
+test('the overview omits historical rows and totals from disabled regulations', async () => {
+    const { status, body } = await getJson('/overview');
+    assert.equal(status, 200);
+    assert.equal(body.total_checks, registry.getAll().filter(c => ACTIVE_REGS.has(c.regulation)).length);
+    assert.equal(body.overall.total, 4);
+    assert.equal(body.frameworks.nis2, undefined);
+});
+
+test('policy unavailable → no dashboard or report, even when result rows exist', async () => {
+    const original = frameworkPolicy.activeRegulations;
+    frameworkPolicy.activeRegulations = async () => { throw new Error('test outage'); };
+    try {
+        for (const endpoint of ['/overview', '/report.pdf']) {
+            const { status, body } = await getJson(endpoint);
+            assert.equal(status, 503);
+            assert.equal(body.code, 'framework_policy_unavailable');
+        }
+        assert.equal(calls.latest.length, 0);
+        assert.equal(calls.runAll.length, 0);
+    } finally { frameworkPolicy.activeRegulations = original; }
 });

@@ -10,6 +10,7 @@
  * they sit in the server's large import cycle, which this module stays out of.
  */
 const { buildTokenPreservationAddendum } = require('../dlp/tokenPreservationPrompt');
+const { shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
 const log = require('../../telemetry/log');
 
 /**
@@ -89,14 +90,12 @@ async function shieldIncomingMessages({ messages, agent, userId, userAuth, conve
     // back to that user's personal Privacy Shield so PII detection still runs
     // (agent-path twin of BFSF-290).
     const orgShield = await resolveShieldFor({ orgId: agent.organization_id, userId });
-    // PII gate: the shield's master `enabled` flag is the only switch.
-    // detectPii() in piiDetection.js routes between the in-process
-    // Transformers.js detector and the optional GLiNER guard service.
-    const orgPiiEnabled = !!orgShield?.enabled;
+    const scanShield = shieldForDetection(orgShield);
+    const orgPiiEnabled = !!scanShield?.enabled;
     const existingTokenMap = conversation?.id ? await dlpRunner.getConversationTokenMapAsync(conversation.id) : null;
     if (aiConfigForPii?.piiDetectionEnabled || orgPiiEnabled) {
         try {
-            const piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, userAuth?.piiActionOverride || null, existingTokenMap, { vaultUserId: userAuth?.userId || null });
+            const piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, scanShield, userAuth?.piiActionOverride || null, existingTokenMap, { aiConfig: aiConfigForPii, vaultUserId: userAuth?.userId || null });
 
             if (piiResult && piiResult.tokenizedText) {
                 // Redact/tokenize mode: replace last user message with tokenized version

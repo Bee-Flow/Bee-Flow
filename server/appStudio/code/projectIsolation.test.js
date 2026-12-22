@@ -30,6 +30,38 @@ async function configured(key, value, run) {
     }
 }
 
+test('a project never runs unconfined on an unsupported platform, even without NODE_ENV', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    const was = process.env.NODE_ENV;
+    try {
+        Object.defineProperty(process, 'platform', { value: 'darwin' });
+        delete process.env.NODE_ENV;
+        const run = await runCompiler(process.execPath, process.cwd(), ['-e', 'console.log("unexpected")'], {
+            readRoots: [], ms: 5000, memoryMb: 256,
+        });
+        assert.equal(run.isolationFailed, true);
+        assert.equal(run.output, '');
+    } finally {
+        Object.defineProperty(process, 'platform', descriptor);
+        if (was === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = was;
+    }
+});
+
+test('a missing sandbox input stops the compiler without an unconfined retry or host output', { skip: process.platform !== 'linux' }, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bf-studio-unavailable-'));
+    try {
+        const run = await runCompiler(process.execPath, dir, ['-e', 'console.log("unexpected")'], {
+            readRoots: [path.join(dir, 'missing-input')], ms: 5000, memoryMb: 256,
+        });
+        assert.equal(run.isolationFailed, true);
+        assert.equal(run.output, '');
+        assert.equal(run.stopped, null);
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+});
+
 test('the Linux launcher confines native code to its read list, without sockets, writes or server environment', { skip: process.platform !== 'linux' }, async () => {
     const outer = await fs.mkdtemp(path.join(os.tmpdir(), 'bf-studio-probe-'));
     const dir = path.join(outer, 'project');

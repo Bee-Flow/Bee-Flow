@@ -115,7 +115,7 @@ function outcomeFromDlp(dlp) {
         case 'blocked':
             return dlp.scanStatus === 'failed' ? 'scan_failed_closed' : 'blocked';
         case 'redacted':
-            return 'protected';
+            return dlp.scanStatus === 'failed' ? 'scan_failed_open' : 'protected';
         case 'scan_failed':
             return 'scan_failed_open';
         case 'allow':
@@ -276,6 +276,9 @@ function flush() {
     return run;
 }
 
+/** @param {string} key */
+function validOrgKey(key) { return typeof key === 'string' && ORG_RE.test(key); }
+
 /**
  * One decided turn as counter keys. Synchronous; returns whether it counted.
  * @param {{ orgKey: string, surface: string, outcome: string, categories?: string[],
@@ -283,7 +286,7 @@ function flush() {
  */
 function recordChatTurn({ orgKey, surface, outcome, categories, providerConfig, allowlistedHosts, signals }) {
     try {
-        if (typeof orgKey !== 'string' || !ORG_RE.test(orgKey)) return false;
+        if (!validOrgKey(orgKey)) return false;
         if (!V.SURFACES.includes(surface) || !V.OUTCOMES.includes(outcome)) return false;
         const granularity = V.granularityFor(surface);
         const period = periodStart(granularity, _now());
@@ -298,11 +301,7 @@ function recordChatTurn({ orgKey, surface, outcome, categories, providerConfig, 
         _bump([orgKey, period, granularity, surface, 'outcome', outcome, destination, providerType, ''].join('|'));
         if (Array.isArray(signals) && signals.includes('kinds') && V.FOUND_OUTCOMES.includes(outcome)) {
             const protection = outcome === 'sent_unprotected' ? 'exposed' : 'protected';
-            const kinds = new Set();
-            for (const label of Array.isArray(categories) ? categories : []) {
-                const k = kindOf(label);
-                if (k) kinds.add(k);
-            }
+            const kinds = new Set((Array.isArray(categories) ? categories : []).map(kindOf).filter(Boolean));
             // Presence per turn, not entity counts; kind rows never carry a provider.
             for (const k of kinds) _bump([orgKey, period, granularity, surface, 'kind', k, destination, '', protection].join('|'));
         }
@@ -315,15 +314,14 @@ function recordChatTurn({ orgKey, surface, outcome, categories, providerConfig, 
 /** @param {Parameters<typeof countTurn>[0]} args */
 async function _countTurnAsync(args) {
     const { orgKey, surface, userId, optOut, notice, outcome, categories, providerConfig, allowlistedHosts, dryRun } = args || {};
-    if (dryRun) return;
-    if (!V.SURFACES.includes(surface)) return;
-    const key = typeof orgKey === 'string' && orgKey ? orgKey : 'default';
-    const mon = /** @type {{ state: string, version: string|null, surfaces: readonly string[], signals: readonly string[] }} */ (await _resolver().resolveChatMonitoring(key));
+    if (dryRun || optOut === true || !V.SURFACES.includes(surface)) return;
+    if (typeof notice !== 'string' || !notice.startsWith(`${surface}@`)) return;
+    if (!validOrgKey(orgKey)) return;
+    const mon = /** @type {{ state: string, version: string|null, surfaces: readonly string[], signals: readonly string[] }} */ (await _resolver().resolveChatMonitoring(orgKey));
     if (!mon || mon.state !== 'on' || !mon.surfaces.includes(surface)) return;
-    if (typeof notice !== 'string' || notice !== `${surface}@${mon.version}`) return;
-    if (optOut === true) return;
+    if (!mon.version || notice !== `${surface}@${mon.version}`) return;
     if (!isAnonymousUserId(userId) && await _objections().isObjecting(userId)) return;
-    recordChatTurn({ orgKey: key, surface, outcome, categories, providerConfig, allowlistedHosts, signals: mon.signals });
+    recordChatTurn({ orgKey, surface, outcome, categories, providerConfig, allowlistedHosts, signals: mon.signals });
 }
 
 /**

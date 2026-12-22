@@ -122,6 +122,20 @@ async function renderLoaded() {
 }
 
 describe('OrgShieldEditor save payload', () => {
+    it('explains who can restore a disabled policy, and does not save until confirmed', async () => {
+        const user = userEvent.setup();
+        await renderLoaded();
+        await user.click(screen.getByRole('switch', { name: 'admin.shield_enable' }));
+        await user.click(saveButton());
+        expect(await screen.findByText(/A server administrator can turn it back on/)).toBeVisible();
+        await user.click(screen.getByRole('button', { name: /cancel/i }));
+        expect(putBodies).toHaveLength(0);
+        await user.click(saveButton());
+        await user.click(await screen.findByRole('button', { name: 'Turn off and save' }));
+        await waitFor(() => expect(putBodies).toHaveLength(1));
+        expect(putBodies[0].enabled).toBe(false);
+    });
+
     it('carries every stored field the page does not render', async () => {
         const user = userEvent.setup();
         await renderLoaded();

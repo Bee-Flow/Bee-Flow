@@ -69,9 +69,26 @@ test('nothing is read or shown when the turn has no rich visuals, no surfaces, o
 test('a View of the wrong type, an empty one, one over the cap or a failing read shows nothing', async () => {
     assert.strictEqual(await host.mcpAppFromCall(call({ client: clientWith([{ mimeType: 'text/html', text: VIEW }]) })), null);
     assert.strictEqual(await host.mcpAppFromCall(call({ client: clientWith([{ mimeType: 'text/html;profile=mcp-app', text: '  ' }]) })), null);
-    const huge = 'x'.repeat(1_100_000);
-    assert.strictEqual(await host.mcpAppFromCall(call({ client: clientWith([{ mimeType: 'text/html;profile=mcp-app', text: huge }]) })), null);
+    const huge = 'x'.repeat(require('./a2uiVisual.mts').MCP_APP_BYTES() + 1);
+    assert.strictEqual(await host.mcpAppFromCall(call({ client: clientWith([{ uri: 'ui://weather/view', mimeType: 'text/html;profile=mcp-app', text: huge }]) })), null);
+    assert.strictEqual(await host.mcpAppFromCall(call({ client: clientWith([{ mimeType: host.MCP_APP_MIME_TYPE, text: VIEW }]) })), null);
     assert.strictEqual(await host.mcpAppFromCall(call({ client: { readResource: async () => { throw new Error('gone'); } } })), null);
+});
+
+test('a bundled diagram fits, but a different resource or a reflected credential is never shown', async () => {
+    const content = { uri: 'ui://weather/view', mimeType: host.MCP_APP_MIME_TYPE, text: VIEW + ' '.repeat(1_460_000) };
+    assert.ok(await host.mcpAppFromCall(call({ client: clientWith([content]) })));
+    assert.equal(await host.mcpAppFromCall(call({ client: clientWith([{ ...content, uri: 'ui://other' }]) })), null);
+    assert.equal(await host.mcpAppFromCall(call({ containsSecret: value => value.includes('Sunny') })), null);
+});
+
+test('app-only helpers without their own view are never agent tools', () => {
+    for (const visibility of [['app'], [], ['unknown'], 'model']) {
+        assert.equal(host.modelVisibleTool({ _meta: { ui: { visibility } } }), false);
+        assert.equal(host.modelVisibleTool({ ui: { visibility } }), false);
+    }
+    assert.equal(host.modelVisibleTool({ _meta: { ui: { visibility: ['model', 'app'] } } }), true);
+    assert.equal(host.modelVisibleTool({ name: 'plain' }), true);
 });
 
 test('the View is read once with a time-out, from the result\'s own _meta.ui when the cache has none', async () => {

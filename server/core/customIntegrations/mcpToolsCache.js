@@ -51,15 +51,17 @@ function dedupeToolName(name, taken) {
  * discoverTools() output. Entries follow the OpenAI tool shape with the
  * prefixed safe name; `_cint.rawName` preserves the exact remote tool name
  * for dispatch. Tools without a usable name are dropped.
- * @param {Array<{ name?: string, description?: string, inputSchema?: object }> | null | undefined} tools
+ * @param {Array<{ name?: string, description?: string, inputSchema?: object, _meta?: unknown }> | null | undefined} tools
  * @param {string} slug
  */
 function buildMcpToolsCache(tools, slug) {
+    const { toolUiOf, modelVisibleTool } = require('../conversation/mcpAppHost.mts');
     const taken = new Set();
     return (Array.isArray(tools) ? tools : [])
-        .filter(t => t && typeof t === 'object' && typeof t.name === 'string' && t.name)
+        .filter(t => t && typeof t.name === 'string' && t.name && modelVisibleTool(t))
         .map(t => {
             const name = dedupeToolName(safeToolName(t.name), taken);
+            const ui = toolUiOf(t);
             return {
                 type: 'function',
                 function: {
@@ -69,7 +71,7 @@ function buildMcpToolsCache(tools, slug) {
                         ? t.inputSchema
                         : { type: 'object', properties: {}, additionalProperties: false },
                 },
-                _cint: { rawName: t.name },
+                _cint: { rawName: t.name, ...(ui && { ui }) },
             };
         });
 }

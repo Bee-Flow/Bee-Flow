@@ -83,10 +83,10 @@ Information handling:
 
 AI tools:
 
-- Use the AI assistants and automations that {org} provides in Bee Flow. They run in our own environment, with the Privacy Shield (DLP and PII guardrails) active.
+- Use the AI assistants and automations that {org} provides in Bee Flow. Check which information you may share with the selected model before sending it.
 - Do not enter confidential or personal data into external AI tools that {org} has not approved.
 - Review AI output before you act on it or share it. You stay responsible for the result — the model does not.
-- Do not try to bypass the Privacy Shield, redaction rules, or any other guardrail.
+- Do not try to bypass data loss prevention, redaction rules, or any other guardrail.
 
 Never allowed:
 
@@ -432,7 +432,7 @@ Environments and test data:
 Security in design:
 
 - Features that process personal data or change authentication or authorisation start with a short design review. High-risk processing triggers the DPIA check in the Compliance Hub.
-- Changes to the encryption envelope, the Privacy Shield, or the access registry always require review by [senior engineer or ISMS lead] — no exceptions for small fixes.
+- Changes to the encryption envelope, sensitive data checks, or the access registry always require review by [senior engineer or ISMS lead] — no exceptions for small fixes.
 
 Releases:
 
@@ -583,7 +583,7 @@ What we log:
 
 - Authentication events: successful and failed sign-ins, MFA changes, password resets.
 - Admin and privileged actions, and every permission or role change — the access registry records each grant and revocation.
-- Security control events: Privacy Shield and DLP hits, blocked guardrail attempts, and failed authorisation attempts.
+- Security control events: sensitive data detections, blocked guardrail attempts, and failed authorisation attempts.
 - Compliance-relevant lifecycle events: DSR handling, data exports, deletions, and incident register actions.
 - System health: errors, availability, and resource limits.
 - We do not log message content, prompts, or secrets. Logging is minimised to its purpose, in line with the monitoring notice in the Acceptable Use Policy.

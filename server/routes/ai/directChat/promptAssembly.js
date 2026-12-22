@@ -10,6 +10,7 @@
  */
 
 const configStore = require('../../../stores/configStore');
+const { emitMemoryUsed } = require('../../../core/memory/memoryUsed');
 const { protectMemoryContext } = require('../../../usecases/ai/directChat/memoryProtection');
 const { buildToolHint } = require('../../../core/integrations/integrationTools');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
@@ -141,7 +142,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     // With disclosure on, buildToolHint only describes the eager/loaded tools
     // still in directChatTools; toolCatalogText advertises the rest.
     const toolHint = (await buildToolHint(directChatTools, userId)) + toolCatalogText;
-    const kbPassagesText = makeKbPassagesText({ userOrgForTiers, userId });
+    const kbPassagesText = makeKbPassagesText({ userOrgForTiers, userId, req });
 
     // KB query log: both searches register on `queryLogs`; the stream route finishes them with the answer.
     const queryLogs = {};
@@ -169,7 +170,16 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
         // chat has no conversation id yet: the block carries labels now and is
         // swapped for reversible tokens once the id exists (applyMemorySwap).
         try {
-            const prot = await protectMemoryContext({ memoryContext: descriptionContext + memory.memoryContext, userId, conversationId });
+            const prot = await protectMemoryContext({
+                memoryContext: descriptionContext + memory.memoryContext, userId, conversationId,
+                resolveShield: async () => {
+                    const { resolveTurnShield } = require('./inputShield');
+                    const resolved = await resolveTurnShield(req, { userOrgId: userOrgForTiers || null, userId });
+                    return resolved.orgShield;
+                },
+            });
+            if (!prot.memoryContext) memory.memoryUsed = [];
+            if (memory.memoryUsed.length) emitMemoryUsed(send, memory.memoryUsed);
             return { memory, ...prot };
         } finally {
             if (memory.recalled) emitPhaseEnd(send, 'memory_lookup', Date.now() - t0);

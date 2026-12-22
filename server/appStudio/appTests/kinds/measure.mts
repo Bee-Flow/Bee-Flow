@@ -19,6 +19,7 @@
  *   failed / passed the expectations against the answer
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
@@ -172,6 +173,6 @@ export const measureTestKind: TestKind = {
         return ['rows', 'hidden'].filter((k) => e[k] !== undefined).map((k) => ({ path: `answer.${k}`, op: 'eq', value: e[k] }));
     },
     // What the answer is computed from: a changed persona, rows or question can make a failing expectation pass.
-    changedParts: (_def, _target, saved, next) => ['as', 'given', 'query'].filter((k) => JSON.stringify(saved[k] ?? null) !== JSON.stringify(next[k] ?? null)),
+    changedParts: (_def, _target, saved, next) => ['as', 'given', 'query'].filter((k) => !isDeepStrictEqual(saved[k] ?? null, next[k] ?? null)),
     run,
 };

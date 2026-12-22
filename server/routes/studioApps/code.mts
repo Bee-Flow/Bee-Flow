@@ -50,9 +50,10 @@
 
 import { createRequire } from 'node:module';
 import type { Request, Response } from 'express';
-import { buildAppCode, expectedBuildId, pinOf as buildPin, trialTypecheck } from '../../appStudio/code/buildWorker.mts';
+import { buildAppCode, buildMatches, expectedBuildId, pinOf as buildPin, trialTypecheck } from '../../appStudio/code/buildWorker.mts';
 import { isHashRef, schemaHash } from '../../appStudio/code/codeComponents.mts';
 import { buildReport, writeCodeFile } from '../../appStudio/code/codeTree.mts';
+import { ISOLATION_CODE, ISOLATION_MESSAGE } from '../../appStudio/code/compilerProcess.mts';
 import { createVisualComponent } from '../../appStudio/code/visualProject.mts';
 import { codeBuildBudget } from '../../appStudio/code/buildBudget.mts';
 import { CODE_ERROR_KINDS, codeErrorCounter, reporterKey } from '../../appStudio/code/errorCounter.mts';
@@ -146,16 +147,15 @@ async function dataModelOf(app: StudioApp): Promise<unknown> {
     return (await dataStore.getDataModel(app.id, app.userId))?.model ?? null;
 }
 
-/**
- * Whether `build` was made for another data model or other component schemas than the app has
- * now, and the stored build of its tree that matches them (with the pin a draft takes), if any.
- */
+/** Return a replacement build and pin if this project no longer matches the app. */
 async function freshness(app: StudioApp, build: BuildRow): Promise<{ stale: boolean; current: Obj | null }> {
     const def = app.definition || {};
     // The libraries are the ones the build was made with: moving a pin is the editor's own act and makes no build stale.
-    const expected = expectedBuildId({ ...def, code: { tree: build.treeHash, libraries: build.libraries } }, await dataModelOf(app));
-    if (expected === null || expected === build.buildId) return { stale: false, current: null };
-    const now = await store().getBuild(app.id, expected);
+    const pinned = { ...def, code: { tree: build.treeHash, libraries: build.libraries } };
+    const dataModel = await dataModelOf(app);
+    if (await buildMatches({ appId: app.id, store: store(), def: pinned, dataModel }, build)) return { stale: false, current: null };
+    const expected = expectedBuildId(pinned, dataModel);
+    const now = expected && await store().getBuild(app.id, expected);
     if (!now) return { stale: true, current: null };
     const pin: Obj = { tree: now.treeHash, build: now.buildId, schema: schemaHash(def.codeComponents), ...(Object.keys(now.libraries).length ? { libraries: now.libraries } : {}) };
     if (now.status === 'ok' && now.artifacts.bundle) pin.bundle = now.artifacts.bundle;
@@ -301,11 +301,7 @@ async function deleteFile(req: Request, res: Response): Promise<void> {
     res.json({ path, deleted: true });
 }
 
-/**
- * A build of the working tree against the stored draft: stored, not pinned. The editor puts the
- * returned pin in its draft and saves it as any other change; the save keeps a pin that names a
- * stored build of the current schema and data model (definitionBuild.mts).
- */
+/** Store the build. Its pin is applied with the editor's next normal definition save. */
 async function buildTree(req: Request, res: Response): Promise<void> {
     const app = await editableApp(req);
     const dataModel = await dataModelOf(app);
@@ -314,7 +310,12 @@ async function buildTree(req: Request, res: Response): Promise<void> {
         const out = await createVisualComponent({ appId: app.id, orgId: app.organizationId ?? null, def: app.definition ?? {},
             dataModel, userId: userIdOf(req), store: store() }, create.name, create.label);
         res.set('Cache-Control', 'no-store');
-        if (!out.ok) throw new HttpError(409, 'component_creation_failed', out.error);
+        if (!out.ok) {
+            if ('build' in out && out.build?.diagnostics.some(d => d.code === ISOLATION_CODE)) {
+                throw new HttpError(503, 'studio_compiler_isolation', ISOLATION_MESSAGE);
+            }
+            throw new HttpError(409, 'component_creation_failed', out.error);
+        }
         await auditCodeFile({ app, actorId: userIdOf(req), path: out.path, change: 'written', fileVersion: 1, origin: 'person' });
         res.json({ ...out.build, name: out.name, declaration: out.declaration, pin: out.pin });
         return;

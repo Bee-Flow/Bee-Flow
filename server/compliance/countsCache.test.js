@@ -50,3 +50,30 @@ test('no compliance module reaches up into the counts ROUTE for invalidation', (
     }
     assert.deepStrictEqual(offenders, [], 'these must use ./countsCache instead');
 });
+
+test('concurrent reads join, with no stale write after invalidation', async () => {
+    cache.clear();
+    let reads = 0;
+    /** @type {(value: {body: {a: number}, partial: boolean}) => void} */
+    let finish = () => { throw new Error('test not started'); };
+    const pending = new Promise(resolve => { finish = resolve; });
+    const load = () => cache.load('a', 'user', false, () => { reads++; return pending; });
+    const first = load();
+    const second = load();
+    await Promise.resolve();
+    assert.equal(reads, 1);
+    cache.invalidate('a');
+    const fresh = () => cache.load('a', 'user', false, async () => ({ body: { a: 2 }, partial: false }));
+    assert.deepEqual(await fresh(), { a: 2 });
+    finish({ body: { a: 1 }, partial: false });
+    assert.deepEqual(await first, await second);
+    assert.deepEqual(await load(), { a: 2 });
+    assert.equal(reads, 1);
+});
+
+test('a rejected or partial view can be retried immediately', async () => {
+    cache.clear();
+    await assert.rejects(cache.load('a', 'user', true, async () => { throw new Error('test'); }));
+    await cache.load('a', 'user', true, async () => ({ body: {}, partial: true }));
+    assert.deepEqual(await cache.load('a', 'user', true, async () => ({ body: { a: 2 }, partial: false })), { a: 2 });
+});

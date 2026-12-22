@@ -13,11 +13,12 @@ const { createSessionSealer, sealSessionStore, unsealedStoreView, isSealed, SEAL
 const MASTER = 'a-master-key-of-at-least-thirty-two-characters';
 const sealer = createSessionSealer(MASTER);
 
-test('the four sensitive fields seal on the way in and open on the way out; the rest is untouched', () => {
+test('all sensitive fields seal on the way in and open on the way out, leaving the rest untouched', () => {
     const session = {
         cookie: { maxAge: 1 }, user: { id: 'u1' }, isAuthenticated: true,
         encryptionKey: 'dek-base64', accessToken: 'at', refreshToken: 'rt',
         mfaPending: { userId: 'u1', derived: { encryptionKey: 'k' } },
+        mcpSignIn: { challenge: { verifier: 'demo' } },
     };
     const sealed = sealer.sealFields('sid-1', session);
     for (const f of SEALED_FIELDS) assert.ok(isSealed(sealed[f]), f);
@@ -33,6 +34,14 @@ test('a sealed value from one session does not open under another session id', (
     const sealed = sealer.sealFields('sid-1', { encryptionKey: 'dek' });
     const opened = sealer.unsealFields('sid-2', sealed);
     assert.equal(opened.encryptionKey, undefined, 'the field is absent, not wrong');
+});
+
+test('a pending MCP login is sealed as a whole and bound to this session', () => {
+    const flow = { verifier: 'private-challenge', account: { token: 'private-value' } };
+    const stored = sealer.sealFields('one', { mcpSignIn: flow });
+    assert.ok(!JSON.stringify(stored).includes('private-'));
+    assert.equal(sealer.unsealFields('two', stored).mcpSignIn, undefined);
+    assert.deepEqual(sealer.unsealFields('one', stored).mcpSignIn, flow);
 });
 
 test('a row written before the seal existed is read as it is', () => {

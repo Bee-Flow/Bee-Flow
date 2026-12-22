@@ -47,8 +47,8 @@ function entitlements(can: boolean): EntitlementsValue {
         inCeiling: () => true, lockReason: () => null, hasTier: () => true, reload: () => {},
     };
 }
-interface MountOptions { agent?: Record<string, unknown>; readOnly?: boolean; initialRefinement?: string }
-function mount({ agent = AGENT, readOnly = false, initialRefinement }: MountOptions = {}, can = false) {
+interface MountOptions { permissions?: string[]; agent?: Record<string, unknown>; readOnly?: boolean; initialRefinement?: string }
+function mount({ permissions, agent = AGENT, readOnly = false, initialRefinement }: MountOptions = {}, can = false) {
     const onBack = vi.fn();
     const onPublished = vi.fn();
     const onDirtyChange = vi.fn();
@@ -57,7 +57,7 @@ function mount({ agent = AGENT, readOnly = false, initialRefinement }: MountOpti
     render(withQueryClient(
         <EntitlementsContext.Provider value={entitlements(can)}>
             <BuilderSplit agent={agent} plan={null} history={[]} tier="fast" locale="en" onBack={onBack} onPublished={onPublished}
-                onDirtyChange={onDirtyChange} rightHeaderExtras={null} user={null} readOnly={readOnly} onNavigate={null} {...widened} />
+                onDirtyChange={onDirtyChange} rightHeaderExtras={null} user={permissions ? { permissions } : null} readOnly={readOnly} onNavigate={null} {...widened} />
         </EntitlementsContext.Provider>,
     ));
     return { onBack, onPublished, onDirtyChange };
@@ -116,9 +116,11 @@ describe('BuilderSplit — saving', () => {
         await user.clear(input);
         await user.type(input, 'Renamed');
         await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true));
-        await waitFor(() => expect(calls('PUT', '/agents/agent-1').length).toBeGreaterThanOrEqual(1), { timeout: 4000 });
-        const last = calls('PUT', '/agents/agent-1').at(-1);
-        expect(bodyOf(last)).toMatchObject({ name: 'Renamed', systemPrompt: 'Do the thing.' });
+        // Clearing the field can itself trigger an autosave before typing ends.
+        await waitFor(() => {
+            const last = calls('PUT', '/agents/agent-1').at(-1);
+            expect(bodyOf(last)).toMatchObject({ name: 'Renamed', systemPrompt: 'Do the thing.' });
+        }, { timeout: 4000 });
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false), { timeout: 4000 });
     });
 
@@ -138,7 +140,7 @@ describe('BuilderSplit — Advanced settings drawer', () => {
 
     it('lists Behavior and Embed & bubble, plus Version History and Compliance for a saved agent only', async () => {
         const user = userEvent.setup();
-        mount();
+        mount({ permissions: ['admin_compliance'] }, true);
         const drawer = await openDrawer(user);
         for (const title of ['Behavior', 'Embed & bubble', 'Version History', 'Compliance']) {
             expect(within(drawer).getByText(title)).toBeInTheDocument();
@@ -147,9 +149,21 @@ describe('BuilderSplit — Advanced settings drawer', () => {
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Advanced settings' })).toBeNull());
     });
 
+    it.each([
+        { permissions: ['admin_compliance'], enabled: false },
+        { permissions: ['manage_agents'], enabled: true },
+    ])('omits the assessment without both access checks ($permissions, product $enabled)', async ({ permissions, enabled }) => {
+        const user = userEvent.setup();
+        mount({ permissions }, enabled);
+        const drawer = await openDrawer(user);
+        expect(within(drawer).getByText('Version History')).toBeInTheDocument();
+        expect(within(drawer).queryByText('Compliance')).toBeNull();
+        expect(calls('GET', '/api/compliance/')).toHaveLength(0);
+    });
+
     it('a draft has no version history or compliance section', async () => {
         const user = userEvent.setup();
-        mount({ agent: DRAFT });
+        mount({ agent: DRAFT, permissions: ['admin_compliance'] }, true);
         const drawer = await openDrawer(user);
         expect(within(drawer).getByText('Behavior')).toBeInTheDocument();
         expect(within(drawer).queryByText('Version History')).toBeNull();

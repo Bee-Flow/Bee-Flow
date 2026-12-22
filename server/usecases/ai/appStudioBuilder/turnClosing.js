@@ -46,6 +46,8 @@ const { allowsBuild } = require('./workMode.mts');
  *   proposedPlan: { planId?: string, plan?: unknown }|null,
  *   reviewQuestions: Array<{ id: string, prompt: string, options: string[], header?: string }>|null,
  *   heldChange: import('./heldChanges.mts').HeldChange|null,
+ *   contextWindow?: import('./turnRecord.mts').TurnMeasurements['contextWindow'],
+ *   modelUsage?: import('./studioUsage.mts').ModelUsage,
  *   canCorrect?: true,
  *   testRun?: import('./testReport.mts').TurnTestRun|null,
  *   lastPhaseIndex: number|null,

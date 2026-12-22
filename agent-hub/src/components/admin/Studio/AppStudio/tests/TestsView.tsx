@@ -6,7 +6,7 @@
  * triggers say about each other shows above the tests. The apis are injectable (tests).
  */
 import TableChecks from './TableChecks';
-import { FlaskConical, Loader2, Play, Plus } from 'lucide-react';
+import { FlaskConical, Plus, RefreshCw, SearchX } from 'lucide-react';
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
@@ -21,10 +21,12 @@ import type { RunsApi } from '../runs/runsApi';
 import TestDetail, { NEW_TEST } from './TestDetail';
 import { whatCanBeTested } from './ComponentTestDrawer';
 import type { RowsApi } from './RowPicker';
-import type { TestOutcome, TestsApi, TestsList, TestSummary } from './testsApi';
-import { testsApi, useAppTests, useRunTests } from './testsApi';
-import { currentOutcomes, indexOutcomes, metaLine, outcomeLines, pillOf, runAllSentence, runOwnerOnly, shownStatus, statusWord } from './testsModel';
+import type { TestOutcome, TestRunRequest, TestsApi, TestsList, TestsRun, TestSummary } from './testsApi';
+import { runBody, testsApi, useAppTests, useRefreshTests, useRunTests } from './testsApi';
+import { currentOutcomes, indexOutcomes, metaLine, outcomeLines, pillOf, runAllSentence, shownStatus, statusWord, storedIssue } from './testsModel';
 import { actionsOfList, testAbout, testErrorText } from './actionWords';
+import AskAiButton from '../inspector/AskAiButton';
+import { useEditorChrome } from '../editor/EditorChromeContext';
 import { useMayDo } from '../collab/buildRights';
 import { useOptionalAppEditor } from '../state/AppEditorContext';
 import { visualComponentName, visualKind } from '../editor/visualIdentity';
@@ -32,7 +34,10 @@ import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import TestDataTab from './TestDataTab';
 import type { TestDataApi } from './testDataApi';
 import type { TriggerFinding } from './testsApi';
-import OwnerPart from '../collab/OwnerPart';
+import { IconButton } from '@/ui/IconButton';
+import { TestsHeader } from './TestsHeader';
+import { TestFilters, RoundNotice } from './TestFilters';
+import { allTests, kindWord, roundIsCurrent, selectForView } from './testSelection';
 
 export interface TestsViewProps {
     appId: string;
@@ -53,22 +58,28 @@ type Pane = 'tests' | 'data';
 export default function TestsView(props: TestsViewProps) {
     const { t } = useTranslation();
     const [pane, setPane] = useState<Pane>('tests');
+    const refresh = useRefreshTests(props.appId);
     const items = [
         { id: 'tests' as const, label: t('studio_tests.tab_tests', 'Tests') },
         { id: 'data' as const, label: t('studio_tests.tab_data', 'Test data') },
     ];
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-editor-view="tests">
-            <Tabs items={items} value={pane} onChange={setPane} label={t('studio_tests.tabs', 'Tests and test data')} idPrefix="tests-pane" className="px-2 pt-2" />
+            <div className="flex items-center gap-2 px-2 pt-2">
+                <Tabs items={items} value={pane} onChange={setPane} label={t('studio_tests.tabs', 'Tests and test data')} idPrefix="tests-pane" className="min-w-0 flex-1" />
+                {pane === 'tests' ? <IconButton icon={RefreshCw} label={t('studio_tests.refresh', 'Refresh tests and results')} onClick={() => void refresh()} disabled={props.disabled} /> : null}
+            </div>
             <div id={tabPanelId('tests-pane', pane)} role="tabpanel" aria-labelledby={tabId('tests-pane', pane)} className="flex min-h-0 flex-1 flex-col">
-                {pane === 'tests' ? <TestsPane {...props} /> : <TestDataTab appId={props.appId} disabled={props.disabled} api={props.testData} />}
+                {pane === 'tests' ? <TestsPane key={props.appId} {...props} /> : <TestDataTab appId={props.appId} disabled={props.disabled} api={props.testData} />}
             </div>
         </div>
     );
 }
 
 /** Opening a test's run: the run log is the owner's (collab/buildRights.ts), so a builder gets none. */
-function useOpenRun(open: (runId: string) => void): ((runId: string) => void) | undefined {
+type OpenLog = (runId: string, outcome?: TestOutcome) => void;
+type OpenedLog = { runId: string; testId: string | null; outcome?: TestOutcome };
+function useOpenRun(open: OpenLog): OpenLog | undefined {
     return useMayDo('run_log') ? open : undefined;
 }
 
@@ -79,37 +90,52 @@ function TestsBody({ q, tests, words, outcomes, openTest, canAdd, disabled, onOp
 }) {
     const { t } = useTranslation();
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="p-2">
             {q.isLoading ? <p className="p-2 text-sm text-[var(--ui-text-muted)]">{t('studio_tests.loading', 'Loading…')}</p> : null}
             {q.isError ? <p className="p-2 text-sm text-[var(--ui-danger)]" role="alert">{t('studio_tests.load_failed', 'The tests could not be loaded.')}</p> : null}
             <TriggerFindings data={q.data} />
             <TableChecks lines={q.data?.checks} />
-            {q.isSuccess && !tests.length ? <TestsEmpty canAdd={canAdd} disabled={disabled} onNew={onNew} /> : null}
+            {q.isSuccess && !q.data.tests.length ? <TestsEmpty canAdd={canAdd} disabled={disabled} onNew={onNew} /> : null}
+            {q.data?.tests.length && !tests.length ? (
+                <EmptyState icon={SearchX} title={t('studio_tests.no_matches', 'No matching tests')} message={t('studio_tests.no_matches_hint', 'Change the filters or clear your search to see more tests.')} />
+            ) : null}
             {tests.length ? <TestsList tests={tests} words={words} outcomes={outcomes} openTest={openTest} onOpen={onOpen} /> : null}
         </div>
     );
 }
 
+function useRounds(api: TestsApi, appId: string, data?: TestsList) {
+    const { t } = useTranslation();
+    const run = useRunTests(api, appId);
+    const [cache, setOutcomes] = useState<Record<string, TestOutcome>>({});
+    const [last, setLast] = useState<TestsRun | null>(null);
+    const notice = last && roundIsCurrent(last, data?.tests ?? [], data?.releaseId) ? last : null;
+    const runTests = (request?: TestRunRequest, selection = false) => {
+        setLast(null);
+        const guarded = data?.releaseId ? runBody(request, data) : request;
+        run.mutate(guarded, {
+            onSuccess: out => {
+                setOutcomes(prev => ({ ...prev, ...indexOutcomes(out.tests, out.releaseId, out.roundId) }));
+                if (!request && out.ok && out.verdict === 'passed' && out.summary.total) toast.success(runAllSentence(out.summary, t));
+                else if (selection || !Array.isArray(request)) setLast(out);
+            },
+            onError: e => toast.error(testErrorText(e, t, t('studio_tests.run_failed', 'The tests could not be run.'))),
+        });
+    };
+    return { run, outcomes: currentOutcomes(data, cache), runTests, notice, dismiss: () => setLast(null) };
+}
+
 function TestsPane({ appId, actionIds, disabled = false, api = testsApi, runs = runsApi, rows }: TestsViewProps) {
     const { t } = useTranslation();
-    const q = useAppTests(api, appId);
-    const run = useRunTests(api, appId);
+    const q = useAppTests(api, appId, true);
+    const [filters, setFilters] = useState(allTests);
+    const { run, outcomes, runTests, notice, dismiss } = useRounds(api, appId, q.data);
     const [openTest, setOpenTest] = useState<string | null>(null);
     // The run that is open, and the test it was opened from: its failed checks show above the run.
-    const [openRun, setOpenRun] = useState<{ runId: string; testId: string | null } | null>(null);
-    const [cache, setOutcomes] = useState<Record<string, TestOutcome>>({});
-    const outcomes = currentOutcomes(q.data, cache);
-    const runTests = (only?: string[]) => run.mutate(only, {
-        onSuccess: (out) => {
-            setOutcomes((prev) => ({ ...prev, ...indexOutcomes(out.tests, out.releaseId) }));
-            // Run all says how it ended; the list shows when each test last ran.
-            if (!only) (out.summary.passed === out.summary.total ? toast.success : toast.error)(runAllSentence(out.summary, t));
-        },
-        onError: (e) => toast.error(testErrorText(e, t, t('studio_tests.run_failed', 'The tests could not be run.'))),
-    });
+    const [openRun, setOpenRun] = useState<OpenedLog | null>(null);
     const definition = useOptionalAppEditor()?.definition;
     const { actions, words } = actionsOfList(q.data, t);
-    const onOpenRun = useOpenRun((runId) => { setOpenRun({ runId, testId: openTest === NEW_TEST ? null : openTest }); setOpenTest(null); });
+    const onOpenRun = useOpenRun((runId, outcome) => { setOpenRun({ runId, outcome, testId: openTest === NEW_TEST ? null : openTest }); setOpenTest(null); });
     const tests = q.data?.tests ?? [];
     const { components: targets, screens, personas, data, kinds, canAdd } = whatCanBeTested(q.data, actionIds);
     const components = targets.map(c => {
@@ -119,18 +145,24 @@ function TestsPane({ appId, actionIds, disabled = false, api = testsApi, runs = 
         return { ...c, label };
     });
 
+    const selection = selectForView(tests, filters, outcomes, words, t);
     if (openRun) return <OpenRun appId={appId} runs={runs} openRun={openRun} tests={tests} outcomes={outcomes} words={words} onBack={() => setOpenRun(null)} />;
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto">
             {tests.length ? (
-                <TestsHeader data={q.data} outcomes={outcomes} running={run.isPending} disabled={disabled} canAdd={canAdd} onRunAll={() => runTests()} onNew={() => setOpenTest(NEW_TEST)} />
+                <>
+                    <TestsHeader data={q.data} outcomes={outcomes} running={run.isPending} disabled={disabled} canAdd={canAdd}
+                        onRunAll={() => runTests()} onQuick={() => runTests({ tier: 'fast' })} onNew={() => setOpenTest(NEW_TEST)} />
+                    <TestFilters selection={selection} filters={filters} onChange={setFilters} disabled={disabled || run.isPending} onRun={request => runTests(request, true)} />
+                    {notice ? <RoundNotice round={notice} onDismiss={dismiss} onIssues={() => setFilters({ ...allTests, group: 'issues' })} /> : null}
+                </>
             ) : null}
             <TestsBody
-                q={q} tests={tests} words={words} outcomes={outcomes} openTest={openTest} canAdd={canAdd} disabled={disabled}
+                q={q} tests={selection.visible} words={words} outcomes={outcomes} openTest={openTest} canAdd={canAdd} disabled={disabled}
                 onOpen={setOpenTest} onNew={() => setOpenTest(NEW_TEST)}
             />
             <TestDetail
-                api={api} appId={appId} testId={openTest} actionIds={actionIds} actions={actions} words={words} rows={rows} components={components} screens={screens} personas={personas} data={data} kinds={kinds}
+                api={api} appId={appId} testId={openTest} actionIds={actionIds} actions={actions} words={words} rows={rows} components={components} screens={screens} personas={personas} data={data} kinds={kinds} scenarios={q.data?.scenarios}
                 outcome={openTest ? outcomes[openTest] ?? null : null} running={run.isPending} disabled={disabled}
                 onRun={(id) => runTests([id])} onClose={() => setOpenTest(null)}
                 onOpenRun={onOpenRun} onCreated={setOpenTest}
@@ -141,14 +173,14 @@ function TestsPane({ appId, actionIds, disabled = false, api = testsApi, runs = 
 
 /** A run a test opened, in the view itself, with the test's failed checks above it. */
 function OpenRun({ appId, runs, openRun, tests, outcomes, words, onBack }: {
-    appId: string; runs: RunsApi; openRun: { runId: string; testId: string | null }; tests: TestSummary[];
+    appId: string; runs: RunsApi; openRun: OpenedLog; tests: TestSummary[];
     outcomes: Record<string, TestOutcome>; words: ReturnType<typeof actionsOfList>['words']; onBack: () => void;
 }) {
     const { t } = useTranslation();
     const from = tests.find((x) => x.id === openRun.testId) ?? null;
     return (
         <div className="min-h-0 flex-1 overflow-y-auto">
-            {from ? <RunOfTest test={from} outcome={outcomes[from.id] ?? null} /> : null}
+            {from ? <RunOfTest test={from} outcome={openRun.outcome ?? outcomes[from.id] ?? null} /> : null}
             <RunDetail api={runs} appId={appId} runId={openRun.runId} onBack={onBack} backLabel={t('studio_tests.back_to_tests', 'Back to the tests')} actionWords={words} />
         </div>
     );
@@ -192,82 +224,28 @@ function RunOfTest({ test, outcome }: { test: TestSummary; outcome: TestOutcome 
     );
 }
 
-/** How many sources, recipes and measures have a confirmed test: one line each, for those the app has. */
-function DataCoverage({ coverage }: { coverage: NonNullable<TestsList['coverage']['data']> | undefined }) {
-    const { t } = useTranslation();
-    if (!coverage) return null;
-    const lines = [
-        { id: 'sources', count: coverage.sources, text: (c: { covered: number; total: number }) => t('studio_tests.coverage_sources', '{covered} of {total} sources covered by a confirmed test', c) },
-        { id: 'recipes', count: coverage.recipes, text: (c: { covered: number; total: number }) => t('studio_tests.coverage_recipes', '{covered} of {total} recipes covered by a confirmed test', c) },
-        { id: 'measures', count: coverage.measures, text: (c: { covered: number; total: number }) => t('studio_tests.coverage_measures', '{covered} of {total} measures covered by a confirmed test', c) },
-    ].filter((l) => l.count.total > 0);
-    return <>{lines.map((l) => <span key={l.id} className="text-xs text-[var(--text-tertiary)]" data-testid={`tests-coverage-${l.id}`}>{l.text(l.count)}</span>)}</>;
-}
-
-function TestsHeader({ data, outcomes, running, disabled, canAdd, onRunAll, onNew }: {
-    data: TestsList | undefined; outcomes: Record<string, TestOutcome>; running: boolean; disabled: boolean; canAdd: boolean; onRunAll: () => void; onNew: () => void;
-}) {
-    const { t } = useTranslation();
-    const mayRun = useMayDo('tests_run');
-    const tests = data?.tests ?? [];
-    const passed = tests.filter((x) => shownStatus(x, outcomes) === 'passed').length;
-    const ran = tests.filter((x) => shownStatus(x, outcomes) !== 'not_run').length;
-    const actions = data?.coverage.actions;
-    return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-default)] px-4 py-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_tests.title', 'Tests')}</h2>
-            {running ? (
-                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]" role="status" data-testid="tests-running">
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    {t('studio_tests.running_all', 'The tests run…')}
-                </span>
-            ) : (
-                <span className="text-xs text-[var(--text-secondary)]" data-testid="tests-summary">
-                    {ran || tests.some(x => x.stale) ? t('studio_tests.summary', '{passed} of {total} pass', { passed, total: tests.length }) : t('studio_tests.summary_none_ran', 'Not run yet')}
-                </span>
-            )}
-            {actions?.total ? (
-                <span className="text-xs text-[var(--text-tertiary)]" data-testid="tests-coverage">
-                    {t('studio_tests.coverage_line', '{covered} of {total} actions covered by a confirmed test', { covered: actions.covered, total: actions.total })}
-                </span>
-            ) : null}
-            <DataCoverage coverage={data?.coverage.data} />
-            <div className="ml-auto flex items-center gap-2">
-                <Button size="sm" icon={Plus} onClick={onNew} disabled={disabled || !canAdd}>{t('studio_tests.add', 'New test')}</Button>
-                {mayRun
-                    ? <Button size="sm" variant="primary" icon={Play} onClick={onRunAll} busy={running} disabled={disabled}>{t('studio_tests.run_all', 'Run all')}</Button>
-                    : <OwnerPart text={runOwnerOnly(t)} />}
-            </div>
-        </div>
-    );
-}
-
 function TestsEmpty({ canAdd, disabled, onNew }: { canAdd: boolean; disabled: boolean; onNew: () => void }) {
     const { t } = useTranslation();
-    if (!canAdd) {
-        return <EmptyState icon={FlaskConical} title={t('studio_tests.empty_title', 'No tests yet')} message={t('studio_tests.no_actions', 'This app has no actions yet. Add an action first; a test runs one.')} />;
-    }
+    const chrome = useEditorChrome();
+    const ask = chrome?.hasAssistant === false ? undefined : chrome?.askAi;
+    const draft = () => ask?.(t('studio_tests.first_draft', 'Suggest a test for the main task in this app and one for when something goes wrong. Use fictional examples. Explain what each test checks and what the app still needs. Wait for my approval before making changes.'));
+    const controls = canAdd || ask ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+            {canAdd && <Button variant="primary" icon={Plus} onClick={onNew} disabled={disabled}>{t('studio_tests.add', 'New test')}</Button>}
+            {ask && <AskAiButton disabled={disabled} onClick={draft}>{t('studio_tests.first_ai', 'Suggest tests')}</AskAiButton>}
+        </div>
+    ) : undefined;
     return (
         <EmptyState
             icon={FlaskConical}
             title={t('studio_tests.empty_title', 'No tests yet')}
-            message={t('studio_tests.empty_desc', 'A test runs an action in a test copy of the app: it starts from your test data, rows are written only in that copy, nothing is sent, and outside services answer with the mock you give. Save one to keep a check you can repeat.')}
-            action={<Button variant="primary" icon={Plus} onClick={onNew} disabled={disabled}>{t('studio_tests.add', 'New test')}</Button>}
+            message={canAdd
+                ? t('studio_tests.first_choices', 'Check a user journey, a calculation or a permission with repeatable examples. Use test data to keep real records unchanged.')
+                : t('studio_tests.first_missing', 'Start by adding something to check, such as a screen, an action or a calculation. You can then save a test and repeat it after each change.')}
+            action={controls}
         />
     );
 }
-
-const KIND_WORD: Record<string, [string, string]> = {
-    action: ['studio_tests.kind_action', 'Action'],
-    trigger: ['studio_tests.kind_trigger', 'Trigger'],
-    public: ['studio_tests.kind_public', 'Public'],
-    access: ['studio_tests.kind_access', 'Access'],
-    component: ['studio_tests.kind_component', 'Code component'],
-    screen: ['studio_tests.kind_screen', 'Screen'],
-    load: ['studio_tests.kind_load', 'Load of a source'],
-    recipe: ['studio_tests.kind_recipe', 'Recipe of a table'],
-    measure: ['studio_tests.kind_measure', 'Measure'],
-};
 
 function TestsList({ tests, words, outcomes, openTest, onOpen }: {
     tests: TestSummary[]; words: Record<string, string>; outcomes: Record<string, TestOutcome>; openTest: string | null; onOpen: (id: string) => void;
@@ -277,23 +255,24 @@ function TestsList({ tests, words, outcomes, openTest, onOpen }: {
         <div role="list" aria-label={t('studio_tests.list_aria', 'Tests of this app')} className="flex flex-col">
             {tests.map((test) => {
                 const status = shownStatus(test, outcomes);
-                const [kindKey, kindEnglish] = KIND_WORD[test.kind] ?? [null, test.kind];
+                const issue = outcomeLines(outcomes[test.id], t)[0] ?? storedIssue(test, t);
                 const visual = test.kind === 'component' && words[`component:${test.target.component}`];
                 return (
                     <div role="listitem" key={test.id} data-testid="test-row" data-status={status}>
                         <ListRow
                             icon={FlaskConical}
-                            title={test.name}
+                            title={test.name} wrapTitle
                             meta={metaLine(test, t, testAbout(test, words, t), locale)}
                             selected={openTest === test.id}
                             onOpen={() => onOpen(test.id)}
                             trailing={(
-                                <>
-                                    <Tag label={visual ? visualKind(t) : kindKey ? t(kindKey, kindEnglish) : kindEnglish} />
+                                <span className="flex flex-col-reverse items-end gap-x-2 gap-y-1 sm:flex-row sm:items-center">
+                                    <Tag label={visual ? visualKind(t) : kindWord(test.kind, t)} />
                                     <StatusPill status={pillOf(status)} label={statusWord(status, t, test.stale)} />
-                                </>
+                                </span>
                             )}
                         />
+                        {issue ? <p className="mb-1 line-clamp-3 break-words pr-3 pl-11 text-xs text-[var(--ui-danger)]" title={issue}>{issue}</p> : null}
                     </div>
                 );
             })}

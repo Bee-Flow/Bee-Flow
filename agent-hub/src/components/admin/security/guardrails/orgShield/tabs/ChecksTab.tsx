@@ -16,8 +16,7 @@ export type CheckStep = 'processing' | 'outbound';
  * ("two tabs, one page"), and the drawing repeated what the numbered strip
  * already says. The strip is now the one picture of the order; each step
  * shows the settings it owns, numbered as on the strip (3, 4), and each
- * card's subtitle says when it runs: step 3 on every message, step 4 only on
- * the way to an AI outside the organisation.
+ * card says when its settings apply.
  *
  * Which kinds a TOOL may carry is not here: it lives in the detection matrix,
  * beside "do we even look for this". Card 4's footer points there.

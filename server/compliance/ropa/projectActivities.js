@@ -101,7 +101,6 @@ async function projectActivities(orgId, deps = defaultDeps()) {
             security_measures: [
                 'Access by project membership (owner, editor, viewer)',
                 'Team chats encrypted with the project key',
-                'Privacy Shield on every AI call made in the project',
             ],
             ai_act: /** @type {Record<string, unknown> | null} */ (null),
             legal_basis: r.lawful_basis || null,

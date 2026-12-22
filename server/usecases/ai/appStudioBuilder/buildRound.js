@@ -11,7 +11,11 @@
  * that lives for one turn (retry counters, the effort, the round totals).
  */
 
-const { trackUsageTotals } = require('../../../core/providers/usageNormalizer');
+const { fitRequest } = require('./contextWindow.mts');
+const { planForModel } = require('./contextPlan.mts');
+const { sayTurnLine } = require('./turnLine.mts');
+const { studioCacheHints } = require('./studioCache.mts');
+const { noteModelUsage, publicRoundUsage } = require('./studioUsage.mts');
 const { isTransientChatError } = require('../builderShared');
 const { isLocalProviderType } = require('../../../core/providers/localModels');
 const { makeDraftThrottle, makeProgressThrottle } = require('../../../core/llm/partialJsonScan');
@@ -31,6 +35,9 @@ const log = require('../../../telemetry/log');
  * @typedef {{ name: string, error: string, alreadyAdded: { added?: Array<{ type?: string, id?: string }> }|null, streak?: number }} RepeatedStop
  * @typedef {{
  *   escalateNextRound: boolean,
+ *   cacheHints?: ReturnType<typeof studioCacheHints>,
+ *   requestAnchor?: number,
+ *   contextWindow?: import('./turnRecord.mts').TurnMeasurements['contextWindow'],
  *   truncationRetries: number,
  *   roundMaxTokens: number,
  *   truncationRaises: number,
@@ -68,7 +75,7 @@ const log = require('../../../telemetry/log');
  *   viewAppImage?: ReturnType<typeof import('./imageCropTool.mts').prepareAppViewTool>['execute'],
  *   imageReviews?: import('../../../core/media/imageReview.mts').ReviewQueue,
  *   workMode?: AssembledTurn['workModeState'],
- *   usageTotals: Parameters<typeof trackUsageTotals>[0],
+ *   usageTotals: {inputTokens: number, outputTokens: number},
  *   proseParts: string[],
  *   compactAnswer?: boolean,
  *   clientAbort: AbortController,
@@ -76,6 +83,9 @@ const log = require('../../../telemetry/log');
  *   beforeCall?: (name: string, args: unknown) => Promise<Record<string, unknown>|null>,
  *   applyCall?: typeof import('../../../appStudio/builderTools').applyToolCall,
  *   dataView?: string|null,
+ *   agentKind?: import('./team/teamPlan.mts').AgentKind,
+ *   contextPlan?: import('./contextPlan.mts').ContextPlan,
+ *   openedTool?: string,
  * }} BuildCtx
  *   `beforeCall` / `applyCall`: set by a team run only (./team/agentGate.mts): its own tools and
  *   refusals before the builder's gates, and the ownership check around the dispatcher.
@@ -109,6 +119,27 @@ function roundCap(ctx, ls) {
  */
 const modelOutput = (ctx) => ctx.compactAnswer ? () => {} : ctx.send;
 
+/** Bound the wire copy, leaving Studio's own transcript intact.
+ * @param {number} iter
+ * @param {BuildCtx} ctx
+ * @param {LoopState} ls
+ */
+async function prepareRequest(iter, ctx, ls) {
+    const { modelId, send, sendError } = ctx;
+    ls.cacheHints ??= studioCacheHints(ctx);
+    ls.requestAnchor ??= ctx.messages.length - 1;
+    ctx.contextPlan ??= await planForModel({ modelId, orgId: ctx.draftWrap.orgId, agentKind: ctx.agentKind });
+    const input = fitRequest({ plan: ctx.contextPlan, messages: ctx.messages, tools: ctx.tools,
+        requested: roundCap(ctx, ls), anchor: ls.requestAnchor, opened: ctx.openedTool });
+    ls.contextWindow = input.info;
+    send('context_window', { ...input.info, iter });
+    if (!input.ok) {
+        sendError('context_full', await sayTurnLine(ctx.locale, { key: 'studio_conversation.context_full' }));
+        return null;
+    }
+    return input;
+}
+
 /**
  * Send the conversation and stream the answer back. Returns the response, or
  * null after a failure was told to the client (the draft is persisted after
@@ -119,7 +150,10 @@ const modelOutput = (ctx) => ctx.compactAnswer ? () => {} : ctx.send;
  * @returns {Promise<RoundResponse|null>}
  */
 async function requestRound(iter, ctx, ls) {
-    const { send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, draftWrap, userId, clientAbort } = ctx;
+    const { send, sendError, adapter, cfg, modelId, tier, profile, userId, clientAbort } = ctx;
+    const input = await prepareRequest(iter, ctx, ls);
+    if (!input) return null;
+    const { messages, tools, maxTokens } = input;
     const turnToolChoice = (iter === 0 && profile.forceFirstToolCall) ? 'required' : 'auto';
     // Before the model reads: what it is about to read and where.
     send('round_start', {
@@ -132,13 +166,13 @@ async function requestRound(iter, ctx, ls) {
     const draftGate = makeDraftThrottle();
     try {
         return await streamWithRetry(adapter, cfg, modelId, messages, {
-            maxTokens: roundCap(ctx, ls),
+            maxTokens,
             temperature: typeof profile.temperature === 'number' ? profile.temperature : 0.2,
             tools,
             toolChoice: turnToolChoice,
             reasoningEffort: ls.turnEffort,
             reasoningSummary: tier.reasoningSummary !== undefined ? tier.reasoningSummary : 'auto',
-            promptCacheKey: draftWrap.builderSessionId || undefined,
+            ...ls.cacheHints,
             userId: String(userId),
         }, {
             send: modelOutput(ctx),
@@ -211,9 +245,14 @@ function recoverWrittenCalls(response, iter, toolNameSet) {
 function accountRound(response, iter, ctx, ls) {
     if (!ctx.compactAnswer && response.content) ctx.proseParts.push(response.content);
     if (response.usage) {
-        trackUsageTotals(ctx.usageTotals, response.usage);
+        const { modelUsage, estimatedCost } = noteModelUsage(ctx.usageTotals, response.usage, ctx.modelId, ctx.cfg.providerType);
         accumulateUsage(ls.roundTotals, response.usage);
-        ctx.send('usage', { .../** @type {Record<string, unknown>} */ (response.usage), iter, effort: ls.turnEffort, totals: { ...ls.roundTotals }, ...ctx.usageTotals });
+        ctx.send('usage', {
+            ...publicRoundUsage(response.usage, ctx.cfg.providerType), iter, effort: ls.turnEffort,
+            totals: { ...ls.roundTotals }, ...ctx.usageTotals, modelUsage,
+            ...(ctx.agentKind && { estimatedCost }),
+        });
+        return modelUsage;
     }
 }
 

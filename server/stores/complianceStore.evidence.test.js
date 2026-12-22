@@ -287,3 +287,18 @@ test('getCheckHistory narrows to one subject slot when a scope is given, and rea
     assert.deepStrictEqual(await statuses(undefined), ['fail', 'pass', 'warn']);
     assert.deepStrictEqual(await statuses({ scopeId: '' }), ['fail', 'pass', 'warn'], 'an empty scope is no filter');
 });
+
+test('report associates each result only with evidence for its own tenant and subject', async () => {
+    const base = { organization_id: 'orgA', check_id: 'project-access' };
+    const hashes = new Map();
+    for (const scope of ['one', 'two', 'no-proof']) {
+        await store.recordCheckResult({ ...base, regulation: 'GDPR', status: 'pass', scope_type: 'per-source', scope_id: scope });
+        if (scope === 'no-proof') continue;
+        const proof = await store.addEvidence({ ...base, subject_type: 'per-source', subject_id: scope, payload: { status: 'pass' } });
+        hashes.set(scope, proof.hash);
+    }
+    await store.addEvidence({ ...base, organization_id: 'orgB', subject_type: 'per-source', subject_id: 'one', payload: { status: 'pass' } });
+    const report = await store.getLatestPerCheck('orgA', { includeEvidence: true });
+    assert.equal(report.length, 3);
+    for (const row of report) assert.equal(row.evidence_hash, hashes.get(row.scope_id) || null);
+});

@@ -21,6 +21,7 @@
 process.env.STUDIO_APP_ENGINE = 'pg';
 
 const { test, before, after } = require('node:test');
+const { historyRows, checkHistory } = require('../../testUtils/studioRoundWrites');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const dns = require('node:dns');
@@ -186,6 +187,7 @@ async function outsideState() {
     const counts = {};
     for (const { name } of tables) counts[name] = (await db().run(`SELECT COUNT(*)::int AS n FROM "${name.replace(/"/g, '""')}"`)).rows[0].n;
     return {
+        history: await historyRows(db()),
         counts,
         appRows: (await dbStore.query(OWNER, appId, 'SELECT id, customer, amount FROM "orders" ORDER BY id')).rows,
         app: (await db().run('SELECT definition_version, is_published, organization_id FROM studio_apps WHERE id = $1', [appId])).rows,
@@ -197,13 +199,15 @@ async function outsideState() {
  * the tests (kept 30 days, read back by app_get_run). Nothing else may change.
  */
 const WRITTEN_BY_A_ROUND = {
+    studio_app_test_runs: 'checked separately against the results of this round',
     access_audit_log: 'the audit line of each round (studio_app_tests_run)',
     studio_app_action_runs: 'the run log of each test run',
     studio_app_action_run_steps: 'the steps of each logged test run',
 };
 
 /** The tables whose row count changed, without the ones a round writes on purpose. */
-function changedTables(before, after) {
+function changedTables(before, after, tests = []) {
+    checkHistory(before, after, appId, tests);
     const names = new Set([...Object.keys(before.counts), ...Object.keys(after.counts)]);
     // A store that makes its table on first use (and the ledger of those schema runs) is not a test leaving something: an empty new table, and schema_migrations, are no change.
     const lazy = (t) => t === 'schema_migrations' || (before.counts[t] === undefined && after.counts[t] === 0);
@@ -311,7 +315,7 @@ test('no step kind in a test leaves a row, a mail, a connection or a write outsi
     const off = out.filter((t) => (t.status === 'error' ? `error:${t.code}` : t.status) !== wanted.get(t.id));
     assert.deepEqual(off.map((t) => `${t.name}: ${t.status} ${t.code ?? ''} ${JSON.stringify(t.failures ?? []).slice(0, 300)} ${String(t.error ?? '').slice(0, 200)}`), [],
         'each sample ran as it should: its inner steps, its captures and its rows in the twin');
-    assert.deepEqual(changedTables(before, await outsideState()), [], 'no table outside the twin gained or lost a row, for any app');
+    assert.deepEqual(changedTables(before, await outsideState(), out), [], 'no table outside the twin gained or lost a row, for any app');
     const after = await outsideState();
     assert.deepEqual({ appRows: after.appRows, app: after.app }, { appRows: before.appRows, app: before.app }, 'the app\'s own rows and its row are as they were');
     // The twin wrote and was put back: its seed is all it holds.
@@ -350,7 +354,7 @@ async function builderRound(save) {
     assert.equal(out.place, 'twin', JSON.stringify(out).slice(0, 300));
     assert.deepEqual(out.tests.filter((t) => t.status !== 'passed').map((t) => `${t.name}: ${t.status} ${t.code ?? ''} ${String(t.error ?? '').slice(0, 200)}`), []);
     assert.deepEqual(seen, [], 'no socket, no DNS question and no fetch');
-    assert.deepEqual(changedTables(before, await outsideState()), [], 'nothing outside the twin changed');
+    assert.deepEqual(changedTables(before, await outsideState(), out.tests), [], 'nothing outside the twin changed');
     const reachers = ['send_email', 'send_view', 'run_automation', 'request_approval', 'http_request', 'file_intake', 'copy_document', 'fill_document'];
     assert.deepEqual(ran.filter((r) => reachers.includes(r.kind)), [], 'a step that reaches the owner\'s mail, automations, approvals, connections or documents never runs: it is captured or mocked');
     // The code step runs, and runs as the twin itself: never as the owner, nor as the builder on the owner's app.
@@ -393,7 +397,7 @@ test('a builder runs a measure test in the twin: it reads the test data and neve
     // The seed row holds 1; the owner's own row (7) is never read.
     assert.equal(out.tests[0].status, 'passed', JSON.stringify(out.tests[0]));
     assert.deepEqual(seen, [], 'no socket, no DNS question and no fetch');
-    assert.deepEqual(changedTables(before, await outsideState()), [], 'nothing outside the twin changed');
+    assert.deepEqual(changedTables(before, await outsideState(), out.tests), [], 'nothing outside the twin changed');
     const asOwner = await runner.upsertTest({ appId, kind: 'measure', target: { measure: 'order_total' }, name: 'reads the owner row', spec: { expect: { rows: { rows: [{ order_total: 8 }] } } } }, BUILDER, deps, 'person');
     assert.equal((await runner.runTests({ appId, only: [asOwner.test.id] }, BUILDER, deps)).tests[0].status, 'failed', 'the owner\'s row is not in what it reads');
 });
@@ -405,7 +409,7 @@ test('without a twin a write is recorded and never made, and the run host refuse
     const out = await runner.runTests({ appId, only: [saved.test.id] }, OWNER, deps);
     assert.equal(out.place, 'app');
     assert.equal(out.tests[0].status, 'passed', JSON.stringify(out.tests[0]));
-    assert.deepEqual(changedTables(before, await outsideState()), []);
+    assert.deepEqual(changedTables(before, await outsideState(), out.tests), []);
 });
 
 /**
@@ -448,7 +452,7 @@ test('a screen test leaves nothing outside the twin either: every step kind, cli
         assert.equal(out.length, wanted.size, 'every screen test ran');
         assert.deepEqual(seen, [], 'no socket, no DNS question and no fetch while the screen tests ran');
         assert.deepEqual(out.filter((t) => t.status !== 'passed').map((t) => `${t.name}: ${t.status} ${t.code ?? ''} ${JSON.stringify(t.failures ?? []).slice(0, 300)} ${String(t.error ?? '').slice(0, 200)}`), []);
-        assert.deepEqual(changedTables(before, await outsideState()), [], 'no table outside the twin gained or lost a row, for any app');
+        assert.deepEqual(changedTables(before, await outsideState(), out), [], 'no table outside the twin gained or lost a row, for any app');
         const after = await outsideState();
         assert.deepEqual({ appRows: after.appRows, app: after.app }, { appRows: before.appRows, app: before.app });
     } finally {

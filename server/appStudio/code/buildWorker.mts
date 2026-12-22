@@ -8,16 +8,17 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { activeRules } from '../activeRules.mts';
-import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
+import type { BuildRow, CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { codeComponentEnvTypes } from './envTypes.mts';
 import { DIAGNOSTICS_MAX, typecheckFiles } from './typecheck.mts';
 import { bundledVendors, frameModules, refreshVendorSettings, unavailableVendorSentence, vendorReadRoots, vendorTypes } from './vendorPackage.mts';
 import { CORE_MODULES, VENDORS, installedRelease } from './vendorCatalog.mts';
-import { sha256Of, treeHashOf } from '../../stores/studioAppCode/treeContent.mts';
+import { sha256Of, treeHashOf, verifiedManifest } from '../../stores/studioAppCode/treeContent.mts';
 import { libraryIdPart, libraryPinsOf, LIBRARY_PREFIX, resolveLibraries } from './orgLibraries.mts';
 import { CHECK_FILE, ENV_FILE, ENTRY, codeFileRefusal } from './projectFiles.mts';
 import { buildStyles, buildVite, projectTypes } from './projectCompiler.mts';
+import { ISOLATION_CODE } from './compilerProcess.mts';
 import { projectToolchain } from './compilerToolchain.mts';
 import { intactProject, projectArtifacts } from './projectArtifacts.mts';
 import { problem, type Diagnostic, type Files, type Project, type Styles } from './compiler/project.mts';
@@ -121,6 +122,35 @@ export function retainedBuildId(def: unknown, dataModel: unknown, toolchain: str
     return identity(def.code.tree, def, dataModel, [], toolchain).buildId;
 }
 
+type StoredProject = { appId: string; store: CodeStore; def: unknown; dataModel: unknown; packages?: string[] };
+
+/**
+ * Allow a verified green build made before the administrator approved another package.
+ * Recompute its full identity with today's compiler and its original, still approved inputs.
+ * A revoked package, changed revision, altered model or broken manifest still invalidates it.
+ */
+export async function buildMatches(input: StoredProject, build: BuildRow): Promise<boolean> {
+    const { appId, store, def, dataModel, packages = frameModules() } = input;
+    if (expectedBuildId(def, dataModel, packages) === build.buildId) return true;
+    if (build.status !== 'ok' || retainedBuildId(def, dataModel, build.toolchain) !== build.buildId) return false;
+    const manifest = await verifiedManifest(store, appId, build);
+    const revisions = manifest?.revisions;
+    if (!isObject(revisions)) return false;
+    const previous = VENDORS.filter(v => Object.hasOwn(revisions, v.name));
+    if (previous.length !== Object.keys(revisions).length) return false;
+    if (!previous.every(v => packages.includes(v.name) && installedRelease(v)?.revision === revisions[v.name])) return false;
+    const modules = [...CORE_MODULES, ...previous.map(v => v.name)];
+    return modules.length < packages.length && buildToolchain(modules) === build.toolchain;
+}
+
+/** Used when a model save would otherwise force a new build of the pinned tree. */
+export async function matchingPin(input: StoredProject): Promise<boolean> {
+    const { def, store, appId } = input;
+    if (!isObject(def) || !isObject(def.code) || typeof def.code.build !== 'string') return false;
+    const row = await store.getBuild(appId, def.code.build);
+    return !!row && buildMatches(input, row);
+}
+
 /** A failed vendor import, said the way the person can act on. */
 function vendorSentences(diagnostics: Diagnostic[]): Diagnostic[] {
     return diagnostics.map((d) => {
@@ -197,7 +227,8 @@ async function typecheckTree(project: Project, styles: Styles, entries: Files, e
     });
     const diagnostics = typed.diagnostics.map((d) => onEntryFile(d, entries));
     if (!typed.ok && !diagnostics.length) {
-        const code = typed.errorCode === 'timeout' ? 'BF3001' : typed.errorCode === 'memory' ? 'BF3002' : 'BF3000';
+        const codes: Record<string, string> = { timeout: 'BF3001', memory: 'BF3002', isolation: ISOLATION_CODE };
+        const code = codes[typed.errorCode ?? ''] ?? 'BF3000';
         diagnostics.push({ ...problem('', typed.error || 'TypeScript could not check this project.', code), source: 'typescript' });
     }
     return { checked, diagnostics };
@@ -234,7 +265,9 @@ export async function trialTypecheck(input: { appId: string; orgId?: string | nu
     await refreshVendorSettings(true);
     const id = identity(def.code.tree, def, input.dataModel);
     if (id.buildId === def.code.build) return unchanged;
-    const texts = await (input.store || defaultStore()).treeTexts(input.appId, id.treeHash);
+    const store = input.store || defaultStore();
+    if (await matchingPin({ ...input, store })) return unchanged;
+    const texts = await store.treeTexts(input.appId, id.treeHash);
     const libs = await resolveLibraries({ orgId: input.orgId ?? null, pins: id.pins });
     const project = projectOf(texts, libs, id.packages);
     const out = 'diagnostics' in project ? project : await runBuild(project, def, id, true);
@@ -303,6 +336,7 @@ export async function buildVendorProbe(name: string) {
     const id = identity(tree, def, {}, packages);
     const project = { files: { 'Check.tsx': vendor.probe }, packages, libraries: [] };
     const out = await runBuild(project, def, id);
+    if (out.diagnostics.some(d => d.code === ISOLATION_CODE)) return { isolationFailed: true as const };
     if (!out.code || out.diagnostics.length) return null;
     return { code: out.code, toolchain: id.toolchain };
 }

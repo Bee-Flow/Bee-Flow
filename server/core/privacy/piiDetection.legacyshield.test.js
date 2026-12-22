@@ -13,9 +13,8 @@
  * a privacy control, and nothing in the logs shows it: the line that reports
  * the resolved scope prints a perfectly plausible category count either way.
  *
- * The fix is the guard directChat.js already applies at :1528 and :2126 — use
- * the fallback only when there is exactly ONE shield, so single-tenant
- * self-host behaviour is preserved and the ambiguous case refuses to guess.
+ * A missing policy is explicit too. An operator's single-tenant exception
+ * belongs to the identity-aware resolver and never to this detector.
  *
  * Run: node --test server/core/piiDetection.legacyshield.test.js
  */
@@ -111,15 +110,15 @@ test('two stored shields and no caller-supplied scope → refuses to guess, scan
     assert.strictEqual(sent.confidence_threshold, 0.7);
 });
 
-test('exactly one stored shield → still used (single-tenant self-host is unaffected)', async () => {
+test('a lone policy stored for a different organisation cannot narrow an unscoped scan', async () => {
     ALL_CONFIG = { org_privacy_shield_A: ORG_A };
     received.length = 0;
 
     await validateInputForPii(msg(), true, null);
 
     assert.strictEqual(received.length, 1);
-    assert.deepStrictEqual(received[0].enabled_categories, ['Email']);
-    assert.strictEqual(received[0].confidence_threshold, 0.95);
+    assert.deepStrictEqual(received[0].enabled_categories, ALL_PII_CATEGORY_IDS);
+    assert.strictEqual(received[0].confidence_threshold, 0.7);
 });
 
 test('no stored shield → all categories', async () => {

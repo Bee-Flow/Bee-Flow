@@ -42,7 +42,7 @@ before(async () => {
             requests.push(parsed.text);
             // Hold briefly so a pre-warm is still in flight when scan() joins.
             await new Promise(r => setTimeout(r, 30));
-            const marker = 'jan@voorbeeld.nl';
+            const marker = 'jan@example.com';
             const idx = parsed.text.indexOf(marker);
             const entities = idx === -1 ? [] : [{
                 text: marker, category: 'Email', confidence: 0.95,
@@ -79,7 +79,7 @@ beforeEach(() => {
 });
 
 test('the real scan joins a pre-warmed scan — one guard request total', async () => {
-    const messages = [{ role: 'user', content: 'mail mij op jan@voorbeeld.nl' }];
+    const messages = [{ role: 'user', content: 'mail mij op jan@example.com' }];
     dlpRunner.preWarmPiiScan({ messages, orgShieldConfig: SHIELD, providerConfig: PROVIDER });
     const result = await dlpRunner.scan({
         messages, orgShieldConfig: SHIELD, orgId: 'o1', conversationId: 'c1', providerConfig: PROVIDER,
@@ -89,8 +89,36 @@ test('the real scan joins a pre-warmed scan — one guard request total', async 
     assert.ok(result.findings.some(f => f.category === 'Email'), 'the joined result must carry the findings');
 });
 
+test('an explicit empty selection skips the detector, including pre-warming', async () => {
+    const orgShieldConfig = { ...SHIELD, explicitPiiCategories: true, piiDetectionCategories: [] };
+    const messages = [{ role: 'user', content: 'No selected categories for this message' }];
+    dlpRunner.preWarmPiiScan({ messages, orgShieldConfig, providerConfig: PROVIDER });
+    const result = await dlpRunner.scan({ messages, orgShieldConfig, conversationId: 'selection', providerConfig: PROVIDER });
+    assert.equal(result.scanStatus, 'skipped');
+    assert.equal(result.action, 'allow');
+    assert.deepEqual(requests, []);
+});
+
+test('a remembered allow only applies while the organisation permits user decisions', async () => {
+    const conversationId = 'choice';
+    const messages = [{ role: 'user', content: 'Contact jan@example.com' }];
+    const scan = mode => dlpRunner.scan({
+        messages, orgShieldConfig: { ...SHIELD, dlpMode: mode }, conversationId, providerConfig: PROVIDER, ephemeral: true,
+    });
+    try {
+        dlpRunner.setConversationPref(conversationId, 'allow');
+        assert.equal((await scan('ask')).action, 'allow');
+        assert.equal((await scan('block')).action, 'block');
+        const result = await scan('auto_redact');
+        assert.equal(result.action, 'redact');
+        assert.ok(!result.redactedText.includes('@'));
+        dlpRunner.setConversationPref(conversationId, 'redact');
+        assert.equal((await scan('block')).action, 'block');
+    } finally { dlpRunner.clearConversationState(conversationId, { ephemeral: true }); }
+});
+
 test('a guardrail rewrite discards the pre-warm instead of misapplying it', async () => {
-    const messages = [{ role: 'user', content: 'mail mij op jan@voorbeeld.nl' }];
+    const messages = [{ role: 'user', content: 'mail mij op jan@example.com' }];
     dlpRunner.preWarmPiiScan({ messages, orgShieldConfig: SHIELD, providerConfig: PROVIDER });
     // Guardrails rewrite the message before the DLP preflight runs.
     messages[0].content = 'volledig andere tekst zonder adres';
@@ -106,17 +134,17 @@ test('a guardrail rewrite discards the pre-warm instead of misapplying it', asyn
 test('pre-warming skips everything scan() would skip', async () => {
     // DLP off, shield off, and scope external + internal provider: no request.
     dlpRunner.preWarmPiiScan({
-        messages: [{ role: 'user', content: 'mail mij op jan@voorbeeld.nl' }],
+        messages: [{ role: 'user', content: 'mail mij op jan@example.com' }],
         orgShieldConfig: { ...SHIELD, dlpEnabled: false },
         providerConfig: PROVIDER,
     });
     dlpRunner.preWarmPiiScan({
-        messages: [{ role: 'user', content: 'mail mij op jan@voorbeeld.nl' }],
+        messages: [{ role: 'user', content: 'mail mij op jan@example.com' }],
         orgShieldConfig: { ...SHIELD, enabled: false },
         providerConfig: PROVIDER,
     });
     dlpRunner.preWarmPiiScan({
-        messages: [{ role: 'user', content: 'mail mij op jan@voorbeeld.nl' }],
+        messages: [{ role: 'user', content: 'mail mij op jan@example.com' }],
         orgShieldConfig: { ...SHIELD, dlpScope: 'external' },
         providerConfig: { providerType: 'ollama', url: 'http://localhost:11434', displayName: 'Local' },
     });
@@ -138,7 +166,7 @@ test('an oversize message is not pre-warmed (windowed scans are too expensive to
 
 test('saving None skips the guard in prewarm and in the interactive scan', async () => {
     const args = {
-        messages: [{ role: 'user', content: 'contact jan@voorbeeld.nl today' }],
+        messages: [{ role: 'user', content: 'contact jan@example.com today' }],
         orgShieldConfig: { ...SHIELD, explicitPiiCategories: true, piiDetectionCategories: [] },
         providerConfig: PROVIDER, orgId: 'o1', conversationId: 'empty-selection',
     };

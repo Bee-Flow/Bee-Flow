@@ -29,14 +29,14 @@ interface ViewSegmentsProps {
 
 // Keep the most-used destinations legible alongside the inspector. Preview needs room for devices.
 const LABEL_FOLD = {
-    edit: { primary: '@max-[565px]/edhead:sr-only', preview: '@max-[690px]/edhead:sr-only', secondary: '@max-[830px]/edhead:sr-only' },
+    edit: { primary: '@max-[565px]/edhead:sr-only', preview: '@max-[690px]/edhead:sr-only', secondary: '@max-[925px]/edhead:sr-only' },
     preview: { primary: '@max-[820px]/edhead:sr-only', preview: '@max-[955px]/edhead:sr-only', secondary: '@max-[1160px]/edhead:sr-only' },
 };
 
 // A segment that shows only its icon drops the padding and the gap its word needed.
 const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-1!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
 
-/** The six segments (five without Advanced mode) — centered. The names survive each fold. */
+/** Keep editor destinations accessible by name as the available width changes. */
 export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, waitingCount = 0 }: ViewSegmentsProps) {
     const { t } = useTranslation();
     const previewing = view === 'preview';
@@ -48,7 +48,7 @@ export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, l
     return (
         // Never narrower than the tabs: the free space of the row goes here (so the tabs sit centred),
         // and when the row runs short the app name and the notice give way, not the tabs.
-        <div className="flex grow shrink-0 justify-center" data-testid="view-segments">
+        <div className="flex grow shrink-0 justify-center @max-[760px]/edhead:order-last @max-[760px]/edhead:basis-full @max-[320px]/edhead:overflow-x-auto @max-[320px]/edhead:justify-center-safe" data-testid="view-segments">
             <SegmentedControl<HeaderView>
                 size="sm"
                 className={previewing ? ICON_ONLY.preview : ICON_ONLY.edit}
@@ -61,7 +61,7 @@ export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, l
                     { value: 'data', ...segment(t('app_studio.header.view_data', 'Data'), 'primary'), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                     { value: 'logic', ...segment(t('app_studio.header.view_logic', 'Logic')), icon: <ListChecks className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock },
                     { value: 'roles', ...segment(t('app_studio.header.view_roles', 'Roles')), icon: <Shield className="h-3 w-3" aria-hidden="true" />, badge: waitingCount || null, disabled: streamLock },
-                    { value: 'tests', ...segment(t('studio_tests.view_tests', 'Tests')), icon: <FlaskConical className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    { value: 'tests', ...segment(t('studio_tests.view_tests', 'Tests'), 'preview'), icon: <FlaskConical className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                 ]}
             />
         </div>

@@ -62,7 +62,7 @@ export function isUnaryOp(op: string): boolean {
 }
 
 /** The longest known step path `path` starts with (`steps[1]` must not match `steps[10]`). */
-function stepRootOf(path: string, known: Iterable<string>): string | null {
+export function stepRootOf(path: string, known: Iterable<string>): string | null {
     let best: string | null = null;
     for (const p of known) {
         if (path !== p && !path.startsWith(`${p}.`)) continue;
@@ -74,6 +74,11 @@ function stepRootOf(path: string, known: Iterable<string>): string | null {
 function runRootOf(path: string): string | null {
     for (const root of RUN_ROOTS) if (path === root || path.startsWith(`${root}.`) || path.startsWith(`${root}[`)) return root;
     return null;
+}
+
+export function needsTestRows(path: string): boolean {
+    const root = runRootOf(path);
+    return root === 'rows' || root === 'fired' || root === 'firedAll';
 }
 
 /** null when `path` can be read against an action with these walker paths, else why not. */

@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@/hooks/useTranslation';
 import { StepKindIcon, stepKindLabel } from '@/pages/settings/learning/bits';
-import { useLicenseContext } from '../../licensing/LicenseContext';
+import { useLessonFeatures } from '../useLessonFeatures';
 import { PRIMARY_ACTION_STYLE } from '../../shared/StudioSectionHeader';
 import { getCourse, courseLessons } from '../courses';
 import {
@@ -72,7 +72,7 @@ export default function LessonPlayer(props: LessonPlayerProps) {
 
 function LessonPlayerView({ lessonId, courseId = null, initialLayout = null, user, modelTier = 'fast', onNavigate, onClose, onComplete, steps, onVideoUnavailable }: LessonPlayerViewProps) {
     const { t } = useTranslation();
-    const { hasFeature } = useLicenseContext();
+    const hasFeature = useLessonFeatures(user);
     const lesson = useMemo(() => getLesson(lessonId), [lessonId]);
     const isReview = lesson?.kind === 'review';
 

@@ -4,8 +4,8 @@
  * last messages, tokenise the user message in place on a redact verdict, or
  * turn a block / fail-closed verdict into a `moderationViolation`.
  *
- * Single backend: the PII Guard service (GLiNER). If the guard isn't
- * installed, detectPii() returns null and the chat path fails open.
+ * The PII Guard service combines rules and GLiNER. The effective
+ * failure mode determines whether an incomplete scan stops the turn.
  *
  * The detector, the scan-phase status line and the DLP runner are handed in
  * as `d` ({ validateInputForPii, startPrivacyScanPhase, messageText,
@@ -15,6 +15,7 @@
 const guardrailEventStore = require('../../stores/guardrailEventStore');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
+const { inputFailureMode } = require('../privacy/piiDetection/inputPolicy.mts');
 
 /**
  * @typedef {{ validateInputForPii: typeof import('../privacy/piiDetection').validateInputForPii, startPrivacyScanPhase: typeof import('./phaseEvents').startPrivacyScanPhase, messageText: typeof import('./phaseEvents').messageText, dlpRunner: () => typeof import('../dlp/dlpRunner'), logGuardrailEvent?: typeof guardrailEventStore.logGuardrailEvent }} PiiGateDeps
@@ -37,11 +38,11 @@ const PRIVACY_MODE_RULES = `
  * `{ moderationViolation, processedUserMessage, userPrivacyMeta, assistantTokenisationInfo }`
  * (each null/unchanged when the gate had nothing to say). `piiReport` is
  * filled in place (validate.js `options.report`).
- * @param {{ messages: import('./chatStream/turnState').ChatMessage[], orgShield: Shield, orgPiiEnabled: boolean, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId?: string | null, model?: string | null, eventCtx: GuardrailEventCtx, piiReport: import('../privacy/piiDetection/validate').PiiGateReport, processedUserMessage: string, globalFailureMode?: string | null }} opts
+ * @param {{ messages: import('./chatStream/turnState').ChatMessage[], orgShield: Shield, orgPiiEnabled: boolean, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId?: string | null, model?: string | null, eventCtx: GuardrailEventCtx, piiReport: import('../privacy/piiDetection/validate').PiiGateReport, processedUserMessage: string, globalFailureMode?: string | null, aiConfig?: import('../llm/modelCache').AIConfig }} opts
  * @param {PiiGateDeps} d
  * @returns {Promise<PiiGateOut>}
  */
-async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode = null }, d) {
+async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode = null, aiConfig }, d) {
     /** @type {PiiGateOut} */
     const out = { moderationViolation: null, processedUserMessage, userPrivacyMeta: null, assistantTokenisationInfo: null };
     try {
@@ -67,7 +68,7 @@ async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, us
         const _ps = d.startPrivacyScanPhase(onEvent, d.messageText(/** @type {Parameters<PiiGateDeps["messageText"]>[0]} */ (messages[messages.length - 1])), { orgId: eventCtx?.organization_id });
         let piiResult;
         try {
-            piiResult = await d.validateInputForPii(piiMessages, orgPiiEnabled, orgShield, null, existingTokenMap, { vaultUserId: userId || null, onProgress: _ps.onProgress, report: piiReport });
+            piiResult = await d.validateInputForPii(piiMessages, orgPiiEnabled, orgShield, null, existingTokenMap, { aiConfig, vaultUserId: userId || null, onProgress: _ps.onProgress, report: piiReport });
         } finally {
             _ps.end();
         }
@@ -76,10 +77,10 @@ async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, us
             applyPiiTokenisation(out, { piiResult, messages, orgShield, onEvent, conversationId, model, eventCtx }, d);
         }
     } catch (piiError) {
-        // With a shield, the mode validateInputForPii applies (org, then global,
-        // then the fail_closed default), so a failure before it gave a verdict
-        // blocks too. Without one there is no policy to apply.
-        const failureMode = orgShield ? (orgShield.piiFailureMode || globalFailureMode || 'fail_closed') : null;
+        // A platform-only check can also fail before it gives a verdict.
+        const failureMode = orgShield || aiConfig?.piiDetectionEnabled || globalFailureMode
+            ? inputFailureMode(orgShield, { piiFailureMode: globalFailureMode ?? aiConfig?.piiFailureMode })
+            : null;
         out.moderationViolation = piiBlockFromError(piiError, { onEvent, eventCtx, failureMode, logEvent: d.logGuardrailEvent });
     }
     return out;

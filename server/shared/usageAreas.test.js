@@ -30,6 +30,8 @@ const WRITTEN_SOURCES = [
     'chat_file_read',
     // Proposed derive rules for an app table (usecases/studioDerivePropose.mts).
     'studio_derive_propose',
+    // Optional advice in the organisation and member MCP connection screens.
+    'mcp_setup',
 ];
 
 test('every written source is in the table, and every table entry names a listed area', () => {

@@ -18,7 +18,7 @@ describe('BeePrivacySection', () => {
     it('offers the placeholder list under its own title, loaded when opened', async () => {
         render(<BeePrivacySection memory={null} projectsOn />);
         expect(screen.getByText('Hidden details (placeholders)')).toBeInTheDocument();
-        expect(screen.getByText('Which real detail each Privacy Shield placeholder stands for.')).toBeInTheDocument();
+        expect(screen.getByText('See which personal details your placeholders stand for.')).toBeInTheDocument();
         expect(screen.queryByTestId('token-vault-stub')).toBeNull();
         await userEvent.setup().click(screen.getByText('Hidden details (placeholders)'));
         expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();

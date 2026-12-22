@@ -168,3 +168,61 @@ test('an empty org funnels through the sentinel', async () => {
     const list = await store.listAccessibleConnections({ userId: 'u1', orgId: '', provider: 'http' });
     assert.deepStrictEqual(list.map(c => c.access), ['lent']);
 });
+
+// The same table holds personal MCP sign-ins. Exercise the row lock,
+// binding checks and encrypted write against PostgreSQL as well.
+async function renewedMcpConnection() {
+    const endpoint = 'https://mcp.notion.com/mcp';
+    const catalogId = 'notion_cloud';
+    const binding = { id: C1, ownerUserId: 'owner1', orgId: 'orgA', provider: 'custom:installation', catalogId, endpoint };
+    const original = {
+        token: 'test-access-one', refresh: 'test-refresh-one', expiresAt: 1234, resource: endpoint,
+        clientId: 'https://app.example.org/client.json', issuer: 'https://mcp.notion.com',
+    };
+    await connection({ kind: 'mcp', provider: binding.provider });
+    await store.updateConnectionSecret(C1, { login: original }, { mcpAccount: catalogId, boundEndpoint: endpoint });
+    const updated = { ...original, token: 'test-access-two', refresh: 'test-refresh-two', expiresAt: 2345 };
+    const got = await store.renewMcpAccount(binding, async stored => {
+        assert.deepStrictEqual(stored, original);
+        return updated;
+    });
+    assert.deepStrictEqual(got, updated);
+    return { binding, updated };
+}
+
+test('a personal MCP account renews only on its active row and only under its original binding', async () => {
+    const { binding, updated } = await renewedMcpConnection();
+    assert.deepStrictEqual((await store.getConnectionWithSecret(C1))?.secret, { login: updated });
+    const rows = await pg.query('SELECT secret, secret_meta FROM integration_connections WHERE id = $1', [C1]);
+    assert.doesNotMatch(JSON.stringify(rows.rows), /test-access|test-refresh/);
+    await assert.rejects(store.renewMcpAccount(binding, async () => { throw new Error('denied'); }), /denied/);
+    assert.deepStrictEqual((await store.getConnectionWithSecret(C1))?.secret, { login: updated });
+    for (const change of [{ ownerUserId: 'other' }, { orgId: 'other' }, { provider: 'other' }, { catalogId: 'other' }, { endpoint: binding.endpoint + '/else' }]) {
+        await assert.rejects(store.renewMcpAccount({ ...binding, ...change }, async () => updated), /no longer available/);
+    }
+    await pg.query('DELETE FROM integration_connections WHERE id = $1', [C1]);
+    await assert.rejects(store.renewMcpAccount(binding, async () => updated), /no longer available/);
+});
+
+test('a refreshed MCP sign-in remains usable after rotating the master key', async () => {
+    const rotate = require('../scripts/rotateMasterKey');
+    const { binding, updated } = await renewedMcpConnection();
+    const { rows } = await pg.query('SELECT org_id, secret FROM integration_connections WHERE id = $1', [binding.id]);
+    const { org_id: orgId, secret } = /** @type {{ org_id: string, secret: string }} */ (rows[0]);
+    const envelope = JSON.parse(secret);
+    assert.strictEqual(envelope._encrypted, rotate.ORG_VAULT_TAG);
+    const previous = process.env.MASTER_ENCRYPTION_KEY;
+    assert.ok(previous);
+    const next = require('node:crypto').randomBytes(32).toString('hex');
+    const plaintext = rotate.tryDecrypt(envelope, rotate.deriveOrgVaultKey(previous, orgId));
+    assert.ok(plaintext);
+    const rotated = rotate.encryptTagged(plaintext, rotate.deriveOrgVaultKey(next, orgId), rotate.ORG_VAULT_TAG);
+    await pg.query('UPDATE integration_connections SET secret = $1 WHERE id = $2', [rotated, binding.id]);
+    process.env.MASTER_ENCRYPTION_KEY = next;
+    try {
+        assert.deepStrictEqual((await store.getConnectionWithSecret(binding.id))?.secret, { login: updated });
+        assert.deepStrictEqual(await store.renewMcpAccount(binding, async stored => stored), updated);
+    } finally {
+        process.env.MASTER_ENCRYPTION_KEY = previous;
+    }
+});

@@ -164,7 +164,7 @@ module.exports = {
     'knowledge.sources.empty': 'No sources yet. Add one on the right — it keeps itself up to date from then on.',
     'knowledge.sources.never_refreshed': 'never',
     'knowledge.sources.open': 'Open',
-    'knowledge.sources.privacy_note': "Whoever may see this knowledge base also sees what Bee quotes from it. Sources containing personal data are marked by Privacy Shield automatically.",
+    'knowledge.sources.privacy_note': "People with access to this knowledge base can see what Bee quotes from it. Check sources for personal data before sharing.",
     'knowledge.sources.refresh_label': 'Refresh: {mode}',
     'knowledge.sources.refresh_now': 'Refresh now',
     'knowledge.sources.rename': 'Rename',

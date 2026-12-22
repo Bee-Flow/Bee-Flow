@@ -17,40 +17,35 @@
 
 const log = require('../../../telemetry/log');
 const configStore = require('../../../stores/configStore');
-const { getAIConfig } = require('../../../core/aiAgent');
+const { readInputSettings } = require('../../../core/privacy/piiDetection/inputProtection');
 const userStore = require('../../../stores/userStore');
 const { loadUserIdentity } = require('../../../core/memory/userIdentityContext');
-const { tokenizeMemoryContext } = require('../../../core/memory/scrubMemoryContext');
-const { fallback } = require('../../../utils/bestEffort');
+const { memoryScanPolicy, tokenizeMemoryContext } = require('../../../core/memory/scrubMemoryContext');
 
 /**
- * @param {{ memoryContext: string, userId: string, conversationId?: string | null }} params
+ * @param {{ memoryContext: string, userId: string, conversationId?: string | null,
+ *   resolveShield: () => Promise<import('../../../core/memory/scrubMemoryContext').MemoryOrgShield | null> }} params
  * @returns {Promise<{ memoryContext: string, memorySwap: { raw: string, labelled: string, orgShield: import('../../../core/memory/scrubMemoryContext').MemoryOrgShield | null, knownEntities: import('../../../core/memory/scrubMemoryContext').KnownEntity[] } | null }>}
  */
-async function protectMemoryContext({ memoryContext, userId, conversationId }) {
+async function protectMemoryContext({ memoryContext, userId, conversationId, resolveShield }) {
     let memorySwap = null;
     const identity = await loadUserIdentity(userId, { userStore });
     if (identity.text) memoryContext = '\n\n' + identity.text + memoryContext;
     if (!memoryContext) return { memoryContext, memorySwap };
 
     try {
-        const user = await userStore.getUser(userId).catch((e) => fallback('usecases/ai/directChat/memoryProtection:protectMemoryContext', e, null));
-        const orgId = user?.organizationId || null;
-        const orgShield = orgId ? await configStore.getConfig(`org_privacy_shield_${orgId}`) : null;
-        // Shield's master flag is the only switch for PII scrubbing;
-        // detectPii() routes to whichever backend is available.
-        const scrubEnabled = !!orgShield?.enabled || !!(await getAIConfig())?.piiDetectionEnabled;
-        if (!scrubEnabled) return { memoryContext, memorySwap };
+        const { shieldForDetection } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
+        const shield = shieldForDetection(await resolveShield());
+        const orgShield = memoryScanPolicy(shield, shield?.enabled ? null : await readInputSettings(configStore));
+        if (!orgShield) return { memoryContext, memorySwap };
 
         const knownEntities = identity.knownEntities;
-        const { text, replacedCategories, mode } = await tokenizeMemoryContext(memoryContext, orgShield, { conversationId: conversationId || null, userId, knownEntities });
-        if (replacedCategories.length > 0) {
-            log.info(`[DirectChat] Memory context ${mode === 'tokens' ? 'tokenised' : 'scrubbed'}: ${replacedCategories.join(', ')}`);
-            if (!conversationId && mode === 'labels') memorySwap = { raw: memoryContext, labelled: text, orgShield, knownEntities };
-            memoryContext = text;
-        }
+        const { text, mode } = await tokenizeMemoryContext(memoryContext, orgShield, { conversationId: conversationId || null, userId, knownEntities });
+        if (!conversationId && mode === 'labels') memorySwap = { raw: memoryContext, labelled: text, orgShield, knownEntities };
+        memoryContext = text;
     } catch (err) {
-        log.warn('[DirectChat] Memory scrub failed (fail-open):', /** @type {Error} */ (err).message);
+        log.warn('[DirectChat] Optional memory omitted because protection was unavailable');
+        memoryContext = '';
     }
     return { memoryContext, memorySwap };
 }

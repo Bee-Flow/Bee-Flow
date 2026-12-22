@@ -35,6 +35,7 @@ export interface ShieldFields {
     monitorIntegrations: boolean;
     applyToAutomations: boolean;
     dlpEnabled: boolean;
+    dlpScope: 'external' | 'all';
     dlpMode: DlpMode;
     dlpAlwaysReview: boolean;
     customSensitiveTerms: CustomTerm[];
@@ -54,7 +55,7 @@ export interface ShieldFields {
 export interface StalenessWarning {
     collectionId: string;
     ruleId?: string;
-    /** 'collection_not_found' | 'rule_not_found' | 'collection_empty'. */
+    /** 'collection_not_found' | 'rule_not_found' | 'rule_invalid' | 'collection_empty'. */
     reason: string;
 }
 

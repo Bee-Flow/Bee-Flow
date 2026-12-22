@@ -17,7 +17,8 @@
  * see and change what was chosen.
  */
 
-import { screen, waitFor } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/utils/helpers', () => ({
@@ -81,6 +82,109 @@ beforeEach(() => {
 const shieldCalls = () => requested.filter(u => u.includes('/api/org-privacy-shield/') && !u.includes('/user/'));
 
 describe('OrgShieldEditor org scoping', () => {
+    it('keeps unsaved changes on return to the tab and reads a fresh policy on reopening', async () => {
+        const { unmount } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
+        fireEvent.click(await screen.findByRole('tab', { name: /What we look for/ }));
+        fireEvent.click(screen.getByRole('radio', { name: /Low sensitivity/ }));
+        expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+        const reads = () => shieldCalls().filter(url => url.endsWith('/org-alpha'));
+        try {
+            await act(async () => { focusManager.setFocused(false); });
+            await act(async () => { focusManager.setFocused(true); });
+            expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+            expect(reads()).toHaveLength(1);
+        } finally {
+            focusManager.setFocused(undefined);
+        }
+        unmount();
+        renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
+        await screen.findByRole('button', { name: /save/i });
+        expect(reads()).toHaveLength(2);
+        expect(screen.queryByText('Unsaved changes')).toBeNull();
+    });
+
+    it('never sends a late response from a previous organisation to the new one', async () => {
+        const writes = [];
+        let releaseAlpha;
+        let alphaRead;
+        const serve = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, opts) => {
+            if (opts?.method === 'PUT') {
+                writes.push([url, JSON.parse(opts.body).piiAllowTerms]);
+                return ok({ ok: true, config: JSON.parse(opts.body) });
+            }
+            if (url.endsWith('/org-alpha')) {
+                alphaRead = opts.signal;
+                return new Promise(resolve => {
+                    releaseAlpha = () => resolve(ok({ ...SHIELD, piiAllowTerms: ['Alpha only'] }));
+                });
+            }
+            if (url.endsWith('/org-beta')) return ok({ ...SHIELD, piiAllowTerms: ['Beta only'] });
+            return serve(url, opts);
+        });
+        const { rerender } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
+        await waitFor(() => expect(releaseAlpha).toBeDefined());
+        rerender(<OrgShieldEditor orgId="org-beta" />);
+        const save = await screen.findByRole('button', { name: /save/i });
+        await waitFor(() => expect(save).toBeEnabled());
+        expect(alphaRead.aborted).toBe(true);
+        await act(async () => { releaseAlpha(); });
+        fireEvent.click(screen.getByRole('button', { name: /save/i }));
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(writes).toEqual([[expect.stringContaining('/org-beta'), ['Beta only']]]);
+    });
+
+    it('does not adopt a save that finished after the picker moved to a different organisation', async () => {
+        const onSaved = vi.fn();
+        const serve = authFetch.getMockImplementation();
+        let release;
+        const writes = [];
+        authFetch.mockImplementation(async (url, opts) => {
+            if (opts?.method === 'PUT') {
+                const config = JSON.parse(opts.body);
+                writes.push([url, config.piiAllowTerms]);
+                if (url.endsWith('/org-alpha')) {
+                    return new Promise(resolve => { release = () => resolve(ok({ ok: true, config })); });
+                }
+                return ok({ ok: true, config });
+            }
+            if (url.endsWith('/org-alpha')) return ok({ ...SHIELD, piiAllowTerms: ['Alpha only'] });
+            if (url.endsWith('/org-beta')) return ok({ ...SHIELD, piiAllowTerms: ['Beta only'] });
+            return serve(url, opts);
+        });
+        renderWithClient(<OrgShieldEditor allowOrgPicker onSaved={onSaved} />);
+        fireEvent.click(await screen.findByRole('button', { name: /save/i }));
+        await waitFor(() => expect(release).toBeDefined());
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'org-beta' } });
+        const save = await screen.findByRole('button', { name: /save/i });
+        await waitFor(() => expect(save).toBeEnabled());
+        await act(async () => { release(); });
+        expect(onSaved).not.toHaveBeenCalled();
+        fireEvent.click(save);
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(writes).toEqual([
+            [expect.stringContaining('/org-alpha'), ['Alpha only']],
+            [expect.stringContaining('/org-beta'), ['Beta only']],
+        ]);
+    });
+
+    it('does not turn a deactivated organisation’s status into a writable form', async () => {
+        const serve = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, opts) => (
+            url.endsWith('/org-alpha') ? ok({ enabled: false }) : serve(url, opts)
+        ));
+        renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+    });
+
+    it('clears the previous form when its pinned organisation disappears', async () => {
+        const { rerender } = renderWithClient(<OrgShieldEditor orgId="org-alpha" />);
+        await screen.findByRole('button', { name: /save/i });
+        rerender(<OrgShieldEditor />);
+        expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+    });
+
     it('loads the organisation it was given, not the first one in the list', async () => {
         renderWithClient(<OrgShieldEditor orgId="org-beta" />);
 
@@ -96,7 +200,7 @@ describe('OrgShieldEditor org scoping', () => {
 
         // Nothing may be fetched while the target org is unknown — guessing
         // here is exactly what the bug was.
-        await waitFor(() => expect(requested.some(u => u.includes('/auth/organizations'))).toBe(true));
+        expect(requested).toHaveLength(0);
         expect(shieldCalls()).toHaveLength(0);
 
         rerender(<OrgShieldEditor orgId="org-beta" />);
@@ -108,7 +212,7 @@ describe('OrgShieldEditor org scoping', () => {
     it('never falls back to another org when no id and no picker are supplied', async () => {
         renderWithClient(<OrgShieldEditor />);
 
-        await waitFor(() => expect(requested.some(u => u.includes('/auth/organizations'))).toBe(true));
+        expect(requested).toHaveLength(0);
         // Give any stray async work a chance to fire before asserting absence.
         await new Promise(r => setTimeout(r, 20));
         expect(shieldCalls()).toHaveLength(0);

@@ -125,10 +125,12 @@ const allowedHere = (inLayer: boolean) => (it: PaletteItem) => !inLayer || !NOT_
 /** The content sections of the Flow group; every step has exactly one home. */
 function flowSections({ catalog = null, inLayer = false, hasFormTrigger = null, t = null }: PaletteScope): PaletteSection[] {
     const codeItem = codeItemFor(catalog);
+    const controls = FLOW_CONTROL_ITEMS.filter(allowedHere(inLayer))
+        .filter((it) => it.id !== 'privacy_shield' || catalog?.flags?.privacyShield === true);
     return [
         {
             key: 'flow_control', title: title(t, 'automations.node.group.flow_control', 'Flow control'),
-            items: withOwnLogicAfterParallel(FLOW_CONTROL_ITEMS.filter(allowedHere(inLayer)), codeItem).map((it) => localised(it, t)),
+            items: withOwnLogicAfterParallel(controls, codeItem).map((it) => localised(it, t)),
         },
         {
             key: 'people', title: title(t, 'automations.node.group.people', 'People & waiting'),

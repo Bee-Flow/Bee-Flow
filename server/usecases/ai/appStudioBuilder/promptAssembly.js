@@ -16,7 +16,8 @@
 
 const configStore = require('../../../stores/configStore');
 const { boundPlanArtifact } = require('../../../appStudio/builderTools');
-const { buildSystemPrompt, renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
+const { focusDraft, planForModel, systemForPlan } = require('./contextPlan.mts');
+const { renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
 const { getProfileForModel, selectToolMenu } = require('../../../appStudio/builderModelProfiles');
 const { TOOL_SCHEMAS } = require('../../../appStudio/builderTools');
 const { codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote } = require('../../../appStudio/code/builderMenu.mts');
@@ -153,11 +154,7 @@ function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
 }
 
 /**
- * Everything the build loop reads about "what the model is being asked":
- * { profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, composed,
- * messages }. Mutates the draftWrap with the keyed owner catalogs the tools
- * check against at write time.
- * @param {{
+ * @typedef {{
  *   send: import('../builderShared').BuilderSend,
  *   userId: string,
  *   modelId: string,
@@ -177,28 +174,34 @@ function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
  *   imageTools?: Array<{ type: string, function: { name: string, description: string, parameters: object } }>,
  *   personLanguage?: string|null,
  *   proseParts?: string[],
- * }} opts
+ *   agentKind?: import('./team/teamPlan.mts').AgentKind,
+ *   assignedScreens?: string[],
+ * }} TurnPromptOptions
  */
-async function assembleTurnPrompt({
-    send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
-    editorContext, inboundImages, modelSupportsVision, effectiveMessage, designNotes, confirmation = null, imageTools = [], personLanguage = null, proseParts,
-}) {
-    // Capability profile for this model — with the admin override map
-    // `builder_model_profiles` ({ "<modelId>": {band, temperature, …} })
-    // the automation builder already honours. Without it the configured
-    // Gemma temperature was silently replaced by the band default.
+
+/** @typedef {ReturnType<typeof getProfileForModel>} ModelProfile */
+/** @typedef {import('./contextPlan.mts').ContextPlan} ContextPlan */
+
+/** Apply the installation's per-model overrides, including its temperature.
+ * @param {string} modelId */
+async function turnProfile(modelId) {
     let profileOverrides = null;
     try {
         const raw = await configStore.getConfig('builder_model_profiles');
         profileOverrides = raw && typeof raw === 'object' ? raw
             : (typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : null);
     } catch (_) { profileOverrides = null; }
-    const profile = getProfileForModel(modelId, profileOverrides);
-    log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
+    return getProfileForModel(modelId, profileOverrides);
+}
 
-    // The app's owner (draftWrap.userId): on a builder's turn the caller is the builder, and an
-    // action may only run what the owner's app can run. The lists are the owner's, so a builder's
-    // prompt does not show them (renderBuilderTurnNote says how to treat such a step).
+/**
+ * Resolve the server's view of consent, permissions and the active data area
+ * before choosing either the tool menu or any text that describes it.
+ * @param {TurnPromptOptions} opts
+ * @param {ModelProfile} profile
+ */
+async function turnPolicy(opts, profile) {
+    const { draftWrap, isApproval, planApproval, priorSnapshot, workMode, editorContext, effectiveMessage } = opts;
     const builderTurn = isBuilderTurn(draftWrap);
     const recipeOn = await recipeToolsForTurn(draftWrap);
     /** @type {'core'|'full'} */
@@ -214,50 +217,47 @@ async function assembleTurnPrompt({
     const workModeNote = renderWorkModeNote(workModeState, { priorQuestions: priorSnapshot?.reviewQuestions, message: effectiveMessage });
     // In the Data area: a small tool pack, the data rules and the digest of the model (./dataTurn.mts).
     const dataTurn = await prepareDataTurn({ editorContext, draftWrap, message: effectiveMessage, recipeOn, builderTurn, workMode, discussNote: workModeNote });
-    const automationRows = dataTurn ? [] : await loadOwnerAutomations(draftWrap.userId || userId, draftWrap);
-    const documentRows = dataTurn ? [] : await loadOwnerDocuments(draftWrap.userId || userId, draftWrap);
+    return { builderTurn, recipeOn, toolset, approvedPlanForTurn, workModeState, workModeNote, dataTurn };
+}
 
-    const sys = dataTurn ? dataTurn.sys : buildSystemPrompt({
-        toolset,
-        catalogMode: profile.catalogMode === 'filtered' ? 'filtered' : 'full',
-        ownerContext: 'note', // the owner's automations/documents ride the per-turn OWNER CONTEXT note below
-    });
+/** @param {ContextPlan} plan */
+function isSpecialist(plan) {
+    return !!plan.agentKind && plan.agentKind !== 'coordinator';
+}
 
-    // The tool menu (turnToolMenu). The discuss mode is enforced by refusing calls (workMode.mts),
-    // not by a smaller menu. Code components on: the note says so; off: it says how to tell the user.
-    const codeState = dataTurn ? null : await codeComponentsForTurn(draftWrap);
-    const tools = dataTurn ? dataTurn.tools : turnToolMenu({ profile, toolset, codeState: /** @type {NonNullable<typeof codeState>} */ (codeState), recipeOn, workMode, imageTools, builderTurn });
-    const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => (t && t.function && t.function.name) || t.name).filter(Boolean));
+/**
+ * Load the owner's catalog for write-time validation even when it must
+ * stay out of a collaborator's or specialist's prompt. Data turns have a
+ * dedicated tool pack and need no owner catalog at all.
+ * @param {TurnPromptOptions} opts
+ * @param {Awaited<ReturnType<typeof turnPolicy>>} policy
+ * @param {ModelProfile} profile
+ * @param {ContextPlan} plan
+ */
+async function promptResources(opts, policy, profile, plan) {
+    const { builderTurn, recipeOn, toolset, dataTurn } = policy;
+    if (dataTurn) return { sys: dataTurn.sys, tools: dataTurn.tools, ownerNote: null, codeNote: null };
+    const { userId, draftWrap, workMode, imageTools = [], agentKind } = opts;
+    const ownerId = draftWrap.userId || userId;
+    const automationRows = await loadOwnerAutomations(ownerId, draftWrap);
+    const documentRows = await loadOwnerDocuments(ownerId, draftWrap);
+    const sys = systemForPlan(plan, toolset);
+    const codeState = await codeComponentsForTurn(draftWrap);
+    const tools = turnToolMenu({ profile, toolset, codeState, recipeOn, workMode, imageTools, builderTurn });
+    const ownerNote = builderTurn ? renderBuilderTurnNote()
+        : isSpecialist(plan) ? null : renderOwnerContextNote(automationRows, documentRows);
+    const codeNote = !isSpecialist(plan) || agentKind === 'code'
+        ? renderCodeComponentsNote(codeState, builderTurn, plan.compact || agentKind === 'coordinator') : null;
+    return { sys, tools, ownerNote, codeNote };
+}
 
-    // Prior conversation from the persisted snapshot (server-owned — the
-    // client does not resend history). Few-shot policy and the history
-    // window are the compose site's (composeAppTurnMessages).
-    const history = sanitizeHistory(priorSnapshot?.messages);
-    // What the next save keeps: the same lines with their step rows (./turnLoop.js keptHistory).
-    const storedHistory = keptHistory(priorSnapshot?.messages);
-
-    // Live draft state (+ data block) and the other machine notes ride
-    // INSIDE the single user message (never in the cached system prompt;
-    // see the cache-discipline note at the top).
-    // ── Wave 5: the approved plan travels as a machine message EVERY turn
-    //    until the build finalizes. On an approval turn it comes from the
-    //    (possibly-edited) artifact in the body; on later turns it is
-    //    re-rendered from the persisted approvedPlan (fixes plan amnesia —
-    //    the approval-turn injection alone is stripped from history next
-    //    turn, so without re-rendering the model forgets the plan). ──
-
-    const contextNote = renderEditorContextNote(editorContext, {
-        recipeTools: recipeOn, editableDef: toolNameSet.has('app_code_component') ? draftWrap.def : null,
-    });
-    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;
-    const planPolicyNote = renderPlanPolicyNote(planMode);
-
-    // ── The human's attached image(s). Vision-capable models get them as
-    //    image content blocks on the USER turn message (the same
-    //    { type:'image_url' } shape app_screenshot uses on its way to the
-    //    model, so one adapter code path serves both). A blind model gets
-    //    a machine note instead, and the user is told plainly in the
-    //    stream that the picture was ignored — never a silent drop. ──
+/**
+ * Keep attachments on the current user message. A model without vision
+ * gets a note, and the person sees what the assistant could not read.
+ * @param {TurnPromptOptions} opts
+ */
+async function userInput(opts) {
+    const { modelId, send, inboundImages, modelSupportsVision, personLanguage = null, proseParts, effectiveMessage } = opts;
     const blindToImages = inboundImages.length > 0 && !modelSupportsVision;
     if (blindToImages) {
         // In the person's language and kept in the saved reply (./turnLine.mts); the reply starts below it.
@@ -273,6 +273,44 @@ async function assembleTurnPrompt({
             { type: 'text', text: renderUserImageFraming(inboundImages.length) },
         ]
         : String(effectiveMessage);
+    return { userTurnContent, imageNote };
+}
+
+/**
+ * @param {ModelProfile} profile
+ * @param {ContextPlan} plan
+ * @param {import('./dataTurn.mts').DataTurn | null} dataTurn
+ */
+function messageProfile(profile, plan, dataTurn) {
+    if (dataTurn) return dataComposeProfile(profile);
+    return isSpecialist(plan) || plan.compact ? { ...profile, fewShots: 0 } : profile;
+}
+
+/**
+ * Build a stable system prefix and fold the current app, selection and
+ * approvals into the user message. The model's history is independent of
+ * what the person can later reopen in the saved conversation.
+ * @param {TurnPromptOptions} opts
+ */
+async function assembleTurnPrompt(opts) {
+    const { modelId, resolvedTier, draftWrap, priorSnapshot, planMode, agentKind, assignedScreens,
+        editorContext, designNotes, confirmation = null, personLanguage = null } = opts;
+    const profile = await turnProfile(modelId);
+    const contextPlan = await planForModel({ modelId, orgId: draftWrap.orgId, agentKind });
+    log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
+    const policy = await turnPolicy(opts, profile);
+    const { recipeOn, toolset, approvedPlanForTurn, workModeState, workModeNote, dataTurn } = policy;
+    const { sys, tools, ownerNote, codeNote } = await promptResources(opts, policy, profile, contextPlan);
+    const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => t.function?.name || t.name).filter(Boolean));
+    const history = sanitizeHistory(priorSnapshot?.messages);
+    const storedHistory = keptHistory(priorSnapshot?.messages);
+    const contextNote = renderEditorContextNote(editorContext, {
+        recipeTools: recipeOn, editableDef: toolNameSet.has('app_code_component') ? draftWrap.def : null,
+    });
+    // The approved plan travels with every request until finalisation.
+    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;
+    const planPolicyNote = renderPlanPolicyNote(planMode);
+    const { userTurnContent, imageNote } = await userInput(opts);
 
     // The look of a new app (./designBrief.mts): a per-app seed and, once per build, a design
     // brief from its own model call. Per-turn text, so it rides here and never in `sys`.
@@ -280,23 +318,20 @@ async function assembleTurnPrompt({
     const confirmationNote = confirmation ? `${CONFIRMATION_PREFIX}\n${confirmation}` : null;
 
     const composed = composeAppTurnMessages({
-        profile: dataTurn ? dataComposeProfile(profile) : profile, modelId, sys,
+        profile: messageProfile(profile, contextPlan, dataTurn), modelId, sys,
         history: priorSnapshot?.messages,
         notes: dataTurn
             // A data turn: what is in view, the language, the work mode, a held change; no screens, no plan, no owner catalogue.
             ? [dataTurn.focusNote, renderLanguageNote(personLanguage), dataTurn.workModeNote, confirmationNote, imageNote]
-            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState), builderTurn), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
+            : [focusDraft(renderDraftStateNote(draftWrap.def, draftWrap), contextPlan, editorContext, assignedScreens), ...designTurnNotes,
+                ownerNote,
+                codeNote, renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
         userTurnContent,
     });
     const { messages } = composed;
-    // Proof for the box: identical digests on two consecutive turns mean
-    // the prefix cache holds; a moving `sys` names the culprit. `tools`
-    // hashes the NAMES (menu identity), `toolBytes` the serialised schemas
-    // — a description edit moves only the second. `fewShots` is a hash of
-    // the bytes, like the automation builder's line, so two sessions can be
-    // compared with grep.
+    // Matching digests show prefix stability. Only the provider can report cache reads.
     log.info(`[AppStudioBuilder] prefix sys=${systemPrefixFingerprint(sys)} tools=${toolSetFingerprint(tools)} toolBytes=${toolBytesFingerprint(tools)} fewShots=${systemPrefixFingerprint(JSON.stringify(composed.fewShotMessages))} n=${composed.fewShotMessages.length} history=${composed.windowedHistory.length}`);
-    return { profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, workModeState, composed, messages, dataView: dataTurn ? dataTurn.view : null };
+    return { contextPlan, profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, workModeState, composed, messages, dataView: dataTurn ? dataTurn.view : null };
 }
 
 module.exports = { assembleTurnPrompt };

@@ -1,62 +1,79 @@
 // @typecheck strict
-/**
- * The /counts cache, owned by the feature rather than by its route.
- *
- * `routes/compliance/counts.js` serves the per-org counts body from a 60 s
- * cache, and four places inside compliance/ must be able to bust it: the
- * runner (a sweep changes every score), frameworkPolicy (enabling or
- * disabling a framework changes the set), the event bus (a DSR, an incident,
- * a marking switch) and the route itself.
- *
- * The cache therefore lives here. Before, each of those pulled `invalidate`
- * off the counts ROUTE module — a feature reaching up into its own HTTP
- * layer, which layering.test.js rightly refuses. Nothing in here knows
- * about Express or a request.
- */
-
+// Counts depend on the caller's effective framework permissions. Keep a
+// bounded set of views per organisation so a single invalidation drops all
+// views, including any reads which were already running at the time.
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX_ENTRIES = 5000;
+const MAX_VIEWS = 24;
+const _cache = new Map();
 
-const _cache = new Map(); // orgId → { at, body }
-
-/**
- * Drop one org's entry, or the whole cache when orgId is null/undefined.
- * @param {string | number | null | undefined} [orgId]
- */
+/** @param {string | number | null} [orgId] */
 function invalidate(orgId) {
     if (orgId == null) _cache.clear();
     else _cache.delete(String(orgId));
 }
 
-/**
- * The cached body for an org, or null when absent or older than the TTL.
- * `now` is injectable so the route's clock override still drives the cache.
- * @param {string | number} orgId
- * @param {number} [now]
- */
-function get(orgId, now = Date.now()) {
-    const hit = _cache.get(String(orgId));
+/** @param {string | number} orgId */
+function views(orgId) {
+    const id = String(orgId);
+    let entries = _cache.get(id);
+    if (!entries) {
+        if (_cache.size >= CACHE_MAX_ENTRIES) _cache.delete(_cache.keys().next().value);
+        entries = new Map();
+        _cache.set(id, entries);
+    }
+    return entries;
+}
+
+/** @param {string | number} orgId @param {number} [now] */
+function get(orgId, now = Date.now(), key = '') {
+    const entries = _cache.get(String(orgId));
+    const hit = entries?.get(key);
     if (!hit) return null;
-    if (now - hit.at > CACHE_TTL_MS) { _cache.delete(String(orgId)); return null; }
-    return hit.body;
+    if (now - hit.at <= CACHE_TTL_MS) return hit.body;
+    entries.delete(key);
+    if (!entries.size) invalidate(orgId);
+    return null;
+}
+
+/** @param {string | number} orgId @param {Record<string, any>} body @param {number} [now] */
+function set(orgId, body, now = Date.now(), key = '') {
+    const entries = views(orgId);
+    if (!entries.has(key) && entries.size >= MAX_VIEWS) entries.delete(entries.keys().next().value);
+    entries.set(key, { at: now, body });
 }
 
 /**
- * Store a body. A partial body is never passed in — that is the caller's rule.
- * @param {string | number} orgId
- * @param {Record<string, any>} body
- * @param {number} [now]
+ * A complete dashboard also answers the badge. The reverse is never true.
+ * Simultaneous reads join a pending result. Partial or failed reads are
+ * retried, and a late completion cannot resurrect a stale entry.
+ * @param {string} orgId
+ * @param {string} viewer
+ * @param {boolean} badge
+ * @param {() => Promise<{body: Record<string, unknown>, partial: boolean}>} compute
+ * @param {() => number} [now]
  */
-function set(orgId, body, now = Date.now()) {
-    if (_cache.size >= CACHE_MAX_ENTRIES) {
-        const oldest = _cache.keys().next().value;
-        if (oldest !== undefined) _cache.delete(oldest);
-    }
-    _cache.set(String(orgId), { at: now, body });
+async function load(orgId, viewer, badge, compute, now = Date.now) {
+    const fullKey = JSON.stringify([viewer, false]);
+    const key = badge ? JSON.stringify([viewer, true]) : fullKey;
+    const cached = get(orgId, now(), fullKey) || (badge && get(orgId, now(), key));
+    if (cached) return cached;
+    const pending = Promise.resolve().then(compute).then(({ body, partial }) => {
+        if (get(orgId, now(), key) === pending) {
+            if (partial) _cache.get(String(orgId)).delete(key);
+            else set(orgId, body, now(), key);
+        }
+        return body;
+    }).catch(err => {
+        if (get(orgId, now(), key) === pending) _cache.get(String(orgId)).delete(key);
+        throw err;
+    });
+    set(orgId, pending, now(), key);
+    return pending;
 }
 
 /** Tests only. */
 function clear() { _cache.clear(); }
 function size() { return _cache.size; }
 
-module.exports = { invalidate, get, set, clear, size, CACHE_TTL_MS, CACHE_MAX_ENTRIES };
+module.exports = { invalidate, get, set, load, clear, size, CACHE_TTL_MS, CACHE_MAX_ENTRIES };

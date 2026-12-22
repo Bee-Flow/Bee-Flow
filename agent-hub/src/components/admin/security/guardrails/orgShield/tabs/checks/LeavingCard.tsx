@@ -92,7 +92,7 @@ export function LeavingCard({
         <CheckCard
             n={4}
             title={t('shield_checks.leaving_title', 'Before it leaves your organisation')}
-            subtitle={t('shield_checks.leaving_sub', 'only for an AI outside your organisation · the only step where people decide')}
+            subtitle={t('privacy_compliance.outbound_sub', 'Choose which models to check and when people can decide')}
             footer={(
                 <ToolGapNote
                     count={toolGapCount(evidence)}

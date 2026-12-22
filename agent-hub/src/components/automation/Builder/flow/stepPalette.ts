@@ -646,7 +646,8 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
         // entry is also offered DISABLED, with the reason the server gave,
         // when a code step would be refused at run time.
         { key: 'flow_control', title: t ? t('automations.node.group.flow_control', 'Flow control') : 'Flow control',
-          items: withOwnLogicAfterLoop(FLOW_CONTROL_ITEMS.filter(it => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind)), codeItem).map(it => localised(it, t)) },
+          items: withOwnLogicAfterLoop(FLOW_CONTROL_ITEMS.filter(it =>
+              (it !== PRIVACY_SHIELD_ITEM || catalog?.flags?.privacyShield === true) && (!inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind))), codeItem).map(it => localised(it, t)) },
         { key: 'people', title: t ? t('automations.node.group.people', 'People & waiting') : 'People & waiting',
           items: PEOPLE_ITEMS.filter(it => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind)).map(it => localised(gated(it, hasFormTrigger), t)) },
         // ONE data section. "Data" and "Lists" sat next to each other with no
@@ -730,12 +731,10 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [], t = nul
         // Parse JSON left the palette; its ability lives in Edit data now, so
         // recorded usage keeps resolving to something addable.
         if (rest === 'parse_json') return asResult(EDIT_DATA_ITEM);
-        // Same for the three privacy steps merged into one node (BFSF-355):
-        // whichever stage a user reached for, the Privacy Shield item is what
-        // comes back — otherwise every recorded 'step:tokenize' in the usage
-        // history would silently stop resolving and quietly drop out of
-        // "Frequently used".
-        if (rest === 'guard' || rest === 'tokenize' || rest === 'untokenize') return asResult(PRIVACY_SHIELD_ITEM);
+        // Previously used steps must respect the same policy as the picker.
+        if (['guard', 'tokenize', 'untokenize', 'privacy_shield'].includes(rest)) {
+            return catalog?.flags?.privacyShield === true ? asResult(PRIVACY_SHIELD_ITEM) : null;
+        }
         // The server decides whether Code can run. Omit unavailable Code shortcuts altogether:
         // AddStepRibbon's frequent items can be clicked or dragged even when disabled. The full
         // palette still shows the reason when the sandbox is missing.
@@ -816,6 +815,7 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     // The browse group is called "Lists"; a search result names the same group.
     for (const it of COLLECTION_ITEMS) pushItem(localised(it, t), 'Lists');
     for (const it of LOGIC_ITEMS) {
+        if (it === PRIVACY_SHIELD_ITEM && catalog?.flags?.privacyShield !== true) continue;
         if (inLayer && NOT_INSIDE_A_LAYER.has(it.payload.kind)) continue;
         pushItem(localised(gated(it, hasFormTrigger), t), 'Flow');
     }

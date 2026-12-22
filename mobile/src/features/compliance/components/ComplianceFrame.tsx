@@ -1,10 +1,3 @@
-/**
- * The chrome every Compliance screen shares: the header, and the gate. A
- * member without `admin_compliance` is told who this is for; an organisation
- * whose plan lacks the Compliance Center sees it locked with the licence line
- * (never before the entitlements have answered — then it is loading).
- */
-
 import React, { type ReactNode } from 'react';
 
 import { useTranslation } from '@/core/i18n';
@@ -20,35 +13,22 @@ export interface ComplianceFrameProps {
     children: ReactNode;
 }
 
-function Closed({ gate }: { gate: ComplianceGate }) {
+export function ComplianceFrame({ title, subtitle, gate, actions, children }: ComplianceFrameProps) {
     const t = useTranslation();
-    if (gate.access.state === 'pending') return <LoadingState />;
-    if (gate.access.state === 'locked') {
+    if (!gate.open) {
         return (
-            <EmptyState
-                icon="Lock"
-                title={t('mobile.compliance.locked_title', 'The Compliance Center is not included in your plan')}
-                message={gate.hint}
-            />
+            <Screen edges={['top', 'bottom']} inset>
+                <ScreenHeader title={t('settings.title', 'Settings')} />
+                {gate.access.state === 'pending' ? <LoadingState /> : (
+                    <EmptyState icon="Lock" title={t('privacy_compliance.unavailable', 'This page is unavailable')} />
+                )}
+            </Screen>
         );
     }
     return (
-        <EmptyState
-            icon="Lock"
-            title={t('mobile.compliance.denied_title', 'For compliance officers')}
-            message={t(
-                'mobile.compliance.denied_message',
-                'Only an organisation administrator, or someone given the compliance permission, can open the Compliance Center.',
-            )}
-        />
-    );
-}
-
-export function ComplianceFrame({ title, subtitle, gate, actions, children }: ComplianceFrameProps) {
-    return (
         <Screen edges={['top', 'bottom']} inset>
-            <ScreenHeader title={title} subtitle={subtitle} actions={gate.open ? actions : undefined} />
-            {gate.open ? children : <Closed gate={gate} />}
+            <ScreenHeader title={title} subtitle={subtitle} actions={actions} />
+            {children}
         </Screen>
     );
 }

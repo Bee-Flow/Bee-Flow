@@ -98,6 +98,17 @@ test('a fresh scan: clean, found + tokenised, found + blocked', async () => {
     assert.deepEqual(blocked.report, { status: 'found', decision: 'blocked', categories: ['EmailAddress'] });
 });
 
+test('fresh and cached detections wait for the same conversation token seed before masking', async () => {
+    const input = user(fresh('reply to sam@example.org'));
+    for (const token of ['[emailaddress_8]', '[emailaddress_42]']) {
+        const seed = Promise.withResolvers();
+        const result = validateInputForPii(input, false, SHIELD(), null, seed.promise);
+        seed.resolve({ [token]: 'sam@example.org' });
+        assert.ok((await result).tokenizedText.includes(token), 'a known value must keep its token');
+    }
+    assert.equal(fx.asked.length, 1, 'one scan, with a different token seed on the cache hit');
+});
+
 test('the cache-hit variants report exactly what the fresh scan reported', async () => {
     for (const [body, shield, expected] of [
         ['still nothing personal', SHIELD(), { status: 'clean' }],
@@ -152,7 +163,7 @@ test('no detector, a degraded detector and a failing detector', async () => {
     assert.deepEqual(crashedOpen.report, { status: 'failed_open' });
     const crashedClosed = await reportOf((report) => validateInputForPii(user(fresh('a@b.nl please')), false, SHIELD(), null, null, { report }));
     assert.equal(crashedClosed.threw.privacyUnavailable, true);
-    assert.match(crashedClosed.threw.degradedReason, /^gate_error: socket hang up/);
+    assert.equal(crashedClosed.threw.degradedReason, 'gate_error', 'a caller must not receive the detector error text');
     assert.deepEqual(crashedClosed.report, { status: 'failed_closed' });
 });
 
@@ -296,12 +307,14 @@ test('the scope asked for: the shield\'s categories and threshold, else the AI c
         await validateInputForPii(user(fresh('plain')), false, null);
         assert.deepEqual(fx.scopes.pop().map((v) => (Array.isArray(v) ? v.length : v)), [21, 0.7]);
     } finally { undo(); }
-    // A store that cannot be read: everything, at the AI config's threshold.
-    const undoThrow = swap(configStore, 'getAllConfig', async () => { throw new Error('store down'); });
+    // Never enumerate unrelated tenant settings, including when a legacy query would fail.
+    let storeCalls = 0;
+    const undoThrow = swap(configStore, 'getAllConfig', async () => { storeCalls++; throw new Error('store down'); });
     try {
         fx.aiConfig = { piiDetectionEnabled: true, piiDetectionCategories: ['Email'], piiDetectionConfidenceThreshold: 0.8 };
         await validateInputForPii(user(fresh('plain')), false, null);
-        assert.deepEqual(fx.scopes.pop().map((v) => (Array.isArray(v) ? v.length : v)), [21, 0.8]);
+        assert.deepEqual(fx.scopes.pop(), [['Email'], 0.8]);
+        assert.equal(storeCalls, 0);
     } finally { undoThrow(); }
 });
 

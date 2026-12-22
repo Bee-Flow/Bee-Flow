@@ -37,8 +37,8 @@ export function ShieldHeader({
         <div className="shrink-0 bg-[var(--ui-bg-surface)] border-b border-[var(--ui-border)]">
             {/* 30px controls + 12px either side = the 54px row; it only grows
                 when a narrow window wraps it. */}
-            <div className={`flex items-center flex-wrap gap-x-2.5 gap-y-2 min-h-[54px] py-3 [@media(max-height:780px)]:min-h-[46px] [@media(max-height:780px)]:py-2 px-6 ${SHIELD_ROW}`}>
-                <div className="size-7 rounded-[var(--ui-radius-md)] grid place-items-center shrink-0 bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]">
+            <div className={`flex items-center flex-wrap gap-x-2.5 gap-y-2 min-h-[54px] py-3 [@media(max-height:780px)]:min-h-[46px] [@media(max-height:780px)]:py-2 px-3 md:px-6 ${SHIELD_ROW}`}>
+                <div className="size-7 rounded-[var(--ui-radius-md)] grid place-items-center shrink-0 bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
                     <ShieldCheck className="size-4" aria-hidden="true" />
                 </div>
                 {/* The admin dashboard's page header already says "Privacy Shield":

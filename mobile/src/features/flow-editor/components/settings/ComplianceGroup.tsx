@@ -10,7 +10,7 @@
 
 import React, { useState } from 'react';
 
-import { useHasPermission } from '@/core/access';
+import { useCan, useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useAiActAssessment } from '@/features/flow-editor/hooks';
 import { Badge, Group, Icon, ListRow, NoteRow, SettingRow, Text } from '@/shared/ui';
@@ -20,7 +20,9 @@ import { chipLabel, chipState, outcomeWords, signalsLine } from './complianceMod
 
 export function ComplianceGroup({ automationId }: { automationId: string }) {
     const t = useTranslation();
-    const allowed = useHasPermission('admin_compliance');
+    const licensed = useCan('compliance_hub_gdpr');
+    const permitted = useHasPermission('admin_compliance');
+    const allowed = licensed && permitted;
     const query = useAiActAssessment(automationId, allowed);
     const [assessing, setAssessing] = useState(false);
     if (!allowed || query.data === null) return null;

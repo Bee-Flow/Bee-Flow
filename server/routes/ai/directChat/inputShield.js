@@ -4,10 +4,9 @@
  * Direct Chat input gates, part one: the Unicode-smuggling defense and the
  * Privacy Shield this turn runs under (org shield, the personal shield of a
  * consumer account, or the sole org shield for a super-admin without an org
- * binding). Split out of inputGates.js; behaviour unchanged.
+ * binding on a single-tenant self-hosted installation).
  */
 
-const configStore = require('../../../stores/configStore');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
@@ -57,6 +56,8 @@ function logUnicodeSmuggling(unicodeResult, { userOrgId, userId, convId, modelId
  * session.user.organizationId.
  */
 async function resolveTurnOrgId(req) {
+    const turn = turnPolicies.get(req);
+    if (turn && turn.userId === req.session?.user?.id) return turn.userOrgId;
     const { resolveUserOrgIds } = require('../../../auth');
     const userOrgIds = await resolveUserOrgIds(req);
     return (userOrgIds && userOrgIds.size > 0)
@@ -65,39 +66,36 @@ async function resolveTurnOrgId(req) {
 }
 
 /**
- * Resolve the Privacy Shield for this turn. Org-bound users get their org
- * shield; consumer accounts (no org) fall back to their own user-level
- * shield from the personal Privacy Shield settings. Reading only the org key
- * meant typed text went to the model unprotected on personal accounts while
- * their PDFs were redacted.
- *
- * Super-admin edge case: req.session.isAdmin users may have no
- * organizationId binding at all (organizationId === '' on the admin seed
- * account). They still chat through this route and need the shield to
- * apply, otherwise PII detection, moderation and the web search guard all
- * silently no-op for the highest-privilege user. Fall back to the single org
- * shield when exactly one exists; with several orgs there is no guessing.
+ * Resolve the organisation or personal policy once per turn. Only an
+ * unbound, self-hosted operator on a single-tenant installation can use
+ * the legacy fallback when no organisation or personal policy applies.
  */
 async function resolveTurnShield(/** @type {import('express').Request} */ req, { userOrgId, userId }) {
-    const { resolveShieldFor } = require('../../../core/privacy/orgShield');
-    let orgShield = await resolveShieldFor({ orgId: userOrgId, userId });
-    let shieldSource = orgShield ? (userOrgId ? `org ${userOrgId}` : `user ${userId}`) : 'none';
-    if (!orgShield?.enabled && req.session?.isAdmin) {
-        const allConfigs = await configStore.getAllConfig() || {};
-        const shieldKeys = Object.keys(allConfigs).filter(k => k.startsWith('org_privacy_shield_'));
-        if (shieldKeys.length === 1) {
-            // Resolve it properly (tier clamps + legacy field mapping) rather
-            // than handing the raw stored doc downstream.
-            const soleOrgId = shieldKeys[0].replace(/^org_privacy_shield_/, '');
-            const { resolveOrgShield } = require('../../../core/privacy/orgShield');
-            orgShield = await resolveOrgShield(soleOrgId) || allConfigs[shieldKeys[0]];
-            shieldSource = `sole-org ${soleOrgId} (super-admin)`;
-            log.info(`[DirectChat] Super-admin without org binding — using sole org shield ${shieldKeys[0]}`);
-        } else if (shieldKeys.length > 1) {
-            log.info(`[DirectChat] Super-admin without org binding and ${shieldKeys.length} shields exist — no shield applied (set organizationId on the admin user or add an org picker)`);
+    // The attachment, knowledge and text stages may overlap. Only this
+    // request and this exact identity can reuse a resolved policy, even null.
+    const previous = turnPolicies.get(req);
+    if (previous && previous.userId === userId && previous.userOrgId === userOrgId) return previous.pending;
+    const pending = resolvePolicy(req, userOrgId, userId);
+    turnPolicies.set(req, { userOrgId, userId, pending });
+    return pending;
+}
+
+const turnPolicies = new WeakMap();
+
+async function resolvePolicy(req, userOrgId, userId) {
+    const { resolveShieldFor, resolveOrgShield } = require('../../../core/privacy/orgShield');
+    const orgShield = await resolveShieldFor({ orgId: userOrgId, userId });
+    if (orgShield?.enabled) return { orgShield, shieldSource: userOrgId ? 'org' : 'user' };
+    // Only the unbound operator of a self-hosted installation can use the
+    // legacy fallback. One saved policy alone does not prove a single tenant.
+    if (!userOrgId && req.session?.isAdmin && require('../../../license').deploymentMode() === 'self-hosted') {
+        const orgs = await require('../../../stores/userStore').getAllOrganizations();
+        if (orgs.length === 1) {
+            const soleShield = await resolveOrgShield(orgs[0].id);
+            if (soleShield?.enabled) return { orgShield: soleShield, shieldSource: 'sole-org' };
         }
     }
-    return { orgShield, shieldSource };
+    return { orgShield: null, shieldSource: 'none' };
 }
 
 /**

@@ -63,33 +63,10 @@ const OAUTH2_TOKEN_AUTH_METHODS = new Set(['client_secret_post', 'client_secret_
 
 // ── What a caller may send ──────────────────────────────────────────
 //
-// Credentials, and who is lent them. Four of these keys were read in a way
-// that turned a caller's mistake into a 200 over the wrong outcome:
-//
-//   - PATCH `makeDefault === true` versus POST `!!makeDefault`. The same key,
-//     two different rules in one file: `{ makeDefault: 'false' }` on CREATE
-//     made the connection the org default (the string is truthy), while
-//     `{ makeDefault: 'true' }` on PATCH did nothing at all — and answered
-//     200 with the re-read connection, which the UI renders as "saved".
-//   - PATCH `typeof label === 'string'`. A label of the wrong JSON type was
-//     skipped in silence under the same 200, so the rename box reverted on
-//     the next reload with no error to show.
-//   - GET `?includeShared` was `=== '1'`, so `?includeShared=true` returned
-//     the caller's OWN connections only — the lent ones the parameter exists
-//     to add simply were not there, under a 200 the client cannot tell from
-//     "nothing is lent to you".
-//   - DELETE `?force` was `!== '1'`, so `?force=true` kept answering 409
-//     "Connection is shared" however many times the caller retried.
-//
-// Both flags now take '1'/'0'/'true'/'false' and refuse anything else, which
-// is a deliberate WIDENING: the point is that no spelling may quietly mean
-// its opposite.
-//
-// `resourceType` is the other asymmetry. POST /:id/grants checked it against
-// VALID_RESOURCE_TYPES; GET /required and GET /grants did not, so a typo
-// there narrowed the answer to nothing instead of failing — a pre-flight
-// saying "connect this yourself" over a credential that had in fact been
-// lent. All three read from the same set now.
+// Keep create and update consistent. Require a boolean for makeDefault,
+// a string for label, and one resourceType vocabulary for grants and
+// preflight. The includeShared and force query flags also accept 1 and 0.
+// A malformed value must never turn a requested change into a silent no-op.
 //
 // `secret` and `secretMeta` stay OPEN objects on purpose: their keys are the
 // credential's own fields, they differ per provider, and for provider 'http'
@@ -450,6 +427,9 @@ router.patch('/:id', requireAuth, writeLimit, validate({ body: PatchBody }), asy
     if (!(await ownsConnection(req, conn))) return res.status(403).json({ error: 'Forbidden' });
 
     const { label, makeDefault, secret, secretMeta } = req.body;
+    if (conn.secretMeta?.mcpAccount && (secret || secretMeta)) {
+        return res.status(409).json({ error: 'Sign in again under Settings → Connections.' });
+    }
     if (label !== undefined) await store.renameConnection(conn.id, label.slice(0, 120));
 
     const hasSecret = !!secret;
@@ -538,6 +518,7 @@ router.post('/:id/grants', requireAuth, shareLimit, validate({ body: GrantBody }
     const conn = await store.getConnection(req.params.id);
     if (!conn) return res.status(404).json({ error: 'Connection not found' });
     if (!(await ownsConnection(req, conn))) return res.status(403).json({ error: 'Forbidden' });
+    if (conn.secretMeta?.mcpAccount) return res.status(409).json({ error: 'This account is personal.' });
 
     let { granteeId = null, expiresAt = null } = req.body;
     const { granteeType, granteeEmail = null, resourceType = null, resourceId = null } = req.body;

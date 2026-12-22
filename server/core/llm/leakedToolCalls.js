@@ -157,13 +157,13 @@ function extractLeakedToolCalls(text, { toolNames } = {}) {
  * tool result.
  *
  * @param {{ content?: string | null, thinkingParts?: unknown, [key: string]: unknown } | null | undefined} response
- * @param {{ toolNames?: Set<string>, iter?: number }} [opts]
+ * @param {{ toolNames?: Set<string>, iter?: number, logResponseContent?: boolean }} [opts]
  * @returns {{ toolCalls: Array, rejected: Array, content: string|null, sources: string[] }}
  *   `content` is the round's content with recovered spans removed (null when
  *   nothing is left); `sources` names where calls were found ('content',
  *   'thinking').
  */
-function recoverLeakedToolCalls(response, { toolNames, iter = 0 } = {}) {
+function recoverLeakedToolCalls(response, { toolNames, iter = 0, logResponseContent = true } = {}) {
     const out = { toolCalls: [], rejected: /** @type {({ source: string; name: string | null; reason: "unknown_tool" | "unparsable"; raw: string; format: string; })[]} */ ([]), content: (response && response.content) || null, sources: /** @type {string[]} */ ([]) };
     if (!response || typeof response !== 'object') return out;
 
@@ -190,7 +190,7 @@ function recoverLeakedToolCalls(response, { toolNames, iter = 0 } = {}) {
             // The raw span is the fixture the next parser fix is built from —
             // a rejection that only said "unparsable" cost a live run to
             // reproduce. 300 chars: enough to see the shape, never a whole batch.
-            log.warn(`[leakedToolCalls] rejected ${r.name || '?'}:${r.reason} in ${source} (${r.format}): ${String(r.raw || '').slice(0, 300)}`);
+            if (logResponseContent) log.warn(`[leakedToolCalls] rejected ${r.name || '?'}:${r.reason} in ${source} (${r.format}): ${String(r.raw || '').slice(0, 300)}`);
         }
         if ((found.calls.length || found.rejected.length) && !out.sources.includes(source)) out.sources.push(source);
         return found.text;
@@ -215,14 +215,15 @@ function recoverLeakedToolCalls(response, { toolNames, iter = 0 } = {}) {
  * own `name` field is the answer, not a call wrapper to reject.
  * @param {{ content?: unknown, thinking?: unknown } | null | undefined} result
  * @param {string} toolName
+ * @param {boolean} [logResponseContent]
  * @returns {{ structured: unknown, from: string, rawArguments: string } | null}
  */
-function forcedCallWrittenAsText(result, toolName) {
+function forcedCallWrittenAsText(result, toolName, logResponseContent = true) {
     const content = typeof result?.content === 'string' ? result.content : null;
     const thinking = typeof result?.thinking === 'string' ? result.thinking : '';
     if (!worthScanningFor(content, thinking, toolName)) return null;
     const thinkingParts = thinking ? [{ text: thinking }] : [];
-    const recovered = recoverLeakedToolCalls({ content, thinkingParts }, { toolNames: new Set(toolName ? [toolName] : []) });
+    const recovered = recoverLeakedToolCalls({ content, thinkingParts }, { toolNames: new Set(toolName ? [toolName] : []), logResponseContent });
     const call = recovered.toolCalls.find(tc => tc.function?.name === toolName);
     if (!call) return null;
     let structured;

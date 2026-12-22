@@ -25,6 +25,8 @@
  * than serving a verdict computed against different context.
  */
 
+const { windowBoundary } = require('../privacy/piiDetection/guardOffsets.mts');
+
 const MIN_SEGMENT_CHARS = 2000;
 const HASH_WINDOW = 48;
 const HASH_BASE = 31;
@@ -63,7 +65,10 @@ function segmentText(/** @type {string | null | undefined} */ text, opts = {}) {
     const out = [];
     let start = 0;
     while (start < str.length) {
-        const hardEnd = Math.min(str.length, start + maxSegment);
+        // Moving the overlap back to include both units of an emoji uses
+        // one extra character of this segment's scan budget.
+        const scanStart = windowBoundary(str, Math.max(0, start - overlapChars));
+        const hardEnd = Math.min(str.length, start + maxSegment, Math.max(start + 1, scanStart + maxChars));
         let end = hardEnd;
         if (hardEnd < str.length) {
             // Rolling polynomial hash over EXACTLY the trailing HASH_WINDOW
@@ -93,7 +98,9 @@ function segmentText(/** @type {string | null | undefined} */ text, opts = {}) {
                 end = at > minChars ? start + at + 1 : hardEnd;
             }
         }
-        const scanStart = Math.max(0, start - overlapChars);
+        end = windowBoundary(str, end);
+        // Even a caller allowing only one unit must advance a whole symbol.
+        if (end === start) end = Math.min(str.length, start + 2);
         out.push({ start, end, scanStart, scanText: str.slice(scanStart, end) });
         start = end;
     }

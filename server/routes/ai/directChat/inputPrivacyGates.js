@@ -24,6 +24,10 @@
  *   userPrivacyMeta?: { piiTokenizedCount: number, piiCategories: string[] } | { dlpRedactedCount: number, dlpCategories: string[] },
  *   assistantInfo?: PiiTokenisationInfo }} GateOut  userPrivacyMeta: the PII gate's counts, or the DLP preflight's
  */
+const { inputPolicy, shieldForDetection } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
+const configStore = require('../../../stores/configStore');
+const { hasInputProtection, readInputSettings } = require('../../../core/privacy/piiDetection/inputProtection');
+const { needsPriorTokens } = require('../../../core/privacy/maskedTokens.mts');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { buildTokenPreservationAddendum } = require('../../../core/dlp/tokenPreservationPrompt');
 const { startPrivacyScanPhase, messageText } = require('../../../core/agentRuntime/phaseEvents');
@@ -83,7 +87,6 @@ function applyPiiTokens(g, piiResult) {
     // is disabled.
     try { require('../../../core/dlp/dlpRunner').mergeTokenMap(convId, piiResult.tokenMap); } catch (err) { bestEffort('routes/ai/directChat/inputPrivacyGates:applyPiiTokens', err); /* non-fatal */ }
     // Token names only, never the values they stand for.
-    log.warn(`[DirectChat] 🔒 PII tokenized (${Object.keys(piiResult.tokenMap).length} tokens): ${Object.keys(piiResult.tokenMap).join(', ')}`);
 
     // Tell the AI about the tokenization so it can reference them properly.
     // Shared helper (also used by the agent path); reads conversation-scoped
@@ -105,6 +108,7 @@ function applyPiiTokens(g, piiResult) {
     // message the privacy panel after a refresh.
     const piiCats = [...new Set(piiResult.entities.map(/** @param {{ label?: string, category?: string }} e */ e => e.label || e.category).filter(Boolean))];
     const piiCount = Object.keys(piiResult.tokenMap).length;
+    log.info(`[DirectChat] PII tokenized (${piiCount} tokens)`);
     const userPrivacyMeta = { piiTokenizedCount: piiCount, piiCategories: piiCats };
     /** @type {PiiTokenisationInfo} */
     const assistantInfo = {
@@ -140,27 +144,21 @@ function applyPiiTokens(g, piiResult) {
 /**
  * Run validateInputForPii under a "Protecting your data…" phase.
  * @param {GateCtx} g
- * @param {Awaited<ReturnType<typeof hydrateTokenMap>>} existingTokenMap
+ * @param {ReturnType<typeof hydrateTokenMap>} existingTokenMap
+ * @param {Awaited<ReturnType<typeof readInputSettings>>} aiConfig
  */
-async function detectPii(g, existingTokenMap) {
-    const { messages, orgShield, userId, send, chatSignal } = g;
+async function detectPii(g, existingTokenMap, aiConfig) {
+    const { messages, userId, send, chatSignal } = g;
+    const orgShield = shieldForDetection(g.orgShield);
     const { validateInputForPii } = require('../../../core/privacy/piiDetection');
     // The org Privacy Shield's master `enabled` flag is the only switch
     // needed: detectPii() calls the PII Guard service.
     const orgPiiEnabled = !!orgShield?.enabled;
-    // Shape only: never a slice of the message, which is what the shield is
-    // about to protect.
-    log.info(`[DirectChat] PII calling validateInputForPii: orgPiiEnabled=${orgPiiEnabled} msgCount=${messages.length} lastChars=${messageText(messages[messages.length - 1]).length}`);
-    // A multi-window scan reports the part it is on, so minutes of scanning
-    // never look like a hang.
     const ps = startPrivacyScanPhase(send, messageText(messages[messages.length - 1]), { orgId: g.userOrgId });
     try {
-        const piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, null, existingTokenMap, { vaultUserId: userId, onProgress: ps.onProgress, report: chatSignal ? chatSignal.pii : undefined });
-        log.info(`[DirectChat] PII validateInputForPii returned: ${piiResult ? `entities=${piiResult.entities?.length ?? 'n/a'} tokenized=${!!piiResult.tokenizedText}` : 'null'}`);
-        return piiResult;
-    } catch (innerErr) {
-        log.error(`[DirectChat] PII INNER ERROR: ${/** @type {Error} */ (innerErr).message}\n${/** @type {Error} */ (innerErr).stack}`);
-        throw innerErr;
+        return await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, null, existingTokenMap, {
+            aiConfig, vaultUserId: userId, onProgress: ps.onProgress, report: chatSignal?.pii,
+        });
     } finally {
         ps.end();
     }
@@ -207,8 +205,30 @@ function handlePiiError(g, piiError) {
         return { blocked: true };
     }
     // PII service unavailable: fail-open, log and continue
-    log.warn('[DirectChat] PII check error (fail-open):', piiError.message);
     return {};
+}
+
+/**
+ * @param {GateCtx} g
+ * @param {Parameters<typeof handlePiiError>[1] | null} error
+ * @param {string} failureMode
+ * @returns {GateOut}
+ */
+function handleScanFailure(g, error, failureMode) {
+    const { chatSignal } = g;
+    if (error?.privacyUnavailable || error?.piiEntities) return handlePiiError(g, error);
+    // A failure before validation (or while applying tokens) is a
+    // protection failure too. Never echo a detector's raw error.
+    const open = failureMode === 'fail_open';
+    if (chatSignal) chatSignal.pii.status = open ? 'failed_open' : 'failed_closed';
+    if (open) {
+        log.warn('[DirectChat] Privacy scan failed, allowing under fail_open');
+        auditInput(g, 'pii_unavailable', 'privacy_protection_unavailable', 'scan_failed');
+        return {};
+    }
+    return handlePiiError(g, Object.assign(new Error('Privacy protection is temporarily unavailable.'), {
+        privacyUnavailable: true, privacyUnavailableKind: 'unavailable',
+    }));
 }
 
 /**
@@ -221,21 +241,29 @@ function handlePiiError(g, piiError) {
  * @returns {Promise<GateOut>}
  */
 async function runPiiGate(g) {
-    const { convId, orgShield, shieldSource } = g;
-    const dlpWillHandleHere = !!(orgShield?.enabled && orgShield?.dlpEnabled);
-    if (dlpWillHandleHere) {
-        log.info('[DirectChat] DLP enabled — deferring PII handling to pre-flight DLP gate');
-    }
-    // Diagnostic on every turn, so support can correlate to a convId.
-    log.info(`[DirectChat] PII gate: convId=${convId} shield=${orgShield ? 'present' : 'NULL'} source=${shieldSource} enabled=${orgShield?.enabled} action=${orgShield?.piiDetectionAction || 'default'} dlpWillHandleHere=${dlpWillHandleHere}`);
-    const existingTokenMap = await hydrateTokenMap(convId);
-    if (dlpWillHandleHere) return {};
+    const { convId, orgShield, chatSignal } = g;
+    if (orgShield?.enabled && orgShield.dlpEnabled) return {};
+    let failureMode = shieldForDetection(orgShield)?.piiFailureMode || 'fail_closed';
     try {
-        const piiResult = await detectPii(g, existingTokenMap);
-        if (piiResult && piiResult.tokenizedText) return applyPiiTokens(g, piiResult);
+        // g.config is the selected provider. Only the server's global AI
+        // settings can tell us whether a platform-wide gate is on.
+        const aiConfig = await readInputSettings(configStore);
+        const policy = inputPolicy(aiConfig, false, orgShield, null);
+        failureMode = policy.failureMode;
+        if (!hasInputProtection(aiConfig, orgShield)) {
+            if (chatSignal) chatSignal.pii.status = policy.enabled && policy.action === 'allow' ? 'allowed_by_policy' : 'disabled';
+            // Earlier turns may still need restoring after a policy change.
+            if (convId && needsPriorTokens(g.messages)) await hydrateTokenMap(convId);
+            return {};
+        }
+        // Detection does not need the previous tokens. Tokenisation waits
+        // for the seed, and follow-up tools still get the map on clean turns.
+        const seed = hydrateTokenMap(convId);
+        const [piiResult] = await Promise.all([detectPii(g, seed, aiConfig), seed]);
+        if (piiResult?.tokenizedText) return applyPiiTokens(g, piiResult);
         return {};
-    } catch (piiError) {
-        return handlePiiError(g, piiError);
+    } catch (error) {
+        return handleScanFailure(g, error, failureMode);
     }
 }
 
@@ -247,6 +275,8 @@ async function runPiiGate(g) {
 async function runDlpGate(g) {
     const { req, send, res, messages, orgShield, userOrgId, convId, userId, modelId, hasAttachments, config, chatSignal } = g;
     const { runDlpPreflight } = require('../../../core/dlp/dlpPreflight');
+    // The DLP tokeniser joins this lookup before assigning any counters.
+    const seed = hydrateTokenMap(convId);
     const dlp = await runDlpPreflight({
         messages,
         resolvedShield: /** @type {NonNullable<GateCtx['orgShield']>} */ (orgShield), // the gate runs for an enabled shield only
@@ -285,6 +315,7 @@ async function runDlpGate(g) {
         send('done', {}); res.end();
         return { blocked: true };
     }
+    await seed;
     return dlpGateOut(dlp, g);
 }
 

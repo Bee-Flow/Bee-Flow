@@ -4,8 +4,6 @@ import OrgAiContextEditor from './OrgAiContextEditor';
 import OrgAiParticipationEditor from './OrgAiParticipationEditor';
 import OrgAutomationImageAiEditor from './OrgAutomationImageAiEditor';
 import OrgAppGoLiveEditor from './OrgAppGoLiveEditor';
-import StudioCodeVendorsEditor from './StudioCodeVendorsEditor';
-import { ServerWideDivider } from '../dashboard/serverWideNav';
 import OrgCollabEditor from './OrgCollabEditor';
 import useOrgSubscription from './orgInfo/license/useOrgSubscription';
 import type { OrgSubscriptionState } from './orgInfo/license/useOrgSubscription';
@@ -28,6 +26,7 @@ import { familyAvailable } from '@/utils/integrationAvailability';
 import { EmptyState } from '@/ui/EmptyState';
 import { useLicenseContext } from '../../licensing/LicenseContext';
 import OrgEncryptionEditor from '../security/encryption/OrgEncryptionEditor';
+import { useCanManageShield } from '@/components/licensing/privacyCompliance';
 import OrgShieldEditor from '../security/guardrails/orgShield/OrgShieldEditor';
 import CoworkPolicyPanel from '../security/guardrails/orgShield/parts/CoworkPolicyPanel';
 
@@ -147,7 +146,6 @@ const PARTS: Readonly<Record<string, (c: PartContext) => ReactNode>> = {
             <OrgIntegrationCacheEditor orgId={c.form.orgData.id} />
             <OrgAutomationImageAiEditor orgId={c.form.orgData.id} />
             <OrgAppGoLiveEditor orgId={c.form.orgData.id} />
-            {c.isPlatformAdmin ? <><ServerWideDivider /><StudioCodeVendorsEditor /></> : null}
         </div>
     ),
     // The organisation's Cowork policy: its own row, not a part of the Privacy Shield, whose steps are closed while the
@@ -168,6 +166,7 @@ const OrgInfoPanel = ({ user, orgId, activeSection, onSave: parentOnSave, onStat
     const { isCloud, isSelfHosted } = useDeploymentMode();
     const deploymentMode = user?.featureFlags?.deploymentMode || 'cloud';
     const isPlatformAdmin = isPlatformAdminUser(user);
+    const canManageShield = useCanManageShield(user);
     // section: each row saves (and calls unsaved) only its own fields.
     const form = useOrgInfoForm({ user, orgId, section: activeSection, t, onSave: parentOnSave, onStateChange });
     const billing = useOrgSubscription(form.orgData?.id, deploymentMode, t);
@@ -178,14 +177,10 @@ const OrgInfoPanel = ({ user, orgId, activeSection, onSave: parentOnSave, onStat
 
     if (form.loading) return <Skeleton />;
     const { orgData } = form;
-    // Installation-wide package reviews require no organisation context.
-    if (!orgData && isPlatformAdmin && activeSection === 'integration_cache') {
-        return <><ServerWideDivider /><StudioCodeVendorsEditor /></>;
-    }
     if (!orgData) return <NoOrganisation />;
 
     const part = activeSection && Object.hasOwn(PARTS, activeSection) ? PARTS[activeSection] : null;
-    if (!part) return null;
+    if (!part || (activeSection === 'privacy' && !canManageShield)) return null;
     const ctx: PartContext = { t, form: { ...form, orgData }, billing, licenseCtx, isCloud, isSelfHosted, deploymentMode, isPlatformAdmin, projectsOn };
     return (
         <div className={activeSection === 'privacy' ? 'flex-1 min-h-0 flex flex-col' : undefined}>

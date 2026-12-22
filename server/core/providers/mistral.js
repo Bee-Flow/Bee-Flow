@@ -44,7 +44,7 @@ const {
     rememberMistralCapabilities,
 } = require('./mistralModels');
 const log = require('../../telemetry/log');
-const { normalizeUsage } = require('./usageNormalizer');
+const { normalizeUsage, inheritCacheReadReported } = require('./usageNormalizer');
 
 // Parity with base.js: without a cap a runaway reply generates until the
 // context window is full.
@@ -538,7 +538,7 @@ class MistralProvider extends BaseProvider {
         closeThinking();
         flushToolCalls();
         if (stopReason === 'error') onEvent('error', { error: 'Mistral ended the response with an error' });
-        onEvent('done', { ...(usage || {}), ...(stopReason ? { stop_reason: stopReason } : {}) });
+        onEvent('done', inheritCacheReadReported({ ...(usage || {}), ...(stopReason ? { stop_reason: stopReason } : {}) }, usage));
     }
 
     /**

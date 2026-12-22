@@ -108,7 +108,7 @@ test('the failed-closed rate warns; the sent-anyway rate warns', async () => {
 test('otherwise pass, with suppressed figures in words and the static uncounted list', async () => {
     const res = await check.evaluate('org1', null, deps({ rows: { direct: [r('clean', 80), r('protected', 16), r('blocked', 4)] } }));
     assert.equal(res.status, 'pass');
-    assert.ok(res.details.startsWith('100 turns on 1 chat type in 30 days; a hidden share completed a Privacy Shield scan; a hidden share of findings were protected before the model.'), res.details);
+    assert.ok(res.details.startsWith('100 turns on 1 chat type in 30 days; a hidden share completed a privacy scan; a hidden share of findings were protected before the model.'), res.details);
     assert.ok(res.details.includes('Counts are approximate.'));
     for (const s of ['voice', 'template chat', 'webpage builder', 'App Studio', 'Nextcloud Assistant', 'learning coach', 'support responder', 'notebook', 'mobile app']) {
         assert.ok(res.details.includes(s), s);
@@ -117,7 +117,7 @@ test('otherwise pass, with suppressed figures in words and the static uncounted 
 
     const plain = await check.evaluate('org1', null, deps({ rows: { direct: [r('clean', 80), r('protected', 15), r('blocked', 5)] } }));
     assert.equal(plain.status, 'pass');
-    assert.ok(plain.details.startsWith('100 turns on 1 chat type in 30 days; 100% completed a Privacy Shield scan; 100% of findings were protected before the model.'), plain.details);
+    assert.ok(plain.details.startsWith('100 turns on 1 chat type in 30 days; 100% completed a privacy scan; 100% of findings were protected before the model.'), plain.details);
 });
 
 test('a share hidden on a surface stays hidden in the pass details: a "<5" cell cannot be worked out from the total', async () => {
@@ -128,7 +128,7 @@ test('a share hidden on a surface stays hidden in the pass details: a "<5" cell 
     assert.equal(res.status, 'pass');
     assert.equal(res.evidence.surfaces.direct.pct.scanned, 'hidden');
     assert.ok(!res.details.includes('98%'), res.details);
-    assert.ok(res.details.includes('a hidden share completed a Privacy Shield scan'), res.details);
+    assert.ok(res.details.includes('a hidden share completed a privacy scan'), res.details);
 });
 
 test('evidence: bands, percentages, "<5", "hidden", dates and enums only', async () => {

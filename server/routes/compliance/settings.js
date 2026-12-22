@@ -229,7 +229,7 @@ router.post('/auto-detect-settings', requireAuth, requirePermission('admin_compl
     // Legal bases — start with contract + legitimate interests if any agent
     // is published; add consent if Privacy Shield requires user opt-in.
     const legalBases = ['contract', 'legitimate_interests'];
-    if (shield.requireConsent) legalBases.push('consent');
+    if (shield.enabled && shield.requireConsent) legalBases.push('consent');
 
     // Residency: 'internal' if no external providers, 'hybrid' otherwise.
     const dataResidency = hasProviders ? 'hybrid' : 'internal';

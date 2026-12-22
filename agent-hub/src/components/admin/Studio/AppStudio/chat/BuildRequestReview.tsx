@@ -1,4 +1,4 @@
-import { Blocks, ChevronDown, PanelsTopLeft, WandSparkles } from 'lucide-react';
+import { ChevronDown, WandSparkles } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import DesignPreview from '../creation/DesignPreview';
@@ -27,12 +27,6 @@ export default function BuildRequestReview({ brief, mode, planLarge, include, to
     const { t } = useTranslation();
     const preset = APP_DESIGN_PRESETS.find(p => p.id === brief.direction);
     const look = directions(t, false).find(item => item.id === brief.direction)?.title ?? preset?.name;
-    const methods = {
-        auto: [WandSparkles, t('studio_visual.editable_draft', 'Editable draft')],
-        visual: [PanelsTopLeft, t('studio_visual.standard', 'Standard only')],
-        code: [Blocks, t('studio_visual.custom_controls', 'Custom controls')],
-    } as const;
-    const [Icon, label] = methods[brief.method];
     return (
         <section className="space-y-4 py-1 text-[var(--text-primary)]">
             <div>
@@ -44,7 +38,7 @@ export default function BuildRequestReview({ brief, mode, planLarge, include, to
                     <div className="w-[36%] max-w-32 shrink-0"><DesignPreview preset={preset} /></div>
                     <div className="min-w-0">
                         <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                            <Icon size={15} aria-hidden className="shrink-0 text-[var(--type-ai)]" />{label}
+                            <WandSparkles size={15} aria-hidden className="shrink-0 text-[var(--type-ai)]" />{t('studio_visual.editable_draft', 'Editable draft')}
                         </div>
                         {look && <div className="mt-1 text-xs text-[var(--text-secondary)]">{t('studio_workspace.brief_style', 'Style · {style}', { style: look })}</div>}
                     </div>

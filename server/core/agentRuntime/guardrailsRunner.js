@@ -1,9 +1,12 @@
 // @typecheck strict
+const { resolveRegexCollections } = require('../privacy/regexCollections.mts');
 const { resolveShieldFor, mergeWithOrgShield } = require('../privacy/orgShield');
 const { checkRegexPatterns } = require('../privacy/guardrails');
 const { compileUserPattern, replaceUserPattern } = require('../text/userPattern');
 const guardrailEventStore = require('../../stores/guardrailEventStore');
-const { sanitizeMessagesUnicode } = require('../../utils/unicodeSanitizer');
+const { sanitizeMessagesUnicode, sanitizeUnicode } = require('../../utils/unicodeSanitizer');
+const { hasInputProtection } = require('../privacy/piiDetection/inputProtection');
+const { shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
 const { runInputPiiGate } = require('./inputPiiGate');
 const { validateInputForPii } = require('../privacy/piiDetection');
 const { startPrivacyScanPhase, messageText } = require('./phaseEvents');
@@ -28,9 +31,9 @@ const { bestEffort } = require('../../utils/bestEffort');
 // production turns in the org's Privacy Shield activity. The same column the
 // automation runner sets for a dry run.
 /**
- * @param {{ agent: import('./chatStream/turnState').AgentRow, messages: import('./chatStream/turnState').ChatMessage[], userMessage: string, globalConfig: import('../llm/providerConfig').AIConfig, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId: string | null, source?: string, model?: string | null, isDryRun?: boolean }} opts
+ * @param {{ agent: import('./chatStream/turnState').AgentRow, messages: import('./chatStream/turnState').ChatMessage[], userMessage: string, globalConfig: import('../llm/modelCache').AIConfig, onEvent: import('./chatStream/turnState').OnEvent, userId: string, conversationId: string | null, source?: string, model?: string | null, isDryRun?: boolean, resolvedShield?: Awaited<ReturnType<typeof resolveShieldFor>> }} opts
  */
-async function runInputGuardrails({ agent, messages, userMessage, globalConfig, onEvent, userId, conversationId, source, model, isDryRun = false }) {
+async function runInputGuardrails({ agent, messages, userMessage, globalConfig, onEvent, userId, conversationId, source, model, isDryRun = false, resolvedShield }) {
     /** @type {string | null} */
     let guardrailViolation = null;
     // What the PII gate decided on this turn (validate.js `options.report`),
@@ -52,18 +55,14 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
     };
 
     // ── Unicode Smuggling Defense (must run FIRST) ───────────────────
-    let processedUserMessage = stripUnicodeSmuggling({ messages, userMessage, onEvent, eventCtx });
+    const cleanInput = stripUnicodeSmuggling({ messages, userMessage, onEvent, eventCtx });
+    let processedUserMessage = cleanInput;
 
-    // Resolve the shield once, not per check.
-    // applies the tier clamps internally, so stale pre-clamp data (e.g.
-    // `webSearchGuardEnabled: true` saved before the second-wave tightening)
-    // cannot enforce on a community install.
-    //
-    // Agents owned by a consumer account have `organization_id === null`; those
-    // fall back to the user's personal Privacy Shield, otherwise PII detection
-    // silently no-ops for every personal-account agent conversation — the
-    // agent-path twin of BFSF-290.
-    const orgShield = await resolveShieldFor({ orgId: agent.organization_id, userId });
+    // A server-side preflight may already have resolved this exact turn.
+    // null is a completed decision. Only standalone callers omit the value.
+    const orgShield = resolvedShield === undefined
+        ? await resolveShieldFor({ orgId: agent.organization_id, userId })
+        : resolvedShield;
 
     const webSearchGuardEnabled = !!(orgShield?.enabled && orgShield?.webSearchGuardEnabled) || !!agent.config?.webSearchGuardEnabled;
     const disableSearchOnUpload = !!(orgShield?.enabled && orgShield?.disableSearchOnUpload);
@@ -71,18 +70,23 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
         ? orgShield.webSearchGuardPiiCategories : null;
 
     // ── PII Detection ─────────────────────────────────────────────────
-    const orgPiiEnabled = !!orgShield?.enabled;
+    const scanShield = shieldForDetection(orgShield);
+    const orgPiiEnabled = !!scanShield?.enabled;
     // When the org has the interactive DLP gate enabled, skip the auto-tokenising
     // path here — the downstream dlpRunner call in the turn preflight will do the
     // scan and apply the user's chosen action (ask/redact/block). Running both
     // leads to double scans and conflicting actions.
     const dlpWillHandle = !!(orgShield?.enabled && orgShield?.dlpEnabled);
+    const scan = !dlpWillHandle && hasInputProtection(globalConfig, orgShield);
     if (dlpWillHandle) piiReport.status = 'deferred_to_dlp';
-    else if (!(globalConfig?.piiDetectionEnabled || orgPiiEnabled)) piiReport.status = 'disabled';
+    else if (!scan) {
+        const action = scanShield?.piiDetectionAction || globalConfig?.piiDetectionAction;
+        piiReport.status = (orgPiiEnabled || globalConfig?.piiDetectionEnabled) && action === 'allow' ? 'allowed_by_policy' : 'disabled';
+    }
     /** @type {import('./inputPiiGate').PiiGateOut} */
     let pii = { moderationViolation: null, processedUserMessage, userPrivacyMeta: null, assistantTokenisationInfo: null };
-    if (!dlpWillHandle && (globalConfig?.piiDetectionEnabled || orgPiiEnabled)) {
-        pii = await runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode: globalConfig?.piiFailureMode || null }, PII_GATE_DEPS);
+    if (scan) {
+        pii = await runInputPiiGate({ messages, orgShield: scanShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode: globalConfig?.piiFailureMode || null, aiConfig: globalConfig }, PII_GATE_DEPS);
     }
     processedUserMessage = pii.processedUserMessage;
 
@@ -92,7 +96,7 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
 
     // Regex guardrails on the user input (redact into the PII-processed copy).
     {
-        const rx = applyRegexGuardrails({ text: userMessage, redactBase: processedUserMessage, regexConfig, scope: 'userInput', emit: onEvent, audit: eventCtx, direction: 'input' });
+        const rx = applyRegexGuardrails({ text: cleanInput, redactBase: processedUserMessage, regexConfig, scope: 'userInput', emit: onEvent, audit: eventCtx, direction: 'input' });
         if (rx.action === 'redact') processedUserMessage = rx.processedText;
         else if (rx.action === 'block') guardrailViolation = rx.ruleNames;
     }
@@ -125,7 +129,7 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
 function stripUnicodeSmuggling({ messages, userMessage, onEvent, eventCtx }) {
     const unicodeResult = sanitizeMessagesUnicode(messages);
     if (!unicodeResult.smugglingDetected) return userMessage;
-    let processedUserMessage = userMessage;
+    let processedUserMessage = sanitizeUnicode(userMessage).clean;
     log.warn(`[GuardrailsRunner] 🚨 Unicode smuggling stripped: ${unicodeResult.totalStripped} hidden chars`);
     // Update processedUserMessage if the last user message was sanitized
     const lastMsg = messages[messages.length - 1];
@@ -152,29 +156,13 @@ function stripUnicodeSmuggling({ messages, userMessage, onEvent, eventCtx }) {
  * The agent's own regex guardrails (its collections resolved against the
  * global rule set), or null when it has none enabled or none resolve.
  * @param {import('./chatStream/turnState').AgentRow} agent
- * @param {import('../llm/providerConfig').AIConfig} globalConfig
+ * @param {import('../llm/modelCache').AIConfig} globalConfig
  * @returns {RegexGuardConfig | null}
  */
 function agentLocalRegexConfig(agent, globalConfig) {
     const agentRegexConfig = agent.config?.regexGuardrails;
     if (!agentRegexConfig?.enabled) return null;
-    const globalRegexConfig = /** @type {GlobalRegexGuardrails} */ (globalConfig?.regexGuardrails || {});
-    const globalRules = globalRegexConfig.rules || [];
-    const globalCollections = globalRegexConfig.collections || [];
-
-    /** @type {{ name: string; pattern: string; }[]} */
-    const rulesWithNames = [];
-    for (const colId of agentRegexConfig.collectionIds || []) {
-        const collection = globalCollections.find(c => c.id === colId);
-        if (!collection) continue;
-        for (const ruleId of collection.ruleIds || []) {
-            const rule = globalRules.find(r => r.id === ruleId);
-            if (rule?.pattern) {
-                rulesWithNames.push({ name: rule.name, pattern: rule.pattern });
-            }
-        }
-    }
-
+    const { rulesWithNames } = resolveRegexCollections(agentRegexConfig.collectionIds, globalConfig?.regexGuardrails);
     const scope = agentRegexConfig.scope || { userInput: true, agentOutput: true, toolInput: false, toolOutput: false };
     const action = agentRegexConfig.action || 'delete';
     return rulesWithNames.length > 0 ? { enabled: true, rulesWithNames, scope, action } : null;
@@ -196,7 +184,7 @@ function agentLocalRegexConfig(agent, globalConfig) {
  *   Defaults to `text`; `regexConfig`: Merged shield/local config ({enabled, scope, action,
  *   rulesWithNames}); `scope`: Which scope flag to honour ('userInput' | 'agentOutput' | ...); `emit`:
  *   (type, data) => void — onEvent (agent) / send (route); `audit`: Base fields for logGuardrailEvent.
- *   Omit to skip the audit row (the direct-chat path deliberately does not log regex events);
+ *   Omit to skip the audit row. Direct Chat records only the organisation, source and action.
  *   `direction`: Audit direction ('input' | 'output'). Default 'input'
  * @returns {{action:'pass'|'redact'|'block', processedText:string, ruleNames:(string|null)}}
  */
@@ -212,24 +200,30 @@ function applyRegexGuardrails({ text, redactBase, regexConfig, scope, emit, audi
     const ruleNames = matches.map(m => m.ruleName).join(', ');
 
     if (regexConfig.action === 'redact') {
-        let processedText = base;
-        for (const rule of /** @type {NonNullable<RegexGuardConfig['rulesWithNames']>} */ (regexConfig.rulesWithNames)) { // an enabled config has its rules
-            // An invalid or undecidable pattern leaves the text as it is (it did not count as a match either).
-            const out = replaceUserPattern(compileUserPattern(rule.pattern), processedText, `[REDACTED: ${rule.name}]`);
-            if (out !== null) processedText = out;
-        }
+        const processedText = redactRegexText(base, regexConfig.rulesWithNames);
         emit?.('content_redact', { originalMessage: text, redactedMessage: processedText, rules: ruleNames, autoRedactSeconds: 5 });
         if (audit) {
-            guardrailEventStore.logGuardrailEvent({ ...audit, violation_type: 'regex', violation_categories: ruleNames, direction, action_taken: 'redacted' }).catch((e) => bestEffort('core/agentRuntime/guardrailsRunner:applyRegexGuardrails#2', e));
+            guardrailEventStore.logGuardrailEvent({ ...audit, violation_type: 'regex', violation_categories: audit.source === 'direct' ? 'regex' : ruleNames, direction, action_taken: 'redacted' }).catch((e) => bestEffort('core/agentRuntime/guardrailsRunner:applyRegexGuardrails#2', e));
         }
         return { action: 'redact', processedText, ruleNames };
     }
 
     emit?.('guardrail_violation', { rules: ruleNames, autoDeleteSeconds: 5 });
     if (audit) {
-        guardrailEventStore.logGuardrailEvent({ ...audit, violation_type: 'regex', violation_categories: ruleNames, direction, action_taken: 'blocked' }).catch((e) => bestEffort('core/agentRuntime/guardrailsRunner:applyRegexGuardrails#3', e));
+        guardrailEventStore.logGuardrailEvent({ ...audit, violation_type: 'regex', violation_categories: audit.source === 'direct' ? 'regex' : ruleNames, direction, action_taken: 'blocked' }).catch((e) => bestEffort('core/agentRuntime/guardrailsRunner:applyRegexGuardrails#3', e));
     }
     return { action: 'block', processedText: base, ruleNames };
 }
 
-module.exports = { runInputGuardrails, applyRegexGuardrails };
+/** Redact a second representation without emitting a second UI or audit event.
+ * @param {string} text
+ * @param {RegexGuardConfig['rulesWithNames']} rules */
+function redactRegexText(text, rules) {
+    for (const rule of rules || []) {
+        const out = replaceUserPattern(compileUserPattern(rule.pattern), text, `[REDACTED: ${rule.name}]`);
+        if (out !== null) text = out;
+    }
+    return text;
+}
+
+module.exports = { runInputGuardrails, applyRegexGuardrails, redactRegexText };

@@ -40,7 +40,8 @@ function useWrite() {
 }
 
 /** The fields of a screen test over its form: who looks, how big, the steps, what must show, and the two comparisons. */
-function ScreenSpecFields({ form, screens, personas, disabled, withScreen, onChange }: {
+function ScreenSpecFields({ form, screens, personas, disabled, withScreen, visitor, onChange }: {
+    visitor?: boolean;
     form: ScreenForm; screens: ScreenInfo[]; personas: PersonaInfo[]; disabled?: boolean; withScreen?: boolean; onChange: (form: ScreenForm) => void;
 }) {
     const { t } = useTranslation();
@@ -56,13 +57,15 @@ function ScreenSpecFields({ form, screens, personas, disabled, withScreen, onCha
                     </Select>
                 </div>
             ) : null}
-            <div className="flex flex-col gap-1">
-                <label htmlFor={ids.as} className={LABEL}>{t('studio_tests.field_persona', 'Looks at it as')}</label>
-                <Select id={ids.as} value={form.as} disabled={disabled} onChange={(e) => onChange({ ...form, as: e.target.value })}>
-                    <option value="">{t('studio_tests.persona_default', 'The first person of the test data with a role')}</option>
-                    {personas.map((who) => <option key={who.key} value={`persona:${who.key}`}>{who.label}{who.role ? ` (${who.role})` : ''}</option>)}
-                </Select>
-            </div>
+            {visitor ? <p className={HELP}>{t('studio_tests.visitor_help', 'Run as an anonymous visitor in the test copy with only public permissions.')}</p> : (
+                <div className="flex flex-col gap-1">
+                    <label htmlFor={ids.as} className={LABEL}>{t('studio_tests.field_persona', 'Looks at it as')}</label>
+                    <Select id={ids.as} value={form.as} disabled={disabled} onChange={(e) => onChange({ ...form, as: e.target.value })}>
+                        <option value="">{t('studio_tests.persona_default', 'The first person of the test data with a role')}</option>
+                        {personas.map((who) => <option key={who.key} value={`persona:${who.key}`}>{who.label}{who.role ? ` (${who.role})` : ''}</option>)}
+                    </Select>
+                </div>
+            )}
             <TestViewport value={form.viewport} disabled={disabled} onChange={(viewport) => onChange({ ...form, viewport })} />
             <JourneyEditor steps={form.journey} nodes={nodes} disabled={disabled} onChange={(journey) => onChange({ ...form, journey })} />
             <div className="flex flex-col gap-1">
@@ -74,10 +77,12 @@ function ScreenSpecFields({ form, screens, personas, disabled, withScreen, onCha
                 <Checkbox id={ids.baseline} checked={form.baseline} disabled={disabled} onChange={(e) => onChange({ ...form, baseline: e.target.checked })} />
                 {t('studio_tests.screen_check_baseline', 'Compare the page with a look a person approved')}
             </label>
-            <label htmlFor={ids.reach} className="flex items-center gap-2 text-xs text-[var(--ui-text)]">
-                <Checkbox id={ids.reach} checked={form.reach} disabled={disabled} onChange={(e) => onChange({ ...form, reach: e.target.checked })} />
-                {t('studio_tests.screen_check_reach', 'Check the buttons this person sees against what its role may do')}
-            </label>
+            {!visitor && (
+                <label htmlFor={ids.reach} className="flex items-center gap-2 text-xs text-[var(--ui-text)]">
+                    <Checkbox id={ids.reach} checked={form.reach} disabled={disabled} onChange={(e) => onChange({ ...form, reach: e.target.checked })} />
+                    {t('studio_tests.screen_check_reach', 'Check the buttons this person sees against what its role may do')}
+                </label>
+            )}
         </div>
     );
 }
@@ -87,9 +92,10 @@ interface NewProps {
     onClose: () => void; onCreated: (testId: string) => void;
     /** The kind choice above the form (when the app can be tested in more than one way). */
     kindField?: ReactNode;
+    visitor?: boolean;
 }
 
-export function NewScreenTestDrawer({ api, appId, screens, personas, disabled, onClose, onCreated, kindField }: NewProps) {
+export function NewScreenTestDrawer({ api, appId, screens, personas, disabled, onClose, onCreated, kindField, visitor }: NewProps) {
     const { t } = useTranslation();
     const save = useSaveTest(api, appId);
     const write = useWrite();
@@ -102,7 +108,7 @@ export function NewScreenTestDrawer({ api, appId, screens, personas, disabled, o
         if ('error' in out) return setError(out.error);
         setError(null);
         const said = intent.trim();
-        save.mutate({ testId: null, write: { kind: 'screen', target: { screenId: form.screenId }, name: name.trim(), spec: out.spec, intent: said || null, ...(said ? { confirm: true } : {}) } }, {
+        save.mutate({ testId: null, write: { kind: visitor ? 'public' : 'screen', target: { screenId: form.screenId }, name: name.trim(), spec: out.spec, intent: said || null, ...(said ? { confirm: true } : {}) } }, {
             onSuccess: (saved) => { noticeOfSave(saved, t('studio_tests.saved', 'Saved')); onCreated(saved.test.id); },
             onError: (e) => setError(testErrorText(e, t, t('studio_tests.save_failed', 'The test could not be saved.'))),
         });
@@ -113,17 +119,17 @@ export function NewScreenTestDrawer({ api, appId, screens, personas, disabled, o
             open
             size="wide"
             onClose={guard.close}
-            title={t('studio_tests.add_title_screen', 'A new test of a screen')}
+            title={visitor ? t('studio_tests.add_public', 'New visitor test') : t('studio_tests.add_title_screen', 'A new test of a screen')}
             footer={<Button variant="primary" onClick={submit} busy={save.isPending} disabled={disabled || !form.screenId || !name.trim()}>{t('studio_tests.save', 'Save')}</Button>}
         >
             <div className="flex flex-col gap-4" data-testid="test-detail-new-screen">
                 {kindField}
-                <p className="text-xs text-[var(--ui-text-muted)]">
+                {!visitor && <p className="text-xs text-[var(--ui-text-muted)]">
                     {t('studio_tests.what_a_screen_test_covers', 'A screen test opens one screen in a test copy of the app, as a person with a role, follows the steps you give and reads what the page shows. Nothing of your real data is read and nothing is sent.')}
-                </p>
+                </p>}
                 <NameField value={name} disabled={disabled} onChange={setName} />
                 <IntentField value={intent} disabled={disabled} onChange={setIntent} />
-                <ScreenSpecFields form={form} screens={screens} personas={personas} disabled={disabled} withScreen onChange={setForm} />
+                <ScreenSpecFields visitor={visitor} form={form} screens={screens} personas={personas} disabled={disabled} withScreen onChange={setForm} />
                 <FormError message={error} />
             </div>
             {guard.dialog}
@@ -135,24 +141,31 @@ export function NewScreenTestDrawer({ api, appId, screens, personas, disabled, o
  * The form of a saved screen test, over the test's JSON text (the draft the drawer saves): a change
  * that reads as a form is written into the text at once.
  */
-export function SavedScreenSpec({ text, screenId, screens, personas, disabled, onChange }: {
-    text: string; screenId: string; screens: ScreenInfo[]; personas: PersonaInfo[]; disabled?: boolean; onChange: (text: string) => void;
+export function SavedScreenSpec({ text, screenId, screens, personas, disabled, visitor, onChange, onInvalid }: {
+    visitor?: boolean;
+    text: string; screenId: string; screens: ScreenInfo[]; personas: PersonaInfo[]; disabled?: boolean; onChange: (text: string) => void; onInvalid?: () => void;
 }) {
     const write = useWrite();
-    const read = readSpec(text);
-    const spec = 'error' in read ? {} : read.spec;
+    // The form belongs to one saved revision. Keep its extra checks while an input is temporarily empty.
+    const [spec] = useState(() => {
+        const read = readSpec(text);
+        return 'error' in read ? {} : read.spec;
+    });
     const [form, setForm] = useState<ScreenForm>(() => screenFormOf(screenId, spec));
     const [error, setError] = useState<string | null>(null);
     const change = (next: ScreenForm) => {
         setForm(next);
         const out = write(spec, next);
-        if ('error' in out) return setError(out.error);
+        if ('error' in out) {
+            onInvalid?.();
+            return setError(out.error);
+        }
         setError(null);
         onChange(specText(out.spec));
     };
     return (
         <>
-            <ScreenSpecFields form={form} screens={screens} personas={personas} disabled={disabled} onChange={change} />
+            <ScreenSpecFields visitor={visitor} form={form} screens={screens} personas={personas} disabled={disabled} onChange={change} />
             <FormError message={error} />
         </>
     );

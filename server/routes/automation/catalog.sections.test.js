@@ -26,6 +26,7 @@ const S = {};
 function reset() {
     Object.assign(S, {
         availableTools: ['gmail_tool'],
+        shield: null,
         toolsThrow: false,
         beta: new Set(),
         callable: [],
@@ -153,6 +154,7 @@ stub('automation/formPickSources', {
     toolsFor: (id) => S.pickTools[id] || [],
 });
 
+stub('stores/configStore', { getConfig: async key => key === 'org_privacy_shield_org1' ? S.shield : null });
 const catalogRouter = require('./catalog');
 
 function findHandler(router, method, routePath) {
@@ -177,7 +179,19 @@ test('the response has exactly this key set', async () => {
         'agents', 'agentsError', 'apps', 'datatableOps', 'datatables', 'deliverability', 'flags', 'formPickSources',
         'knowledgeBases', 'knowledgeWriteStrategies', 'stepTypes', 'steps', 'topics', 'triggerMeta', 'triggerOutputs', 'triggers',
     ]);
-    assert.deepStrictEqual(Object.keys(body.flags).sort(), ['automations', 'code', 'codeReason', 'topics', 'topicsReason']);
+    assert.deepStrictEqual(Object.keys(body.flags).sort(), ['automations', 'code', 'codeReason', 'privacyShield', 'topics', 'topicsReason']);
+});
+
+test('the privacy step is only offered for the caller’s enabled automation policy', async () => {
+    reset();
+    assert.equal((await fetchCatalog()).body.flags.privacyShield, false);
+    S.shield = { enabled: true };
+    assert.equal((await fetchCatalog()).body.flags.privacyShield, true);
+    assert.equal((await fetchCatalog({ user: { id: 'u2', organizationId: 'org2' } })).body.flags.privacyShield, false);
+    S.shield = { enabled: true, applyToAutomations: false };
+    assert.equal((await fetchCatalog()).body.flags.privacyShield, false);
+    S.shield = { enabled: false, applyToAutomations: true };
+    assert.equal((await fetchCatalog()).body.flags.privacyShield, false);
 });
 
 test('an action carries its brand, label, schema, list hints and effect', async () => {

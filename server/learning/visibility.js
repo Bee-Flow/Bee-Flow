@@ -15,7 +15,26 @@
 
 const { getUserPermissions, isPermissionLookupDegraded } = require('../auth/permissions');
 const { resolveCapabilitySet } = require('../core/entitlements/entitlements');
-const { buildVisibleByCourse } = require('./courseCatalog');
+const { buildVisibleByCourse, productCatalog } = require('./courseCatalog');
+
+/** Personal accounts can use their own protection.
+ * @param {string | null | undefined} orgId */
+async function hasShieldLessons(orgId) {
+    if (!orgId) return true;
+    const policy = await require('../stores/configStore').getConfig(`org_privacy_shield_${orgId}`);
+    return policy?.enabled === true;
+}
+
+/** @param {string | null | undefined} orgId
+ * @param {import('express').Request} [req] */
+async function visibleCatalog(orgId, req) {
+    const { hasCapability } = require('../core/entitlements/entitlements');
+    const [shield, compliance] = await Promise.all([
+        hasShieldLessons(orgId),
+        hasCapability('compliance_hub_gdpr', { orgId, userId: req?.session?.user?.id, session: req?.session, req }),
+    ]);
+    return productCatalog(shield, compliance);
+}
 
 /**
  * @param {{ userId: string, orgId?: string | null,
@@ -25,10 +44,12 @@ const { buildVisibleByCourse } = require('./courseCatalog');
 async function resolveVisibleByCourse({ userId, orgId = null, session = null, req = null }) {
     let perms = null;
     let capSet = null;
+    let shield = false;
     try {
-        [perms, capSet] = await Promise.all([
+        [perms, capSet, shield] = await Promise.all([
             getUserPermissions(userId, session),
             resolveCapabilitySet({ userId, orgId, session, req }),
+            hasShieldLessons(orgId),
         ]);
     } catch (_) {
         return { visibleByCourse: undefined, degraded: true };
@@ -38,7 +59,7 @@ async function resolveVisibleByCourse({ userId, orgId = null, session = null, re
     }
     /** @param {string} featureId */
     const hasFeature = (featureId) => capSet.has(featureId);
-    return { visibleByCourse: buildVisibleByCourse(perms, hasFeature), degraded: false };
+    return { visibleByCourse: buildVisibleByCourse(perms, hasFeature, shield), degraded: false };
 }
 
-module.exports = { resolveVisibleByCourse };
+module.exports = { resolveVisibleByCourse, hasShieldLessons, visibleCatalog };

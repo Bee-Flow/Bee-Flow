@@ -1,3 +1,4 @@
+import { AppBadge } from './AppSupport';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import toast from '../shared/Toast';
@@ -83,6 +84,7 @@ export default function ServerWideDrawer({ server, groups, onClose }: ServerWide
                             {server.tools.map(tl => (
                                 <li key={tl.name} className="px-3 py-2">
                                     <code className={cx('break-all font-semibold text-[var(--ui-text)]', TEXT_SM)}>{tl.name}</code>
+                                    {tl.hasApp && <AppBadge detected="tool" />}
                                     {tl.description && <span className={cx('mt-0.5 line-clamp-2 block text-[var(--ui-text-muted)]', TEXT_SM)}>{tl.description}</span>}
                                 </li>
                             ))}

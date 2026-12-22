@@ -17,8 +17,8 @@
  *      conservative choice, redact. A scan that throws blocks: fail closed.
  *   4. Otherwise the PII passage the agent path runs (validateInputForPii with
  *      the same arguments): masking actions tokenise, a PII block or a
- *      fail-closed "protection unavailable" blocks, any other detector error
- *      fails open — the agent path's semantics, unchanged.
+ *      fail-closed "protection unavailable" blocks. Only an explicit
+ *      fail_open permits sending text after an unexpected detector error.
  *   5. The answer is un-tokenised with the same untokeniser the other paths
  *      use, and the per-run token map is dropped afterwards.
  *
@@ -42,12 +42,14 @@
 'use strict';
 
 const log = require('../telemetry/log');
+const { readInputSettings, hasInputProtection } = require('../core/privacy/piiDetection/inputProtection');
+const { inputFailureMode } = require('../core/privacy/piiDetection/inputPolicy.mts');
 const { bestEffort } = require('../utils/bestEffort');
 
 class PrivacyBlocked extends Error {
     /** @param {string} reason a short machine reason, never content */
     constructor(reason) {
-        super(`The Privacy Shield stopped this request (${reason}).`);
+        super(`The privacy check stopped this request (${reason}).`);
         this.name = 'PrivacyBlocked';
         this.code = 'PRIVACY_BLOCKED';
         this.reason = reason;
@@ -64,7 +66,7 @@ class PrivacyBlocked extends Error {
  *
  * @param {{
  *   resolveShieldFor?: typeof import('../core/privacy/orgShield').resolveShieldFor,
- *   getAIConfig?: typeof import('../core/aiAgent').getAIConfig,
+ *   getAIConfig?: () => ReturnType<typeof readInputSettings>,
  *   dlp?: Pick<typeof import('../core/dlp/dlpRunner'), 'scan'|'applyRedactionChoice'|'clearConversationState'>,
  *   validateInputForPii?: typeof import('../core/privacy/piiDetection').validateInputForPii,
  *   detectPii?: typeof import('../core/privacy/piiDetection').detectPii,
@@ -75,7 +77,7 @@ function makeChatShield(deps = {}) {
     const source = typeof deps.source === 'string' && deps.source ? deps.source : 'project_chat';
     const resolveShieldFor = deps.resolveShieldFor
         || ((args) => require('../core/privacy/orgShield').resolveShieldFor(args));
-    const getAIConfig = deps.getAIConfig || (() => require('../core/aiAgent').getAIConfig());
+    const getAIConfig = deps.getAIConfig || (() => readInputSettings(require('../stores/configStore')));
     const dlp = () => deps.dlp || require('../core/dlp/dlpRunner');
     const validateInputForPii = deps.validateInputForPii
         || ((/** @type {Parameters<typeof import('../core/privacy/piiDetection').validateInputForPii>} */ ...args) => require('../core/privacy/piiDetection').validateInputForPii(...args));
@@ -105,7 +107,7 @@ function makeChatShield(deps = {}) {
         try {
             return await resolveShieldFor({ orgId: orgId || null, userId });
         } catch (err) {
-            log.error('[ProjectChat] Privacy Shield lookup failed, not calling the model:', err && /** @type {Error} */ (err).message);
+            log.error('[ProjectChat] Privacy policy unavailable. The model was not called.');
             throw new PrivacyBlocked('shield_unavailable');
         }
     }
@@ -144,12 +146,16 @@ function makeChatShield(deps = {}) {
                 });
             } catch (err) {
                 // FAIL CLOSED: the org asked for the gate and it could not run.
-                log.error('[ProjectChat] DLP scan failed, not calling the model:', err && /** @type {Error} */ (err).message);
+                log.error('[ProjectChat] DLP scan failed. The model was not called.');
                 audit(base, { violation_type: 'pii_unavailable', violation_categories: 'privacy_protection_unavailable', action_taken: 'blocked' });
                 throw new PrivacyBlocked('scan_failed');
             }
             if (scan.action === 'block') {
-                audit(base, { violation_type: 'pii', violation_categories: Object.keys(scan.summary || {}).join(', ') || scan.reason || 'blocked', action_taken: 'blocked' });
+                if (scan.scanStatus === 'failed') {
+                    audit(base, { violation_type: 'pii_unavailable', violation_categories: 'scan_failed', action_taken: 'blocked' });
+                } else {
+                    audit(base, { violation_type: 'pii', violation_categories: Object.keys(scan.summary || {}).join(', ') || 'blocked', action_taken: 'blocked' });
+                }
                 throw new PrivacyBlocked(scan.reason || 'dlp_block');
             }
             if (scan.action === 'redact') {
@@ -165,15 +171,17 @@ function makeChatShield(deps = {}) {
             return { text: outbound, tokenMap: null };
         }
 
-        const aiConfig = await getAIConfig();
-        const orgPiiEnabled = !!shield?.enabled;
-        if (!(aiConfig?.piiDetectionEnabled || orgPiiEnabled)) return { text: outbound, tokenMap: null };
+        let failureMode = inputFailureMode(shield);
         try {
+            const aiConfig = await getAIConfig();
+            const orgPiiEnabled = !!shield?.enabled;
+            failureMode = inputFailureMode(shield, aiConfig);
+            if (!hasInputProtection(aiConfig, shield)) return { text: outbound, tokenMap: null };
             const result = await validateInputForPii(
                 [{ role: 'user', content: outbound }], orgPiiEnabled, shield || null,
                 null, // no per-call action override
                 null, // no accumulated token map: every run stands alone
-                { vaultUserId: userId || null },
+                { vaultUserId: userId || null, aiConfig },
             );
             if (result && result.tokenizedText) {
                 outbound = result.tokenizedText;
@@ -190,8 +198,10 @@ function makeChatShield(deps = {}) {
                 audit(base, { violation_type: 'pii', violation_categories: labelsOf(err.piiEntities), action_taken: 'blocked' });
                 throw new PrivacyBlocked('pii_block');
             }
-            // The detector itself failed: fail open, exactly like the agent path.
-            log.warn('[ProjectChat] PII check error (fail-open):', err && /** @type {Error} */ (err).message);
+            const open = failureMode === 'fail_open';
+            audit(base, { violation_type: 'pii_unavailable', violation_categories: 'scan_failed', action_taken: open ? 'scan_failed' : 'blocked' });
+            if (!open) throw new PrivacyBlocked('pii_unavailable');
+            log.warn('[ProjectChat] Privacy scan failed, allowing under fail_open');
             return { text: outbound, tokenMap: null };
         }
     }
@@ -236,7 +246,7 @@ function makeChatShield(deps = {}) {
                 if (!blocking) return null;
                 return { modelError: `Web search blocked: the query contains sensitive personal information (${cats}). Search again without it.` };
             } catch (err) {
-                log.warn('[ProjectChat] Web Search Guard check failed (fail-open):', err && /** @type {Error} */ (err).message);
+                log.warn('[ProjectChat] Web Search Guard check failed (fail-open)');
                 return null;
             }
         };

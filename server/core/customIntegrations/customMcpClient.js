@@ -2,7 +2,7 @@
  * Custom MCP client — runtime for org-scoped kind='mcp_remote' custom
  * integrations (vendor-hosted HTTP MCP servers, specVersion 1).
  *
- * Mirrors server/core/mcpManager.js (SDK dynamic-import recipe, 5-minute
+ * Mirrors server/core/mcpManager.js (SDK, 5-minute
  * idle connection pool, text-content extraction) but is HTTP-ONLY: this
  * module must NEVER load StdioClientTransport or spawn processes — org
  * admins supply remote URLs, never commands.
@@ -11,10 +11,7 @@
  *   - ssrfGuard.assertPublicHttpsTarget(mcp.url) before every connect, and
  *     a custom `fetch` (ssrfGuard.safeFetch: per-request resolving check +
  *     pinned dispatcher + redirect:'error') handed to the transport. The
- *     custom fetch matters because the SDK spreads requestInit into its
- *     POST/DELETE fetches but NOT into the GET/SSE stream — only opts.fetch
- *     covers every request path (verified against @modelcontextprotocol/sdk
- *     1.29.0, dist/cjs/client/streamableHttp.js).
+ *     custom fetch covers discovery, legacy event streams and tool calls.
  *   - '{{credential.*}}' renders exclusively into the one auth header
  *     derived from mcp.valueTemplate (validator bans it everywhere else).
  *   - Credentials resolve through integrationConnectionStore under provider
@@ -25,30 +22,20 @@
  */
 // @typecheck
 const ssrfGuard = require('./ssrfGuard');
-// The secret scrubber lives in the feature's runner; looked up on use
-// (core/featureModules.js), which also keeps the cycle with the runner lazy.
-const { featureModule } = require('../featureModules');
+const { pinnedFetch, catalogHeaders, HTTP_OPTIONS, CONNECT_MS, offersAppResources } = require('./mcpTransport.mts');
+const { toolUiOf, modelVisibleTool, mcpAppFromCall } = require('../conversation/mcpAppHost.mts');
+const { resolveCredential } = require('./mcpLibrary/credentials');
+const { scrubSecrets, connectionError, capResultChars, extractTextContent, MAX_RESULT_CHARS } = require('../mcpResult.mts');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes, same as mcpManager
 const MAX_TOOLS = 100;
 const MAX_TOOL_SCHEMA_CHARS = 32768;
-const MAX_RESULT_CHARS = 30000;
 
 const CREDENTIAL_REF_RE = /\{\{credential\.([A-Za-z0-9_]+)\}\}/g;
 
-/** Lazy-loaded SDK modules (ESM-only — dynamic import, mcpManager recipe). */
-let _Client = null;
-let _StreamableHTTPClientTransport = null;
-
-async function loadSDK() {
-    if (_Client && _StreamableHTTPClientTransport) return;
-    const clientMod = await import('@modelcontextprotocol/sdk/client');
-    const httpMod = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-    _Client = clientMod.Client;
-    _StreamableHTTPClientTransport = httpMod.StreamableHTTPClientTransport;
-}
+const TOOL_NAME = /^[a-zA-Z0-9._-]{1,128}$/;
 
 // ── Pure helpers (exported for unit tests) ──────────────────────────
 
@@ -102,6 +89,36 @@ function pickToolHints(annotations) {
     return Object.keys(out).length ? out : null;
 }
 
+/** @returns {NormalizedTool | null} */
+function normalizeTool(t, warnings) {
+    const inputSchema = (t.inputSchema && typeof t.inputSchema === 'object')
+        ? t.inputSchema
+        : { type: 'object', properties: {} };
+    let schemaChars;
+    try {
+        schemaChars = JSON.stringify(inputSchema).length;
+    } catch {
+        schemaChars = Infinity; // circular/unserializable — treat as oversize
+    }
+    if (schemaChars > MAX_TOOL_SCHEMA_CHARS) {
+        warnings.push(`Tool "${t.name}" dropped: input schema is ${Number.isFinite(schemaChars) ? schemaChars : 'unserializable'} chars (cap ${MAX_TOOL_SCHEMA_CHARS}).`);
+        return null;
+    }
+    /** @type {NormalizedTool} */
+    const tool = {
+        name: t.name,
+        description: typeof t.description === 'string' ? t.description.slice(0, 2048) : '',
+        inputSchema,
+    };
+    const title = t.title || t.annotations?.title;
+    if (typeof title === 'string' && title.trim()) tool.title = title.trim().slice(0, 120);
+    const hints = pickToolHints(t.annotations);
+    if (hints) tool.annotations = hints;
+    const ui = toolUiOf(t);
+    if (ui) tool._meta = { ui };
+    return tool;
+}
+
 /**
  * Normalize listTools() output to [{ name, description, inputSchema, annotations? }],
  * intersect with the definition's toolAllowList (when present), and enforce
@@ -110,44 +127,36 @@ function pickToolHints(annotations) {
  */
 function normalizeAndFilterTools(rawTools, /** @type {string[] | null} */ toolAllowList = null) {
     const warnings = [];
-    const list = Array.isArray(rawTools) ? rawTools : [];
+    const list = Array.isArray(rawTools) ? rawTools.filter(modelVisibleTool) : [];
     const allow = Array.isArray(toolAllowList) ? new Set(toolAllowList.filter(t => typeof t === 'string')) : null;
     const advertised = new Set();
     const seen = new Set();
+    /** @type {NormalizedTool[]} */
     const tools = [];
 
     for (const t of list) {
-        if (!t || typeof t.name !== 'string' || !t.name) continue;
+        if (typeof t.name !== 'string' || !t.name) continue;
+        if (!TOOL_NAME.test(t.name)) {
+            warnings.push('A tool with an invalid name was skipped.');
+            continue;
+        }
         advertised.add(t.name);
         if (allow && !allow.has(t.name)) continue;
         if (seen.has(t.name)) {
             warnings.push(`Duplicate tool "${t.name}" ignored (first definition kept).`);
             continue;
         }
-        const inputSchema = (t.inputSchema && typeof t.inputSchema === 'object')
-            ? t.inputSchema
-            : { type: 'object', properties: {} };
-        let schemaChars;
-        try {
-            schemaChars = JSON.stringify(inputSchema).length;
-        } catch {
-            schemaChars = Infinity; // circular/unserializable — treat as oversize
-        }
-        if (schemaChars > MAX_TOOL_SCHEMA_CHARS) {
-            warnings.push(`Tool "${t.name}" dropped: input schema is ${Number.isFinite(schemaChars) ? schemaChars : 'unserializable'} chars (cap ${MAX_TOOL_SCHEMA_CHARS}).`);
-            continue;
-        }
+        const tool = normalizeTool(t, warnings);
+        if (!tool) continue;
         seen.add(t.name);
-        const tool = {
-            name: t.name,
-            description: typeof t.description === 'string' ? t.description : '',
-            inputSchema,
-        };
-        const hints = pickToolHints(t.annotations);
-        if (hints) tool.annotations = hints;
         tools.push(tool);
     }
 
+    limitTools(tools, warnings, advertised, allow);
+    return { tools, warnings };
+}
+
+function limitTools(tools, warnings, advertised, allow) {
     if (allow) {
         for (const wanted of allow) {
             // Oversize-dropped tools already carry their own warning above.
@@ -158,7 +167,6 @@ function normalizeAndFilterTools(rawTools, /** @type {string[] | null} */ toolAl
         warnings.push(`Server advertised ${tools.length} usable tools; truncated to the first ${MAX_TOOLS}.`);
         tools.length = MAX_TOOLS;
     }
-    return { tools, warnings };
 }
 
 /**
@@ -192,42 +200,6 @@ function resolveRemoteToolName(integration, rawToolName) {
     return name;
 }
 
-/**
- * Replace every credential value (literal, base64, base64url, urlencoded
- * form) with '[redacted:credential]'. Thin object→values adapter over the
- * canonical scrubber in customIntegrationRunner.
- */
-function scrubSecrets(text, secretObject) {
-    const out = String(text == null ? '' : text);
-    const values = (secretObject && typeof secretObject === 'object')
-        ? Object.values(secretObject)
-        : [];
-    return featureModule('integrations/customIntegrationRunner').scrubSecrets(out, values);
-}
-
-/** Truncate to MAX_RESULT_CHARS, marker included in the budget. */
-function capResultChars(text, max = MAX_RESULT_CHARS) {
-    const s = String(text == null ? '' : text);
-    if (s.length <= max) return s;
-    const marker = `\n…[truncated ${s.length - max} of ${s.length} chars]`;
-    return s.slice(0, Math.max(0, max - marker.length)) + marker;
-}
-
-/** mcpManager pattern: join text content items; fall back to JSON. */
-function extractTextContent(result) {
-    if (result && Array.isArray(result.content)) {
-        return result.content
-            .filter(c => c && c.type === 'text')
-            .map(c => c.text)
-            .join('\n');
-    }
-    try {
-        return JSON.stringify(result);
-    } catch {
-        return String(result);
-    }
-}
-
 // ── Definition / connection plumbing ────────────────────────────────
 
 function getMcpBlock(integration, { preferActivated = false } = {}) {
@@ -241,85 +213,50 @@ function getMcpBlock(integration, { preferActivated = false } = {}) {
     return mcp;
 }
 
-function getIntegrationOrgId(integration) {
-    return integration.orgId !== undefined ? integration.orgId : integration.org_id;
-}
-
 /**
- * Resolve + decrypt the credential for this integration, like the REST
- * runner does: provider 'custom:<integrationId>' through
- * resolveConnectionForRun, then getConnectionWithSecret, with org and
- * bound-origin assertions. Returns { secretObject, connectionId }
- * ({ secretObject: null, connectionId: null } when the definition needs no
- * credential).
+ * The v2 client negotiates the 2026 stateless protocol and falls back to
+ * initialize for older services. Each client owns a private cache.
  */
-async function resolveCredential(integration, mcp, userId) {
-    if (mcp.authStyle === 'none' || !mcp.valueTemplate) {
-        return { secretObject: null, connectionId: null };
-    }
-    const integrationConnectionStore = require('../../stores/integrationConnectionStore');
-    const provider = `custom:${integration.id}`;
-    const orgId = getIntegrationOrgId(integration);
-
-    const resolution = await integrationConnectionStore.resolveConnectionForRun({
-        runningUserId: userId,
-        runningUserOrgId: orgId,
-        provider,
-    });
-    if (!resolution.available || !resolution.connectionId) {
-        throw new Error(`No connection configured for integration "${integration.name || integration.slug}". Connect it under Integrations first.`);
-    }
-    const conn = await integrationConnectionStore.getConnectionWithSecret(resolution.connectionId);
-    if (!conn) throw new Error('Connection not found.');
-
-    const connOrgId = conn.orgId !== undefined ? conn.orgId : conn.org_id;
-    if (connOrgId !== orgId) {
-        throw new Error('Connection is not available for this integration.');
-    }
-    const meta = conn.secretMeta || conn.secret_meta || {};
-    if (meta.boundOrigin !== new URL(mcp.url).origin) {
-        throw new Error('Connection is bound to a different endpoint. Reconnect the integration.');
-    }
-    if (!conn.secret || typeof conn.secret !== 'object') {
-        throw new Error('Connection has no stored credential. Reconnect the integration.');
-    }
-    return { secretObject: conn.secret, connectionId: conn.id };
-}
-
-/**
- * Build the StreamableHTTP transport. requestInit carries the rendered auth
- * header plus redirect:'error'; the custom fetch (safeFetch) re-asserts the
- * SSRF guard, pins the dispatcher and forces redirect:'error' on EVERY
- * request — including the GET/SSE stream the SDK builds without requestInit.
- */
-function buildTransport(mcp, secretObject) {
-    const headers = buildAuthHeaders(mcp, secretObject);
-    return new _StreamableHTTPClientTransport(new URL(mcp.url), {
+function createClient(mcp, secretObject, /** @type {AbortSignal | undefined} */ signal = undefined) {
+    const { Client, StreamableHTTPClientTransport } = require('@modelcontextprotocol/client');
+    const url = new URL(mcp.url);
+    const headers = { ...catalogHeaders(url), ...buildAuthHeaders(mcp, secretObject) };
+    const transport = new StreamableHTTPClientTransport(url, {
         requestInit: { headers, redirect: 'error' },
-        fetch: (url, init) => ssrfGuard.safeFetch(url, init),
+        onInsufficientScope: 'throw',
+        fetch: pinnedFetch(url, signal),
     });
+    const client = new Client({ name: 'beeflow-custom-integration', version: '1.0.0' }, HTTP_OPTIONS);
+    return { client, transport };
 }
 
 // ── Connection pool (mcpManager pattern) ────────────────────────────
 
 /** Map<`${integrationId}:${userId}`, { client, transport, url, connectionId, lastUsed, timer }> */
 const connectionPool = new Map();
+const opening = new Map();
 
-async function closeConnection(poolKey) {
+async function closeConnection(poolKey, expectedClient = null) {
+    // Drop an in-flight connection too. A key rotation, deletion or
+    // deactivation must win even if it races DNS or version negotiation.
+    if (!expectedClient) {
+        opening.get(poolKey)?.controller.abort();
+        opening.delete(poolKey);
+    }
     const entry = connectionPool.get(poolKey);
-    if (!entry) return;
+    if (!entry || (expectedClient && expectedClient !== entry.client)) return;
     clearTimeout(entry.timer);
     connectionPool.delete(poolKey);
     try {
         await entry.client.close();
     } catch (err) {
-        log.warn(`[CustomMCP] Error closing connection ${poolKey}:`, err.message);
+        log.warn('[CustomMCP] Could not close a connection.');
     }
 }
 
 function armIdleTimer(poolKey, entry) {
     clearTimeout(entry.timer);
-    entry.timer = setTimeout(() => closeConnection(poolKey), IDLE_TIMEOUT_MS);
+    entry.timer = setTimeout(() => closeConnection(poolKey, entry.client), IDLE_TIMEOUT_MS);
     if (typeof entry.timer.unref === 'function') entry.timer.unref();
     entry.lastUsed = Date.now();
 }
@@ -332,21 +269,35 @@ function armIdleTimer(poolKey, entry) {
 async function getPooledClient(integration, mcp, secretObject, userId, connectionId) {
     const poolKey = poolKeyFor(integration.id, userId);
     const existing = connectionPool.get(poolKey);
-    if (existing) {
-        if (existing.url === mcp.url && existing.connectionId === connectionId) {
-            armIdleTimer(poolKey, existing);
-            return existing.client;
-        }
-        await closeConnection(poolKey);
+    if (existing && existing.url === mcp.url && existing.connectionId === connectionId) {
+        armIdleTimer(poolKey, existing);
+        return existing.client;
     }
+    const pending = opening.get(poolKey);
+    if (pending && pending.url === mcp.url && pending.connectionId === connectionId) return pending.promise;
+    // Removing the old map entries is synchronous, even when closing the
+    // network channel takes a while. Publish the new promise before awaiting.
+    const closed = closeConnection(poolKey);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const promise = closed.then(() => openClient(poolKey, mcp, secretObject, connectionId, signal))
+        .finally(() => { if (opening.get(poolKey)?.controller === controller) opening.delete(poolKey); });
+    opening.set(poolKey, { url: mcp.url, connectionId, controller, promise });
+    return promise;
+}
 
-    // SSRF guard on every connect (DNS may have changed since activation).
+async function openClient(poolKey, mcp, secretObject, connectionId, signal) {
+    signal.throwIfAborted();
     await ssrfGuard.assertPublicHttpsTarget(mcp.url);
-    await loadSDK();
-
-    const transport = buildTransport(mcp, secretObject);
-    const client = new _Client({ name: 'beeflow-custom-integration', version: '1.0.0' });
-    await client.connect(transport);
+    signal.throwIfAborted();
+    const { client, transport } = createClient(mcp, secretObject);
+    try {
+        await client.connect(transport, { signal: AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)]) });
+        signal.throwIfAborted();
+    } catch (err) {
+        await client.close().catch(() => bestEffort('customMcpClient:failedConnect', new Error('Connection already closed.')));
+        throw connectionError(err, secretObject);
+    }
 
     const entry = { client, transport, url: mcp.url, connectionId, lastUsed: Date.now(), timer: null };
     connectionPool.set(poolKey, entry);
@@ -362,29 +313,40 @@ async function getPooledClient(integration, mcp, secretObject, userId, connectio
  * (works on the WORKING definition copy).
  *
  * @param {McpIntegration} integration   shaped org_custom_integrations row (kind='mcp_remote')
- * @param {{ secretObject?: SecretObject }} [opts]
+ * @param {{ secretObject?: SecretObject, signal?: AbortSignal }} [opts]
  *   `secretObject`: decrypted credential for the auth header; null probes unauthenticated
- * @returns {Promise<{ tools: Array<{name,description,inputSchema}>, warnings: string[] }>}
+ * @returns {Promise<{ tools: NormalizedTool[], warnings: string[], hasAppResources?: boolean }>}
  */
-async function discoverTools(integration, { secretObject = null } = {}) {
+async function discoverTools(integration, { secretObject = null, signal = AbortSignal.timeout(CONNECT_MS) } = {}) {
     const mcp = getMcpBlock(integration);
     await ssrfGuard.assertPublicHttpsTarget(mcp.url);
-    await loadSDK();
-
-    let client = null;
+    signal.throwIfAborted();
+    const { client, transport } = createClient(mcp, secretObject, signal);
     try {
-        const transport = buildTransport(mcp, secretObject);
-        client = new _Client({ name: 'beeflow-custom-integration', version: '1.0.0' });
-        await client.connect(transport);
-        const listed = await client.listTools();
-        return normalizeAndFilterTools(listed && listed.tools, Array.isArray(mcp.toolAllowList) ? mcp.toolAllowList : null);
-    } catch (err) {
-        throw new Error(scrubSecrets(err && err.message ? err.message : String(err), secretObject));
-    } finally {
-        if (client) {
-            try { await client.close(); } catch (err) { bestEffort('core/customIntegrations/customMcpClient:discoverTools', err); /* best effort */ }
+        await client.connect(transport, { signal });
+        const listed = await client.listTools({}, { signal });
+        // The returned names, descriptions and schemas can be stored, shown
+        // to members or supplied to a model. Never persist a reflected key.
+        if (secretObject) {
+            const serialized = JSON.stringify(listed.tools);
+            if (scrubSecrets(serialized, secretObject) !== serialized) throw new Error('Unsafe tool metadata.');
         }
+        const discovery = normalizeAndFilterTools(listed.tools, Array.isArray(mcp.toolAllowList) ? mcp.toolAllowList : null);
+        if (!mcp.toolAllowList && !discovery.tools.some(t => t._meta?.ui) && await offersAppResources(client, signal)) {
+            return { ...discovery, hasAppResources: true };
+        }
+        return discovery;
+    } catch (err) {
+        throw connectionError(err, secretObject);
+    } finally {
+        try { await client.close(); } catch { bestEffort('customMcpClient:discoverTools', new Error('Connection already closed.')); }
     }
+}
+
+// A renderer failure after a successful external action is not a failed
+// tool call. Retrying that call could repeat the action.
+function deliverView(onA2ui, shown) {
+    try { onA2ui(shown); } catch { bestEffort('customMcpClient:deliverView', new Error('View unavailable.')); }
 }
 
 /**
@@ -396,13 +358,14 @@ async function discoverTools(integration, { secretObject = null } = {}) {
  * @param {string} rawToolName  remote tool name, or the prefixed cint_<slug>_<name>
  * @param {Record<string, unknown>} args         tool arguments (already schema-checked upstream)
  * @param {string} userId       running user (pool identity + BYO resolution)
+ * @param {import('../conversation/a2uiTool.mts').McpA2uiOptions & { ui?: import('../conversation/mcpAppHost.mts').McpToolUi }} [view]
  */
-async function callTool(integration, rawToolName, args, userId) {
+async function callTool(integration, rawToolName, args, userId, view = {}) {
     if (!userId) throw new Error('User ID required for custom MCP tool calls');
     const mcp = getMcpBlock(integration, { preferActivated: true });
     const toolName = resolveRemoteToolName(integration, rawToolName);
 
-    if (Array.isArray(mcp.toolAllowList) && mcp.toolAllowList.length > 0 && !mcp.toolAllowList.includes(toolName)) {
+    if (!TOOL_NAME.test(toolName) || (Array.isArray(mcp.toolAllowList) && !mcp.toolAllowList.includes(toolName))) {
         throw new Error(`Tool "${toolName}" is not allowed for this integration.`);
     }
 
@@ -410,14 +373,22 @@ async function callTool(integration, rawToolName, args, userId) {
     const client = await getPooledClient(integration, mcp, secretObject, userId, connectionId);
 
     try {
-        const result = await client.callTool({ name: toolName, arguments: args || {} });
-        return scrubSecrets(capResultChars(extractTextContent(result)), secretObject);
+        const result = await client.callTool({ name: toolName, arguments: args || {} }, { timeout: 60_000 });
+        const text = capResultChars(scrubSecrets(extractTextContent(result), secretObject));
+        if (!result.isError && view.onA2ui) {
+            const shown = await mcpAppFromCall({
+                callResult: result, client, serverName: integration.name || 'MCP',
+                toolName, toolInput: args, ui: view.ui, turn: view.a2ui,
+                containsSecret: value => scrubSecrets(value, secretObject) !== value,
+            });
+            if (shown) deliverView(view.onA2ui, shown);
+        }
+        return result.isError ? { error: text || 'The service could not complete this action.' } : text;
     } catch (err) {
         // Failed call → drop the pooled connection so the next call reconnects.
-        await closeConnection(poolKeyFor(integration.id, userId));
-        const msg = scrubSecrets(err && err.message ? err.message : String(err), secretObject);
-        log.error(`[CustomMCP] Tool call failed: ${integration.slug || integration.id}/${toolName}:`, msg);
-        throw new Error(msg);
+        await closeConnection(poolKeyFor(integration.id, userId), client);
+        log.error(`[CustomMCP] Tool call failed: ${integration.slug || integration.id}/${toolName}`);
+        throw connectionError(err, secretObject);
     }
 }
 
@@ -429,14 +400,14 @@ async function callTool(integration, rawToolName, args, userId) {
  */
 async function closeIntegration(integrationId) {
     const prefix = `${integrationId}:`;
-    for (const key of [...connectionPool.keys()]) {
+    for (const key of new Set([...connectionPool.keys(), ...opening.keys()])) {
         if (key.startsWith(prefix)) await closeConnection(key);
     }
 }
 
 /** Close every pooled connection (shutdown / tests). */
 async function closeAll() {
-    for (const key of [...connectionPool.keys()]) {
+    for (const key of new Set([...connectionPool.keys(), ...opening.keys()])) {
         await closeConnection(key);
     }
 }
@@ -455,6 +426,7 @@ module.exports = {
     safeToolName,
     resolveRemoteToolName,
     scrubSecrets,
+    connectionError,
     capResultChars,
     extractTextContent,
     MAX_TOOLS,
@@ -464,11 +436,11 @@ module.exports = {
 
 /**
  * @typedef {{ url: string, authStyle?: string, header?: string, valueTemplate?: string, toolAllowList?: unknown[] }} McpBlock
- * @typedef {{ mcp?: McpBlock }} McpDefinition
+ * @typedef {{ mcp?: McpBlock, meta?: { catalogId?: string | null } }} McpDefinition
  * @typedef {{ id?: string, slug?: string, name?: string, orgId?: string | null, org_id?: string | null,
  *   definition?: McpDefinition | null, activatedDefinition?: McpDefinition | null, activated_definition?: McpDefinition | null }} McpIntegration
  * @typedef {Record<string, unknown> | null} SecretObject
- * @typedef {{ name: string, description: string, inputSchema: object, annotations?: Record<string, boolean> }} NormalizedTool
- * @typedef {import('@modelcontextprotocol/sdk/client').Client} McpClient
+ * @typedef {{ name: string, title?: string, description: string, inputSchema: object, annotations?: Record<string, boolean>, _meta?: { ui: import('../conversation/mcpAppHost.mts').McpToolUi } }} NormalizedTool
+ * @typedef {import('@modelcontextprotocol/client').Client} McpClient
  * @typedef {{ client: McpClient, transport: unknown, url: string, connectionId: string | null, lastUsed: number, timer: ReturnType<typeof setTimeout> | null }} PoolEntry
  */

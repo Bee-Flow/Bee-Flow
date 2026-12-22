@@ -211,9 +211,9 @@ services:
       - DB_MAX_CONNECTIONS=${DB_MAX_CONNECTIONS:-100}
       - DB_POOL_MAX=${DB_POOL_MAX:-40}
       - STUDIO_APP_DB_POOL_MAX=${STUDIO_APP_DB_POOL_MAX:-20}
-      # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
-      # loading data at scale, code components, building with several agents, report
-      # delivery, and the assistant in the query editor.
+      # App Studio defaults (docs/docs/self-hosting/env.md)
+      # React blocks and project components are enabled by default.
+      # Extra npm libraries still require server administrator approval.
       - STUDIO_WH_ENABLED=${STUDIO_WH_ENABLED:-}
       - STUDIO_APP_CODE_ENABLED=${STUDIO_APP_CODE_ENABLED:-1}
       - STUDIO_APP_CODE_COMPONENTS_ENABLED=${STUDIO_APP_CODE_COMPONENTS_ENABLED:-}

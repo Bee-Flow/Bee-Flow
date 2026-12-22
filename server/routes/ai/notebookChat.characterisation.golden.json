@@ -812,21 +812,6 @@
     }
    ],
    [
-    "phase",
-    {
-     "stage": "privacy_scan",
-     "status": "start"
-    }
-   ],
-   [
-    "phase",
-    {
-     "stage": "privacy_scan",
-     "status": "end",
-     "durationMs": "ms"
-    }
-   ],
-   [
     "pii_tokenized",
     {
      "entities": [
@@ -1035,7 +1020,7 @@
     [
      {
       "role": "user",
-      "content": "Ask Jan about it",
+      "content": "Ask [person_1] about it",
       "createdAt": "T",
       "piiTokenizedCount": 1,
       "piiCategories": [
@@ -1259,21 +1244,6 @@
    [
     "phase",
     {
-     "stage": "privacy_scan",
-     "status": "start"
-    }
-   ],
-   [
-    "phase",
-    {
-     "stage": "privacy_scan",
-     "status": "end",
-     "durationMs": "ms"
-    }
-   ],
-   [
-    "phase",
-    {
      "stage": "streaming_start",
      "status": "start",
      "detail": "model-1"
@@ -1320,15 +1290,10 @@
     {
      "source": "restored",
      "action": "restore",
-     "count": 2,
-     "restoredCount": 1,
+     "count": 1,
      "categories": [],
      "provider": "model-1",
-     "automatic": true,
-     "tokenMap": {
-      "[email-1]": "a@b.invalid",
-      "[person-9]": "Piet"
-     }
+     "automatic": true
     }
    ],
    [
@@ -1498,15 +1463,10 @@
       "tokenisationInfo": {
        "source": "restored",
        "action": "restore",
-       "count": 2,
-       "restoredCount": 1,
+       "count": 1,
        "categories": [],
        "provider": "model-1",
-       "automatic": true,
-       "tokenMap": {
-        "[email-1]": "a@b.invalid",
-        "[person-9]": "Piet"
-       }
+       "automatic": true
       }
      }
     ]

@@ -12,7 +12,9 @@ import SegmentedControl from '@/components/shared/SegmentedControl';
 import FormField from '@/components/shared/FormField';
 import { useOptionalAppEditor } from '../state/AppEditorContext';
 import { hasVisualComponents } from '../editor/visualIdentity';
-import type { ComponentInfo, DataInfo, TestsApi } from './testsApi';
+import { Select } from '@/ui/fields';
+import { kindWord } from './testSelection';
+import type { ComponentInfo, DataInfo, TestsApi, TestsList, TestWrite } from './testsApi';
 import type { PersonaInfo, ScreenInfo } from './screenSpec';
 import { dataKindsOf } from './dataTestForm';
 import { useSaveTest } from './testsApi';
@@ -23,21 +25,21 @@ import { testErrorText } from './actionWords';
 import { readSpec, specText } from './testsModel';
 import { noticeOfSave, useGuardedClose } from './testDrawerParts';
 
-export type NewTestKind = 'action' | 'component' | 'screen' | 'load' | 'recipe' | 'measure';
-const KIND_WORDS: Record<NewTestKind, [string, string]> = {
-    action: ['studio_tests.kind_action', 'Action'],
-    screen: ['studio_tests.kind_screen', 'Screen'],
-    component: ['studio_tests.kind_component', 'Code component'],
-    load: ['studio_tests.kind_load', 'Load of a source'],
-    recipe: ['studio_tests.kind_recipe', 'Recipe of a table'],
-    measure: ['studio_tests.kind_measure', 'Measure'],
-};
+export type NewTestKind = TestWrite['kind'];
+
+function scenarioKinds(targets: TestsList['scenarios']): NewTestKind[] {
+    const kinds: NewTestKind[] = [];
+    if (targets?.triggers.length) kinds.push('trigger');
+    if (targets?.tables.length) kinds.push('access');
+    if (targets?.public.screenIds.length || targets?.public.actionIds.length) kinds.push('public');
+    return kinds;
+}
 
 /** What a new test can be about (code components, screens, the personas that look at them, the data side), the kinds on offer, and whether one can be made at all. */
-export function whatCanBeTested(list: { components?: ComponentInfo[]; screens?: ScreenInfo[]; personas?: PersonaInfo[]; data?: DataInfo } | undefined, actionIds: string[]): { components: ComponentInfo[]; screens: ScreenInfo[]; personas: PersonaInfo[]; data: DataInfo | undefined; kinds: NewTestKind[]; canAdd: boolean } {
+export function whatCanBeTested(list: Partial<TestsList> | undefined, actionIds: string[]): { components: ComponentInfo[]; screens: ScreenInfo[]; personas: PersonaInfo[]; data: DataInfo | undefined; kinds: NewTestKind[]; canAdd: boolean } {
     const components = list?.components ?? [];
     const screens = list?.screens ?? [];
-    const kinds: NewTestKind[] = [...(actionIds.length ? ['action' as const] : []), ...(screens.length ? ['screen' as const] : []), ...(components.length ? ['component' as const] : []), ...dataKindsOf(list?.data)];
+    const kinds: NewTestKind[] = [...(actionIds.length ? ['action' as const] : []), ...(screens.length ? ['screen' as const] : []), ...(components.length ? ['component' as const] : []), ...dataKindsOf(list?.data), ...scenarioKinds(list?.scenarios)];
     return { components, screens, personas: list?.personas ?? [], data: list?.data, kinds, canAdd: kinds.length > 0 };
 }
 
@@ -45,14 +47,23 @@ export function whatCanBeTested(list: { components?: ComponentInfo[]; screens?: 
 export function KindField({ value, kinds, onChange, disabled }: { value: NewTestKind; kinds: NewTestKind[]; onChange: (v: NewTestKind) => void; disabled?: boolean }) {
     const { t } = useTranslation();
     const visual = hasVisualComponents(useOptionalAppEditor()?.definition);
+    const label = (k: NewTestKind) => k === 'component' && visual ? t('app_studio.shell.component', 'Component') : kindWord(k, t);
+    if (kinds.length > 3) {
+        return (
+            <label className="flex flex-col gap-1 text-xs text-[var(--ui-text-muted)]">
+                {t('studio_tests.kind_choice', 'Kind of test')}
+                <Select value={value} onChange={e => onChange(e.target.value as NewTestKind)} disabled={disabled}>
+                    {kinds.map(k => <option key={k} value={k}>{label(k)}</option>)}
+                </Select>
+            </label>
+        );
+    }
     return (
         <FormField label={t('studio_tests.kind_choice', 'Kind of test')}>
             <SegmentedControl
                 value={value}
                 onChange={(v: string) => onChange(kinds.find((k) => k === v) ?? 'action')}
-                options={kinds.map(k => ({
-                    value: k, label: k === 'component' && visual ? t('app_studio.shell.component', 'Component') : t(KIND_WORDS[k][0], KIND_WORDS[k][1]),
-                }))}
+                options={kinds.map(k => ({ value: k, label: label(k) }))}
                 size="sm"
                 disabled={disabled}
                 ariaLabel={t('studio_tests.kind_choice', 'Kind of test')}
@@ -135,16 +146,22 @@ export function NewComponentTestDrawer({ api, appId, components, disabled, onClo
  * saves): the boxes keep what a person types, and a change that reads as values is written into
  * the text at once.
  */
-export function SavedComponentSpec({ text, component, disabled, onChange }: { text: string; component: ComponentInfo | undefined; disabled?: boolean; onChange: (text: string) => void }) {
+export function SavedComponentSpec({ text, component, disabled, onChange, onInvalid }: { text: string; component: ComponentInfo | undefined; disabled?: boolean; onChange: (text: string) => void; onInvalid?: () => void }) {
     const write = useWrite();
-    const read = readSpec(text);
-    const spec = 'error' in read ? {} : read.spec;
+    // The form belongs to one saved revision. Keep its extra checks while an input is temporarily empty.
+    const [spec] = useState(() => {
+        const read = readSpec(text);
+        return 'error' in read ? {} : read.spec;
+    });
     const [form, setForm] = useState<ComponentForm>(() => formOf(spec));
     const [error, setError] = useState<string | null>(null);
     const change = (next: ComponentForm) => {
         setForm(next);
         const out = write(spec, component, next);
-        if ('error' in out) return setError(out.error);
+        if ('error' in out) {
+            onInvalid?.();
+            return setError(out.error);
+        }
         setError(null);
         onChange(specText(out.spec));
     };

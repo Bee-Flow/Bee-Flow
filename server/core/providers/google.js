@@ -17,7 +17,8 @@
 const BaseProvider = require('./base');
 const { inlineInternalImages } = require('../documents/imageInline');
 const log = require('../../telemetry/log');
-const { normalizeUsage } = require('./usageNormalizer');
+const { normalizeUsage, inheritCacheReadReported } = require('./usageNormalizer');
+const { GoogleStreamCalls } = require('./googleStreamCalls.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 const { normalizeGoogleMessages } = require('./googleMessages.mts');
 
@@ -81,11 +82,11 @@ class GoogleProvider extends BaseProvider {
         return new GoogleGenAI({ apiKey });
     }
 
-    // Prompt caching: no explicit context caches. Gemini 2.5 and newer cache a
-    // matching prompt prefix by themselves (implicit caching, 90% off the
-    // cached part, no storage fee), and Gemini 4 has no explicit caches at
-    // all. An explicit cache keyed on the system prompt was re-created nearly
-    // every turn (the per-turn block changes every minute), cost an extra call
+    // Prompt caching: use Google's implicit prefix cache on the Developer API;
+    // hit discounts and token floors vary by model. Vertex has a separate
+    // explicit cache API, which this inherited GenerateContent adapter does
+    // not manage. An explicit cache keyed on the system prompt was recreated
+    // nearly every turn (the per-turn block changes every minute), cost an extra call
     // before the first token plus an hour of storage nobody recorded, and was
     // shared across API keys of different projects. What keeps the implicit
     // cache hitting is a byte-stable prefix: see googleMessages.mts, which
@@ -401,8 +402,10 @@ class GoogleProvider extends BaseProvider {
         let thinkingChunks = 0;
         /** @type {Record<string, any> | null} */
         let streamUsage = null;
+        const calls = new GoogleStreamCalls();
         let streamFinishReason = null;
         let thinkingOpen = false;
+        let streamFailed = false;
         const thinkingPartId = 'gemini-0';
 
         try {
@@ -418,7 +421,13 @@ class GoogleProvider extends BaseProvider {
                     // candidatesTokenCount = visible output only; thoughts are
                     // billed at the output rate, so they are folded into
                     // completion_tokens there.
-                    streamUsage = normalizeUsage(this.name, chunk.usageMetadata);
+                    // The last chunk may contain only the output totals. Retain the
+                    // input and cache reading, including an explicit measured zero.
+                    const current = normalizeUsage(this.name, chunk.usageMetadata);
+                    current.cached_tokens = Math.max(current.cached_tokens, streamUsage?.cached_tokens ?? 0);
+                    current.prompt_tokens = Math.max(current.prompt_tokens, streamUsage?.prompt_tokens ?? 0);
+                    current.total_tokens = Math.max(current.total_tokens, current.prompt_tokens + current.completion_tokens);
+                    streamUsage = inheritCacheReadReported(current, streamUsage);
                     // Log cache hits for monitoring
                     if (chunk.usageMetadata.cachedContentTokenCount > 0) {
                         log.info(`[Google] Cache hit: ${chunk.usageMetadata.cachedContentTokenCount} cached tokens`);
@@ -431,7 +440,9 @@ class GoogleProvider extends BaseProvider {
                 const finishReason = chunk.candidates?.[0]?.finishReason;
                 if (finishReason) streamFinishReason = finishReason;
                 if (chunk.candidates?.[0]?.content?.parts) {
-                    for (const part of chunk.candidates[0].content.parts) {
+                    const parts = chunk.candidates[0].content.parts;
+                    for (const part of parts) {
+                        calls.add(part);
                         if (part.thought && part.text) {
                             if (!thinkingOpen) {
                                 thinkingOpen = true;
@@ -439,16 +450,6 @@ class GoogleProvider extends BaseProvider {
                             }
                             thinkingChunks++;
                             onEvent('thinking', { text: part.text, partId: thinkingPartId });
-                        } else if (part.functionCall) {
-                            // Tool call in streaming response
-                            const sig = part.thoughtSignature || /** @type {{ thought_signature?: string }} */ (part).thought_signature;
-                            onEvent('tool_use', {
-                                id: `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-                                name: part.functionCall.name,
-                                input: part.functionCall.args || {},
-                                thought_signature: sig || undefined,
-                            });
-                            if (sig) log.info(`[Google] Stream: captured thought_signature for ${part.functionCall.name}`);
                         } else if (part.text) {
                             // Closing thinking on first text token is correct: Gemini interleaves
                             // thought parts and answer parts, but once answer tokens start, thinking
@@ -470,6 +471,7 @@ class GoogleProvider extends BaseProvider {
                 }
             }
         } catch (err) {
+            streamFailed = true;
             if (options.signal?.aborted) {
                 // The caller stopped the turn: a clean end, not a provider error.
                 log.info('[Google] Stream stopped by the caller');
@@ -493,6 +495,7 @@ class GoogleProvider extends BaseProvider {
             streamUsage = streamUsage || {};
             streamUsage.stop_reason = streamFinishReason;
         }
+        if (!streamFailed) calls.complete(onEvent, signal);
         log.info(`[Google] Stream complete — ${textChunks} text chunks, ${thinkingChunks} thinking chunks`);
         onEvent('done', streamUsage || {});
     }

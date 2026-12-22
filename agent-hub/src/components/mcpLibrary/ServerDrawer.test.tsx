@@ -59,20 +59,20 @@ it('switching Running off sends {enabled:false}, and everything else waits while
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove server' })).toBeEnabled());
 });
 
-it('a changed tool selection shows "Save tools", which sends exactly the tools switched on', async () => {
+it('a changed tool selection shows "Save actions", which sends exactly the tools switched on', async () => {
     const { user } = renderDrawer();
-    expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save actions' })).not.toBeInTheDocument();
     expect(tool('delete_project')).not.toBeChecked();
 
     await user.click(tool('update_issue'));
-    await user.click(screen.getByRole('button', { name: 'Save tools' }));
+    await user.click(screen.getByRole('button', { name: 'Save actions' }));
     expect(api.bodies('PATCH', SERVER)).toEqual([{ tools: ['list_issues'] }]);
 });
 
 it('switching every tool off cannot be saved', async () => {
     const { user } = renderDrawer();
     await user.click(screen.getByRole('button', { name: 'None' }));
-    expect(screen.getByRole('button', { name: 'Save tools' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save actions' })).toBeDisabled();
 });
 
 it('a changed access shows "Save access", which needs a group and sends {access}', async () => {
@@ -166,14 +166,14 @@ it('a server the policy blocks says why, and cannot be switched on or checked fo
     expect(drawer()).toHaveTextContent('Blocked by policy');
     expect(screen.getByText('This host is no longer on your server administrator\'s list. The server is kept but does not run.')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Running' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Check for new tools' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Check for new actions' })).toBeDisabled();
 });
 
-it('"Check for new tools" marks what the server added, which stays off', async () => {
+it('"Check for new actions" marks what the server added, which stays off', async () => {
     api.on('POST', `${SERVER}/refresh`, { body: { server: installedServer(), newTools: ['delete_project'] } });
     const { user } = renderDrawer();
-    await user.click(screen.getByRole('button', { name: 'Check for new tools' }));
-    expect(await screen.findByText('The server has new tools. They stay off until you switch them on.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check for new actions' }));
+    expect(await screen.findByText('New actions are available. They stay off until you switch them on.')).toBeInTheDocument();
     expect(within(tool('delete_project').closest('label') as HTMLElement).getByText('New')).toBeInTheDocument();
     expect(tool('delete_project')).not.toBeChecked();
     expect(api.bodies('POST', `${SERVER}/refresh`)).toEqual([{}]);
@@ -184,13 +184,13 @@ it('an unsaved tool edit survives an unrelated update of the row, and yields to 
     await user.click(tool('update_issue'));
     rerender({ status: 'disabled' });
     expect(tool('update_issue')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Save tools' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save actions' })).toBeInTheDocument();
 
     const stored = installedServer().tools.map(tl => ({ ...tl, enabled: tl.name === 'delete_project' }));
     rerender({ status: 'disabled', tools: stored });
     expect(tool('delete_project')).toBeChecked();
     expect(tool('list_issues')).not.toBeChecked();
-    expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save actions' })).not.toBeInTheDocument();
 });
 
 // A blocked server keeps status 'active' and would run again by itself once

@@ -10,8 +10,9 @@
  * and nothing reaches the outbox. A trigger test needs the twin: without one it is an error.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../../mcpRunActionPolicy.mts';
-import { normaliseTestSpec } from '../testSpec.mts';
+import { normaliseTestSpec, unknownKeyProblem } from '../testSpec.mts';
 import type { CheckedTest } from '../testSpec.mts';
 import { onlyChecksOk } from '../coverage.mts';
 import { findTable } from '../../goLive/fixtures.mts';
@@ -34,7 +35,9 @@ const triggerIdOf = (target: Obj): string => (typeof target.triggerId === 'strin
 
 function readWrite(raw: unknown): Write | { error: string } {
     const bad = { error: 'write is the change the test makes: { table, event: create | update | delete, values?, row? } (row: the name of a row of the test data).' };
-    if (!isObject(raw) || typeof raw.table !== 'string' || !raw.table || !EVENTS.includes(String(raw.event))) return bad;
+    if (!isObject(raw) || typeof raw.table !== 'string' || !raw.table || typeof raw.event !== 'string' || !EVENTS.includes(raw.event)) return bad;
+    const extra = unknownKeyProblem(raw, ['table', 'event', 'row', 'values'], 'write');
+    if (extra) return extra;
     if (raw.values !== undefined && !isObject(raw.values)) return bad;
     if (raw.event !== 'create' && (typeof raw.row !== 'string' || !KEY_RE.test(raw.row))) return { error: 'A change or a removal names the row of the test data it is about (write.row).' };
     return { table: raw.table, event: String(raw.event), ...(isObject(raw.values) ? { values: raw.values } : {}), ...(typeof raw.row === 'string' ? { row: raw.row } : {}) };
@@ -115,7 +118,7 @@ export const triggerTestKind: TestKind = {
     isSmoke: (spec) => onlyChecksOk(spec.expect),
     expectations: (spec) => (Array.isArray(spec.expect) ? spec.expect.filter(isObject).map((e) => ({ path: String(e.path), op: String(e.op), ...(Object.hasOwn(e, 'value') ? { value: e.value } : {}) })) : []),
     changedParts(_def, _target, saved, next) {
-        const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(a ?? null, b ?? null);
         return ['write', 'as', 'given'].filter((k) => !same(saved[k], next[k]));
     },
     run,

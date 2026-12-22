@@ -114,12 +114,13 @@ function outboundText(name, args) {
  * @param {Record<string, unknown>} args  the model's tool arguments
  * @param {{ research: Awaited<ReturnType<typeof resolveWebResearch>>, // resolveWebResearch's answer for this turn
  *   gate: { refuse: Function }, // the turn's Privacy Shield toolLoopGate
+ *   source?: 'automation_builder' | 'mcp_setup', onResults?: import('../../../core/webSearch/searchCard.mts').OnWebResults,
  *   ids: { userId: string, orgId: string|null, automationId: string|null, modelId: string|null } }} ctx
  * @returns {Promise<{ result: object, modelText: string|null }>}
  *   `result` is what the panel shows; `modelText` the text the model reads
  *   (null on a refusal, then the model reads `result`).
  */
-async function runWebResearchTool(name, args, { research, gate, ids }, deps = _deps) {
+async function runWebResearchTool(name, args, { research, gate, ids, source = 'automation_builder', onResults }, deps = _deps) {
     /**
      * @param {string} error
      */
@@ -138,11 +139,12 @@ async function runWebResearchTool(name, args, { research, gate, ids }, deps = _d
                 deps.logGuardrailEvent({
                     organization_id: ids.orgId || null, user_id: ids.userId, automation_id: ids.automationId || null,
                     violation_type: 'pii', violation_categories: found, direction: 'input',
-                    action_taken: block ? 'search_blocked' : 'pii_detected', source: 'automation_builder', model: ids.modelId || null,
+                    action_taken: block ? 'search_blocked' : 'pii_detected', source, model: ids.modelId || null,
                 })?.catch?.((e) => bestEffort('usecases/ai/automationBuilder/webResearch:runWebResearchTool', e));
                 if (block) return refuse(`Web search blocked: the query contains sensitive personal information (${found}). Rephrase it without personal data.`);
             }
         } catch (e) {
+            if (source === 'mcp_setup') return refuse('The privacy check could not be completed.');
             // Fail open, as direct chat's Web Search Guard does: the guard is
             // monitoring first, and the shield's block lists below still apply.
             log.warn('[AutomationBuilder WebSearchGuard] PII check failed (fail-open):', /** @type {Error} */ (e).message);
@@ -155,7 +157,7 @@ async function runWebResearchTool(name, args, { research, gate, ids }, deps = _d
     let value;
     try {
         value = await deps.run(name, args, {
-            source: 'automation_builder',
+            source, ...(onResults ? { onResults } : {}),
             ids: { organization_id: ids.orgId || null, user_id: ids.userId || null, automation_id: ids.automationId || null },
         });
     } catch (e) {

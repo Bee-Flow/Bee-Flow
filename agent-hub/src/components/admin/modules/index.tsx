@@ -1,5 +1,6 @@
 import { Boxes, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import StudioCodeVendorsEditor from './StudioCodeVendorsEditor';
 import MarketplaceTab from './MarketplaceTab';
 import ModuleCard from './ModuleCard';
 import RemoveModuleDialog from './RemoveModuleDialog';
@@ -14,7 +15,13 @@ import { cx, TEXT_MD } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 
-type ModulesTab = 'installed' | 'marketplace';
+type ModulesTab = 'installed' | 'marketplace' | 'app-libraries';
+
+// Preserve the Marketplace checkout return link and expose a server-wide package review link.
+function initialTab(): ModulesTab {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    return tab === 'marketplace' || tab === 'app-libraries' ? tab : 'installed';
+}
 const TAB_PREFIX = 'modules';
 
 /** The look of a flash message, by its type. */
@@ -27,12 +34,8 @@ export default function ModulesPanel() {
     const removeModule = useRemoveModule();
     const { reload: reloadEntitlements } = useEntitlements();
 
-    // 'installed' | 'marketplace' — ?tab=marketplace opens the marketplace
-    // directly (Stripe Checkout return URLs rely on this to land the customer
-    // back on the tab that handles ?purchase=…).
-    const [tab, setTab] = useState<ModulesTab>(() => (
-        new URLSearchParams(window.location.search).get('tab') === 'marketplace' ? 'marketplace' : 'installed'
-    ));
+    const [tab, setTab] = useState<ModulesTab>(initialTab);
+    const libraries = tab === 'app-libraries';
     const [message, setMessage] = useState<{ type: string; text: string } | null>(null);
     const [removeTarget, setRemoveTarget] = useState<AdminModule | null>(null);
 
@@ -86,6 +89,7 @@ export default function ModulesPanel() {
     const TABS = [
         { id: 'installed' as const, label: t('modules.tab_installed') },
         { id: 'marketplace' as const, label: t('modules.tab_marketplace') },
+        { id: 'app-libraries' as const, label: t('studio_packages.tab', 'App libraries') },
     ];
 
     return (
@@ -100,25 +104,26 @@ export default function ModulesPanel() {
             )}
 
             {/* The page header (the rail label) is the dashboard frame's; the intro stays with the panel. */}
-            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
+            {!libraries && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('modules.subtitle')} {t('modules.members_reload_hint')}
-            </p>
+            </p>}
 
-            {/* Installed | Marketplace tabs */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <Tabs value={tab} onChange={setTab} items={TABS} label={t('modules.title')} idPrefix={TAB_PREFIX} />
-                {importedCount > 0 ? <span className={CHIP_SUCCESS}>{t('modules.imported_count', { count: importedCount })}</span> : null}
+                <Tabs wrap value={tab} onChange={setTab} items={TABS} label={t('modules.title')} idPrefix={TAB_PREFIX} />
+                {!libraries && importedCount > 0 ? <span className={CHIP_SUCCESS}>{t('modules.imported_count', { count: importedCount })}</span> : null}
             </div>
 
             {/* Success / info / error flash */}
-            {message && (
+            {!libraries && message && (
                 <div className={FLASH_CLASS[message.type] ?? ALERT_ERROR} role="status">
                     {message.text}
                 </div>
             )}
 
             <div role="tabpanel" id={tabPanelId(TAB_PREFIX, tab)} aria-labelledby={tabId(TAB_PREFIX, tab)}>
-            {tab === 'marketplace' ? (
+            {libraries ? (
+                <StudioCodeVendorsEditor />
+            ) : tab === 'marketplace' ? (
                 <MarketplaceTab flash={flash} reloadEntitlements={reloadEntitlements} />
             ) : isLoading ? (
                 <div className="flex items-center justify-center py-20" data-testid="modules-loading">

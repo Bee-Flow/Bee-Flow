@@ -11,6 +11,7 @@
 'use strict';
 
 const log = require('../../../telemetry/log');
+const { inputFailureMode } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
 
 /**
  * @param {{ docShield: any, notebookId: string, send: Function, res: any }} turn
@@ -18,7 +19,7 @@ const log = require('../../../telemetry/log');
 function makeTurnScans({ docShield, notebookId, send, res }) {
     // When the shield is on AND set to fail closed, a scan that throws must
     // abort the turn rather than silently sending raw PII to the model.
-    const _failClosed = !!docShield?.enabled && (docShield?.dlpFailureMode === 'fail_closed');
+    const _failClosed = !!docShield?.enabled && inputFailureMode(docShield) === 'fail_closed';
     /** @param {string} where */
     const _abortFailClosed = (where) => {
         log.warn(`[NotebookChat] 🚫 Privacy Shield scan failed (${where}); fail_closed → aborting turn`);
@@ -100,8 +101,8 @@ function makeTurnScans({ docShield, notebookId, send, res }) {
             // the truncated document; keeping the original would re-add the
             // pages nobody checked.
             if (r && typeof r.text === 'string') return { text: r.text };
-        } catch (e) {
-            log.warn('[NotebookChat] attachment PII scan failed:', /** @type {Error} */ (e).message);
+        } catch {
+            log.warn('[NotebookChat] Attachment privacy check failed');
             if (_failClosed) return { scanFailed: true };
         }
         return { text };

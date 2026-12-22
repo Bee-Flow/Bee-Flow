@@ -6,9 +6,7 @@
  * of attachmentIntake.js; behaviour unchanged.
  */
 
-const configStore = require('../../../stores/configStore');
-const log = require('../../../telemetry/log');
-const { fallback, bestEffort } = require('../../../utils/bestEffort');
+const { bestEffort } = require('../../../utils/bestEffort');
 
 /** @typedef {Awaited<ReturnType<typeof import('../../../core/privacy/orgShield').resolveShieldFor>>} Shield */
 /** @typedef {import('../../../core/dlp/attachmentScanner').AttachmentScanSummary} AttachmentScanSummary */
@@ -25,26 +23,10 @@ const { fallback, bestEffort } = require('../../../utils/bestEffort');
  * @param {import('express').Request} req
  */
 async function resolveAttachmentShield(req) {
-    const { resolveUserOrgIds } = require('../../../auth');
-    const userOrgIds = await resolveUserOrgIds(req).catch((e) => fallback('routes/ai/directChat/attachmentScan:resolveAttachmentShield', e, null));
-    const userOrgId = (userOrgIds && userOrgIds.size > 0) ? Array.from(userOrgIds)[0] : null;
-    const { resolveShieldFor } = require('../../../core/privacy/orgShield');
-    let shield = await resolveShieldFor({ orgId: userOrgId, userId: req.session?.user?.id });
-    // Super-admin edge case (mirrors the input-gate fallback): the seed admin
-    // account has no organizationId binding and the attachment scanner would
-    // otherwise silently no-op for them, so PDF/DOCX uploads leak unredacted
-    // to the model. Fall back to the sole org shield when exactly one exists.
-    if (!shield?.enabled && req.session?.isAdmin) {
-        try {
-            const allCfg = await configStore.getAllConfig() || {};
-            const shieldKeys = Object.keys(allCfg).filter(k => k.startsWith('org_privacy_shield_'));
-            if (shieldKeys.length === 1 && allCfg[shieldKeys[0]]?.enabled) {
-                shield = allCfg[shieldKeys[0]];
-                log.info(`[DirectChat] Attachment scanner: super-admin fallback → sole org shield ${shieldKeys[0]}`);
-            }
-        } catch (err) { fallback('routes/ai/directChat/attachmentScan:resolveAttachmentShield#2', err); /* non-fatal */ }
-    }
-    return { userOrgId, shield };
+    const { resolveTurnOrgId, resolveTurnShield } = require('./inputShield');
+    const userOrgId = await resolveTurnOrgId(req);
+    const { orgShield } = await resolveTurnShield(req, { userOrgId, userId: req.session?.user?.id });
+    return { userOrgId, shield: orgShield };
 }
 
 /**

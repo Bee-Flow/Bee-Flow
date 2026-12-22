@@ -27,6 +27,7 @@ const { gateWorkModeCall, askQuestions, asksFirst, isDataPreview } = require('./
 const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./heldChanges.mts');
 const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
 const { markHeldForOwner, tellHeldForOwner } = require('./builderSaves.mts');
+const { readToolGuide } = require('./toolGuide.mts');
 const { modelToolContent } = require('./modelToolContent.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
@@ -243,6 +244,11 @@ function trackRefusals(name, ok, toolResult, ls) {
  * @returns {Promise<CallResult>}
  */
 async function dispatchCall(name, args, turn, ctx) {
+    if (name === 'app_inspect_catalog' && ctx.toolNameSet.has(name)) {
+        const help = readToolGuide(args, ctx.tools);
+        if (help?.tool) ctx.openedTool = help.tool;
+        if (help) return help;
+    }
     if (name === APP_IMAGE_TOOL) return runAppImageTool(args, turn, ctx, ctx.generateAppImage);
     if (name === APP_CROP_IMAGE) return runAppImageTool(args, turn, ctx, ctx.cropAppImage);
     if (name === APP_VIEW_IMAGE) return await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
@@ -274,7 +280,7 @@ async function runToolCall(turn, tc, ctx, ls) {
         // A team run answers its own tools and refusals first (team/agentGate.mts); a normal turn has no such gate.
         const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || heldWait(turn) || workModeCall(name, args, turn, ctx)
             || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx)
-            || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name));
+            || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name), !turn.builtThisTurn);
         toolResult = refusal || await dispatchCall(name, args, turn, ctx);
         toolResult = holdProposal(name, toolResult, turn, ctx) ?? toolResult; // a checked test change waits for the user, one card per cause
     }

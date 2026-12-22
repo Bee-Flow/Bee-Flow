@@ -57,8 +57,8 @@ export default {
     "studio_libraries.vendor_env": "Turned off in the server settings.",
     "studio_libraries.vendor_failed": "Could not change the library.",
     "studio_libraries.vendor_missing": "Not available on this server yet.",
-    "studio_libraries.vendor_off": "Off: a build that imports it is refused.",
-    "studio_libraries.vendor_on": "On: app code may import it.",
+    "studio_libraries.vendor_off": "Access revoked. Apps can no longer import this library.",
+    "studio_libraries.vendor_on": "Apps may import this version.",
     "studio_libraries.vendors_desc": "The libraries the code of an app may import, for every organisation on this server. Turn one off and a build that imports it is refused; apps must then be built again.",
-    "studio_libraries.vendors_title": "Libraries for app code",
+    "studio_libraries.vendors_title": "Libraries for App Studio",
 };

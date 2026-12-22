@@ -62,7 +62,7 @@ swap(contextEnrichment, 'resolveMemoryContext', async () => null);
 swap(contextEnrichment, 'injectProjectAndKnowledgeContext', async ({ systemPrompt, volatileSystemPrompt }) => ({ systemPrompt, volatileSystemPrompt }));
 swap(streamUntokeniser, 'createUntokenisingEventWrapper', ({ onEvent }) => ({ onEvent, _ut: null, _captureRaw: null }));
 swap(dlpRunner, 'preWarmPiiScan', () => {});
-swap(dlpRunner, 'getConversationTokenMapAsync', async () => ({}));
+swap(dlpRunner, 'getConversationTokenMapAsync', async () => { fx.hydrations++; return {}; });
 swap(dlpPreflight, 'runDlpPreflight', async () => fx.dlp);
 swap(chatSignals, 'countTurn', (args) => { fx.counted.push(args); return undefined; });
 const { runTurnPreflight } = require('./turnPreflight');
@@ -73,12 +73,12 @@ const MEMBER = 'u-4711';
 const GUEST = 'guest_0f0f0f0f0f0f0f0f0f0f0f0f';
 const MARKED = { notice: 'agent@2026-10-14T09:00:00.000Z', optOut: false };
 
-function preflight({ agent = AGENT, userId = MEMBER, metadata = {} } = {}) {
+function preflight({ agent = AGENT, userId = MEMBER, metadata = {}, text = 'hello there' } = {}) {
     return runTurnPreflight({
         agent, agentId: agent.id, userId, userMessage: 'hello there', userAuth: {},
         messageMetadata: { orgId: 'org-1', chatSignals: MARKED, ...metadata },
         globalConfig: {}, config: { providerType: 'openai', url: 'https://api.openai.com/v1' }, modelToUse: 'gpt-x',
-        conversation: { id: 'conv-99', messages: [] }, messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hello there' }],
+        conversation: { id: 'conv-99', messages: [] }, messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: text }],
         tools: [], validProjectId: null, validProject: null,
         onEvent: () => {}, userSave: null, promptUserMsg: null,
     });
@@ -89,6 +89,15 @@ beforeEach(() => {
     fx.piiReport = { status: 'found', decision: 'tokenised', categories: ['EmailAddress'] };
     fx.dlp = null;
     fx.counted = [];
+    fx.hydrations = 0;
+});
+
+test('no cold token vault read without a policy, unless there are earlier placeholders to restore', async () => {
+    fx.shield = null;
+    await preflight();
+    assert.equal(fx.hydrations, 0);
+    await preflight({ text: 'Which of these is [person_4]?' });
+    assert.equal(fx.hydrations, 1);
 });
 
 test('a member of the agent\'s own org counts as agent, under the agent\'s org, once', async () => {

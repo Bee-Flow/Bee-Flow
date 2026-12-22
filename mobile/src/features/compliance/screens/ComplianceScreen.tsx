@@ -6,6 +6,7 @@
  * with their counts). A section opens as its own screen.
  */
 
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { describeError } from '@/core/api/errors';
@@ -26,6 +27,7 @@ type View = 'overview' | 'frameworks' | 'registers';
 export function ComplianceScreen() {
     const t = useTranslation();
     const { toast } = useToast();
+    const router = useRouter();
     const gate = useComplianceAccess();
     const counts = useCounts(gate.open);
     const frameworks = useFrameworks(gate.open);
@@ -53,7 +55,7 @@ export function ComplianceScreen() {
 
     return (
         <ComplianceFrame
-            title={t('settings.compliance', 'Compliance')}
+            title={gate.combined ? t('admin_shell.privacy_compliance', 'Privacy & Compliance') : t('settings.compliance', 'Compliance')}
             subtitle={hubSubtitle(counts.data, t) ?? undefined}
             gate={gate}
         >
@@ -77,6 +79,15 @@ export function ComplianceScreen() {
                             fullWidth
                             onPress={() => void onRun()}
                         />
+                        {gate.combined ? (
+                            <Button
+                                label={t('settings.privacy_shield', 'Privacy Shield')}
+                                iconName="Shield"
+                                variant="secondary"
+                                onPress={() => router.push('/org/shield')}
+                                fullWidth
+                            />
+                        ) : null}
                         <HomeOverview counts={counts.data} enabled={enabled} />
                     </>
                 ) : null}

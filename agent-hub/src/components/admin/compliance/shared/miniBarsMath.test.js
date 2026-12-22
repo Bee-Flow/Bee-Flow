@@ -94,10 +94,11 @@ describe('miniBarsMath.valueOf — which number a row holds for a framework', ()
         expect(LEGACY_COLUMN).toEqual({ gdpr: 'gdpr_score', aia: 'aia_score', iso27001: 'iso_score' });
     });
 
-    it('a legacy framework whose column is empty has NO value (overall is not a stand-in); a newer framework falls back to overall', () => {
+    it('a framework without measurements never borrows the organisation score', () => {
         const old = { captured_at: daysAgo(1), overall_score: 75, gdpr_score: null };
         expect(valueOf(old, 'gdpr')).toBeNull();
-        expect(valueOf(old, 'cra')).toBe(75);
+        expect(valueOf(old, 'cra')).toBeNull();
+        expect(valueOf({ ...old, scores: { nis2: null } }, 'nis2')).toBeNull();
         expect(valueOf(null, 'gdpr')).toBeNull();
         expect(valueOf({ overall_score: 'abc' })).toBeNull();
         expect(valueOf({ overall_score: '61' })).toBe(61);

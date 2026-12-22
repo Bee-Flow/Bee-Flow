@@ -26,7 +26,18 @@ __all__ = ["_is_valid_ipv4", "_is_valid_ipv6", "_is_valid_luhn"]
 # check took "+1.2.3.4"). The leading-underscore names stay for registry.py
 # and the package barrel.
 
-_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# Keep accented letters and combining marks in the original text. Normalising
+# here would change the offsets that the caller uses to replace the address.
+# The two start guards prevent retrying every suffix of a long word without
+# an @. Apostrophes inside a name belong to it, surrounding quotes do not.
+_MAIL_WORD = r"[\w.%+\u0300-\u036f-]"
+_MAIL_LABEL = r"(?:[^\W_]|[\u0300-\u036f-]){1,63}+"
+_EMAIL_RE = re.compile(
+    rf"(?<!{_MAIL_WORD})(?<!{_MAIL_WORD}['’])"
+    rf"{_MAIL_WORD}++(?:['’]{_MAIL_WORD}++)*+@"
+    rf"(?:{_MAIL_LABEL}\.)+"
+    r"(?:[Xx][Nn]--[A-Za-z0-9-]+|(?:[^\W\d_][\u0300-\u036f]*+){2,}+)"
+)
 
 # NL + international phone numbers. Loose-then-validate: the digit count is
 # checked afterwards (_phone_digits_ok). To avoid eating arbitrary digit runs

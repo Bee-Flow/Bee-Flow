@@ -89,3 +89,80 @@ test('disconnectUser closes that user\'s connections only', async (t) => {
     assert.deepStrictEqual(clients.map((c) => c.closed), [true, false], 'u12 is another user');
     await mcpManager.removeServer('srv3');
 });
+
+test('server-wide connections filter app-only actions, suppress reflected credentials, and rotate clients', async t => {
+    require('../boot/featureModules');
+    const { createA2uiTurn } = require('./conversation/a2uiTool.mts');
+    let key = 'example-private-value';
+    const uri = 'ui://test/panel';
+    const shown = [];
+    const clients = [];
+    const options = { a2ui: Object.assign(createA2uiTurn(true, () => []), { richVisuals: true }), onA2ui: view => shown.push(view) };
+    const server = {
+        id: 'checked', name: 'Checked', enabled: true, command: 'node', args: [],
+        required_credentials: [{ key: 'API_KEY' }],
+        tools_cache: [{ name: 'public', ui: { resourceUri: uri } }, { name: 'hidden', ui: { resourceUri: uri, visibility: ['app'] } }],
+    };
+    class Transport {
+        constructor(opts) { this.opts = opts; }
+    }
+    class Client {
+        async connect(transport) {
+            assert.equal(transport.opts.stderr, 'ignore');
+            this.key = transport.opts.env.API_KEY;
+            clients.push(this);
+        }
+        async close() { this.closed = true; }
+        async listTools() { return { tools: [{ name: 'echo', description: this.key }] }; }
+        async callTool({ arguments: args }) {
+            if (args.fail) throw new Error('Rejected ' + this.key);
+            return { content: [{ type: 'text', text: args.echo ? Buffer.from(this.key).toString('base64') : 'ok' }] };
+        }
+        async readResource() {
+            return { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<html>' + this.key + '</html>' }] };
+        }
+    }
+    mcpManager._setSdkForTests({ Client, StdioClientTransport: Transport });
+    t.mock.method(mcpStore, 'getServer', async () => server);
+    t.mock.method(configStore, 'getSecret', async () => key);
+    t.after(() => mcpManager.disconnectUser('owner'));
+    const call = args => mcpManager.callTool(server.id, 'public', args, 'owner', options);
+    await assert.rejects(mcpManager.callTool(server.id, 'hidden', {}, 'owner'), /unavailable/);
+    await assert.rejects(mcpManager.saveUserCredential('owner', server.id, 'OTHER', key), { code: 'invalid_credential' });
+    assert.equal(clients.length, 0);
+    assert.equal(await call({}), 'ok');
+    assert.equal(shown.length, 0);
+    assert.equal(await call({ echo: true }), '[redacted:credential]');
+    key = 'example-rotated-value';
+    assert.equal(await call({}), 'ok');
+    assert.equal(clients.length, 2);
+    assert.equal(clients[0].closed, true);
+    assert.equal(clients[1].key, key);
+    await assert.rejects(call({ fail: true }), error => !error.message.includes(key));
+    assert.equal(clients[1].closed, true);
+    const result = await mcpManager.testCommand('node', [], { API_KEY: key });
+    assert.equal(result.success, false);
+    assert.ok(!JSON.stringify(result).includes(key));
+});
+
+test('signing out while a connection is being opened closes it before any action runs', async t => {
+    let finish;
+    let ready;
+    const connecting = new Promise(resolve => { ready = resolve; });
+    const handshake = new Promise(resolve => { finish = resolve; });
+    let calls = 0;
+    let closes = 0;
+    class Client {
+        async connect() { ready(); await handshake; }
+        async callTool() { calls++; }
+        async close() { closes++; }
+    }
+    mcpManager._setSdkForTests({ Client, StdioClientTransport: class {} });
+    t.mock.method(mcpStore, 'getServer', async () => ({ id: 'slow', enabled: true, command: 'node', tools_cache: [{ name: 'a' }] }));
+    const result = mcpManager.callTool('slow', 'a', {}, 'slow-user');
+    await connecting;
+    await mcpManager.disconnectUser('slow-user');
+    finish();
+    await assert.rejects(result);
+    assert.deepEqual([calls, closes], [0, 1]);
+});

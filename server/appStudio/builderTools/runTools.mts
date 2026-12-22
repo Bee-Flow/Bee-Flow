@@ -141,7 +141,7 @@ export async function builderRunTests(draftWrap: unknown, args: unknown, deps: B
     // runner refuses anyone but the owner on a server without a twin).
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_run_tests');
     if (denied) return denied;
-    return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['tier', 'only', 'actionIds', 'names']), String(target.userId), proposalChecks(draftWrap, deps.tests)));
+    return fitToolResult(await runTests(writeArgs(args, String(target.appId)), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
 /**
@@ -189,7 +189,7 @@ export async function builderListTests(draftWrap: unknown, args: unknown, deps: 
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_list_tests');
     if (denied) return denied;
-    return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), proposalChecks(draftWrap, deps.tests)));
+    return fitToolResult(await listTests(writeArgs(args, String(target.appId)), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
 /** Report just the checks, never the rendered text, sample rows or mock responses. */
@@ -212,7 +212,7 @@ async function checkSavedComponent(saved: Obj, wrap: Obj, deps: TestDeps): Promi
     const spent = takeTurnRender(wrap);
     if (spent) return { ...saved, verification: { status: 'not_run', hint: spent } };
     try {
-        const result = await runTests({ appId: wrap.appId, tier: 'full', only: [t.id] }, String(wrap.userId), deps, { id: t.id, revision: t.revision });
+        const result = await runTests({ appId: wrap.appId, tier: 'full', only: [t.id] }, String(wrap.userId), deps, { kind: 'component', id: t.id, revision: t.revision });
         const verification = componentFeedback(result, t.id);
         return { ...saved, test: { ...t, status: verification.status }, verification };
     } catch {

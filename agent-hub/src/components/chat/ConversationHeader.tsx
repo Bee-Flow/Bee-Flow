@@ -85,12 +85,12 @@ function KbPill({ kb, t }: { kb: { count: number; names: string[]; name: string 
  * cannot be mistaken for each other. `state` is never null here — a header
  * with nothing to say renders no pill at all.
  */
-function ShieldPill({ state, t }: { state: 'active' | 'unverified'; t: TranslateFn }) {
+function ShieldPill({ state, platform, t }: { state: 'active' | 'unverified'; platform: boolean; t: TranslateFn }) {
     const active = state === 'active';
     return (
         <HeaderPill
             testId="header-shield-pill"
-            title={t(
+            title={platform && !active ? t('privacy_compliance.platform_check_warning', 'Personal data cannot be checked right now') : t(
                 active ? 'chat.header.shield_on_hint' : 'chat.header.shield_unverified_hint',
                 active
                     ? 'Personal data is checked before it is sent'
@@ -104,7 +104,10 @@ function ShieldPill({ state, t }: { state: 'active' | 'unverified'; t: Translate
                 className={`[width:6px] [height:6px] [border-radius:50%] [flex-shrink:0] ${active ? '[background:var(--success)]' : '[background:var(--warning)]'}`}
             />
             <span className="min-w-[0] [overflow:hidden] [text-overflow:ellipsis]">
-                {t(
+                {platform ? t(
+                    active ? 'privacy_compliance.platform_check' : 'privacy_compliance.platform_check_down',
+                    active ? 'Personal data checks on' : 'Personal data checks unavailable',
+                ) : t(
                     active ? 'chat.header.shield_on' : 'chat.header.shield_unverified',
                     active ? 'Privacy Shield on' : 'Privacy Shield cannot check right now',
                 )}
@@ -187,7 +190,7 @@ const ConversationHeader = ({
 
             {canClaim && kb && <KbPill kb={kb} t={t} />}
 
-            {canClaim && shieldState && <ShieldPill state={shieldState} t={t} />}
+            {canClaim && shieldState && <ShieldPill state={shieldState} platform={shieldStatus?.source === 'platform'} t={t} />}
 
             {/* Centred on the pane rather than tucked in with the buttons —
                 parity with the bar this replaces, and for the same reason:

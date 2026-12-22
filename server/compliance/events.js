@@ -16,6 +16,7 @@ const { EventEmitter } = require('events');
 const { complianceSectionPath, complianceIncidentPath } = require('../utils/appPaths');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
+const { withRunReads } = require('./lib/runReads.mts');
 
 const _bus = new EventEmitter();
 _bus.setMaxListeners(50);
@@ -86,21 +87,31 @@ async function _rerun(orgId, checkId, opts = {}) {
     catch (e) { if (e?.status !== 409) log.warn(`[ComplianceEvents] rerun ${checkId} failed:`, e.message); }
 }
 
-// Re-judge one subject in every per-source check that actually lists it.
-// Never runOne with a subjectId: for a check that does not hold the subject
-// that writes "Subject not found." into the check's GLOBAL slot (see
-// runner.runForSubject).
+// Re-judge a subject only in checks that list it.
 async function _review(orgId, ids) {
     try { await _lazyRunner().runForSubject(orgId, ids, { runType: 'event' }); }
     catch (e) { log.warn('[ComplianceEvents] subject review failed:', e.message); }
 }
 
-function emit(eventName, payload = {}) {
-    try {
-        _bus.emit(eventName, payload || {});
-    } catch (e) {
-        log.warn('[ComplianceEvents] emit error:', e.message);
+// The producer synchronously hands off ids only. Resolve the organisation and
+// its entitlement outside the request, before any check, draft or notification.
+// Never assign a failed user lookup to another organisation's default bucket.
+async function dispatch(eventName, payload) {
+    let orgId = payload.orgId;
+    if (!orgId && eventName === EVENTS.BREACH_SIGNAL && payload.userId) {
+        const user = await require('../stores/userStore').getUser(payload.userId);
+        if (!user) return;
+        orgId = user.organizationId || 'default';
     }
+    if (!orgId || !await require('./frameworkPolicy').isHubActive(orgId)) return;
+    _bus.emit(eventName, { ...payload, orgId });
+}
+
+function emit(eventName, payload = {}) {
+    const signal = { ...payload };
+    setImmediate(() => {
+        dispatch(eventName, signal).catch(e => log.warn('[ComplianceEvents] signal skipped:', e?.code || 'unavailable'));
+    });
 }
 
 // Everyone who answers for compliance — org admins AND the DPO (the DPO was
@@ -139,10 +150,11 @@ async function _notifyAdmins(orgId, category, title, message, link = null, dedup
 // the next sweep.
 _bus.on(EVENTS.DLP_CONFIG_CHANGED, async ({ orgId }) => {
     if (!orgId) return;
-    await _rerun(orgId, 'GDPR-Art32-dlp-enabled');
-    await _rerun(orgId, 'GDPR-Art32-dlp-efficacy');
-    // ISO 27001 A.8.12 reads the same shield configuration.
-    await _rerun(orgId, 'ISO27001-A.8.12-dlp');
+    await withRunReads(orgId, async () => {
+        await _rerun(orgId, 'GDPR-Art32-dlp-enabled');
+        await _rerun(orgId, 'GDPR-Art32-dlp-efficacy');
+        await _rerun(orgId, 'ISO27001-A.8.12-dlp');
+    });
 });
 
 _bus.on(EVENTS.EXTERNAL_TRANSFER_DETECTED, async ({ orgId, operator, country_code }) => {
@@ -167,15 +179,7 @@ _bus.on(EVENTS.AGENT_PUBLISHED, async ({ orgId, agentId }) => {
     // Art. 13 judges every published agent's description, so a publish can
     // change its verdict as much as Art. 50's.
     await _rerun(orgId, 'AIA-Art13-transparency');
-    // The agent is re-judged by every per-source check that actually lists it
-    // (GDPR-Art35-dpia-high-risk and AIA-Art26-human-oversight share the
-    // high-risk population). runOne with a subjectId would write a "Subject
-    // not found." row into the check's GLOBAL slot for an agent that is not
-    // high-risk; see runner.runForSubject.
-    if (agentId) {
-        try { await _lazyRunner().runForSubject(orgId, [String(agentId)], { runType: 'event' }); }
-        catch (e) { log.warn('[ComplianceEvents] Art35 subject review failed:', e.message); }
-    }
+    if (agentId) await _review(orgId, [String(agentId)]);
 });
 
 _bus.on(EVENTS.DSR_SUBMITTED, async ({ orgId, requestType }) => {
@@ -216,16 +220,7 @@ _bus.on(EVENTS.CONTROL_DRIFT, async ({ orgId, connectorId, checkIds }) => {
 
 _bus.on(EVENTS.BREACH_SIGNAL, async ({ orgId, userId, summary, source }) => {
     try {
-        // Producers that only know the user (decrypt audit) let us resolve the org.
-        let org = orgId;
-        if (!org && userId) {
-            try {
-                const userStore = require('../stores/userStore');
-                const u = await userStore.getUser(userId);
-                org = u?.organizationId || 'default';
-            } catch { org = 'default'; }
-        }
-        if (!org) return;
+        const org = orgId;
         const incidentStore = require('../stores/incidentStore');
         const src = source || 'signal';
         // One draft per signal source per day — a burst of anomaly alerts must
@@ -292,9 +287,6 @@ _bus.on(EVENTS.FRAMEWORK_RELEVANCE_CHANGED, async ({ orgId }) => {
 _bus.on(EVENTS.AI_ACT_ATTESTED, async ({ orgId, targetKind, targetId }) => {
     if (!orgId) return;
     await _rerun(orgId, 'AIA-Art53-model-inventory');
-    // The automation is re-judged where it is a subject. runOne with a
-    // subjectId wrote "Subject not found." into the Art. 50(2) check's global
-    // slot for an automation that generates no documents.
     if (targetKind === 'automation' && targetId) await _review(orgId, [String(targetId)]);
     _invalidateCounts(orgId);
 });
@@ -355,10 +347,10 @@ const PROJECT_RERUN_CHECKS = Object.freeze({
     ai_mode: ['GDPR-Art35-project-ai-participation'],
 });
 const PROJECT_RERUN_DEBOUNCE_MS = parseInt(process.env.COMPLIANCE_PROJECT_RERUN_DEBOUNCE_MS || '30000', 10);
-const _projectReruns = new Map(); // `${orgId}\u241f${checkId}` -> timer
+const _projectReruns = new Map(); // [orgId, checkId] -> timer
 
 function _queueProjectRerun(orgId, checkId) {
-    const key = `${orgId}\u241f${checkId}`;
+    const key = JSON.stringify([orgId, checkId]);
     if (_projectReruns.has(key)) return;           // one run per burst, never reset
     const timer = setTimeout(() => {
         _projectReruns.delete(key);

@@ -61,7 +61,7 @@ export const PERMISSION_CATALOG: Record<string, PermissionCopy> = {
     // ── Organisation ──
     manage_users: { label: 'Manage Users', desc: 'Add, remove, and assign roles to organisation members' },
     page_settings: { label: 'Edit Organisation Settings', desc: 'Change branding, legal details, and configuration' },
-    admin_security: { label: 'Security settings', desc: 'Configure the Privacy Shield, sign-in and access, and manage people' },
+    admin_security: { label: 'Security settings', desc: 'Manage privacy settings, sign-in, access and people' },
     admin_compliance: { label: 'Compliance Center', desc: 'Run and review GDPR / AI Act compliance checks and settings' },
     admin_monitoring: { label: 'Usage & Monitoring', desc: 'View organisation usage and activity monitoring' },
     admin_subscriptions: { label: 'Subscriptions', desc: 'Manage the organisation subscription and plan' },
@@ -136,14 +136,14 @@ export const ORG_ROLES = [
         id: 'org_admin',
         label: 'Organisation Admin',
         name: 'Organisation Admin',
-        description: 'Full organisation control — manage users, groups, permissions, Privacy Shield settings, and all agent capabilities.',
+        description: 'Full organisation control — manage users, groups, permissions, privacy settings, and all agent capabilities.',
         color: '#8b5cf6',
     },
     {
         id: 'dpo',
         label: 'Data Protection Officer',
         name: 'Data Protection Officer',
-        description: 'Compliance oversight — access the Compliance Center and Usage & Monitoring without full organisation admin rights.',
+        description: 'Data protection oversight and usage monitoring without full organisation admin rights.',
         color: '#3b82f6',
     },
     {

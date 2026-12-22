@@ -34,24 +34,32 @@ function renderModal(installed: ServerMcpServer[] = []) {
 
 const rowOf = (name: string) => screen.getByText(name, { selector: 'span' }).closest('li') as HTMLElement;
 
-it('installs a curated library entry at once, with its exact command and credentials', async () => {
+it('installs the hosted GitHub service without downloading a local package', async () => {
     const user = renderModal();
     await user.type(screen.getByRole('searchbox', { name: 'Search servers' }), 'github');
     const github = rowOf('GitHub');
-    expect(github).toHaveTextContent('npx -y @modelcontextprotocol/server-github');
+    expect(github).toHaveTextContent('https://api.githubcopilot.com/mcp/');
     await user.click(within(github).getByRole('button', { name: 'Install' }));
 
     expect(screen.queryByRole('dialog', { name: RUN_CONFIRM })).not.toBeInTheDocument();
     const [body] = api.bodies('POST', SERVERS);
     expect(body).toMatchObject({
         name: 'GitHub',
-        transport: 'stdio',
-        command: 'npx',
-        args: ['-y', '@modelcontextprotocol/server-github'],
-        url: null,
+        transport: 'http',
+        icon: '/mcp-icons/github.png',
+        args: [],
+        url: 'https://api.githubcopilot.com/mcp/',
         category: 'development',
-        required_credentials: [{ key: 'GITHUB_PERSONAL_ACCESS_TOKEN', label: 'GitHub PAT' }],
+        required_credentials: [{ key: 'API_KEY', label: 'Personal access token' }],
     });
+});
+
+it('also confirms a fixed-version download from the catalogue before running it', async () => {
+    const user = renderModal();
+    await user.type(screen.getByRole('searchbox', { name: 'Search servers' }), 'playwright');
+    await user.click(within(rowOf('Playwright')).getByRole('button', { name: 'Install' }));
+    expect(screen.getByRole('dialog', { name: RUN_CONFIRM })).toHaveTextContent(/npx -y @playwright\/mcp@\d+\.\d+\.\d+ --isolated/);
+    expect(api.bodies('POST', SERVERS)).toEqual([]);
 });
 
 it('an entry that is already installed shows "Installed" instead of a button', async () => {

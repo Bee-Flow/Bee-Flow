@@ -9,7 +9,9 @@ import { TranslateParams, useTranslation } from '../../hooks/useTranslation';
 import AccessPicker from './AccessPicker';
 import type { AccessValue } from './AccessPicker';
 import { InstalledStatus } from './LibraryCards';
-import { blockedText, errorText } from './libraryText';
+import { blockedText, catalogText, errorText } from './libraryText';
+import { AppBadge } from './AppSupport';
+import SetupGuide from './SetupGuide';
 import ServerLogo from './ServerLogo';
 import ToolPicker from './ToolPicker';
 import { ALERT_ERROR, ALERT_WARNING, CHIP_SUCCESS, HINT } from './ui';
@@ -76,7 +78,7 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
     const anyBusy = update.isPending || refresh.isPending || setKey.isPending || uninstall.isPending;
 
     const saveTools = () => update.mutate({ id: server.id, patch: { tools } }, {
-        onSuccess: () => { setNewTools([]); toast.success(t('mcp_library.drawer.tools_saved', 'Tools saved')); },
+        onSuccess: () => { setNewTools([]); toast.success(t('mcp_setup.drawer.saved', 'Actions saved')); },
     });
     const saveAccess = () => update.mutate({ id: server.id, patch: { access: access.mode === 'groups' ? { mode: 'groups', groupIds: access.groupIds } : { mode: 'everyone' } } }, {
         onSuccess: () => toast.success(t('mcp_library.drawer.access_saved', 'Access saved')),
@@ -85,11 +87,11 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
     const checkForNew = () => refresh.mutate(server.id, {
         onSuccess: (res) => {
             setNewTools(res.newTools);
-            if (res.newTools.length === 0) toast.success(t('mcp_library.drawer.no_new_tools', 'No new tools'));
+            if (res.newTools.length === 0 && !res.changedTools?.length) toast.success(t('mcp_setup.drawer.no_new', 'No new actions'));
         },
     });
     const saveKey = () => setKey.mutate({ id: server.id, value: keyValue.trim() }, {
-        onSuccess: () => { setKeyOpen(false); setKeyValue(''); toast.success(t('mcp_library.drawer.key_saved', 'Key saved')); },
+        onSuccess: () => { setKeyOpen(false); setKeyValue(''); setKey.reset(); toast.success(t('mcp_library.drawer.key_saved', 'Key saved')); },
     });
     const usePersonalKeys = async () => {
         const ok = await confirm({
@@ -110,6 +112,9 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
     };
 
     const mutationError = update.error || refresh.error || setKey.error || uninstall.error;
+    const hasView = server.tools.some(tool => tool.hasApp);
+    const topic = mutationError ? 'problem' : keyOpen ? 'key' : hasView || server.hasAppResources ? 'apps' : 'tools';
+    const keyLabel = server.credential?.label && catalogText(t, server.catalogId, 'label', server.credential.label);
 
     return (
         <Drawer open onClose={onClose} size="wide" title={server.name}>
@@ -145,6 +150,7 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                     <div className="flex flex-wrap items-center gap-2">
                         <code className={cx('break-all text-[var(--ui-text)]', TEXT_SM)}>{server.url}</code>
                         {server.official && <span className={CHIP_SUCCESS}><BadgeCheck size={11} aria-hidden="true" />{t('mcp_library.official', 'Official')}</span>}
+                        <AppBadge detected={hasView ? 'tool' : server.hasAppResources ? 'resource' : undefined} />
                     </div>
                     {server.docsUrl && (
                         <a href={server.docsUrl} target="_blank" rel="noopener noreferrer" className={cx('inline-flex w-fit items-center gap-1 text-[var(--ui-text)] underline underline-offset-2', TEXT_SM, FOCUS_RING)}>
@@ -153,7 +159,15 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                     )}
                 </Section>
 
-                {server.credentialMode !== 'none' && (
+                {!server.blockedByPolicy && <SetupGuide key={topic} topic={topic} catalogId={server.catalogId} docsUrl={catalog?.docsUrl}
+                    tools={server.tools} selected={tools.length} problem={mutationError?.code} />}
+
+                {server.signIn && (
+                    <Section title={t('mcp_setup.signin.label', 'Sign-in')}>
+                        <p className={HINT}>{t('mcp_setup.signin.personal', 'Each person signs in with their own account in Settings → Connections.')}</p>
+                    </Section>
+                )}
+                {!server.signIn && server.credentialMode !== 'none' && (
                     <Section title={t('mcp_library.drawer.key', 'Key')}>
                         <p className={cx('m-0 flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
                             <KeyRound className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
@@ -168,9 +182,9 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                         </p>
                         {keyOpen ? (
                             <div className="flex flex-col gap-2">
-                                <label htmlFor={keyId} className="sr-only">{server.credential?.label || t('mcp_library.wizard.key', 'API key or token')}</label>
+                                <label htmlFor={keyId} className="sr-only">{keyLabel || t('mcp_library.wizard.key', 'API key or token')}</label>
                                 <TextField id={keyId} type="password" className="w-full font-mono" value={keyValue} autoComplete="new-password" spellCheck={false}
-                                    onChange={e => setKeyValue(e.target.value)} placeholder={server.credential?.label || t('mcp_library.wizard.key_placeholder', 'Paste the key')} />
+                                    onChange={e => setKeyValue(e.target.value)} placeholder={keyLabel || t('mcp_library.wizard.key_placeholder', 'Paste the key')} />
                                 <div className="flex gap-2">
                                     <Button variant="primary" busy={setKey.isPending} onClick={saveKey} disabled={!keyValue.trim() || anyBusy}>
                                         {t('mcp_library.drawer.check_and_save', 'Check and save')}
@@ -226,26 +240,31 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
     );
 }
 
-function ServerDrawerSection({ t, checkForNew, anyBusy, server, refresh, newTools, tools, setTools, toolsDirty, saveTools, update }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; checkForNew: () => void; anyBusy: boolean; server: InstalledServer; refresh: UseMutationResult<{ server: InstalledServer; newTools: string[]; }, McpLibraryError, string, unknown>; newTools: string[]; tools: string[]; setTools: Dispatch<SetStateAction<string[]>>; toolsDirty: boolean; saveTools: () => void; update: UseMutationResult<InstalledServer, McpLibraryError, { id: string; patch: UpdateInput; }, unknown>; }) {
+function ServerDrawerSection({ t, checkForNew, anyBusy, server, refresh, newTools, tools, setTools, toolsDirty, saveTools, update }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; checkForNew: () => void; anyBusy: boolean; server: InstalledServer; refresh: UseMutationResult<{ server: InstalledServer; changedTools?: string[]; newTools: string[]; }, McpLibraryError, string, unknown>; newTools: string[]; tools: string[]; setTools: Dispatch<SetStateAction<string[]>>; toolsDirty: boolean; saveTools: () => void; update: UseMutationResult<InstalledServer, McpLibraryError, { id: string; patch: UpdateInput; }, unknown>; }) {
     return <Section
-        title={t('mcp_library.review.tools', 'Tools')}
+        title={t('mcp_setup.review.actions', 'Actions')}
         aside={(
             <Button variant="ghost" size="sm" onClick={checkForNew} disabled={anyBusy || server.blockedByPolicy}>
                 <RefreshCw className={cx('size-4', refresh.isPending && 'animate-spin')} aria-hidden="true" />
-                {t('mcp_library.drawer.check_new', 'Check for new tools')}
+                {t('mcp_setup.drawer.refresh', 'Check for new actions')}
             </Button>
         )}
     >
         {newTools.length > 0 && (
             <p className={cx('m-0 text-[var(--info-ink)]', TEXT_SM)}>
-                {t('mcp_library.drawer.new_tools', 'The server has new tools. They stay off until you switch them on.')}
+                {t('mcp_setup.drawer.added', 'New actions are available. They stay off until you switch them on.')}
             </p>
         )}
-        <ToolPicker tools={server.tools} selected={tools} onChange={setTools} disabled={anyBusy} newTools={newTools} />
+        {!!refresh.data?.changedTools?.length && (
+            <p className={cx(ALERT_WARNING, 'm-0 break-words')}>
+                {t('mcp_setup.check.updated', 'These actions changed and were switched off. Review them before turning them on again.')} {refresh.data.changedTools.join(', ')}
+            </p>
+        )}
+        <ToolPicker catalogId={server.catalogId} tools={server.tools} selected={tools} onChange={setTools} disabled={anyBusy} newTools={newTools} />
         {toolsDirty && (
             <div>
                 <Button variant="primary" busy={update.isPending} onClick={saveTools} disabled={tools.length === 0 || anyBusy}>
-                    {t('mcp_library.drawer.save_tools', 'Save tools')}
+                    {t('mcp_setup.drawer.save', 'Save actions')}
                 </Button>
             </div>
         )}

@@ -425,12 +425,12 @@ async function _evictIfOverCap(userId) {
 
 /**
  * The user's own vault, decrypted, for the settings screen.
- * @returns {Promise<{entries: Array, total: number}>}
+ * @returns {Promise<{entries: Array, total: number, nextOffset: number | null}>}
  * @param {string} userId
  * @param {{ search?: string, limit?: number, offset?: number, orgId?: string }} [opts]
  */
 async function listForUser(userId, { search = '', limit = 200, offset = 0, orgId = undefined } = {}) {
-    if (!userId) return { entries: [], total: 0 };
+    if (!userId) return { entries: [], total: 0, nextOffset: null };
     await initVaultTables();
     const keys = await _vaultKeys(userId, orgId);
 
@@ -438,10 +438,11 @@ async function listForUser(userId, { search = '', limit = 200, offset = 0, orgId
     const rows = await getAll(
         `SELECT id, category, token, value_enc, first_seen_at, last_used_at, use_count
          FROM pii_vault_entries WHERE user_id = $1
-         ORDER BY last_used_at DESC LIMIT $2 OFFSET $3`,
+         ORDER BY last_used_at DESC, id LIMIT $2 OFFSET $3`,
         [userId, Math.min(limit, 500), offset]
     );
 
+    const needle = search.toLowerCase();
     const entries = [];
     for (const r of rows) {
         let value = null;
@@ -452,10 +453,8 @@ async function listForUser(userId, { search = '', limit = 200, offset = 0, orgId
             // open is exactly what the user should be able to see and delete.
             value = null;
         }
-        // Search runs here, not in SQL — the values are ciphertext on disk and
-        // the blind index only answers exact-value questions, not substrings.
-        if (search && !(value || '').toLowerCase().includes(search.toLowerCase())
-            && !r.token.toLowerCase().includes(search.toLowerCase())) continue;
+        // Search the decrypted page. The next offset must include non-matches.
+        if (needle && !(value || '').toLowerCase().includes(needle) && !r.token.toLowerCase().includes(needle)) continue;
         entries.push({
             id: r.id,
             category: r.category,
@@ -467,7 +466,8 @@ async function listForUser(userId, { search = '', limit = 200, offset = 0, orgId
             useCount: r.use_count,
         });
     }
-    return { entries, total: countRow?.n || 0 };
+    const total = countRow?.n || 0;
+    return { entries, total, nextOffset: rows.length && offset + rows.length < total ? offset + rows.length : null };
 }
 
 /**

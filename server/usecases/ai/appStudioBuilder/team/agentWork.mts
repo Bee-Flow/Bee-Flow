@@ -115,6 +115,7 @@ async function workOnce(run: TeamRun, agent: PlannedAgent, row: AgentRow, spec: 
     const tests = new Set<string>();
     const result = await runAgentLoop(run.host, {
         id: agent.id, kind: agent.kind, staged, model, message: spec.message, notes: notesOf(run, agent, spec),
+        assignedScreens: agent.screens.flatMap(s => s.id ? [s.id] : []),
         send: run.sendOf(row, { toChat: false, staged, modelId: model.modelId, ...(agent.kind === 'tests' ? { saved: tests } : {}) }),
     });
     // "Finished" is held against what the part was given: a screen that is missing or empty is not finished.

@@ -75,6 +75,7 @@ const stubExports = {
             if (!req.session?.isAuthenticated) return res.status(401).json({ error: 'Unauthenticated' });
             return next();
         },
+        isSuperAdmin: req => req.session.isAdmin === true,
         async isOrgAdminForOrg(req, orgId) {
             return req?.session?.user?.orgRole === 'org_admin'
                 && req?.session?.user?.organizationId === orgId;
@@ -135,7 +136,7 @@ function fullPayload(overrides = {}) {
 
 (async () => {
     try {
-        currentSession = SESSION;
+        currentSession = { ...SESSION, isAdmin: true }; // first-time setup by the operator
         // Global AI blob has categories — the GET must NOT leak these over a saved org row.
         storeBlobs['ai'] = { piiDetectionCategories: ['Person', 'Email', 'PhoneNumber'], piiDetectionConfidenceThreshold: 0.9, piiDetectionAction: 'block' };
 
@@ -146,6 +147,7 @@ function fullPayload(overrides = {}) {
         assert.deepStrictEqual(getNew.body.piiDetectionCategories, ['Person', 'Email', 'PhoneNumber'],
             'an org that never saved should seed categories from the global blob');
 
+        currentSession = SESSION;
         storeBlobs[STORE_KEY] = { enabled: true, piiDetectionCategories: [] };
         const legacy = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
         assert.deepStrictEqual(legacy.body.piiDetectionCategories, require('../core/privacy/piiDetection/categories').ALL_PII_CATEGORY_IDS);

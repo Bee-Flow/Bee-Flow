@@ -141,6 +141,43 @@ test('MCP library: the gate answers for org B', async () => {
     assert.equal((await api.mcpLibrary.call('GET', '/api/mcp-library/org?orgId=org-choice-none', { user: PLATFORM })).status, 404);
 });
 
+test('MCP sign-in restores the chosen organisation on the fixed return URL and checks membership again', async t => {
+    const oldOrigin = process.env.PUBLIC_BASE_URL;
+    process.env.PUBLIC_BASE_URL = 'https://hub.example.org';
+    t.after(() => {
+        if (oldOrigin === undefined) delete process.env.PUBLIC_BASE_URL;
+        else process.env.PUBLIC_BASE_URL = oldOrigin;
+    });
+    const oauth = require('../core/customIntegrations/mcpLibrary/oauth.mts');
+    const guard = require('../core/customIntegrations/ssrfGuard');
+    const catalogId = 'notion_cloud';
+    const metadata = oauth.metadataDocument(catalogId);
+    const issuer = 'https://mcp.notion.com';
+    const exchange = t.mock.method(guard, 'safeFetch', async () => Response.json({
+        token_type: 'Bearer', access_token: 'test-account',
+    }));
+    const session = {};
+    const mounted = h.serve('/api/mcp-library', require('../routes/mcpLibrary'), { session });
+    t.after(() => mounted.close());
+    const callback = async (user, orgId) => {
+        session.mcpSignIn = {
+            userId: user.id, orgId, catalogId, serverId: null, createdAt: Date.now(),
+            challenge: { state: 'test-state', verifier: 'test-verifier', requireIssuer: true, issuer,
+                clientId: metadata.client_id, redirectUri: metadata.redirect_uris[0] },
+        };
+        const path = new URL(metadata.redirect_uris[0]).pathname;
+        return mounted.call('GET', path + '?' + new URLSearchParams({ state: 'test-state', iss: issuer, code: 'test-code' }), { user });
+    };
+    assert.equal((await callback(ADMIN_A, ORG_B)).status, 403);
+    assert.equal((await callback(PLATFORM, 'org-choice-none')).status, 404);
+    assert.equal(exchange.mock.callCount(), 0);
+    const ok = await callback(PLATFORM, ORG_B);
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(exchange.mock.callCount(), 1);
+    assert.equal(session.mcpSignIn.orgId, ORG_B);
+    assert.equal(session.mcpSignIn.account.resource, issuer + '/mcp');
+});
+
 test('App Studio storage: a platform admin sees the apps of org B', async () => {
     await require('../stores/studioAppStore').createStudioApp({ userId: ADMIN_B.id, organizationId: ORG_B, name: 'App of org B' });
     const { platform, own } = await threeCallers(api.studioApps, 'GET', '/api/studio-apps/usage');

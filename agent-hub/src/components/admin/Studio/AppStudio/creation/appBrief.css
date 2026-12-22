@@ -27,12 +27,6 @@
     color: var(--brief-accent); border-color: var(--brief-accent); background: var(--brief-tint);
 }
 .studio-brief-styles button[aria-pressed=true] { box-shadow: 0 0 0 1px var(--brief-accent); }
-.studio-brief-method { min-width: 0; }
-.studio-brief-method summary { cursor: pointer; color: var(--ui-text-muted); font-weight: 500; font-size: 13px; }
-.studio-brief-method summary strong { margin-inline-start: 10px; color: var(--ui-text); }
-.studio-brief-method > div { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding-top: 6px; }
-.studio-brief-method [role=radiogroup] { max-width: 100%; flex-wrap: wrap; }
-.studio-brief-method p { flex: 1 1 260px; color: var(--ui-text-muted); font-size: 13px; line-height: 1.45; }
 .studio-brief-footer { border-top: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding-top: 16px; margin-top: 8px; }
 .studio-brief-footer p { max-width: 57ch; display: flex; align-items: center; gap: 10px; flex: 1 1 285px; font-size: 13px; color: var(--ui-text-muted); line-height: 1.45; }
 .studio-brief-footer p svg { flex-shrink: 0; color: var(--brief-accent); }

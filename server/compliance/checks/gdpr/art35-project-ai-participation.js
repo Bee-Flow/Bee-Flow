@@ -71,9 +71,8 @@ function defaultDeps() {
         query: pd.defaultQuery(),
         signals: signals.sharedReader(),
         shieldOn: async (orgId) => {
-            const { resolveShieldFor } = require('../../../core/privacy/orgShield');
-            const shield = await resolveShieldFor({ orgId: orgId === pd.NO_ORG_ORG_ID ? null : orgId, userId: null });
-            return !!shield && shield.enabled !== false;
+            const { protectionForRun } = require('../lib/dlpSignals');
+            return (await protectionForRun(orgId)).piiEnabled;
         },
         announce: (projectId, chatId, actorId) => {
             const { emitProjectEvent } = require('../../../core/projectFeed');
@@ -167,15 +166,15 @@ function verdict({ subject, kinds, shieldOn, dpiaCurrent }) {
         return {
             status: 'warn',
             evidence,
-            details: `The Privacy Shield is off, so the AI that joins ${what} ${ref} by itself reads raw content, and nothing tells whether it holds personal data.`,
+            details: `Input protection could not be confirmed for the AI that joins ${what} ${ref} automatically. Check how personal data is handled.`,
         };
     }
     return {
         status: 'pass',
         evidence,
         details: special
-            ? `The AI joins ${what} ${ref} by itself under a current DPIA, with the Privacy Shield on.`
-            : `The AI joins ${what} ${ref} by itself with the Privacy Shield on, and no special-category data is known in the project.`,
+            ? `The AI joins ${what} ${ref} by itself under a current DPIA, with input protection configured.`
+            : `The AI joins ${what} ${ref} by itself with input protection configured. No special-category data is known in the project.`,
     };
 }
 

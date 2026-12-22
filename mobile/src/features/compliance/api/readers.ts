@@ -18,11 +18,11 @@ function obj(raw: unknown, key: string): unknown {
     return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null;
 }
 
-function scores(raw: unknown): Record<string, number | null> {
+function scores(raw: unknown, key: 'score' | 'open'): Record<string, number | null> {
     const out: Record<string, number | null> = {};
     const fws = obj(raw, 'frameworks');
     if (!fws) return out;
-    for (const [id, entry] of Object.entries(fws as Record<string, unknown>)) out[id] = num(pick(entry, 'score'));
+    for (const [id, entry] of Object.entries(fws as Record<string, unknown>)) out[id] = num(pick(entry, key));
     return out;
 }
 
@@ -40,7 +40,8 @@ export function readCounts(raw: unknown): ComplianceCounts {
     return {
         attentionOpen: num(pick(raw, 'attention_open')),
         lastRunAt: field.strOrNull(pick(obj(raw, 'last_run'), 'at')),
-        scores: scores(raw),
+        scores: scores(raw, 'score'),
+        openByFramework: scores(raw, 'open'),
         candidates: num(pick(summary, 'candidates')),
         recentlyInForce: num(pick(summary, 'recently_in_force')),
         dsr: pair(raw, 'dsr', (o) => { const open = num(pick(o, 'open')); return open === null ? null : { open, overdue: num(pick(o, 'overdue')) }; }),

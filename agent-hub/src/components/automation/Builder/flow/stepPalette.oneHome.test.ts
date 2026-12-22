@@ -11,7 +11,7 @@ import { buildStepGroups } from './stepPalette';
  * (deciding, pausing for a person, and stopping), and `data` held the web
  * service call. Two places to look for the same step is one place too many.
  */
-const catalog = { apps: [], steps: [], flags: { code: true } };
+const catalog = { apps: [], steps: [], flags: { code: true, privacyShield: true } };
 
 const keyOf = (it: { payload?: { kind?: string; mode?: string } }) => `${it.payload?.kind}:${it.payload?.mode || ''}`;
 

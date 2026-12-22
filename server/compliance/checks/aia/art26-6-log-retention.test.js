@@ -78,5 +78,5 @@ test('a 180-day span never demonstrates six months; a 184-day span always does',
     fx.guardrail_events = { age: 184 };
     const long = await check.evaluate('org1');
     assert.equal(long.status, 'pass');
-    assert.match(long.details, /six-month Art\. 26\(6\) retention window is demonstrated/);
+    assert.match(long.details, /consistent with the six-month Art\. 26\(6\) window/);
 });

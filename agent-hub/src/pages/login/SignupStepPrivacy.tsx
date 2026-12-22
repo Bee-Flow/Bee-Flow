@@ -51,7 +51,7 @@ const SignupStepPrivacy = ({ signupData, setSignupData, handleSignupNext, setSig
                         </p>
                     </div>
                 </div>
-                <button type="button" onClick={() => setShieldEnabled(!enabled)}
+                <button type="button" role="switch" aria-checked={enabled} aria-label={t('signup.shield_enable', 'Privacy Shield')} onClick={() => setShieldEnabled(!enabled)}
                     className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${enabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-default)]'}`}>
                     <div className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : ''}`} />
                 </button>
@@ -72,11 +72,11 @@ const SignupStepPrivacy = ({ signupData, setSignupData, handleSignupNext, setSig
                         value={signupData.piiAction || (isPersonal ? 'tokenize' : 'block')}
                         onChange={setAction}
                         tokenizeLabel={t('pii.action_tokenize', 'Replace with placeholders')}
-                        tokenizeHelp={t('pii.action_tokenize_help', 'Sensitive details are swapped for labels like [email_1] before the message goes to the AI. The real values are never sent to the AI, and are put back in the answer.')}
+                        tokenizeHelp={t('pii.action_tokenize_help', 'Bee Flow replaces detected values with labels such as [email_1] before sending the message to the AI. It restores those labels in the reply.')}
                         blockLabel={t('pii.action_block', 'Do not send the message')}
                         blockHelp={isPersonal
-                            ? t('pii.action_block_help_personal', 'The message is stopped before it leaves your device, and you are asked to rewrite it without the personal data.')
-                            : t('pii.action_block_help', 'The message is stopped before it reaches the AI, and the person is asked to rewrite it without the personal data.')}
+                            ? t('pii.action_block_help_personal', 'Bee Flow checks your message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.')
+                            : t('pii.action_block_help', 'Bee Flow checks the message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.')}
                     />
 
                     {/* EU-only models — a related org-level AI setting. */}
@@ -90,7 +90,8 @@ const SignupStepPrivacy = ({ signupData, setSignupData, handleSignupNext, setSig
                                 <p className="text-xs text-[var(--text-muted)]">{t('signup.eu_only_models_desc')}</p>
                             </div>
                         </div>
-                        <button type="button" onClick={() => setSignupData(p => ({ ...p, euModeEnabled: !p.euModeEnabled }))}
+                        <button type="button" role="switch" aria-checked={!!signupData.euModeEnabled} aria-label={t('signup.eu_only_models')}
+                            onClick={() => setSignupData(p => ({ ...p, euModeEnabled: !p.euModeEnabled }))}
                             className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${signupData.euModeEnabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-default)]'}`}>
                             <div className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${signupData.euModeEnabled ? 'translate-x-5' : ''}`} />
                         </button>
@@ -101,7 +102,8 @@ const SignupStepPrivacy = ({ signupData, setSignupData, handleSignupNext, setSig
             <p className="text-xs text-[var(--text-muted)] text-center mt-1">
                 {isPersonal
                     ? t('signup.privacy_tune_later_personal', 'You can fine-tune these settings later in Settings → Account → Privacy Shield.')
-                    : t('signup.privacy_tune_later')}
+                    : enabled ? t('signup.privacy_tune_later')
+                        : t('privacy_compliance.signup_off', 'Privacy Shield will be hidden for this organisation. A server administrator can enable it later.')}
             </p>
 
             {/* Footer buttons — only standalone (legacy). Wizard shell owns nav. */}

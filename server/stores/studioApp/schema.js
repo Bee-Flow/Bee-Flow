@@ -243,6 +243,21 @@ const APP_TESTS_DDL = `
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_test_revisions ON studio_app_test_revisions(test_id, revision);
+        CREATE TABLE IF NOT EXISTS studio_app_test_runs (
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            round_id TEXT NOT NULL,
+            test_id TEXT NOT NULL REFERENCES studio_app_tests(id) ON DELETE CASCADE,
+            status TEXT NOT NULL,
+            run_id TEXT,
+            head JSONB NOT NULL,
+            detail JSONB NOT NULL,
+            position INTEGER NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (app_id, round_id, test_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_studio_app_test_runs_recent ON studio_app_test_runs(app_id, created_at DESC, round_id);
+        CREATE INDEX IF NOT EXISTS ix_studio_app_test_runs_test ON studio_app_test_runs(test_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS ix_studio_app_test_runs_created ON studio_app_test_runs(created_at);
 `;
 
 /** The one-time copy of the saved action tests (and a first revision for each). */

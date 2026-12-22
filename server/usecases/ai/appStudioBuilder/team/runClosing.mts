@@ -158,13 +158,28 @@ export function summarize(run: TeamRun, finalized: boolean): TeamSummary {
     };
 }
 
+/** A successful structural check is not evidence that saved tests ran.
+ * State exactly which coverage the person still has to arrange. */
+function checkLines(checks: TeamSummary['checks'], findings: number): Msg[] {
+    const lines: Msg[] = [];
+    const failed = checks.filter(c => c.status === 'failed').length;
+    const skipped = checks.filter(c => c.status === 'skipped');
+    if (failed) lines.push(msg('line_checks_open', { count: Math.max(failed, findings) }));
+    else if (checks.some(c => c.status === 'ok')) lines.push(msg(skipped.length ? 'line_checks_ran' : 'line_checks_ok'));
+    if (skipped.some(c => c.reason === 'error')) lines.push(msg('line_checks_missed'));
+    const tests = skipped.find(c => c.id === 'tests');
+    if (tests?.reason === 'none') lines.push(msg('line_tests_none'));
+    if (tests?.reason === 'owner') lines.push(msg('line_tests_owner'));
+    else if (skipped.some(c => c.reason === 'owner')) lines.push(msg('line_checks_owner'));
+    return lines;
+}
+
 /** The summary in the person's language, in the chat and in the reply that is saved. */
 export async function say(run: TeamRun, summary: TeamSummary, proseParts: string[]): Promise<void> {
     const lines: Msg[] = [];
     if (summary.agents) lines.push(msg('line_agents', { agents: summary.agents, finished: summary.finished }));
     if (summary.stopped) lines.push(msg(summary.stopped === 'person' ? 'line_stopped_person' : 'line_stopped_budget'));
-    const failing = summary.checks.filter((c) => c.status === 'failed');
-    if (summary.checks.length) lines.push(failing.length ? msg('line_checks_open', { count: run.findings.length }) : msg('line_checks_ok'));
+    lines.push(...checkLines(summary.checks, run.findings.length));
     if (summary.waitsForOwner) lines.push(msg('line_waits_owner', { count: summary.waitsForOwner }));
     for (const item of summary.left) lines.push(item);
     const said: string[] = [];

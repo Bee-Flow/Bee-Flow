@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-230 routes, 195 with a request schema. Back to the [endpoint reference](../reference.md).
+231 routes, 196 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1731,7 +1731,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `kind` | one of `"action"`, `"trigger"`, `"public"`, `"access"`, `"screen"`, `"component"`, `"load"`, `"recipe"`, `"measure"` |  |  |
-| `status` | one of `"passed"`, `"failed"`, `"error"`, `"infra"`, `"not_run"` |  |  |
+| `status` | one of `"passed"`, `"failed"`, `"error"`, `"infra"`, `"not_run"`, `"issues"` |  |  |
 
 ### `POST /api/studio-apps/:id/tests`
 
@@ -1747,6 +1747,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectRevision` | integer |  | min 0; max 2147483647 |
 | `kind` | one of `"action"`, `"trigger"`, `"public"`, `"access"`, `"screen"`, `"component"`, `"load"`, `"recipe"`, `"measure"` | yes |  |
 | `target` | object | yes | no other keys |
 | `target.actionId` | string |  | max length 80 |
@@ -1787,6 +1788,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectRevision` | integer |  | max 2147483647; > 0 |
 | `spec` | object | yes |  |
 | `intent` | string or null |  |  |
 
@@ -1800,6 +1802,12 @@ No request schema.
 |-------|------|:--------:|-------|
 | `id` | string | yes | min length 1; max length 200 |
 | `testId` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectRevision` | string |  | pattern `^[1-9][0-9]{0,9}$` |
 
 ### `GET /api/studio-apps/:id/tests/:testId/baseline`
 
@@ -1855,7 +1863,25 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectRevision` | integer |  | max 2147483647; > 0 |
 | `intent` | string | yes | min length 1; max length 300 |
+
+### `GET /api/studio-apps/:id/tests/:testId/runs`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `testId` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `roundId` | string |  | min length 1; max length 80 |
 
 ### `GET /api/studio-apps/:id/tests/data`
 
@@ -1923,7 +1949,11 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `tier` | one of `"fast"`, `"full"` |  |  |
+| `kind` | one of `"action"`, `"trigger"`, `"public"`, `"access"`, `"screen"`, `"component"`, `"load"`, `"recipe"`, `"measure"` |  |  |
+| `status` | one of `"passed"`, `"failed"`, `"error"`, `"infra"`, `"not_run"`, `"issues"` |  |  |
 | `only` | array of string |  | max items 50 |
+| `expectVersion` | integer |  | min 0; max 9007199254740991 |
+| `expectReleaseId` | string |  | min length 1; max length 200 |
 
 ### `GET /api/studio-apps/:id/triggers`
 
@@ -3094,6 +3124,7 @@ No request schema.
 | `builderSessionId` | string or null |  |  |
 | `modelTier` | string |  | max length 80 |
 | `workMode` | one of `"describe"`, `"plan"`, `"build"` |  |  |
+| `context` | object or null |  |  |
 | `timezone` | string |  | max length 80 |
 | `start` | object |  | no other keys |
 | `start.planId` | string | yes | min length 1; max length 120 |

@@ -104,9 +104,10 @@ export async function probeCount(p: Persona, viewer: Viewer, model: unknown, pro
     const meta = table && isObject(model) ? (model.tables as Obj[]).find((t) => t.id === table.id) : null;
     if (!table || !meta || typeof viewer.role !== 'string') return null;
     const f = access().compileAccessFilter(meta, viewer.role, viewer, 'read');
-    const fields = Object.entries(probe.where ?? {}).filter(([k]) => table.fields.some((x) => x.key === k));
-    const where = [f.where, ...fields.map(([k]) => `${q(k)} = ?`)].filter(Boolean).map((w) => `(${w})`).join(' AND ');
-    return countWhere(deps, table.key, where, [...f.params, ...fields.map(([, v]) => v)]);
+    const fields = Object.entries(probe.where ?? {});
+    if (fields.some(([k]) => !table.fields.some((x) => x.key === k))) return null;
+    const where = [f.where, ...fields.map(([k, v]) => v === null ? `${q(k)} IS NULL` : `${q(k)} = ?`)].filter(Boolean).map((w) => `(${w})`).join(' AND ');
+    return countWhere(deps, table.key, where, [...f.params, ...fields.flatMap(([, v]) => v === null ? [] : [v])]);
 }
 
 export { personaUserId };

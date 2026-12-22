@@ -296,12 +296,21 @@ function extractTierWord(content, tiers) {
  * unmasked text at a provider.
  * @param {string|null} userOrgId
  * @param {string|null} userId
+ * @param {boolean | undefined} directShieldActive Resolved by Direct Chat, absent for other surfaces.
  * @returns {Promise<boolean>}
  */
-async function isShieldOn(userOrgId, userId) {
+async function isShieldOn(userOrgId, userId, directShieldActive) {
     try {
-        const shield = await require('../privacy/orgShield').resolveShieldFor({ orgId: userOrgId, userId });
-        return !!shield?.enabled;
+        if (directShieldActive === true) return true;
+        // The global PII gate and the Direct Chat pattern policy also run
+        // after routing. Keep raw text local if either protects user input.
+        const [shield, ai, patterns] = await Promise.all([
+            directShieldActive === undefined
+                ? require('../privacy/orgShield').resolveShieldFor({ orgId: userOrgId, userId }) : null,
+            configStore.getConfig('ai'),
+            directShieldActive === false ? configStore.getConfig('direct_chat_regex_guardrails') : null,
+        ]);
+        return !!(shield?.enabled || ai?.piiDetectionEnabled || (patterns?.enabled && patterns.scope?.userInput !== false));
     } catch (_) {
         return true;
     }
@@ -326,14 +335,14 @@ async function isLocalModel(modelId) {
  *
  * @param {string} message
  * @param {Record<string, { modelId?: string, [key: string]: unknown } | null | undefined> | null | undefined} tiers - Tier config map (key → { modelId, ... })
- * @param {{ userOrgId?: string|null, userId?: string|null, previousTier?: string|null }} [opts] `userOrgId`: Org ID for EU-mode
+ * @param {{ userOrgId?: string|null, userId?: string|null, previousTier?: string|null, directShieldActive?: boolean }} [opts] `userOrgId`: Org ID for EU-mode
  *   tier overrides and the Privacy Shield; `userId`: User ID, for a personal account's own Privacy
  *   Shield; `previousTier`: the tier the conversation's previous turn ran on (none on a first turn).
  *   A short confirmation after a heavier turn inherits it (method 'inherit'), and the LLM stage sees
  *   it as one context line, never the earlier text.
  * @returns {Promise<{tier: string, method: string, reason: string, score?: number}>}
  */
-async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null, previousTier = null } = {}) {
+async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null, previousTier = null, directShieldActive } = {}) {
     if (!tiers) {
         const { getEUAwareTiers } = require('./modelResolver');
         tiers = await getEUAwareTiers({ userOrgId });
@@ -388,7 +397,7 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
 
     // The LLM stage sends the RAW message before any chat's Privacy Shield gate: with a shield on, only to an in-tenant
     // classifier (STORED provider type, never a URL guess). Asked now, awaited after the classify-service: the waits overlap.
-    const llmGate = (classifyModel ? isShieldOn(userOrgId, userId) : Promise.resolve(false))
+    const llmGate = (classifyModel ? isShieldOn(userOrgId, userId, directShieldActive) : Promise.resolve(false))
         .then(async (shieldOn) => ({ shieldOn, classifierIsLocal: shieldOn ? await isLocalModel(classifyModel) : false }));
 
     // Stage 3: classify-service (CPU, a few hundred ms) when it is installed.

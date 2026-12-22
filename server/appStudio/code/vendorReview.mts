@@ -57,6 +57,7 @@ async function executeFixture(release: VendorRelease, code: string) {
             const run = await runCompiler(process.execPath, dir, nodeOptions(dir, readRoots, WORKER), {
                 input: '', readRoots, ms: buildMs(), memoryMb: buildMemoryMb(), maxOutput: 512,
             });
+            if (run.isolationFailed) return 'isolation' as const;
             return run.exitCode === 0 && run.output === 'checked' && !run.truncated && !run.stopped;
         } finally {
             await rm(dir, { recursive: true, force: true });
@@ -71,10 +72,13 @@ async function probe(release: VendorRelease): Promise<VendorCheck> {
     };
     try {
         const built = await buildVendorProbe(release.name);
+        if (built?.isolationFailed) return { ...check, stage: 'isolation' };
         if (!built || built.toolchain !== check.toolchain) return check;
         check.bundle = sha256Of(built.code);
         check.stage = 'runtime';
-        if (await executeFixture(release, built.code)) {
+        const rendered = await executeFixture(release, built.code);
+        if (rendered === 'isolation') return { ...check, stage: 'isolation' };
+        if (rendered) {
             check.stage = 'passed';
             check.ok = true;
         }

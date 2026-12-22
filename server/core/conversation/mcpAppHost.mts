@@ -56,9 +56,19 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 
 /** A `ui://` address within the length cap, without whitespace; else null. */
 export function uiResourceUri(value: unknown): string | null {
-    if (typeof value !== 'string' || !value.startsWith(UI_SCHEME) || value.length > MAX_URI_LENGTH) return null;
-    for (const ch of value) if (ch.trim() === '') return null;
+    if (typeof value !== 'string' || !value.startsWith(UI_SCHEME) || value.length > MAX_URI_LENGTH || value.length === UI_SCHEME.length) return null;
+    for (const ch of value) if (ch.trim() === '' || ch.charCodeAt(0) < 32) return null;
     return value;
+}
+
+/** An app-only helper may have no resourceUri of its own. Check its
+ * visibility separately, on raw tools as well as older cache entries. */
+export function modelVisibleTool(tool: unknown): boolean {
+    if (!isObject(tool)) return false;
+    const meta = isObject(tool._meta) ? tool._meta : {};
+    const ui = meta.ui ?? tool.ui;
+    if (!isObject(ui) || !('visibility' in ui)) return true;
+    return Array.isArray(ui.visibility) && ui.visibility.includes('model');
 }
 
 /** The `_meta.ui` of a tool definition (tools/list), or the spec's older flat key `_meta["ui/resourceUri"]`. */
@@ -114,8 +124,9 @@ export function mcpAppCspOf(meta: unknown): McpAppCsp {
 }
 
 /** The View's HTML from a resources/read answer, or null. */
-function viewHtmlOf(contents: ResourceContent[] | undefined): { html: string; meta: unknown } | null {
+function viewHtmlOf(contents: ResourceContent[] | undefined, uri: string): { html: string; meta: unknown } | null {
     for (const c of contents ?? []) {
+        if (c.uri !== uri) continue;
         const mime = (c.mimeType ?? '').toLowerCase().split(' ').join('');
         if (mime !== MCP_APP_MIME_TYPE) continue;
         if (typeof c.text === 'string') return { html: c.text, meta: c._meta };
@@ -148,6 +159,8 @@ export interface McpAppCall {
     /** The tool definition's `_meta.ui`, when the cache has it; the result's own `_meta.ui` is the fallback. */
     ui?: McpToolUi | null;
     turn: VisualTurn | null | undefined;
+    /** A credentialled client can refuse a view that reflects sensitive values. */
+    containsSecret?: (serialized: string) => boolean;
 }
 
 /** The McpApp component of one call's View: what the frame shows, and the call it belongs to. */
@@ -165,15 +178,19 @@ function mcpAppComponent(call: McpAppCall, uri: string, view: { html: string; me
     };
 }
 
+function viewUri(call: McpAppCall) {
+    return uiResourceUri(call.ui?.resourceUri) ?? toolUiOf(call.callResult)?.resourceUri ?? null;
+}
+
 /** The View of an MCP tool call as an McpApp surface, or null (not offered, no View, too large, refused). */
 export async function mcpAppFromCall(call: McpAppCall): Promise<A2uiShown | null> {
     const turn = call.turn;
     if (!turn?.enabled || turn.richVisuals !== true) return null;
-    const uri = call.ui?.resourceUri ?? toolUiOf(call.callResult)?.resourceUri ?? null;
+    const uri = viewUri(call);
     if (!uri) return null;
     try {
         const res = await call.client.readResource({ uri }, { timeout: RESOURCE_TIMEOUT_MS() });
-        const view = viewHtmlOf(res.contents);
+        const view = viewHtmlOf(res.contents, uri);
         if (!view || !view.html.trim()) return null;
         const component = mcpAppComponent(call, uri, view);
         const bytes = ['html', 'toolInput', 'toolResult']
@@ -182,14 +199,15 @@ export async function mcpAppFromCall(call: McpAppCall): Promise<A2uiShown | null
             log.debug(`[McpApp] ${call.serverName}/${call.toolName}: View not shown, ${bytes} bytes is over the cap`);
             return null;
         }
+        if (call.containsSecret?.(JSON.stringify(component))) return null;
         const out = showHtmlSurface(component, turn, 'mcp_app');
         if ('errors' in out) {
             log.debug(`[McpApp] ${call.serverName}/${call.toolName}: View not shown, ${out.errors.length} validation error(s), first at ${out.errors[0]?.path}`);
             return null;
         }
         return out.shown;
-    } catch (err) {
-        log.debug(`[McpApp] ${call.serverName}/${call.toolName}: View not shown: ${(err as Error).message}`);
+    } catch {
+        log.debug(`[McpApp] ${call.serverName}/${call.toolName}: View unavailable`);
         return null;
     }
 }
@@ -217,6 +235,7 @@ export function cachedMcpToolOf(t: ListedTool) {
 interface CachedServer { name?: string | null; tools_cache?: Array<{ name?: string; title?: string | null; ui?: McpToolUi | null }> | null }
 
 export interface OfferMcpAppInput {
+    containsSecret?: (serialized: string) => boolean;
     serverId: string;
     toolName: string;
     args: unknown;
@@ -228,7 +247,7 @@ export interface OfferMcpAppInput {
 }
 
 /** After an MCP call: the tool's View as a surface for the chat, only on a turn that offers rich visuals. Never throws. */
-export async function offerMcpApp({ serverId, toolName, args, result, client, opts, getServer }: OfferMcpAppInput): Promise<void> {
+export async function offerMcpApp({ serverId, toolName, args, result, client, opts, getServer, containsSecret }: OfferMcpAppInput): Promise<void> {
     const turn = opts.a2ui as VisualTurn | null | undefined;
     if (!turn?.enabled || turn.richVisuals !== true || !opts.onA2ui) return;
     try {
@@ -236,10 +255,10 @@ export async function offerMcpApp({ serverId, toolName, args, result, client, op
         const tool = (server?.tools_cache || []).find(t => t.name === toolName);
         const shown = await mcpAppFromCall({
             callResult: result, client, serverName: server?.name || serverId, toolName,
-            toolTitle: tool?.title ?? null, toolInput: args, ui: tool?.ui ?? null, turn,
+            toolTitle: tool?.title ?? null, toolInput: args, ui: tool?.ui ?? null, turn, containsSecret,
         });
         if (shown) opts.onA2ui(shown);
-    } catch (err) {
-        log.debug(`[McpApp] ${serverId}/${toolName}: View not offered: ${(err as Error).message}`);
+    } catch {
+        log.debug(`[McpApp] ${serverId}/${toolName}: View unavailable`);
     }
 }

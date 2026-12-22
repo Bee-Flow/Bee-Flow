@@ -589,14 +589,14 @@ fonts and lazy chunks in the same versioned artifact.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `STUDIO_APP_CODE_ENABLED` | `1` | `0` (or `false`, `off`, `no`) turns code in apps off on this server: no React block is drawn anywhere (editor, running app, public page, screenshot) and the AI builder cannot write React block code; the source stays stored. The server also reads a per-organisation setting (`app_code`) that can only turn it off, never on against this, but nothing sets that setting yet, so this value is the way to turn code off. It does not stop the code step of an action. |
-| `STUDIO_APP_CODE_COMPONENTS_ENABLED` | `0` | `1` turns code components on: the AI builder writes typed TSX components with several files, which the owner places from the palette and sets up in the inspector. Off, the `app_code_*` builder tools refuse with a sentence and no code component is drawn, while React blocks keep following `STUDIO_APP_CODE_ENABLED`. It also covers code screens (a whole screen written as one code component, never on a public page) and component tests. Works only while `STUDIO_APP_CODE_ENABLED` is on. The per-organisation setting `app_code_components` can turn it off for one organisation. |
+| `STUDIO_APP_CODE_ENABLED` | `1` | `0` (or `false`, `off`, `no`) turns React blocks and code components off on this server. React blocks are not drawn anywhere (editor, running app, public page, screenshot), code components are not drawn, and the AI builder cannot write either; their source stays stored. The server also reads the per-organisation `app_code` setting, which can only turn the feature off, never on against this server switch. It does not stop the code step of an action. |
+| `STUDIO_APP_CODE_COMPONENTS_ENABLED` | `1` | `0` (or `false`, `off`, `no`) turns code components off on this server. The AI builder cannot create or change them, and they are not drawn; React blocks continue to follow `STUDIO_APP_CODE_ENABLED`. The switch also covers code screens and component tests. The per-organisation `app_code_components` setting can turn code components off for one organisation, but cannot turn them on against this server switch. Custom components can be used alongside native controls on one canvas; creating an app or screen has no mode picker, and existing apps are not converted. Code components are available in signed-in web apps. |
 | `STUDIO_APP_CODE_BUILD_MS` | `30000` | How long one type check of a React block, or one build of an app's code, may run, in milliseconds; past it the compiler is stopped and the builder is told which setting stopped it. `0` = no time limit. |
 | `STUDIO_APP_CODE_BUILD_MEMORY_MB` | `1024` | How much memory one type check or build may use, in MB, watched while it runs; past it the compiler is stopped. `0` = no limit. |
 | `STUDIO_APP_CODE_BUILD_OUTPUT_BYTES` | `33554432` | Combined size limit in bytes for the executable Studio project, its manifest and its source map. Includes lazy chunks, CSS and embedded assets. |
 | `STUDIO_APP_CODE_BUILD_CONCURRENCY` | `2` | How many type checks and builds run at once on one server process; the next waits for a free place. At least 1. |
 | `STUDIO_APP_CODE_BUILDS_PER_MINUTE` | `30` | How many builds of app code one person may start per minute: a build by the AI builder, a definition save that needs a new build, and the type check before a data-model save each count one. Past it the builder is told to build again later, a save keeps its earlier build, and the check answers 429. `0` = no limit. |
-| `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Comma-separated package names blocked across the installation, even after approval. A platform administrator can review, test and allow a preinstalled release in **Organisation → Automations → Libraries for app code**. `date-fns` starts disabled. A version change needs a fresh test and approval. Revocation blocks new builds and restores that import the package. Existing published bundles remain available. Run `app_code_types` to see which packages are available. |
+| `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Comma-separated package names blocked across the installation, even after approval. A platform administrator manages the fixed catalogue in **Administration → Modules → App libraries**, without selecting an organisation. New `decimal.js` 10.6.0 (business decimal arithmetic) and `date-fns` 4.4.0 releases start disabled and require a successful test and explicit approval for that exact supplied release; previously shipped permissions remain in force. Arbitrary npm packages are not accepted, and this does not enable Node.js app code on the server. Revocation blocks new builds and restores that import the package; existing published bundles remain available. Run `app_code_types` to see which packages are available. |
 | `STUDIO_APP_CODE_LIBRARY_BYTES` | `2097152` | The most bytes the files of one code library of an organisation may hold together (2 MiB); a save past it is refused with a sentence naming this value. `0` = no limit. Libraries are part of the code components switch (`STUDIO_APP_CODE_COMPONENTS_ENABLED`): off, nobody can create, change or release one. |
 | `STUDIO_APP_CODE_LIBRARIES_PER_ORG` | `200` | How many code libraries one organisation keeps; a new one past it is refused with a sentence naming this value. `0` = no limit. |
 | `STUDIO_APP_CODE_LIBRARIES_PER_APP` | `20` | How many libraries one app pins (the releases it imports as `@org/<name>`); the rest of a longer pin is dropped when the app is saved. `0` = no limit. |
@@ -614,19 +614,18 @@ fonts and lazy chunks in the same versioned artifact.
 
 ## Building an app with several AI agents
 
-In Studio > Apps the assistant can split a larger build over several AI agents that work on one app
-at the same time, under one coordinator: it plans the parts, hands each agent its own part, checks
-the whole app and reports back. Off by default. Every agent acts as the person who started the run,
-so a builder's run still leaves the owner's changes waiting for the owner.
+In Studio > Apps the assistant can divide a larger build among several AI agents. The coordinator
+plans the work, assigns parts, checks the whole app and reports back. Each agent acts as the person
+who started the run. Changes that need the owner's approval still wait for it.
 
-The person chooses "Team" in the picker that also offers the depths of thinking, next to the work
-mode. The work mode keeps its meaning: "Describe it" and "Ask, plan, then build" let the coordinator
-ask its questions and show its plan, and the agents start after the person's OK; "Change it right
-away" starts them at once; "Just advise" builds nothing and is answered by the assistant alone.
+**Team** is available by default. A person starts with one assistant and can select a team for an
+app independently of the model. **Guide me** and **Plan first** wait for the person to approve
+the plan. **Edit app** can start agents immediately unless the server requires approval.
+**Just advise** makes no changes. Advice and requests with images use one assistant.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `STUDIO_APP_TEAM_BUILD_ENABLED` | `0` | `1` (or `true`, `on`, `yes`) turns building with several agents on: the assistant offers "Team" in the picker of the depths. Off, it is not offered, its address answers as one that does not exist, and the assistant works exactly as without it. The per-organisation setting `app_team_build` can turn it off for one organisation. |
+| `STUDIO_APP_TEAM_BUILD_ENABLED` | `1` | `0` (or `false`, `off`, `no`) hides Team for every organisation and disables the team route. The per-organisation setting `app_team_build` can turn it off for one organisation. |
 | `STUDIO_APP_TEAM_PARALLEL` | `4` | How many agents of one run work at the same moment; the next starts when one is finished. `0` = no limit. |
 | `STUDIO_APP_TEAM_MAX_AGENTS` | `8` | The most agents one run has (the coordinator not counted). A plan with more parts gives the last agent the rest; when the limit is below the kinds of work a plan has (a data model, code, the parts, tests), one agent does several of them one after the other, down to `1`: one agent that does everything. `0` = no limit. |
 | `STUDIO_APP_TEAM_FIX_ROUNDS` | `2` | How many rounds a failed check of the whole app goes back to the agent that owns the failing part. A round that changes nothing ends the rounds whatever this says. `0` = no limit. |
@@ -743,7 +742,7 @@ How Bee Flow talks to a connected Ollama or vLLM server (see [Local models](../a
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `OLLAMA_KEEP_ALIVE_DEFAULT` | `30m` | How long Ollama keeps a model loaded after a request from Bee Flow, sent as `keep_alive` on every request: a duration (`30m`, `2h`) or seconds (`-1` keeps it loaded, `0` unloads it at once). Empty: nothing is sent and the Ollama server's own default (5 minutes, or its `OLLAMA_KEEP_ALIVE`) applies. |
-| `LOCAL_VLLM_CACHE_SALT` | on | A vLLM server gets a `cache_salt` per organisation, so organisations sharing it never reuse each other's cached prompts. `0` switches it off, for an old vLLM build (the V0 engine) that refuses the field. |
+| `LOCAL_VLLM_CACHE_SALT` | on | Bee Flow scopes the vLLM prefix cache to the organisation. App Studio also separates conversations and agent roles. Setting `0` removes this isolation and can expose timing differences between customers. Use this compatibility setting only on an isolated, single-tenant legacy vLLM server that rejects `cache_salt`. |
 
 ## Per-user spend budgets
 

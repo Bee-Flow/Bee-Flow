@@ -13,7 +13,7 @@ import { renderScreen } from '@/shared/testing/renderWithProviders';
 import { ComplianceGroup } from './ComplianceGroup';
 
 jest.mock('@/core/api/client', () => jest.requireActual('@/shared/testing/screenMocks').apiClient());
-jest.mock('@/core/access', () => ({ useHasPermission: () => true }));
+jest.mock('@/core/access', () => ({ useCan: () => true, useHasPermission: () => true }));
 
 const PATH = '/api/compliance/ai-act/assessments/automation/a1';
 const ROW = {

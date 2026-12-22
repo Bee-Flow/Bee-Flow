@@ -49,15 +49,17 @@ export function useOrgGroups(enabled: boolean) {
     });
 }
 
-export function useUserShield() {
+export function useUserShield(enabled = true) {
     return useQuery({
+        enabled,
         queryKey: orgKeys.userShield,
         queryFn: ({ signal }) => getUserShield(signal),
     });
 }
 
-export function useGuardStatus() {
+export function useGuardStatus(enabled = true) {
     return useQuery({
+        enabled,
         queryKey: orgKeys.guardStatus,
         queryFn: ({ signal }) => getGuardStatus(signal),
         staleTime: 60_000,

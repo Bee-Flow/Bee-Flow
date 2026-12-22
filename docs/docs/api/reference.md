@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2273 in all, read from the running app rather than written by hand. 1482 of them declare a request schema (body, query or path parameters), shown below as fields; the other 791 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2283 in all, read from the running app rather than written by hand. 1488 of them declare a request schema (body, query or path parameters), shown below as fields; the other 795 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -37,7 +37,7 @@ Every route the server mounts, 2273 in all, read from the running app rather tha
 | [`/api/integrations`](./reference/api-integrations.md) | 62 | 35 |
 | [`/api/kb`](./reference/api-kb.md) | 56 | 40 |
 | [`/api/languages`](./reference/api-languages.md) | 28 | 13 |
-| [`/api/mcp-library`](./reference/api-mcp-library.md) | 13 | 8 |
+| [`/api/mcp-library`](./reference/api-mcp-library.md) | 22 | 13 |
 | [`/api/notebooks`](./reference/api-notebooks.md) | 35 | 21 |
 | [`/api/org-privacy-shield`](./reference/api-org-privacy-shield.md) | 11 | 6 |
 | [`/api/organizations`](./reference/api-organizations.md) | 12 | 8 |
@@ -47,7 +47,7 @@ Every route the server mounts, 2273 in all, read from the running app rather tha
 | [`/api/skills`](./reference/api-skills.md) | 18 | 18 |
 | [`/api/step`](./reference/api-step.md) | 11 | 6 |
 | [`/api/stripe`](./reference/api-stripe.md) | 12 | 7 |
-| [`/api/studio-apps`](./reference/api-studio-apps.md) | 230 | 195 |
+| [`/api/studio-apps`](./reference/api-studio-apps.md) | 231 | 196 |
 | [`/api/studio-documents`](./reference/api-studio-documents.md) | 84 | 53 |
 | [`/api/subscriptions`](./reference/api-subscriptions.md) | 31 | 21 |
 | [`/api/support`](./reference/api-support.md) | 44 | 25 |
@@ -58,4 +58,4 @@ Every route the server mounts, 2273 in all, read from the running app rather tha
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
 | [`/auth`](./reference/auth.md) | 182 | 96 |
 | [Other endpoints](./reference/other.md) | 250 | 139 |
-| **Total** | **2273** | **1482** |
+| **Total** | **2283** | **1488** |

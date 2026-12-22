@@ -19,7 +19,7 @@ export function LegalCaveat() {
         >
             <Scale aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-subtle)]" />
             <span>
-                {t('chat_monitoring.legal_caveat', 'Chat signals help you check whether the Privacy Shield works. This is not legal advice. Your organisation is the controller, so you decide whether you may switch this on and on which legal basis. You carry out the DPIA, get works-council consent where it applies, and tell people before counting starts. Totals can still point to individuals in small teams, so figures from fewer than 5 people (10 for kinds of data) are hidden. Health data is never counted. Check with your DPO or a lawyer before you switch this on.')}
+                {t('chat_monitoring.legal_caveat', 'Chat signals help you check whether the privacy checks work. This is not legal advice. Your organisation is the controller, so you decide whether you may switch this on and on which legal basis. You carry out the DPIA, get works-council consent where it applies, and tell people before counting starts. Totals can still point to individuals in small teams, so figures from fewer than 5 people (10 for kinds of data) are hidden. Health data is never counted. Check with your DPO or a lawyer before you switch this on.')}
             </span>
         </div>
     );
@@ -48,10 +48,10 @@ export default function ChatMonitoringIntro() {
     return (
         <div className="flex flex-col gap-2.5" data-testid="cm-intro">
             <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)]">
-                {t('chat_monitoring.purpose', 'Check whether the Privacy Shield works in chat: per chat type, count how it handled each message, and optionally which kinds of personal data it found.')}
+                {t('chat_monitoring.purpose', 'Check whether the privacy checks work in chat: per chat type, count the outcome for each message and optionally which kinds of personal data were found.')}
             </p>
             <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)]" data-testid="cm-not-people">
-                {t('chat_monitoring.not_people', 'This measures the Privacy Shield, not people. It is never used to evaluate employees, their performance, absence or health.')}
+                {t('chat_monitoring.not_people', 'These counts measure protection. They are never used to evaluate employees, their performance, absence or health.')}
             </p>
             <NeverKept />
             <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]" data-testid="cm-h2h">

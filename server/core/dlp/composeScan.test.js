@@ -41,6 +41,14 @@ const SHIELD = {
 
 function convId() { return `conv-compose-${Math.random().toString(36).slice(2)}`; }
 
+test('an explicitly empty selection skips the document ledger and detector', async () => {
+    const units = ['Report by Tom Smit about the project.'];
+    const r = await composeScan({ units, orgShield: { ...SHIELD, explicitPiiCategories: true }, conversationId: convId() });
+    assert.deepStrictEqual(r.units, units);
+    assert.equal(r.tokenMap, null);
+    assert.equal(r.stats.segments, 0);
+});
+
 test('two different people in two different units never share a token', async () => {
     const r = await composeScan({
         units: ['Report by Tom Smit about the project.', 'Reviewed by Mara Veldkamp afterwards.'],

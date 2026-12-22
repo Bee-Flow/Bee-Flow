@@ -42,7 +42,7 @@ function dataPathLabel(t: TranslateFn, path: string): string | null {
     return null;
 }
 
-export function pathLabel(t: TranslateFn, path: string): string {
+function knownPath(t: TranslateFn, path: string): string | null {
     switch (path) {
         case 'ok': return t('studio_tests.path_ok', 'The run ends without an error');
         case 'stopped': return t('studio_tests.path_stopped', 'The run was stopped');
@@ -50,10 +50,19 @@ export function pathLabel(t: TranslateFn, path: string): string {
         case 'sent.count': return t('studio_tests.path_sent', 'Mail it would send (count)');
         case 'wouldWrite.count': return t('studio_tests.path_write', 'Rows it would write (count)');
         case 'effects.count': return t('studio_tests.path_effects', 'Other effects (count)');
+        case 'fired': return t('studio_tests.path_fired', 'Times this trigger fires');
+        case 'firedAll.count': return t('studio_tests.path_fired_all', 'Total triggers fired');
         case 'dom.text': return t('studio_tests.path_dom_text', 'The text of the page');
         case 'screen.shown': return t('studio_tests.path_screen_shown', 'The screen is shown to this person');
-        default: break;
+        default: return null;
     }
+}
+
+export function pathLabel(t: TranslateFn, path: string): string {
+    const known = knownPath(t, path);
+    if (known) return known;
+    const probe = /^probes\[(\d+)\]$/.exec(path);
+    if (probe) return t('studio_tests.path_probe', 'Read check {n}', { n: Number(probe[1]) + 1 });
     if (path.startsWith('dom.node.')) return t('studio_tests.path_dom_node', 'A part of the screen');
     if (path.startsWith('vars.')) return t('studio_tests.path_var', 'The variable {name}', { name: path.slice(5) });
     const component = componentPathLabel(t, path) ?? dataPathLabel(t, path);

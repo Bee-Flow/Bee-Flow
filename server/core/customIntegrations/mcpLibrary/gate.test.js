@@ -181,12 +181,12 @@ describe('loadRunGate', () => {
         assert.strictEqual(gate.isRunnable(undefined), false);
     });
 
-    it('an unreachable config store reads as the default policy, not wider', async () => {
+    it('an unreachable config store cannot revive a disabled library', async () => {
         deps.isBuilderEnabled = async () => false;
         deps.configStore = () => ({ getConfig: async () => { throw new Error('db down'); } });
         const gate = await loadRunGate();
-        assert.strictEqual(gate.policy.remote, 'official');
-        assert.strictEqual(gate.isRunnable(libraryRow(OFFICIAL_URL)), true);
+        assert.strictEqual(gate.policy.remote, 'off');
+        assert.strictEqual(gate.isRunnable(libraryRow(OFFICIAL_URL)), false);
         assert.strictEqual(gate.isRunnable(libraryRow(CUSTOM_URL)), false);
     });
 

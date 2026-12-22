@@ -111,8 +111,8 @@ test('the queue is per automation — a busy workspace still reviews each one', 
     assert.strictEqual(subjectReview._armedCount(), 3, 'coalescing is per (org, automation), never global');
     await subjectReview._drain();
     assert.deepStrictEqual(
-        calls.map(c => [c.orgId, c.subjectIds[0]]).sort(),
-        [['org1', 'auto-1'], ['org1', 'auto-2'], ['org2', 'auto-1']],
+        calls.map(c => [c.orgId, c.subjectIds]),
+        [['org1', ['auto-1', 'automation:auto-1', 'auto-2', 'automation:auto-2']], ['org2', ['auto-1', 'automation:auto-1']]],
     );
 });
 
@@ -203,4 +203,14 @@ test('a failing project review stays inside the queue', async () => {
     subjectReview.reviewProject('', 'p1');
     subjectReview.reviewProject('org1', '  ');
     assert.strictEqual(subjectReview._armedCount(), 0);
+});
+
+test('one hundred project changes share one discovery pass without losing ids', async () => {
+    for (let i = 0; i < 100; i++) {
+        subjectReview.reviewProject('org-1', 'p' + i);
+        subjectReview.reviewProject('org-1', 'p' + i);
+    }
+    await subjectReview._drain();
+    assert.strictEqual(calls.length, 1);
+    assert.deepStrictEqual(calls[0].subjectIds, Array.from({ length: 100 }, (_, i) => ['project:p' + i, 'p' + i]).flat());
 });

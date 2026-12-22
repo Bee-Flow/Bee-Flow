@@ -1,4 +1,6 @@
 import { useEntitlements } from '@/components/licensing/EntitlementsContext';
+import { homeShieldEnabled } from '@/components/licensing/privacyCompliance';
+import { homeOrgIdOf, isHomeOrgAdmin } from '@/utils/adminAccess';
 import { useCan } from '@/components/licensing/Gate';
 import usePermissionCheck from '@/hooks/usePermissionCheck';
 import useProjectsAvailable from '@/hooks/useProjectsAvailable';
@@ -24,10 +26,11 @@ export function useSettingsAccess(user: SettingsUser | null | undefined) {
     // fire once the answer is known. `inCeiling` is the org's plan ceiling (not
     // this member's grants), the gate for org-admin rows such as Meeting
     // Templates.
+    const access = useEntitlements();
     const {
         loading: entitlementsLoading, inCeiling,
         error: entitlementsError, degraded: entitlementsDegraded,
-    } = useEntitlements();
+    } = access;
     // A failed or degraded snapshot says nothing about the plan: the rows that
     // hide on an entitlement fail OPEN then, like RequireTier/LockedIfBelow do,
     // rather than taking a page away from everyone during a resolver outage.
@@ -41,14 +44,18 @@ export function useSettingsAccess(user: SettingsUser | null | undefined) {
     // implicitly granted to all members of an enterprise org (non-groupTogglable
     // core cap), so useCan is a precise per-org licence gate. Server-side the
     // /api/compliance mount enforces the same pair.
-    const canSeeCompliance = usePermissionCheck(user, COMPLIANCE_PERMS);
+    const permitted = usePermissionCheck(user, COMPLIANCE_PERMS);
     const canUseCompliance = useCan('compliance_hub_gdpr');
-    const showComplianceNav = canSeeCompliance && canUseCompliance;
+    const canSeeCompliance = permitted && canUseCompliance && !entitlementsLoading && !entitlementsUnknown;
+    const security = usePermissionCheck(user, 'admin_security');
+    const shieldOrg = security && (isPlatformAdmin || isHomeOrgAdmin(user)) && homeShieldEnabled(access, user)
+        ? homeOrgIdOf(user) : null;
+    const showComplianceNav = canSeeCompliance;
     const isConsumerAccount = !!user?.isConsumerAccount;
 
     return {
         canSeeOrg, canUseLearning, entitlementsLoading, inCeiling, entitlementsUnknown, projectsOn, canSeeCompliance,
-        showComplianceNav, canManageUsers, isSelfHosted, isConsumerAccount, isNcConnectorUser, isNcOrg, showNcSync,
+        showComplianceNav, shieldOrg, canManageUsers, isSelfHosted, isConsumerAccount, isNcConnectorUser, isNcOrg, showNcSync,
         isPlatformAdmin,
     };
 }

@@ -35,6 +35,7 @@ test('a recorded project is an activity with its name, basis, retention and sign
     assert.deepStrictEqual(out.map(a => a.activity_id), ['project:p1'], 'p2 records nothing; p3 is not a project of this org');
     const [a] = out;
     assert.strictEqual(a.name, 'Casework');
+    assert.doesNotMatch(a.security_measures.join(' '), /Privacy Shield|every AI call/);
     assert.strictEqual(a.legal_basis, 'contract');
     assert.match(a.retention, /^730 days/);
     assert.deepStrictEqual(a.data_categories, ['Health data', 'Names']);

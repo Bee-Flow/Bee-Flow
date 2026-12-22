@@ -4,11 +4,15 @@ title: Tests of an app
 
 # Tests of an app
 
-A test runs one action of your app with an input you choose and checks what came out. You can run
-it again after every change, so you see at once when a change breaks something that worked. A test
-never reaches outside Bee Flow and never touches the app itself: it runs in a **test copy** of the
-app with its own **test data**, nothing is sent, and a step that would ask an outside service
-answers with the reply you give it.
+A saved test checks an outcome you care about. It can cover an action, a screen, a component,
+a calculation or a permission. Run it again after a change to find out what still works.
+Action tests run in a **test copy** with their own **test data**. They leave live records alone.
+A step that would contact an outside service uses the example reply you give it.
+
+In an empty test list, choose **Suggest tests** to prepare a request for the assistant.
+Edit the request before sending. It asks for a typical task and a case where something goes
+wrong. You can also choose **New test** as soon as the app has something to check. A team
+reports when saved tests did not run, even if its other checks passed.
 
 You find the tests in the **Tests** view of the editor (the segment after Roles). A dot next to the
 save status shows how they stand: red when a test fails, green when every test passes, hollow when
@@ -229,6 +233,109 @@ The view shows how many actions have a confirmed test.
 | Error | The test could not run: a step needs a mock, the test no longer fits the app (a removed action or step), or the run tried to reach outside Bee Flow. The hint says what to do. |
 | Not run to the end | The run hit a limit (the time budget of a round, a rate or read limit). It runs once more and is labelled; it never counts as passed. |
 | Not run | Not run since it was saved. |
+
+## Use the tests through MCP
+
+MCP clients can discover `app_list_tests`, `app_get_test`, `app_upsert_test`,
+`app_run_tests` and `app_delete_test` from the App Studio tool list. Every call
+includes the target `appId`. Start with a compact list when you only need test
+ids, status and revisions:
+
+```json
+{
+  "appId": "<app-id>",
+  "kind": "action",
+  "status": "issues",
+  "compact": true,
+  "offset": 0
+}
+```
+
+`kind` and `status` filter the list. Status can be `passed`, `failed`, `error`,
+`infra`, `not_run` or `issues`; `issues` means the last result failed, errored
+or hit an infrastructure problem, even if a later edit made it stale. Compact
+results include at most 50 matching tests and a `nextOffset` when another page
+is available. Pass that number as `offset` with `compact: true`. A stale test
+shows `status: "not_run"` and its `previousStatus`.
+
+Read a test's full saved specification before editing it:
+
+```json
+{ "appId": "<app-id>", "testId": "<test-id>" }
+```
+
+Save a new test with `app_upsert_test` and `expectRevision: 0`; this means
+create only, so the call cannot overwrite a test created in the meantime. To
+edit an existing test, read its current revision and pass that revision as
+`expectRevision`. Existing checks and inputs are retained; changing an
+expectation requires a person's review in the editor. Set `verify: true` to
+run the saved revision immediately, then inspect `verification.status`—the
+test can be saved even if verification cannot finish.
+
+```json
+{
+  "appId": "<app-id>",
+  "kind": "action",
+  "target": { "actionId": "<action-id>" },
+  "name": "Rejects an empty request",
+  "expectRevision": 0,
+  "verify": true,
+  "spec": {
+    "scope": { "form": { "request": "" } },
+    "expect": [{ "path": "ok", "op": "is", "value": true }]
+  }
+}
+```
+
+Run the whole suite, retry issues, or select a smaller set with `app_run_tests`.
+For example, `status: "not_run"` selects tests without a result for the current
+saved version:
+
+```json
+{ "appId": "<app-id>", "status": "not_run", "compact": true }
+```
+
+The default `fast` tier checks tests impacted by changes, new tests, changed
+tests and previously unsuccessful tests; `full` checks every test. Filters
+intersect, and a filter replaces the default impact selection. `only` accepts
+test ids (preferred) or names; `names`, `actionIds`, `kind` and `status` can
+also narrow a run. A passing subset is only a partial result. It does not
+replace the full exact-version round required by the check before publication.
+Only a full passing report for the current app version and test inputs can
+stand in for that publication check.
+
+`app_delete_test` permanently removes one test and its revisions, approved
+looks and saved test results. It is a destructive write: use the exact
+`testId` from the list and, after reading the test, pass its current revision
+as the optional `expectRevision`. It has no bulk mode; read-level tokens cannot
+call it. The in-product AI builder does not get this tool and cannot remove
+tests.
+
+```json
+{ "appId": "<app-id>", "testId": "<test-id>", "expectRevision": 3 }
+```
+
+The app owner can use `app_list_test_runs` with `appId` and an optional `testId`
+to find earlier rounds. Call `app_get_test_run` with `appId` and `roundId` to see
+a round, or add `testId` for one outcome. With `testId` alone you get its
+latest run. Pass `nextOffset` as `offset` with the same round ID for more results.
+A logged action also has a `runId` for `app_get_run`. Test history includes
+status, duration, available steps and failed checks. It keeps counters, boolean
+values and known outcome statuses. It masks free text, other numbers and complex
+values. Use the test ID with `app_get_test` for the current name and target.
+An offset past the last available result returns an empty page with the current
+total. Up to 50 non-empty rounds per app are kept within
+`STUDIO_APP_RUN_RETENTION_DAYS`. A deleted test loses its detailed results.
+A round's original summary can still include that test. If `historyAvailable`
+is false, keep the immediate response.
+
+In the editor, **Test run history** shows the result at the time of each
+run. It marks simulated steps and gives the test and app version. **Earlier
+versions of this test** shows the saved checks and purpose instead. Preview a
+version and choose **Save as a new version** to use it again. The current
+test stays in place until you save. A version without a purpose clears the
+current purpose and its confirmation. Review the restored checks and run
+them against the current draft.
 
 ## Tests and the AI builder
 

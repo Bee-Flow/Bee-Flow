@@ -191,10 +191,9 @@ router.get('/:id/conversation', requireAuth, asViewer, async (req, res) => {
     // `locked` = encrypted history we can't decode with this session's DEK —
     // the UI shows "history unavailable" instead of a silently empty chat.
     const { messages, locked } = await notebookConversationStore.getMessagesWithMeta(req.params.id, userId, encryptionKey);
-    // Stored assistant content is TOKENIZED (defense-in-depth inside the
-    // encrypted blob); restore `[person_1]` → real values for display, using
+    // Protected user and assistant content is tokenised inside the
+    // encrypted blob. Restore `[person_1]` to real values for display using
     // the notebook's persisted PII token map (hydrated from notebooks.pii_token_map).
-    // User messages are stored real, so restore is a no-op for them.
     let outMessages = messages;
     try {
         const dlpRunner = require('../core/dlp/dlpRunner');

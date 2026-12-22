@@ -15,7 +15,7 @@ const { restoreStepFacts } = require('../../../core/tools/stepFacts.mts');
 const { PAGES_COVERED } = require('../../../core/documents/pagePictures/trustRow.mts');
 const { attachSessionSkills, attachChatSources, attachShownCards } = require('./assistantRowParts');
 
-const TOKEN_CATEGORY = /^\[([a-z0-9_]+)_\d+\]$/;
+const { restorationInfo } = require('../../../core/privacy/restorationInfo.mts');
 
 /** @typedef {ReturnType<typeof import('../../../routes/ai/directChat/turnState').createTurnState>} Turn */
 /** @typedef {import('../../../core/conversation/historyMerge').HistoryMessage} HistoryMessage */
@@ -100,70 +100,13 @@ function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachme
 }
 
 /**
- * The badge for tokens the un-tokeniser swapped back this turn, or the vault's protected state.
- * @param {Pick<Turn, '_streamUntok' | 'convId' | 'modelId' | 'send'>} p
- */
-function restoredTokensInfo({ _streamUntok, convId, modelId, send }) {
-    const replaced = _streamUntok.getReplacedTokens();
-    if (replaced && replaced.size > 0) {
-        /** @type {Record<string, string>} */
-        const tokenMap = {};
-        /** @type {Set<string>} */
-        const catSet = new Set();
-        let totalCount = 0;
-        for (const [token, info] of replaced) {
-            tokenMap[token] = info.value;
-            totalCount += info.count || 0;
-            const m = TOKEN_CATEGORY.exec(token);
-            if (m) catSet.add(m[1]);
-        }
-        const info = {
-            source: 'restored',
-            action: 'restore',
-            count: totalCount,
-            categories: [...catSet],
-            provider: modelId,
-            automatic: true,
-            tokenMap,
-        };
-        send('tokenisation_info', info);
-        return info;
-    }
-    // No token echo this turn, but if the conversation vault has entries,
-    // surface the protected-state badge so the user gets continuous visual
-    // confirmation that privacy is engaged. State, not action: no PII
-    // detection runs on the reply; the vault was populated on earlier turns.
-    const dlpRunner = require('../../../core/dlp/dlpRunner');
-    const convMap = dlpRunner.getConversationTokenMap(convId) || {};
-    const convEntries = Object.entries(convMap);
-    if (convEntries.length === 0) return null;
-    /** @type {Set<string>} */
-    const catSet = new Set();
-    for (const [tok] of convEntries) {
-        const m = TOKEN_CATEGORY.exec(tok);
-        if (m) catSet.add(m[1]);
-    }
-    const info = {
-        source: 'conversation_vault',
-        action: 'protected',
-        count: convEntries.length,
-        categories: [...catSet],
-        provider: modelId,
-        automatic: true,
-        tokenMap: Object.fromEntries(convEntries),
-    };
-    send('tokenisation_info', info);
-    return info;
-}
-
-/**
  * The assistant row's tokenisation info. Attachment scan summaries are merged
  * in so the chat UI renders a per-file badge ("3 emails, 1 IBAN redacted from
  * invoice.pdf p.2"); with no redaction this turn, restored tokens (or the
  * vault state) are synthesised into the same shape so the badge still shows.
- * @param {Pick<Turn, '_assistantTokenisationInfo' | '_turnAttachmentSummaries' | '_streamUntok' | 'convId' | 'modelId' | 'send'>} p
+ * @param {Pick<Turn, '_assistantTokenisationInfo' | '_turnAttachmentSummaries' | '_streamUntok' | 'orgShield' | 'convId' | 'modelId' | 'send'>} p
  */
-function resolveTokenisationInfo({ _assistantTokenisationInfo, _turnAttachmentSummaries, _streamUntok, convId, modelId, send }) {
+function resolveTokenisationInfo({ _assistantTokenisationInfo, _turnAttachmentSummaries, _streamUntok, orgShield, convId, modelId, send }) {
     /** @type {Partial<import('../../../core/agentRuntime/inputPiiGate').PiiTokenisationInfo> & { attachments?: typeof _turnAttachmentSummaries } | null | undefined} */
     let info = _assistantTokenisationInfo;
     if (Array.isArray(_turnAttachmentSummaries) && _turnAttachmentSummaries.length > 0) {
@@ -185,8 +128,11 @@ function resolveTokenisationInfo({ _assistantTokenisationInfo, _turnAttachmentSu
         info.attachments = _turnAttachmentSummaries;
     }
     if (!info && _streamUntok && typeof _streamUntok.getReplacedTokens === 'function') {
-        const synthesised = restoredTokensInfo({ _streamUntok, convId, modelId, send });
-        if (synthesised) info = synthesised;
+        info = restorationInfo({
+            shield: orgShield, replaced: _streamUntok.getReplacedTokens(), provider: modelId,
+            getVault: () => require('../../../core/dlp/dlpRunner').getConversationTokenMap(convId),
+        });
+        if (info) send('tokenisation_info', info);
     }
     return info;
 }

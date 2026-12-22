@@ -49,7 +49,8 @@ mock('./tierClassifierService', {
     },
 });
 
-mock('../../stores/configStore', { getConfig: async () => null });
+let settings = {};
+mock('../../stores/configStore', { getConfig: async key => settings[key] || null });
 // Privacy Shield for the turn: off unless a test turns it on, so the
 // existing cases keep reaching the LLM stage.
 let shieldOn = false;
@@ -249,6 +250,22 @@ test('with a Privacy Shield on, the raw message never goes to an external classi
         shieldOn = false;
     }
 });
+
+for (const [label, policy, directShieldActive] of [
+    ['global PII', { ai: { piiDetectionEnabled: true } }, false],
+    ['direct patterns', { direct_chat_regex_guardrails: { enabled: true } }, false],
+    ['already resolved policy', {}, true],
+]) {
+    test(`${label} keeps text local during model selection before the input gates`, async () => {
+        reset({ content: 'thinking' });
+        settings = policy;
+        try {
+            const out = await classifyWithLLM(AMBIGUOUS_MSG, TIERS, { directShieldActive });
+            assert.equal(out.method, 'heuristic');
+            assert.equal(chatCalls.length, 0);
+        } finally { settings = {}; }
+    });
+}
 
 test('with a Privacy Shield on, a self-hosted classifier model is still asked', async () => {
     reset({ content: 'thinking' });

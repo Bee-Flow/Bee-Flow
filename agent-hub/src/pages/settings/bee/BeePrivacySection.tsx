@@ -37,7 +37,7 @@ export default function BeePrivacySection({ memory, projectsOn }: BeePrivacySect
                 testId="bee-privacy-placeholders"
                 openOn={PLACEHOLDER_HASHES}
                 label={t('member_settings.placeholders_title', 'Hidden details (placeholders)')}
-                hint={t('member_settings.placeholders_hint', 'Which real detail each Privacy Shield placeholder stands for.')}
+                hint={t('member_settings.placeholders_hint', 'See which personal details your placeholders stand for.')}
             >
                 <TokenVaultSection />
             </AdvancedDisclosure>

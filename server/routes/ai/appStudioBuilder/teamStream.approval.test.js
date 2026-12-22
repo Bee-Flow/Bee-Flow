@@ -101,7 +101,7 @@ test('the start runs the plan the server kept; a start that brings its own plan,
     assert.equal(unknown.body.code, 'team_plan_gone');
     assert.equal(kit.seen.length, 0, 'neither asked a model');
 
-    const res = await kit.start(appId, planId);
+    const res = await kit.start(appId, planId, { context: { screenId: 'screen_from_plan_start', selectedNodeIds: ['node_from_plan_start'] } });
     assert.equal(res.status, 200, res.text);
     assert.deepEqual(eventOf(res, 'team_plan').agents.map((a) => a.title), ['Quotes', 'Leads'], 'the kept plan runs');
     assert.equal(eventOf(res, 'team_plan').awaiting, false);
@@ -110,6 +110,8 @@ test('the start runs the plan the server kept; a start that brings its own plan,
     assert.deepEqual(sectionNames(screenOf(app, 'Leads')), ['Leads by its agent']);
     assert.equal(screenOf(app, 'Smuggled'), undefined);
     assert.equal(eventOf(res, 'team_summary').finished, 2);
+    const startedCoordinator = kit.seen.find((s) => s.who === COORDINATOR);
+    assert.doesNotMatch(startedCoordinator.text, /screen_from_plan_start|node_from_plan_start/, 'a start uses only the approved plan, not fresh editor context');
     assert.equal(eventOf(res, 'done').teamPlan, null);
     // The part that waits for another started on what that one saved, as the plan said.
     assert.ok(kit.seen.findIndex((s) => s.who === part('Leads')) > kit.seen.findLastIndex((s) => s.who === part('Quotes')));

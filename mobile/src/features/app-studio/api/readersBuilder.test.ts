@@ -65,6 +65,18 @@ describe('readBuilderEvent', () => {
         });
     });
 
+    it('reads the context estimates without forwarding message content or retired private events', () => {
+        const counters = {
+            iter: 2, estimatedInput: 4637, inputLimit: 6062, window: 8192, maxOutput: 3063,
+            offered: 18, available: 51, removedHistory: 5, removedRounds: 1,
+        };
+        expect(readBuilderEvent('context_window', { ...counters, messages: ['private'] }))
+            .toEqual({ type: 'context_window', ...counters });
+        for (const event of ['thinking_start', 'thinking', 'thinking_stop']) {
+            expect(readBuilderEvent(event, { delta: 'private' })).toEqual({ type: 'unknown', event, data: null });
+        }
+    });
+
     it('reads only the counters from a data turn receipt', () => {
         const counters = { inputTokens: 56, outputTokens: 14, cachedTokens: 33, toolCalls: 2, ms: 3100 };
         expect(readBuilderEvent('receipt', { ...counters, messages: [] })).toEqual({ type: 'receipt', ...counters });

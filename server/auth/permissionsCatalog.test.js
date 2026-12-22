@@ -11,7 +11,8 @@ test('admin_security is labelled for everything it opens', () => {
     const entry = SYSTEM_PERMISSIONS.find((p) => p.id === 'admin_security');
     assert.ok(entry, 'admin_security is in the catalogue');
     assert.equal(entry.name, 'Security settings');
-    assert.match(entry.description, /Privacy Shield/);
+    assert.match(entry.description, /privacy settings/);
+    assert.doesNotMatch(entry.description, /Privacy Shield/);
     assert.match(entry.description, /sign-in/);
 });
 

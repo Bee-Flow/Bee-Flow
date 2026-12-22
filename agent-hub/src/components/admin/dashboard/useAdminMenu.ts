@@ -65,16 +65,20 @@ export function adminAddress(adminPath: AdminPath, pages: readonly AdminMenuPage
 export function useAdminMenu({ user, choice, isPlatformAdmin, checkTabAccess, adminPath }: AdminMenuInput): AdminMenu {
     const { t } = useTranslation();
     const tabs = ADMIN_TABS.filter(tab => checkTabAccess(tab));
-    const { sections, rows } = useAdminRail({ user, choice, tabs, isPlatformAdmin, t });
-    const sides = foldAdminPages(sections, t);
+    const { sections, rows, sameOrganisation } = useAdminRail({ user, choice, tabs, isPlatformAdmin, t });
+    const sides = foldAdminPages(sections, t, sameOrganisation);
     const { path, overview } = adminAddress(adminPath, menuPages(sides));
     const resolved = resolveAdminTab(path, checkTabAccess);
+    if (resolved.activeTab === 'security' && (!resolved.path.seg2 || resolved.path.seg2 === 'guardrails')
+        && !rows.security?.some(row => row.section === 'guardrails') && !isPlatformAdmin) {
+        resolved.isTabAllowed = false;
+    }
     const state = adminMenuState({ sides, sections, rows, activeTab: resolved.activeTab, section: resolved.path.seg2, t });
     return {
         sides, overview, resolved, activeRow: state.activeRow,
         page: overview ? null : state.page,
         tabs: overview ? [] : state.page?.tabs ?? [],
         side: state.side,
-        heading: overview ? { title: t('admin_shell.overview', 'Overview') } : state.heading,
+        heading: !resolved.isTabAllowed ? { title: t('admin.dashboard_title', 'Admin Dashboard') } : overview ? { title: t('admin_shell.overview', 'Overview') } : state.heading,
     };
 }

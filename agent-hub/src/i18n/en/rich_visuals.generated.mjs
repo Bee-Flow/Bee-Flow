@@ -18,6 +18,8 @@ export default {
     "rich_visuals.frame.ai_label": "Visual by the AI",
     "rich_visuals.frame.untitled": "Visual",
     "rich_visuals.frame.app_label": "App from {server}",
+    "rich_visuals.frame.link_title": "The app wants to open this link",
+    "rich_visuals.frame.link_open": "Open link",
     "rich_visuals.frame.network_blocked": "This app asks for network access ({domains}); it is not available here.",
     "rich_visuals.frame.message_title": "The app wants to send this message for you",
     "rich_visuals.frame.message_send": "Send",

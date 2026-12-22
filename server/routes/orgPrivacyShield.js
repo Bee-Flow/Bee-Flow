@@ -18,8 +18,6 @@
  * plain `.strict()` would lock every org with an old row out of saving its
  * own Privacy Shield; no check at all let `dlpEnabeld: true` answer "saved"
  * while the rebuild wrote DLP off.
- *
- * The GETs read nothing from the query and have no schema.
  */
 
 const { selectedPiiCategories } = require('../core/privacy/customTypes/plan');
@@ -28,6 +26,7 @@ const express = require('express');
 const log = require('../telemetry/log');
 const router = express.Router();
 const configStore = require('../stores/configStore');
+const { editorAvailable, readEditorPolicy } = require('./orgShieldAccess');
 require('../stores/userStore');
 const { resolveUserOrgIds } = require('../auth');
 const { validate } = require('../core/http/validate');
@@ -320,8 +319,21 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
     const isMember = orgIds === null || (orgIds && orgIds.has(orgId));
     if (!isMember) return res.status(403).json({ error: 'Not a member of this organization' });
 
+    // Members see only what the personal settings screen needs. Lists of
+    // sensitive terms, rules, exemptions and saved examples belong to admins.
+    if (!await isOrgAdmin(req, orgId)) {
+        const shield = await require('../core/privacy/orgShield').resolveOrgShield(orgId);
+        return res.json(shield ? {
+            enabled: true,
+            piiDetectionAction: shield.piiDetectionAction,
+            euModeEnabled: shield.euModeEnabled,
+            applyToAutomations: shield.applyToAutomations,
+        } : { enabled: false });
+    }
+
     const stored = await configStore.getConfig(`org_privacy_shield_${orgId}`);
-    const config = stored || {
+    if (!editorAvailable(req, stored)) return res.json({ enabled: false });
+    const config = stored ? { ...stored } : {
         enabled: false,
         collectionIds: [],
         scope: { userInput: true, agentOutput: true },
@@ -373,13 +385,7 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
         }
     } catch (err) { fallback('routes/orgPrivacyShield:anon', err); /* non-fatal */ }
 
-    // Tier-driven clamps: a community-tier read of a stored config
-    // that pre-dates the tightening must surface the EFFECTIVE values
-    // the runtime will honour, not the stale-stored ones — otherwise
-    // the admin UI shows "tokenize" while the backend silently treats
-    // PII as block-only. We don't rewrite the stored row; we only
-    // clamp the response payload. Deep-clone first so we never mutate
-    // the (potentially shared) configStore reference.
+    // Clamp a copy. Nothing returned to an editor may modify the stored policy.
     const clamps = await _tierClamps({ organizationId: orgId, userId: req.session?.user?.id });
     const responseConfig = JSON.parse(JSON.stringify(config));
     responseConfig.piiDetectionCategories = selectedPiiCategories(responseConfig) ?? [...ALL_PII_CATEGORY_IDS];
@@ -390,7 +396,7 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
     // has the feature. The licence is the TARGET org's.
     const customFeature = await hasCustomDataFeature(orgId, _licenseModule());
     clampedFields.push(...customShieldDoc.applyToGetResponse(responseConfig, { orgId, stored, featureEnabled: customFeature }));
-    if (customFeature && await isOrgAdmin(req, orgId)) {
+    if (customFeature) {
         const tests = await _readTestsForResponse(orgId, responseConfig.customDataTypes);
         if (tests !== undefined) responseConfig.customDataTests = tests;
     }
@@ -409,7 +415,7 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
     if (!(await isOrgAdmin(req, orgId))) {
         return res.status(403).json({ error: 'Only organization admins can manage the privacy shield' });
     }
-    const storedRow = await configStore.getConfig(`org_privacy_shield_${orgId}`);
+    const storedRow = await readEditorPolicy(req, orgId, configStore);
     refuseStrangers(req.body, storedRow, ORG_SHAPE);
     refuseStrangers(req.body.scope, storedRow && storedRow.scope, SCOPE_SHAPE, 'body.scope');
 
@@ -602,18 +608,16 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
     res.json(response);
 });
 
-// GET /:orgId/effective — inspection-only view of the config the runtime
-// actually sees for this org. Useful after a deploy to verify that custom
-// deploys aren't stuck on a legacy config shape, or that PII/DLP is
-// really enabled (not just toggled in the UI). Mirrors what
-// `resolveOrgShield` returns — same fields, same defaults, same warnings.
+// Only administrators may inspect the effective document and migration metadata.
 router.get('/:orgId/effective', requireAuth, async (/** @type {import('express').Request<{ orgId: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const { orgId } = req.params;
     const orgIds = await resolveUserOrgIds(req);
     const isMember = orgIds === null || (orgIds && orgIds.has(orgId));
     if (!isMember) return res.status(403).json({ error: 'Not a member of this organization' });
 
-    const raw = await configStore.getConfig(`org_privacy_shield_${orgId}`);
+    if (!await isOrgAdmin(req, orgId)) return res.status(403).json({ error: 'Forbidden' });
+
+    const raw = await readEditorPolicy(req, orgId, configStore);
     const { resolveOrgShield } = require('../core/privacy/orgShield');
     const resolved = await resolveOrgShield(orgId);
     const summary = resolved ? {
@@ -687,11 +691,7 @@ router.get('/user/me', requireAuth, async (req, res) => {
     if (stored) {
         return res.json({ ...USER_SHIELD_DEFAULTS, ...stored });
     }
-    // Legacy migration: users who turned on EU mode through the
-    // (now-removed) Startup Agent toggle had it written to
-    // `user_eu_mode_${userId}`. Surface that as enabled+euModeEnabled
-    // so the new panel reflects their existing preference; the next
-    // Save through the panel persists into the canonical key.
+    // Include the former Startup Agent preference until the first manual save.
     const legacyEu = await configStore.getConfig(`user_eu_mode_${userId}`);
     if (legacyEu === true) {
         return res.json({ ...USER_SHIELD_DEFAULTS, enabled: true, euModeEnabled: true, implicitDefault: true });
@@ -722,7 +722,7 @@ router.put('/user/me', requireAuth, validate({ body: UserShieldBody }), async (r
         enabled: !!enabled,
         euModeEnabled: !!euModeEnabled,
         disableSearchOnUpload: !!disableSearchOnUpload,
-        piiDetectionEnabled: !!piiDetectionEnabled,
+        piiDetectionEnabled: piiDetectionEnabled !== false,
         piiDetectionCategories: Array.isArray(piiDetectionCategories) ? piiDetectionCategories : [],
         piiDetectionConfidenceThreshold: threshold,
         piiDetectionAction: piiDetectionAction && ['block', 'tokenize'].includes(piiDetectionAction) ? piiDetectionAction : 'tokenize',

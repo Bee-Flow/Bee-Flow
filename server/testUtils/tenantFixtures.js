@@ -342,6 +342,7 @@ const FIXTURES = [
     ...require('./tenantFixtures/support').FIXTURES,
     ...require('./tenantFixtures/feedback').FIXTURES,
     ...require('./tenantFixtures/authAdmin').FIXTURES,
+    ...require('./tenantFixtures/mcpLibrary').FIXTURES,
 ];
 
 module.exports = { FIXTURES };

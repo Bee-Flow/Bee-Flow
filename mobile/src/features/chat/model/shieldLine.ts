@@ -21,6 +21,11 @@ export const SHIELD_LINES = {
     blocks: { tone: 'ok', i18nKey: 'chat.composer.shield_blocks', en: 'Messages holding personal data are blocked' },
     asks: { tone: 'ok', i18nKey: 'chat.composer.shield_asks', en: 'You are asked first when personal data is found' },
     checks: { tone: 'ok', i18nKey: 'chat.composer.shield_checks', en: 'Personal data is checked before sending' },
+    platformUnavailable: {
+        tone: 'warn',
+        i18nKey: 'privacy_compliance.platform_check_warning',
+        en: 'Personal data cannot be checked right now',
+    },
     unverified: {
         tone: 'warn',
         i18nKey: 'chat.composer.shield_unverified',
@@ -42,6 +47,6 @@ export function shieldLine(data: ShieldStatus | null | undefined): ShieldWords |
         if (data?.action === 'ask') return SHIELD_LINES.asks;
         return SHIELD_LINES.checks;
     }
-    if (data?.enabled === true) return SHIELD_LINES.unverified;
+    if (data?.enabled === true) return data.source === 'platform' ? SHIELD_LINES.platformUnavailable : SHIELD_LINES.unverified;
     return null;
 }

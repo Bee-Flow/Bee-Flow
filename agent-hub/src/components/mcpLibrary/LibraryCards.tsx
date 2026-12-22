@@ -1,9 +1,10 @@
-import { BadgeCheck, Globe, KeyRound, Lock, Plus, Server, Users } from 'lucide-react';
+import { BadgeCheck, Globe, KeyRound, Lock, LogIn, Plus, Server, Users } from 'lucide-react';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { CatalogEntry, InstalledServer, ServerWideServer } from '../../api/queries/mcpLibrary';
 import { useTranslation } from '../../hooks/useTranslation';
-import { accessSummary, categoryLabel, toolCount } from './libraryText';
+import { accessSummary, catalogText, categoryLabel, toolCount } from './libraryText';
+import { AppBadge } from './AppSupport';
 import ServerLogo from './ServerLogo';
 import { CARD, CARD_BUTTON, CHIP, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_OFF, DOT_WARN } from './ui';
 import { Button } from '@/ui/Button';
@@ -45,9 +46,11 @@ export function InstalledCard({ server, catalog, onOpen }: { server: InstalledSe
             </div>
             <div className="mt-auto flex flex-wrap items-center gap-1.5 w-full">
                 <span className={CHIP}>{toolCount(t, server.enabledToolCount)}</span>
+                <AppBadge detected={server.tools.some(tool => tool.hasApp && tool.enabled) ? 'tool' : server.hasAppResources ? 'resource' : undefined} />
                 <span className={CHIP}><Users size={11} aria-hidden="true" />{accessSummary(t, server.access)}</span>
                 {server.credentialMode === 'shared' && <span className={CHIP}><KeyRound size={11} aria-hidden="true" />{t('mcp_library.key.shared_short', 'Shared key')}</span>}
-                {server.credentialMode === 'personal' && <span className={CHIP}><KeyRound size={11} aria-hidden="true" />{t('mcp_library.key.personal_short', 'Own keys')}</span>}
+                {server.signIn && <span className={CHIP}><LogIn size={11} aria-hidden="true" />{t('mcp_setup.signin.label', 'Sign-in')}</span>}
+                {server.credentialMode === 'personal' && !server.signIn && <span className={CHIP}><KeyRound size={11} aria-hidden="true" />{t('mcp_library.key.personal_short', 'Own keys')}</span>}
             </div>
         </button>
     );
@@ -72,6 +75,7 @@ export function ServerWideCard({ server, onOpen }: { server: ServerWideServer; o
             </div>
             <div className="mt-auto flex flex-wrap items-center gap-1.5 w-full">
                 <span className={CHIP}>{toolCount(t, server.toolCount)}</span>
+                {server.hasApps && <AppBadge detected="tool" />}
                 {inUse && <span className={CHIP}><Users size={11} aria-hidden="true" />{accessSummary(t, server.access)}</span>}
                 <span className={CHIP}>
                     {server.runsOn === 'server'
@@ -96,19 +100,20 @@ export function CatalogCard({ entry, onAdd, lockedReason }: { entry: CatalogEntr
                         <span className="truncate">{entry.name}</span>
                         {!entry.selfHosted && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
                     </h4>
-                    <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{entry.description}</p>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{catalogText(t, entry.id, 'description', entry.description)}</p>
                 </div>
             </div>
             <div className="mt-auto flex items-end gap-3">
                 <div className="flex-1 min-w-0 flex flex-wrap gap-1.5">
                     <span className={CHIP}>{categoryLabel(t, entry.category)}</span>
-                    {entry.authStyle === 'none'
+                    <AppBadge evidence={entry.appSupport} />
+                    {entry.signIn ? <span className={CHIP}><LogIn size={11} aria-hidden="true" />{t('mcp_setup.signin.label', 'Sign-in')}</span> : entry.authStyle === 'none'
                         ? <span className={CHIP_SUCCESS}>{t('mcp_library.card.no_key', 'No key needed')}</span>
                         : <span className={CHIP}><KeyRound size={11} aria-hidden="true" />{t('mcp_library.card.needs_key', 'Needs a key')}</span>}
                     {entry.selfHosted && <span className={CHIP_WARNING}>{t('mcp_library.card.self_hosted', 'Your own instance')}</span>}
                 </div>
                 {lockedReason ? (
-                    <span className={cx('inline-flex shrink-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} title={lockedReason}>
+                    <span className={cx('inline-flex shrink-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} title={lockedReason} aria-label={lockedReason}>
                         <Lock size={12} aria-hidden="true" />
                         {t('mcp_library.card.locked', 'Not allowed')}
                     </span>
@@ -118,6 +123,7 @@ export function CatalogCard({ entry, onAdd, lockedReason }: { entry: CatalogEntr
                     </Button>
                 )}
             </div>
+            {lockedReason && entry.signInAvailable === false && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{lockedReason}</p>}
         </div>
     );
 }

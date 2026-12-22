@@ -1,3 +1,4 @@
+import type { HistoryRow } from '../shared/miniBarsMath';
 import { useCallback, useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
@@ -78,7 +79,7 @@ interface OverviewCore {
     settings?: SetupSettings | null;
     autoDetect?: () => SetupSettings | null | undefined | Promise<SetupSettings | null | undefined>;
     finishSetup?: (body: SetupBody) => unknown;
-    scoreHistory?: { captured_at: string; overall_score: number; gdpr_score: number; aia_score: number; iso_score: number }[];
+    scoreHistory?: HistoryRow[];
     checks?: CheckRecord[] | null;
     autoFix?: (checkId: string | undefined) => void;
     autoFixingId?: string | null;

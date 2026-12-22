@@ -2592,7 +2592,21 @@
     "GET /api/mcp-library/me": {
       "gate": "auth"
     },
+    "GET /api/mcp-library/me/oauth/:catalogId/callback": {
+      "gate": "auth"
+    },
+    "GET /api/mcp-library/oauth/:catalogId/client.json": {
+      "gate": "open",
+      "reason": "publiek OAuth-clientdocument voor gecontroleerde diensten, alleen vaste adressen en geen accountgegevens"
+    },
+    "GET /api/mcp-library/oauth/status": {
+      "gate": "auth"
+    },
     "GET /api/mcp-library/org": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "GET /api/mcp-library/org/oauth/:catalogId/callback": {
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"
     },
@@ -3453,6 +3467,13 @@
       ]
     },
     "GET /api/studio-apps/:id/tests/:testId/baseline": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/tests/:testId/runs": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -6607,6 +6628,23 @@
     "POST /api/maintenance/clear": {
       "gate": "middleware",
       "via": "_requireDeployToken"
+    },
+    "POST /api/mcp-library/me/:id/guide": {
+      "gate": "auth"
+    },
+    "POST /api/mcp-library/me/:id/oauth/start": {
+      "gate": "auth"
+    },
+    "POST /api/mcp-library/oauth/cancel": {
+      "gate": "auth"
+    },
+    "POST /api/mcp-library/org/guide": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "POST /api/mcp-library/org/oauth/:catalogId/start": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "POST /api/mcp-library/org/probe": {
       "gate": "scope",

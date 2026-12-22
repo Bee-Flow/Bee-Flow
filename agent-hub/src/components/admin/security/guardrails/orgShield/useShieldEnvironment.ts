@@ -1,4 +1,3 @@
-import { useEffect, useEffectEvent } from 'react';
 import {
     useShieldAiConfigQuery, useShieldEuModelsQuery, useShieldGuardStatusQuery, useShieldOrganizationsQuery,
 } from '@/api/queries/shellReads';
@@ -34,8 +33,7 @@ function hasAnyEuModel(euModels: Record<string, { modelId?: string } | null>): b
 
 /**
  * Mount: the environment flags that decide which cards are relevant at all,
- * the PII Guard's status and the org list. `onOrgs` receives the list once it
- * lands (the caller decides whether it may pick one).
+ * the PII Guard's status and the org list. The picker owns its selection.
  *
  * The guard status is the dependency this screen never admitted to. With the
  * sidecar missing or down, category detection does not run at all — so every
@@ -45,17 +43,12 @@ function hasAnyEuModel(euModels: Record<string, { modelId?: string } | null>): b
  */
 const NO_ORGS: ShieldOrg[] = [];
 
-export default function useShieldEnvironment(onOrgs: (orgs: ShieldOrg[]) => void): ShieldEnvironment {
+export default function useShieldEnvironment(): ShieldEnvironment {
     const aiConfig = useShieldAiConfigQuery<{ searchProvider?: string }>();
     const euModels = useShieldEuModelsQuery<Record<string, { modelId?: string } | null>>();
     const guard = useShieldGuardStatusQuery<{ configured?: boolean; reachable?: boolean }>();
     const orgs = useShieldOrganizationsQuery<ShieldOrg>();
     const orgList = orgs.data ?? NO_ORGS;
-
-    // The caller decides whether it may pick one of the orgs once they land.
-    const deliverOrgs = useEffectEvent((list: ShieldOrg[]) => onOrgs(list));
-    const landedOrgs = orgs.data;
-    useEffect(() => { if (landedOrgs) deliverOrgs(landedOrgs); }, [landedOrgs]);
 
     const status = guard.data;
     return {

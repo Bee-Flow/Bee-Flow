@@ -37,16 +37,17 @@ function checkRegexPatterns(content, rulesWithPatterns) {
 
         const compiled = compileUserPattern(pattern);
         if (!compiled.ok) {
-            log.error(`[RegexGuard] Invalid regex pattern in rule "${name}": ${compiled.message}`);
+            log.error('[RegexGuard] Invalid rule', compiled.reason);
             continue;
         }
         const hit = testUserPattern(compiled, textToCheck);
         if (hit === null) {
-            log.warn(`[RegexGuard] Rule "${name}" could not be decided within its time budget; skipped for this text`);
+            log.warn('[RegexGuard] Rule skipped after its time budget expired');
             continue;
         }
         if (hit) {
-            log.warn(`[RegexGuard] Matched rule "${name}" with pattern: ${pattern}`);
+            // A literal rule or its name may itself contain sensitive data.
+            // The caller records the decision in the scoped audit log.
             matches.push({ ruleName: name, pattern });
         }
     }

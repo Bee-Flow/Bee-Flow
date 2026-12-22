@@ -17,7 +17,7 @@ export {
     useIsSuperAdmin,
 } from './hooks';
 export { accessKeys } from './keys';
-export { evaluateGate } from './model/gate';
+export { canEditOrgShield, evaluateGate, hasOrgShield } from './model/gate';
 export type { Gate, GateReason, GateResult, HideReason } from './model/gate';
 export { lockHint } from './model/lockHint';
 export { ORG_ADMIN_ROLES, isOrgAdmin, isSuperAdmin } from './model/roles';

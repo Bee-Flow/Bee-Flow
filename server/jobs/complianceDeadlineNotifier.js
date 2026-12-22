@@ -1,37 +1,20 @@
 /**
- * Compliance Deadline Notifier — daily nudges for the statutory clocks:
- *   1. Incidents: the authority clock of the non-CRA regimes (legacy sweep,
- *      CRA-only rows excluded), labelled per regime the way
- *      compliance/deadlines.js cites it (GDPR Art. 33, NIS2 Art. 23(4), DORA
- *      Art. 30(3)(b)), plus the CRA Art. 14 clocks — early warning (24 h)
- *      within 6 h / overdue, the notification (72 h) within 24 h / overdue
- *      and the final report within 24 h / overdue — skipping stamped ones.
- *   2. Open DSRs on `due_at` (Art. 12(3)): due in 5 days, due tomorrow,
- *      overdue (daily) — each tier fires ONCE per request through
- *      compliance_notify_log (complianceStore.markNotified).
- *   3. DPIAs expiring within 30 days (annual re-attestation).
- *   4. ISO obligations (policy reviews, internal audits, …) — the store
- *      computes which (obligation, offset) pairs are due.
- *   5. Regulatory-calendar milestones of the org's relevant frameworks at
- *      30 / 7 / 0 days before the date (compliance/calendar.js `list()` when
- *      present, frameworks.MILESTONES otherwise).
- *   6. AI Act self-assessment attestations expiring within 30 days.
- *
- * Notifications go to org admins via notificationStore (same channel the
- * compliance event bus uses). Messages never carry an e-mail address or a
- * subject's name — a DSR is '#id · type' (BFSF-441).
+ * Daily reminders for statutory deadlines, audits and obligations.
+ * Only active organisations are considered. Reminders use the compliance
+ * notice recipients and carry references, never the subject's personal data.
  */
 // @typecheck
 const { recordJobRun } = require('../telemetry/metrics');
 const { complianceSectionPath, complianceIncidentPath } = require('../utils/appPaths');
 const log = require('../telemetry/log');
-const { REGIME_ARTICLE } = require('../compliance/deadlines');
+const { authorityArticle, deadlineDelivery } = require('../compliance/deadlineDelivery');
 const { bestEffort } = require('../utils/bestEffort');
 
 const INTERVAL_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 let _timer = null;
+let _initial = null;
 let _running = false;
 
 /** DSR tiers on due_at, nearest first. `overdue` re-fires daily (one key per day). */
@@ -76,10 +59,12 @@ const DEP_LOADERS = Object.freeze({
 
 /** Injected deps win; only the missing ones are required (tests boot no store). */
 function _resolveDeps(deps) {
+    /** @type {Record<string, any>} */
     const d = {};
     for (const [k, load] of Object.entries(DEP_LOADERS)) {
         d[k] = deps && k in deps ? deps[k] : load();
     }
+    d.delivery = deadlineDelivery(d, deps?.isHubActive);
     return d;
 }
 
@@ -87,19 +72,8 @@ const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
 const shortDate = (v) => { try { return new Date(v).toISOString().slice(0, 10); } catch { return String(v); } };
 
 async function _notifyAdmins(d, orgId, title, message, link) {
-    const store = d.notificationStore;
-    if (!store?.createNotification) return;
-    try {
-        const rows = await d.getAll(
-            `SELECT id FROM users WHERE COALESCE(NULLIF("organizationId", ''), 'default') = $1 AND (role = 'admin' OR "orgRole" IN ('org_admin', 'admin', 'dpo'))`,
-            [orgId], // 'default' is the bucket of users without an organisation ('' or NULL)
-        );
-        for (const u of rows || []) {
-            await store.createNotification({ userId: u.id, category: 'urgent', title, message, link }).catch((e) => bestEffort('jobs/complianceDeadlineNotifier:_notifyAdmins', e));
-        }
-    } catch (e) {
-        log.warn('[ComplianceDeadlines] notify failed:', e.message);
-    }
+    if (!d.notificationStore?.createNotification) return;
+    return d.delivery.notify(orgId, { category: 'urgent', title, message, link });
 }
 
 /**
@@ -122,18 +96,6 @@ function _regimesOf(inc) {
     return list.length ? list : [inc.kind === 'vulnerability' ? 'CRA' : 'GDPR'];
 }
 
-/**
- * The citation of a row's authority clock: one article per non-CRA regime,
- * from compliance/deadlines.js REGIME_ARTICLE, so a NIS2-only row cites
- * NIS2 Art. 23(4) and never GDPR Art. 33. `deadline_at` is the earliest of
- * those clocks (24 h for a NIS2 early warning, 72 h for GDPR, the DORA
- * customer notice), so the label names no fixed number of hours.
- */
-function _authorityArticle(regimes) {
-    const cited = regimes.filter(r => r !== 'CRA').map(r => REGIME_ARTICLE[r]).filter(Boolean);
-    return cited.length ? cited.join(' · ') : REGIME_ARTICLE.GDPR;
-}
-
 async function _sweepIncidents(d, orgId, nowMs) {
     // Legacy authority-clock sweep (GDPR / NIS2 / DORA): the store decides
     // what needs attention; the notice cites each regime's own article.
@@ -144,7 +106,7 @@ async function _sweepIncidents(d, orgId, nowMs) {
             // A CRA-only row has no authority clock here: its clocks are the
             // CRA tiers below, which would otherwise fire alongside this nudge.
             if (regimes.every(r => r === 'CRA')) continue;
-            const article = _authorityArticle(regimes);
+            const article = authorityArticle(regimes);
             const overdue = new Date(inc.deadline_at).getTime() < nowMs;
             // The claim keys keep their historical art33_* names, so a row
             // already nudged under them is not nudged again.
@@ -407,12 +369,13 @@ async function _sweepOrg(d, orgId, nowMs) {
 
 // 4. ISO obligations — the store computes which (obligation, offset) pairs are
 // due for a nudge; we notify and mark, so each offset fires exactly once.
-async function _sweepObligations(d) {
+async function _sweepObligations(d, enabledOrgs) {
     const obligationStore = d.obligationStore;
     if (!obligationStore?.listDueForNotification) return;
     try {
         const due = await obligationStore.listDueForNotification();
         for (const { obligation, offset } of due || []) {
+            if (!enabledOrgs.has(obligation.organization_id)) continue;
             const overdue = new Date(obligation.due_at).getTime() < d.now();
             await _notifyAdmins(d,
                 obligation.organization_id,
@@ -427,6 +390,17 @@ async function _sweepObligations(d) {
     }
 }
 
+async function _listOrganisationIds(d) {
+    const orgIds = new Set(['default']);
+    try {
+        const orgs = await d.userStore.getAllOrganizations();
+        for (const o of orgs || []) if (o?.id) orgIds.add(o.id);
+    } catch (e) {
+        log.warn('[ComplianceDeadlines] could not list orgs:', e.message);
+    }
+    return orgIds;
+}
+
 /**
  * One sweep over every org. `deps` lets the test inject stores; production
  * passes nothing.
@@ -439,20 +413,23 @@ async function runOnce({ deps = null } = {}) {
     let ok = true;
     try {
         const nowMs = d.now();
-        const orgIds = new Set(['default']);
-        try {
-            const orgs = await d.userStore.getAllOrganizations();
-            for (const o of orgs || []) if (o?.id) orgIds.add(o.id);
-        } catch (e) {
-            log.warn('[ComplianceDeadlines] could not list orgs:', e.message);
-        }
+        const orgIds = await _listOrganisationIds(d);
         let failures = 0;
+        const enabledOrgs = new Set();
         for (const orgId of orgIds) {
+            try {
+                if (!await d.delivery.isHubActive(orgId)) continue;
+            } catch (e) {
+                failures++;
+                log.warn('[ComplianceDeadlines] skipping organisation, entitlement unavailable:', e?.code);
+                continue;
+            }
+            enabledOrgs.add(orgId);
             failures += await _sweepOrg(d, orgId, nowMs);
         }
-        await _sweepObligations(d);
+        if (enabledOrgs.size) await _sweepObligations(d, enabledOrgs);
         if (failures) ok = false;   // recorded as an error run, but every org was swept
-        if (!deps) log.info(`[ComplianceDeadlines] swept ${orgIds.size} org(s) in ${Date.now() - started} ms${failures ? ` (${failures} section(s) failed)` : ''}`);
+        if (!deps) log.info(`[ComplianceDeadlines] swept ${enabledOrgs.size} org(s) in ${Date.now() - started} ms${failures ? ` (${failures} section(s) failed)` : ''}`);
     } catch (e) {
         ok = false;
         throw e;
@@ -465,10 +442,11 @@ async function runOnce({ deps = null } = {}) {
 function start() {
     if (_timer) return;
     // First sweep 3 minutes after boot, after the stores initialise.
-    const initial = setTimeout(() => runOnce().catch(e =>
-        log.warn('[ComplianceDeadlines] initial sweep failed:', e.message)
-    ), 180 * 1000);
-    if (initial.unref) initial.unref();
+    _initial = setTimeout(() => {
+        _initial = null;
+        runOnce().catch(e => log.warn('[ComplianceDeadlines] initial sweep failed:', e.message));
+    }, 180 * 1000);
+    _initial.unref();
 
     _timer = setInterval(() => {
         runOnce().catch(e =>
@@ -480,6 +458,7 @@ function start() {
 }
 
 function stop() {
+    if (_initial) { clearTimeout(_initial); _initial = null; }
     if (_timer) { clearInterval(_timer); _timer = null; }
 }
 

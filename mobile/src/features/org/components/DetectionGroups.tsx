@@ -73,7 +73,7 @@ export function DetectionGroups({
 
             <Group
                 title={t('mobile.org.pii_down_title', 'If the detector is down')}
-                footer={t('mobile.org.pii_down_footer', 'This only bites when a detector is installed but unreachable. On a server with none installed, messages are never held back.')}
+                footer={t('privacy_compliance.personal_failure', 'This choice applies when the detector is missing or cannot complete a check.')}
             >
                 {PII_FAILURE_MODES.map((mode) => (
                     <OptionRow
@@ -81,7 +81,7 @@ export function DetectionGroups({
                         label={t(mode.label.i18nKey, mode.label.en)}
                         description={t(mode.description.i18nKey, mode.description.en)}
                         selected={shield.piiFailureMode === mode.id}
-                        disabled={!shield.enabled}
+                        disabled={!detecting}
                         onPress={() => onChange({ piiFailureMode: mode.id })}
                     />
                 ))}

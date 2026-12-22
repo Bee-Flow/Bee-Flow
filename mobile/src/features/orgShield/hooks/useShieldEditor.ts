@@ -79,7 +79,7 @@ export function useShieldEditor(orgId: string | null) {
     const confirmOff = () =>
         confirm({
             title: t('mobile.orgShield.off_confirm_title', 'Turn protection off for everyone?'),
-            message: t('admin.shield_enable_desc_strong', 'Applies to every chat and every agent in this organisation. Off means nothing is checked, at all.'),
+            message: t('privacy_compliance.disable_info', 'This stops the organisation’s checks and removes Privacy Shield from its menu. A server administrator can turn it back on. Personal and platform rules may still apply.'),
             confirmLabel: t('mobile.orgShield.off_confirm_label', 'Turn off and save'),
         });
 

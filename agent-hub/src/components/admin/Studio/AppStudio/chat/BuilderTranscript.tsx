@@ -19,6 +19,8 @@ import type { TranscriptImage } from './TranscriptItems';
 import type { ChangeActions } from './WhatChanged';
 import { AssistantAnswer, TurnProgress } from './TurnMessage';
 import type { ProgressProps } from './TurnMessage';
+import ContextDetails from './ContextDetails';
+import ReplyActions from './ReplyActions';
 import { assistantText, plainLine } from './conversationCopy';
 import { preparedRequest } from './preparedRequest';
 import { useEditorChrome } from '../editor/EditorChromeContext';
@@ -90,6 +92,8 @@ function AssistantTurn({ item, live, busy, teamPlan, actions, hasCard, following
                     onStartPlan={teamPlan.onStartTeamPlan} onChangePlan={teamPlan.onChangeTeamPlan}
                 />
             )}
+            {!busy && actions && !hasCard && followingError === undefined && !team?.awaiting && <ReplyActions hasCheck={!!item.testOutcome} />}
+            <ContextDetails item={item} team={team} />
         </div>
     );
 }
@@ -159,12 +163,16 @@ function TranscriptItem({ item, index, reply, pane }: { item: BuilderMessage; in
 
 export default function BuilderTranscript(pane: BuilderTranscriptProps) {
     const { messages, running, busy, pendingPlan, onApprovePlan, onDiscussPlan, reviewQuestions, onAnswerQuestions } = pane;
+    const { t } = useTranslation();
     const reply = messages.findLastIndex(item => item.role === 'assistant' && !item.kind);
     return (
         <>
-            {messages.map((item, index) => (
-                <TranscriptItem key={index} item={item} index={index} reply={reply} pane={pane} />
-            ))}
+            <div role="log" aria-label={t('studio_conversation.log', 'Messages')} aria-busy={running}
+                aria-relevant="additions" className="flex min-w-0 flex-col gap-4">
+                {messages.map((item, index) => (
+                    <TranscriptItem key={index} item={item} index={index} reply={reply} pane={pane} />
+                ))}
+            </div>
             {running && !messages[reply]?.teamRun && <TurnProgress {...pane.progress} toolCalls={messages[reply]?.toolCalls} />}
             {pendingPlan ? (
                 <PlanCard

@@ -341,10 +341,9 @@ class LocalProvider extends BaseProvider {
         body.max_tokens = this._withReasoningHeadroom(body.max_tokens, thinking, options);
 
         // One vLLM often serves every organisation of an instance, and its
-        // prefix cache is shared unless a request carries a salt — see
-        // ./localCacheSalt.mts.
+        // Studio also separates actors and tasks within each organisation.
         if (this.flavor === 'vllm') {
-            const salt = cacheSaltFor(options.orgId);
+            const salt = cacheSaltFor(options.studioCacheScope ? JSON.stringify([options.orgId, options.studioCacheScope]) : options.orgId);
             if (salt) body.cache_salt = salt;
         }
 
@@ -956,6 +955,7 @@ module.exports = LocalProvider;
  *   budgetTokens?: number,
  *   keepAlive?: unknown,
  *   orgId?: string | null,
+ *   studioCacheScope?: string,
  *   extraBody?: Record<string, unknown>,
  *   _runtime?: string,
  * }} LocalOptions

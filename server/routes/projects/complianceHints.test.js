@@ -51,7 +51,7 @@ const router = makeComplianceHintsRouter({
     },
     getProject: async (id) => (id === 'p1' ? { id: 'p1', organizationId: '' } : null),
     complianceStore: store,
-    activeRegulations: async () => new Set(['GDPR', 'ISO27001']),
+    activeRegulations: async () => new Set(state.hubOff ? [] : ['GDPR', 'ISO27001']),
     moduleAvailable: () => state.moduleOn,
     checkDef: () => null,
     now: () => NOW,
@@ -67,6 +67,7 @@ const ROWS = () => [
 
 beforeEach(() => {
     state.rows = ROWS();
+    state.hubOff = false;
     state.settings = {};
     state.dismissals.clear();
     state.moduleOn = true;
@@ -141,5 +142,13 @@ test('dismissing a hint that is not showing stores nothing and answers the same'
     state.rows = [];
     const res = await api.call('POST', '/api/projects/p1/compliance-hints/project_files_unscanned/dismiss', { user: OWNER, body: {} });
     assert.deepStrictEqual(res.body, { ok: true });
+    assert.strictEqual(state.dismissals.size, 0);
+});
+
+test('an organisation without the hub reads no settings or findings and cannot dismiss an old hint', async () => {
+    state.hubOff = true;
+    assert.deepStrictEqual((await get(OWNER)).body, { hint: null });
+    await api.call('POST', '/api/projects/p1/compliance-hints/project_foreign_members/dismiss', { user: OWNER, body: {} });
+    assert.deepStrictEqual(state.orgAsked, []);
     assert.strictEqual(state.dismissals.size, 0);
 });

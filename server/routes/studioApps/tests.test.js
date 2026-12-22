@@ -28,13 +28,25 @@ function fakeTests() {
         listTests: async (...args) => { note('list')(...args); return { tests: [], summary: { total: 0 } }; },
         readTest: async (appId, testId) => {
             if (testId !== 't1') return { error: 'No such test', status: 404 };
-            return { test: { id: 't1', kind: 'action', target: { actionId: 'a1' }, name: 'sends', appId } };
+            return { test: { id: 't1', kind: 'action', target: { actionId: 'a1' }, name: 'sends', revision: 3, appId } };
         },
         // (args, userId, deps, actor): kept whole, the actor is the point.
-        upsertTest: async (...args) => { calls.push(['upsert', ...args]); return { ok: true, saved: args[0].name === 'new' ? 'created' : 'revised' }; },
+        upsertTest: async (...args) => {
+            calls.push(['upsert', ...args]);
+            if (args[0].expectRevision !== undefined && args[0].expectRevision !== 3) return { error: 'The test changed.', status: 409, code: 'test_changed' };
+            return { ok: true, saved: args[0].name === 'new' ? 'created' : 'revised' };
+        },
         runTests: async (...args) => { note('run')(...args); return { ok: true, summary: { passed: 0 } }; },
-        confirmTest: async (...args) => { note('confirm')(...args); return { ok: true }; },
-        removeTest: async (...args) => { note('remove')(...args); return { ok: true, removed: true }; },
+        confirmTest: async (...args) => {
+            note('confirm')(...args);
+            if (args[2]?.expectRevision !== undefined && args[2].expectRevision !== 3) return { error: 'The test changed.', status: 409, code: 'test_changed' };
+            return { ok: true };
+        },
+        removeTest: async (id, testId, user, _deps, expected) => {
+            calls.push(['remove', id, testId, user, expected]);
+            if (expected !== undefined && expected !== 3) return { error: 'The test changed.', status: 409, code: 'test_changed' };
+            return { ok: true, removed: true };
+        },
     };
     return tests;
 }
@@ -46,7 +58,7 @@ function serveWith(tests, extra = {}) {
         requireManageApps: pass,
         gateOwnedApp: pass,
         tests: () => tests,
-        testDeps: () => ({}),
+        testDeps: extra.testDeps || (() => ({})),
         userOf: (req) => req.session.user.id,
     }), { user: OWNER });
 }
@@ -99,6 +111,17 @@ test('a new revision keeps the kind, target and name of the test it revises', as
     assert.equal((await api.call('PUT', '/api/studio-apps/app1/tests/t9', { body: { spec: {} } })).status, 404);
 });
 
+test('a stale expected revision on update is passed through and returned as a conflict', async t => {
+    const tests = fakeTests();
+    const api = serveWith(tests);
+    t.after(api.close);
+    const res = await api.call('PUT', '/api/studio-apps/app1/tests/t1', { body: { spec: {}, expectRevision: 2 } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.code, 'test_changed');
+    assert.equal(tests.calls[0][0], 'upsert');
+    assert.equal(tests.calls[0][1].expectRevision, 2);
+});
+
 test('the module decides who runs: the route passes every caller on and keeps the code of a refusal', async (t) => {
     const tests = fakeTests();
     tests.runTests = async (args, userId) => {
@@ -137,6 +160,22 @@ test('a run of every test goes through the check as its round; a run of some tes
     assert.equal(tests.calls.length, 2);
 });
 
+test('a filtered retry is never a publish round, even with the full budget or version guards', async t => {
+    const tests = fakeTests();
+    const api = serveWith(tests, { asRound: async () => assert.fail('filtered run reached the publication check') });
+    t.after(api.close);
+    const run = body => api.call('POST', '/api/studio-apps/app1/tests/run', { body });
+    for (const filter of [{ status: 'issues' }, { kind: 'screen' }, { kind: 'public', status: 'not_run' }]) {
+        const body = { tier: 'full', expectVersion: 3, expectReleaseId: 'draft', ...filter };
+        assert.equal((await run(body)).status, 200);
+        assert.deepEqual(tests.calls.at(-1), ['run', { appId: 'app1', ...body }, 'owner']);
+    }
+    for (const args of [{ only: [] }, { status: 'green' }, { kind: 'made_up' }, { expectReleaseId: '' }, { expectVersion: -1 }, { ids: ['typo'] }]) {
+        assert.equal((await run(args)).status, 400, JSON.stringify(args));
+    }
+    assert.equal(tests.calls.length, 3);
+});
+
 test('confirming needs one sentence; removing passes the test id on; a refusal keeps its status', async (t) => {
     const tests = fakeTests();
     const api = serveWith(tests);
@@ -145,10 +184,75 @@ test('confirming needs one sentence; removing passes the test id on; a refusal k
     assert.equal((await api.call('POST', '/api/studio-apps/app1/tests/t1/confirm', { body: { intent: 'It sends one mail.' } })).status, 200);
     assert.deepEqual(tests.calls[0], ['confirm', 'app1', 't1', 'It sends one mail.', 'owner']);
     assert.equal((await api.call('DELETE', '/api/studio-apps/app1/tests/t1')).status, 200);
-    assert.deepEqual(tests.calls[1], ['remove', 'app1', 't1', 'owner']);
+    assert.deepEqual(tests.calls[1], ['remove', 'app1', 't1', 'owner', undefined]);
     const missing = await api.call('GET', '/api/studio-apps/app1/tests/t9');
     assert.equal(missing.status, 404);
     assert.equal(missing.body.code, 'not_found');
+});
+
+test('stale expected revisions on confirm and delete return conflicts', async t => {
+    const tests = fakeTests();
+    const api = serveWith(tests);
+    t.after(api.close);
+    const confirm = await api.call('POST', '/api/studio-apps/app1/tests/t1/confirm', { body: { intent: 'It sends one mail.', expectRevision: 2 } });
+    assert.equal(confirm.status, 409);
+    assert.equal(confirm.body.code, 'test_changed');
+    assert.deepEqual(tests.calls[0], ['confirm', 'app1', 't1', { intent: 'It sends one mail.', expectRevision: 2 }, 'owner']);
+    const remove = await api.call('DELETE', '/api/studio-apps/app1/tests/t1?expectRevision=2');
+    assert.equal(remove.status, 409);
+    assert.equal(remove.body.code, 'test_changed');
+    assert.deepEqual(tests.calls[1], ['remove', 'app1', 't1', 'owner', 2]);
+});
+
+test('test run history lists and reads rounds for the addressed test', async t => {
+    const calls = [];
+    const historyDeps = {
+        run: {
+            getApp: async id => id === 'app1' ? { id, userId: 'owner' } : null,
+            canWrite: (_app, userId) => userId === 'owner' || userId === 'editor',
+        },
+        store: () => ({}),
+        history: () => ({
+            list: async (appId, query) => { calls.push(['list', appId, query]); return { runs: [{ roundId: 'round1' }], retentionDays: 30, maxRounds: 50 }; },
+            get: async (appId, query) => { calls.push(['get', appId, query]); return { roundId: query.roundId, tests: [{ id: 't1', status: 'failed' }] }; },
+        }),
+    };
+    const api = serveWith(fakeTests(), { testDeps: () => historyDeps });
+    t.after(api.close);
+    const list = await api.call('GET', '/api/studio-apps/app1/tests/t1/runs');
+    assert.equal(list.status, 200, list.text);
+    assert.deepEqual(list.body.runs, [{ roundId: 'round1' }]);
+    assert.deepEqual(calls[0], ['list', 'app1', { appId: 'app1', testId: 't1', limit: 50, offset: 0 }]);
+    const detail = await api.call('GET', '/api/studio-apps/app1/tests/t1/runs?roundId=round1');
+    assert.equal(detail.status, 200, detail.text);
+    assert.deepEqual(detail.body.tests, [{ id: 't1', status: 'failed' }]);
+    assert.deepEqual(calls[1], ['get', 'app1', { appId: 'app1', testId: 't1', roundId: 'round1', limit: 5, offset: 0 }]);
+});
+
+test('test run history rejects non-owner access and invalid query filters', async t => {
+    const historyDeps = {
+        run: {
+            getApp: async id => id === 'app1' ? { id, userId: 'owner' } : null,
+            canWrite: () => true,
+        },
+        store: () => ({}),
+        history: () => ({ list: async () => ({ runs: [] }), get: async () => null }),
+    };
+    const api = serveWith(fakeTests(), { testDeps: () => historyDeps });
+    t.after(api.close);
+    for (const url of ['/api/studio-apps/app1/tests/t1/runs', '/api/studio-apps/app1/tests/t1/runs?roundId=round1']) {
+        const res = await api.call('GET', url, { user: EDITOR });
+        assert.equal(res.status, 403, res.text);
+        assert.equal(res.body.code, 'owner_only');
+    }
+    const badRound = await api.call('GET', '/api/studio-apps/app1/tests/t1/runs?roundId=bad%20id');
+    assert.equal(badRound.status, 400);
+    assert.equal(badRound.body.code, 'invalid_test');
+    assert.match(badRound.body.error, /Invalid roundId/);
+    const badFilter = await api.call('GET', '/api/studio-apps/app1/tests/t1/runs?status=failed');
+    assert.equal(badFilter.status, 400);
+    assert.equal(badFilter.body.code, 'invalid_request');
+    assert.match(badFilter.body.error, /does not take "status"/);
 });
 
 test('a refusal with a key carries it and its values, so the Tests tab says it in the person\'s language', async (t) => {

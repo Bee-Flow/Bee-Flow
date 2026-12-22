@@ -11,15 +11,19 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Obj, TestKind } from './testTypes.mts';
 import type { TestRow } from '../../stores/studioApp/tests.mts';
 
-const expectationKey = (e: { path: string; op: string; value?: unknown }): string => JSON.stringify([e.path.trim(), e.op, e.value ?? null]);
-
 /**
  * Every expectation of the saved spec must still be there, unchanged. The paths of those that
  * are not, or null when the new spec keeps them all.
  */
 export function loosenedBy(kind: TestKind, saved: Obj, next: Obj): string[] | null {
-    const keep = new Set(kind.expectations(next).map(expectationKey));
-    const gone = kind.expectations(saved).filter((e) => !keep.has(expectationKey(e))).map((e) => e.path);
+    const keep = [...kind.expectations(next)];
+    const gone: string[] = [];
+    // JSONB can reorder object keys. Preserve multiplicity and array order, independent of object order.
+    for (const e of kind.expectations(saved)) {
+        const index = keep.findIndex(n => n.path.trim() === e.path.trim() && n.op === e.op && isDeepStrictEqual(n.value, e.value));
+        if (index < 0) gone.push(e.path);
+        else keep.splice(index, 1);
+    }
     return gone.length ? gone : null;
 }
 

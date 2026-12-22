@@ -62,7 +62,7 @@ describe('ModulesPanel', () => {
         reloadSpy.mockReset();
     });
 
-    it('leaves the page title to the dashboard frame and offers Installed and Marketplace as tabs', () => {
+    it('leaves the page title to the dashboard frame and offers Installed, Marketplace and App libraries as tabs', () => {
         asMock(authFetch).mockImplementation(() => new Promise(() => {}));
         renderPanel();
         // The AdminPage frame names the page from the rail label; the panel keeps only its intro.
@@ -70,6 +70,25 @@ describe('ModulesPanel', () => {
         expect(screen.getByText(/modules\.subtitle/)).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'modules.tab_installed' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('tab', { name: 'modules.tab_marketplace' })).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('opens the server-wide app library review without a selected organisation or a marketplace request', async () => {
+        const original = window.location.href;
+        try {
+            window.history.replaceState({}, '', '?tab=app-libraries');
+            asMock(authFetch).mockImplementation((url) => String(url).endsWith('/studio-code-admin/vendors')
+                ? jsonRes({ vendors: [{ name: 'decimal.js', major: 10, offered: false, off: null }] })
+                : jsonRes({ modules: [] }));
+            renderPanel();
+            expect(screen.getByRole('tab', { name: 'studio_packages.tab' })).toHaveAttribute('aria-selected', 'true');
+            expect(await screen.findByText('decimal.js 10')).toBeVisible();
+            expect(screen.getByRole('checkbox')).toBeDisabled();
+            expect(screen.queryByText(/modules\.subtitle/)).toBeNull();
+            expect(asMock(authFetch).mock.calls.some(([url]) => String(url).includes('marketplace'))).toBe(false);
+            expect(postCalls()).toHaveLength(0);
+        } finally {
+            window.history.replaceState({}, '', original);
+        }
     });
 
     it('shows a loading spinner while the module list loads', () => {

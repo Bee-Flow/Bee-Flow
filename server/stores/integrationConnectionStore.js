@@ -11,9 +11,8 @@
  * same scheme automation_credentials uses, so a borrowed connection decrypts under
  * the OWNER's org key regardless of who runs it.
  *
- * Phase 1 (this file): schema, CRUD, the central `resolveConnectionForRun`
- * resolver, the legacy dual-read shim, and a non-destructive backfill. Runtime
- * wiring and UI land in later phases.
+ * Includes schema, CRUD, the central `resolveConnectionForRun` resolver,
+ * the legacy dual-read shim and the backfill.
  */
 
 const { run, getOne, getAll, withTransaction } = require('../db');
@@ -227,7 +226,7 @@ async function getConnectionWithSecret(connectionId) {
     await initDB();
     const row = await getOne('SELECT * FROM integration_connections WHERE id = $1', [connectionId]);
     if (!row) return null;
-    const shaped = shapeConnection(row);
+    const shaped = /** @type {Connection} */ (shapeConnection(row));
     if (row.kind === 'oauth' && OAUTH_AUTOMATION_PROVIDERS.has(row.provider)) {
         try {
             const automationCredentialStore = require('./automationCredentialStore');
@@ -716,6 +715,7 @@ module.exports = {
     getConnection,
     getConnectionWithSecret,
     getDefaultConnection,
+    renewMcpAccount: require('./lib/renewMcpAccount').renewMcpAccount.bind(null, initDB),
     setDefault,
     updateConnectionSecret,
     renameConnection,

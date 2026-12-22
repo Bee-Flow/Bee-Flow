@@ -79,6 +79,14 @@ function countMeta(n: unknown, t: TranslateFn, key: string, fallback: string) {
     return isNum(n) && n > 0 ? { kind: 'text', text: t(key, fallback, { n }) } : null;
 }
 
+function frameworkMeta(section: RailSection, c: unknown, t: TranslateFn, failing?: number) {
+    if (isNum(failing) && failing > 0) return { kind: 'text', text: t('compliance.rail_meta_failing', '{n} to fix', { n: failing }) };
+    const id = section.id === 'iso' ? 'iso27001' : section.id;
+    const score = railScore(c, id);
+    const open = countFor(c, `frameworks.${id}.open`);
+    return score === undefined ? null : { kind: 'score', score, tone: toneOfScore(score, isNum(open) ? open : 0) };
+}
+
 /**
  * @param {object} section   a sections.js record
  * @param {object} counts    GET /counts body | null
@@ -90,11 +98,7 @@ function countMeta(n: unknown, t: TranslateFn, key: string, fallback: string) {
 export default function railMeta(section: RailSection | null | undefined, counts: unknown, t: TranslateFn, { now = Date.now(), failing = undefined }: { now?: number; failing?: number } = {}) {
     if (!section) return null;
     const c = counts || null;
-    if (section.regulation) {
-        if (isNum(failing) && failing > 0) return { kind: 'text', text: t('compliance.rail_meta_failing', '{n} to fix', { n: failing }) };
-        const score = railScore(c, section.id === 'iso' ? 'iso27001' : section.id);
-        return score === undefined ? null : { kind: 'score', score, tone: toneOfScore(score) };
-    }
+    if (section.regulation) return frameworkMeta(section, c, t, failing);
     switch (section.id) {
         case 'frameworks':
             return countMeta(countFor(c, 'frameworks_summary.recently_in_force'), t, 'compliance.rail_meta_new', '{n} new');
