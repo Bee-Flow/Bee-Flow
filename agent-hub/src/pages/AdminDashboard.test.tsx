@@ -36,12 +36,12 @@ beforeEach(() => {
     }));
 });
 
-function renderDashboard({ user = superAdmin, seg1, seg2, license = {}, capabilities = [], shieldOrg = null, degraded = false }: { shieldOrg?: string | null; degraded?: boolean; user?: object; seg1?: string; seg2?: string; license?: Partial<LicenseValue>; capabilities?: string[] } = {}) {
+function renderDashboard({ user = superAdmin, seg1, seg2, license = {}, capabilities = [], shieldOrg = null, manageOrg, degraded = false }: { shieldOrg?: string | null; manageOrg?: string | null; degraded?: boolean; user?: object; seg1?: string; seg2?: string; license?: Partial<LicenseValue>; capabilities?: string[] } = {}) {
     const onNavigate = vi.fn();
     const onBack = vi.fn();
     const afterSelect = vi.fn();
     const value = { tier: 'community', deploymentMode: 'self-hosted', serverOverride: false, hasTier: () => false, hasFeature: () => false, ...license } as LicenseValue;
-    const entitlements = { loading: false, degraded, privacyShieldOrgId: shieldOrg, error: null, can: (id: string) => capabilities.includes(id), inCeiling: (id: string) => capabilities.includes(id) } as EntitlementsValue;
+    const entitlements = { loading: false, degraded, privacyShieldOrgId: shieldOrg, privacyShieldManageOrgId: manageOrg, error: null, can: (id: string) => capabilities.includes(id), inCeiling: (id: string) => capabilities.includes(id) } as EntitlementsValue;
     render(withQueryClient(
         <EntitlementsContext.Provider value={entitlements}>
             <LicenseContext.Provider value={value}>
@@ -285,6 +285,23 @@ describe('AdminDashboard scope groups', () => {
         expect(tabs.getByRole('tab', { name: 'Privacy Shield' })).toHaveAttribute('aria-selected', 'true');
         await userEvent.click(tabs.getByRole('tab', { name: 'Compliance' }));
         expect(onNavigate).toHaveBeenCalledWith('admin/compliance');
+    });
+
+    it('keeps the editor next to Compliance when protection is off at the verified home organisation', async () => {
+        const { onNavigate } = renderDashboard({
+            user: home, seg1: 'compliance', license: enterprise, capabilities: COMPLIANCE, manageOrg: 'org-1',
+        });
+        await userEvent.click(within(header()).getByRole('tab', { name: 'Privacy Shield' }));
+        expect(onNavigate).toHaveBeenCalledWith('admin/security/guardrails');
+    });
+
+    it.each([
+        { manageOrg: 'org-2', shieldOrg: null, user: home },
+        { manageOrg: 'org-1', shieldOrg: null, user: orgAdmin },
+        { manageOrg: null, shieldOrg: 'org-1', user: home },
+    ])('refuses management outside the verified admin scope (%j)', ({ manageOrg, shieldOrg, user }) => {
+        renderDashboard({ user, seg1: 'people', license: enterprise, capabilities: COMPLIANCE, manageOrg, shieldOrg });
+        expect(pageNames().filter(title => /Privacy|Compliance/.test(title || ''))).toEqual(['Compliance']);
     });
 
     it('hides both destinations on a failed entitlement read, including the shield deep link', () => {

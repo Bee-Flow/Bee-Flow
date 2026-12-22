@@ -387,6 +387,9 @@ router.post(
             const history = req.body.history || [];
 
             // 1 ─ Transcribe
+            const { resolveShieldFor } = require('../../core/privacy/orgShield');
+            const resolveVoiceShield = () => resolveShieldFor({ orgId: req.session.user?.organizationId || null, userId: req.session.user.id });
+            await resolveVoiceShield();
             const sttStart = Date.now();
             const stt = await voxtralStt.transcribe(apiKey, req.file.buffer, {
                 mime: req.file.mimetype,
@@ -485,15 +488,6 @@ router.post(
             // model reads of a result has those categories stripped. Rules in
             // core/privacy/toolPiiGate.js; no shield leaves both lists unapplied.
             const toolPiiGate = require('../../core/privacy/toolPiiGate');
-            let shield = null;
-            if (voiceTools.length) {
-                try {
-                    const { resolveShieldFor } = require('../../core/privacy/orgShield');
-                    shield = await resolveShieldFor({ orgId: req.session.user?.organizationId || null, userId: req.session.user.id });
-                } catch (e) {
-                    log.warn('[Voice turn] Shield lookup failed; tool block lists not applied:', /** @type {Error} */ (e).message);
-                }
-            }
             const logShieldEvent = (fields) => {
                 require('../../stores/guardrailEventStore').logGuardrailEvent({
                     organization_id: req.session.user?.organizationId || null,
@@ -523,6 +517,7 @@ router.post(
                     streamOpts.toolChoice = 'auto';
                 }
 
+                await resolveVoiceShield();
                 await adapter.stream(apiKey, null, model, messages, streamOpts, (event, data) => {
                     if (event === 'text' && data?.text) {
                         if (!firstTokenAt) firstTokenAt = Date.now();
@@ -582,7 +577,7 @@ router.post(
                             return { tc, result: { error: notOffered }, ok: false };
                         }
                         const refusal = await toolPiiGate.refuseToolCall({
-                            toolName: tc.name, args: tc.input || {}, shield,
+                            toolName: tc.name, args: tc.input || {}, shield: await resolveVoiceShield(),
                             logEvent: logShieldEvent, tag: 'Voice ToolPiiGuard',
                         });
                         if (refusal) {
@@ -616,7 +611,7 @@ router.post(
                         role: 'tool',
                         tool_call_id: tc.id,
                         content: await toolPiiGate.stripToolResultForModel(compactToolResultForLLM(result), {
-                            toolName: tc.name, shield, logEvent: logShieldEvent, tag: 'Voice ToolResultDlp',
+                            toolName: tc.name, shield: await resolveVoiceShield(), logEvent: logShieldEvent, tag: 'Voice ToolResultDlp',
                         }),
                     });
                 }

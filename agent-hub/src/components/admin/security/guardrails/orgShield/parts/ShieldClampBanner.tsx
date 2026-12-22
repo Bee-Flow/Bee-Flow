@@ -1,7 +1,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { TABS } from '../orgShieldTabs';
+import { dirtyChips } from '../orgShieldStrip';
 import { SHIELD_ROW } from '../shieldLayout';
 
 /**
@@ -26,15 +26,9 @@ function ShieldClampBanner({
                     message={text}
                     action={tabs.length > 0 ? (
                         <span className="flex flex-wrap gap-1.5">
-                            {tabs.map(id => {
-                                const stage = TABS.find(x => x.id === id);
-                                if (!stage) return null;
-                                return (
-                                    <Button key={id} size="sm" icon={stage.Icon} onClick={() => onGoTo(id)}>
-                                        {t(stage.labelKey, stage.fallback)}
-                                    </Button>
-                                );
-                            })}
+                            {dirtyChips(tabs.map(id => ({ id, count: 0 })), t).map(({ id, Icon, label }) => (
+                                <Button key={id} size="sm" icon={Icon} onClick={() => onGoTo(id)}>{label}</Button>
+                            ))}
                         </span>
                     ) : undefined}
                 />

@@ -69,7 +69,11 @@ const router = createSuggestionsRouter({
     },
     scanCache: { deriveScopeKey: ({ userId }) => `user:${userId}`, getCachedScan: async () => null, upsertScan: async () => {} },
     makeScanReader: (ctx) => makeScanReader(ctx, {
-        executeTool: async (name, args) => { fx.reads.push({ name, args }); return fx.readResult; },
+        executeTool: async (name, args) => {
+            fx.reads.push({ name, args });
+            if (fx.afterRead !== undefined) fx.shield = fx.afterRead;
+            return fx.readResult;
+        },
         captureCall: async (fn) => { try { return { ok: true, value: await fn(), probe: null }; } catch (e) { return { ok: false, error: e }; } },
         logEgress: async (row) => { fx.egress.push(row); },
         logGuardrailEvent: async (row) => { fx.guardrailRows.push(row); },
@@ -89,8 +93,8 @@ const router = createSuggestionsRouter({
 
 const baseUrl = serveRouter(test, router, { prefix: '/builder', session: SIGNED_IN, restore });
 
-async function run({ shield = OWN_SERVER_EMAIL, toolCall, readResult = { ok: true } }) {
-    resetFixture(fx, { shield, toolCall, readResult, toolOut: null });
+async function run({ shield = OWN_SERVER_EMAIL, afterRead, toolCall, readResult = { ok: true } }) {
+    resetFixture(fx, { shield, afterRead, toolCall, readResult, toolOut: null });
     const res = await postJson(`${baseUrl()}/suggest`, { mode: 'ideas', integrationIds: [], force: true });
     assert.strictEqual(res.status, 200, res.body);
 }
@@ -112,7 +116,18 @@ test('an own-server category in what a read returns is stripped before the model
 
 test('the scan keeps the shield even where automations are kept out of it', async () => {
     await run({ toolCall: { name: 'kb_search', args: { query: 'invoices' } } });
-    assert.deepStrictEqual(fx.policyCalls, [{ honourAutomationOptOut: false }]);
+    // Initial scan, dispatch, egress record, then the result sent to the model.
+    assert.deepStrictEqual(fx.policyCalls, Array.from({ length: 4 }, () => ({ honourAutomationOptOut: false })));
+});
+
+test('a category blocked while a read is running is stripped from the result', async () => {
+    await run({
+        shield: null, afterRead: OWN_SERVER_EMAIL,
+        toolCall: { name: 'kb_search', args: { query: 'invoices' } },
+        readResult: { passage: `from ${SYNTH_EMAIL}` },
+    });
+    assert.strictEqual(fx.reads.length, 1);
+    assertStripped(fx.toolOut);
 });
 
 test('no org shield at all: the scan reads as before', async () => {

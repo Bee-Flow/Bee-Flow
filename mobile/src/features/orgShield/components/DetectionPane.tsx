@@ -13,24 +13,29 @@ import { Group, GroupedScroll, NoteRow, SettingRow, Text } from '@/shared/ui';
 import { AllowTermsSheet } from './AllowTermsSheet';
 import { CustomTermsSheet } from './CustomTermsSheet';
 import { DetectionSheet } from './DetectionSheet';
+import { PatternSettings } from './PatternSettings';
 import { SensitivityGroup } from './SensitivityGroup';
 import { ToolPolicySheet } from './ToolPolicySheet';
 import type { Lock } from '../hooks/useShieldLicence';
 import { withToolCategories } from '../model/fields';
 import { PII_CATALOG } from '../model/piiCatalog';
-import type { ShieldFields, ShieldSaveResult, ToolClass } from '../model/types';
+import type { ShieldDoc, ShieldFields, ShieldSaveResult, ToolClass } from '../model/types';
 
 type Open = ToolClass | 'detect' | 'terms' | 'allow' | null;
 
 export function DetectionPane({
+    doc,
     fields,
     set,
     webGuard,
+    customTypes,
     termErrors,
 }: {
+    doc: ShieldDoc;
     fields: ShieldFields;
     set: (changes: Partial<ShieldFields>) => void;
     webGuard: Lock;
+    customTypes: Lock;
     termErrors: ShieldSaveResult['termErrors'];
 }) {
     const t = useTranslation();
@@ -60,10 +65,18 @@ export function DetectionPane({
             </Group>
 
             <Group title={t('mobile.orgShield.exceptions_title', 'Your own words')}>
-                <SettingRow label={t('mobile.orgShield.custom_terms_title', 'Always hide these — your own words and patterns')} value={String(fields.customSensitiveTerms.length)} onPress={() => setOpen('terms')} testID="open-terms" />
+                <SettingRow label={t('mobile.orgShield.custom_terms_title', 'Always hide these — your own words and patterns')} value={customTypes.open ? String(fields.customSensitiveTerms.length) : customTypes.hint ?? ''} disabled={!customTypes.open} onPress={() => setOpen('terms')} testID="open-terms" />
+                {!customTypes.open ? (
+                    <NoteRow>
+                        <Text variant="caption" tone="secondary">
+                            {t('privacy_compliance.no_custom', 'Your plan does not include new custom patterns. Previously saved terms may still apply.')}
+                        </Text>
+                    </NoteRow>
+                ) : null}
                 <SettingRow label={t('admin.shield_allow_title', 'Never hide these')} value={String(fields.piiAllowTerms.length)} onPress={() => setOpen('allow')} testID="open-allow" />
             </Group>
 
+            {Object.hasOwn(doc.raw, 'revision') ? <PatternSettings doc={doc} fields={fields} set={set} /> : null}
             <ToolPolicySheet
                 cls={toolClass}
                 selected={toolClass ? policy[toolClass].blockCategories : []}

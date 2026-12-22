@@ -98,8 +98,10 @@ async function groundAiStepWithMemory(step, ctx, promptText, deps) {
         try {
             // Gated exactly like the chat paths: scrub when the org's Privacy
             // Shield is on or PII detection is enabled globally.
-            const orgShield = ctx.orgShield
-                || (ctx.orgId ? await deps.configStore().getConfig(`org_privacy_shield_${ctx.orgId}`) : null);
+            const { resolveOrgShield, resolveUserShield } = require('../privacy/orgShield');
+            const shield = ctx.orgId ? await resolveOrgShield(ctx.orgId) : null;
+            const orgShield = shield?.applyToAutomations !== false && shield
+                || await resolveUserShield(ctx.userId, { allowImplicitDefault: !ctx.orgId });
             const scrubEnabled = !!orgShield?.enabled || !!(await deps.aiAgent().getAIConfig())?.piiDetectionEnabled;
             if (scrubEnabled) {
                 const { scrubMemoryContext } = deps.scrubMemoryContext();
@@ -107,7 +109,10 @@ async function groundAiStepWithMemory(step, ctx, promptText, deps) {
                 const result = await scrubMemoryContext(block, orgShield);
                 if (result?.replacedCategories?.length > 0) block = result.scrubbed;
             }
-        } catch (err) { fallback('core/automationRunner/aiStepGrounding:groundAiStepWithMemory', err); /* fail-open: the unscrubbed block is still the owner's own data */ }
+        } catch (err) {
+            if (require('../privacy/shieldAvailability').isShieldUnavailable(err)) return '';
+            fallback('core/automationRunner/aiStepGrounding:groundAiStepWithMemory', err);
+        }
         return block ? `\n\n${block}` : '';
     } catch (e) {
         log.warn(`[AutomationRunner] ai_step memory grounding skipped: ${/** @type {Error} */ (e).message}`);
@@ -289,7 +294,6 @@ module.exports = {
  * What execAi hands over (lazy getters for the lazy requires).
  * @typedef {{ resolveMemoryPolicy: typeof import('../memory/memoryPolicy').resolveMemoryPolicy,
  *   memoryStore: () => typeof import('../../stores/memoryStore'),
- *   configStore: () => typeof import('../../stores/configStore'),
  *   aiAgent: () => typeof import('../aiAgent'),
  *   scrubMemoryContext: () => typeof import('../memory/scrubMemoryContext'),
  *   knowledgeSearch: () => typeof import('../agentRuntime/knowledgeSearch'),
@@ -297,6 +301,5 @@ module.exports = {
  *   skillInjection: () => typeof import('../tools/skillInjection'),
  *   kbVisibility?: () => Pick<typeof import('../kb/kbVisibility'), 'filterKbIdsForUser'> }} GroundingDeps
  * @typedef {import('./aiStepAgent').AgentAiStep & { id?: string, useMemory?: unknown, prompt?: string }} GroundingStep
- * @typedef {{ userId?: string, orgId?: string|null, userGroupIds?: string[], automationId?: string|null, runId?: string|null,
- *   orgShield?: { enabled?: boolean } | null }} GroundingCtx
+ * @typedef {{ userId?: string, orgId?: string|null, userGroupIds?: string[], automationId?: string|null, runId?: string|null }} GroundingCtx
  */

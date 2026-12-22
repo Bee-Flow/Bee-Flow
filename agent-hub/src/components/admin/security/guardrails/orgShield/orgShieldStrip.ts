@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { ShieldCheck, type LucideIcon } from 'lucide-react';
 
 import { ACTIVITY_TAB, PIPELINE_TAB_IDS, TABS } from './orgShieldTabs';
 import { ownDataSummary } from './ownData/ownDataCopy';
@@ -165,6 +165,7 @@ export interface DirtyChip { id: string; label: string; Icon: LucideIcon; count:
 /** The save bar's chips: one per step holding unsaved edits, named as on the strip. */
 export function dirtyChips(stages: readonly { id: string; count: number }[], t: TranslateFn): DirtyChip[] {
     return stages.flatMap((stage) => {
+        if (stage.id === 'settings') return [{ ...stage, label: t('shield_management.settings', 'Privacy Shield settings'), Icon: ShieldCheck }];
         const tab = TABS.find(x => x.id === stage.id);
         return tab ? [{ id: stage.id, label: t(tab.labelKey, tab.fallback), Icon: tab.Icon, count: stage.count }] : [];
     });

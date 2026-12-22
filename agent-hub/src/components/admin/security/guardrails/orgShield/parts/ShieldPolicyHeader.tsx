@@ -1,0 +1,78 @@
+import { ArrowLeft } from 'lucide-react';
+import type { Ref } from 'react';
+import { ManagePolicyButton, PolicyStatus } from '@/components/admin/privacyCompliance/PolicyControls';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import type useOrgShield from '../useOrgShield';
+import type { ShieldEnvironment } from '../useShieldEnvironment';
+
+type Shield = ReturnType<typeof useOrgShield>;
+
+export default function ShieldPolicyHeader({ shield, readonly, tab, manageButton, onGoTo }: {
+    shield: Shield;
+    readonly: boolean;
+    tab: string;
+    manageButton: Ref<HTMLButtonElement>;
+    onGoTo: (id: string) => void;
+}) {
+    const { t } = useTranslation();
+    const fmt = useLocaleFormat();
+    const { saved, guardStatus, guardCheckedAt, conflict, reload, reloading } = shield;
+    const enabled = saved?.enabled === true;
+    const management = tab !== 'overview' && tab !== 'activity';
+    const detector = detectorDetail(guardStatus, guardCheckedAt ? fmt.relative(guardCheckedAt) : null, t);
+    const back = <ShieldBackButton tab={tab} management={management} onGoTo={onGoTo} t={t} />;
+    return (
+        <div className="shrink-0 px-3 md:px-8">
+            <PolicyStatus
+                compact={tab !== 'overview'}
+                enabled={enabled}
+                tone={enabled && (!guardStatus?.configured || !guardStatus.reachable) ? 'warning' : undefined}
+                label={enabled ? t('shield_management.on', 'Protection on') : t('shield_management.off', 'Protection off')}
+                detail={detector}
+            >
+                {management ? back : !readonly && <ManagePolicyButton buttonRef={manageButton} onClick={() => onGoTo('settings')} />}
+            </PolicyStatus>
+            {tab === 'activity' && back}
+            {conflict && (
+                <Banner
+                    tone="warning"
+                    message={t('privacy_compliance.policy_conflict', 'Another administrator changed these settings. Reload their version and review your changes again.')}
+                    action={
+                        <Button variant="secondary" size="sm" busy={reloading} onClick={() => void reload()}>
+                            {t('privacy_compliance.policy_reload', 'Reload settings')}
+                        </Button>
+                    }
+                />
+            )}
+        </div>
+    );
+}
+
+function ShieldBackButton({ tab, management, onGoTo, t }: {
+    tab: string;
+    management: boolean;
+    onGoTo: (id: string) => void;
+    t: TranslateFn;
+}) {
+    if (tab === 'overview') return null;
+    const back = management && tab !== 'settings' ? 'settings' : 'overview';
+    return (
+        <Button variant="ghost" size="sm" icon={ArrowLeft} className="max-sm:min-h-11!" onClick={() => onGoTo(back)}>
+            {back === 'overview'
+                ? t('privacy_compliance.overview', 'Overview')
+                : t('shield_management.settings', 'Privacy Shield settings')}
+        </Button>
+    );
+}
+
+function detectorDetail(guard: ShieldEnvironment['guardStatus'], checked: string | null, t: TranslateFn) {
+    if (!guard) return t('shield_management.detector_unknown', 'Detector status unknown');
+    if (!guard.configured) return t('shield_management.detector_unconfigured', 'Detector is not configured');
+    if (!guard.reachable) return t('shield_management.detector_down', 'Detector unavailable');
+    return checked
+        ? t('shield_management.detector_checked', 'Detector available · checked {when}', { when: checked })
+        : t('shield_management.detector_available', 'Detector available');
+}

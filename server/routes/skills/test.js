@@ -45,6 +45,7 @@
 
 'use strict';
 
+const { skillTestTools } = require('../../usecases/skills/skillTestTools');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { usageLogFields } = require('../../core/providers/usageNormalizer');
 const { refIdsOf } = require('../../core/skills/skillStructure');
@@ -58,7 +59,7 @@ const {
     MAX_QUESTION_CHARS,
     MAX_TOOL_ROUNDS,
 } = require('../../core/skills/skillTest');
-const { buildSandboxTools, executeSandboxTool } = require('../../core/skills/skillSandbox');
+const { buildSandboxTools } = require('../../core/skills/skillSandbox');
 const { trackTurn } = require('../../core/kb/queryLog/hook.mts');
 const log = require('../../telemetry/log');
 const { openSse } = require('../../core/http/sseHelpers');
@@ -334,35 +335,10 @@ async function run(req, res) {
             { role: 'user', content: question },
         ];
 
-        // The Privacy Shield tool block lists ("Outside tools" / "Own server")
-        // hold in a test turn as in the real turn it rehearses: a
-        // refused call never runs, and what the model reads of a passage has
-        // the forbidden categories stripped. A failed lookup leaves the lists
-        // unapplied, as a missing shield does in every other tool loop.
-        const toolPiiGate = require('../../core/privacy/toolPiiGate');
-        const shieldGate = toolPiiGate.toolLoopGate({
-            shield: await toolPiiGate.resolveToolShield(
-                () => require('../../core/privacy/orgShield').resolveShieldFor({ orgId: orgId || null, userId }), 'Skills/test'),
-            tag: 'Skills/test',
-            audit: (fields) => require('../../stores/guardrailEventStore').logGuardrailEvent({
-                organization_id: orgId || null, user_id: userId, agent_id: agent?.id || null,
-                ...fields, source: 'skill_test', model: modelId, is_dry_run: true,
-            }),
-        });
-        /**
-         * @param {string} name
-         */
         const queryLogCarrier = {};
-        const runSandboxTool = async (name, args) => {
-            const refusal = await shieldGate.refuse(name, args);
-            if (refusal) return JSON.stringify({ error: refusal.modelError });
-            // `kbDeclared` so the tool can tell "no knowledge base linked"
-            // from "linked, but not yours" instead of stating the first.
-            const out = await executeSandboxTool(name, args, {
-                userId, orgId, skillId: skill.id, kbIds: kb.ids, kbDeclared: kb.declared, session: req.session, queryLogCarrier,
-            });
-            return shieldGate.forModel(out, name);
-        };
+        const runSandboxTool = skillTestTools({
+            userId, orgId, skillId: skill.id, kbIds: kb.ids, kbDeclared: kb.declared, session: req.session, queryLogCarrier,
+        }, { modelId, agentId: agent?.id || null });
 
         const turnStart = Date.now();
         const turn = await trackTurn(queryLogCarrier, { model: modelId, answerOf: (t) => (typeof t?.content === 'string' ? t.content : '') }, () => llmClient.runToolLoop(

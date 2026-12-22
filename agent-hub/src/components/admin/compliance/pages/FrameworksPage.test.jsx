@@ -80,6 +80,39 @@ function pageProps(over = {}) {
 }
 
 describe('FrameworksPage — all tab', () => {
+    it('reuses the review editor for only NIS2 and restores focus on its More frameworks card', async () => {
+        const list = frameworks().map(f => f.id === 'nis2' ? { ...f, locked: null } : f);
+        const props = pageProps({ frameworks: list, fw: { custom: [
+            { id: 'custom:1', name: 'Supplier standards', status: 'draft' },
+            { id: 'custom:2', name: 'Internal audit', status: 'active' },
+        ] } });
+        const controls = {
+            organizationId: 'org-a', canManage: true, revision: 'rev-a', enabled: true, scopeChangedAt: null,
+            frameworks: [
+                { id: 'nis2', regulation: 'NIS2', locked: null, active: false, enabled: false },
+                { id: 'cra', regulation: 'CRA', locked: null, active: false, enabled: false },
+            ],
+        };
+        const save = vi.fn(async () => controls);
+        props.data.policy = { controls, save, reload: vi.fn(), failed: false };
+        const user = userEvent.setup();
+        render(<FrameworksPage {...props} />);
+        expect(screen.getByTestId('fw-own-states')).toHaveTextContent('Supplier standardsDraftInternal auditActive');
+        const button = within(screen.getByTestId('fw-card-nis2')).getByRole('button', { name: 'Manage checks' });
+        await user.click(button);
+        const editor = screen.getByRole('dialog', { name: /NIS2/ });
+        const switches = within(editor).getAllByRole('switch');
+        expect(switches).toHaveLength(1);
+        await user.click(switches[0]);
+        await user.click(within(editor).getByRole('button', { name: 'Review changes' }));
+        const review = screen.getByRole('dialog', { name: 'Review changes' });
+        expect(review).toHaveTextContent('NIS2');
+        await user.click(within(review).getByRole('button', { name: 'Apply changes' }));
+        await waitFor(() => expect(button).toHaveFocus());
+        expect(save).toHaveBeenCalledWith({ enabled: true, revision: 'rev-a', frameworks: { nis2: true } });
+        expect(props.data.frameworks.enable).not.toHaveBeenCalled();
+        expect(props.navigate).not.toHaveBeenCalled();
+    });
     it('groups the non-core frameworks into Enabled and Available, the own-framework door last, and no core cards', () => {
         render(<FrameworksPage {...pageProps()} />);
         const enabled = screen.getByTestId('fw-group-enabled');

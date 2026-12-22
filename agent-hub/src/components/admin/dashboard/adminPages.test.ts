@@ -12,7 +12,7 @@ import { ADMIN_TABS, type AdminTab } from './adminTabs';
 /** The English dictionary, as the screen says it. */
 const t = ((key: string, fallback?: string) => (EN_DEFAULTS as Record<string, string>)[key] ?? fallback ?? key) as TranslateFn;
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true, homeShieldEnabled: true,
+    isPlatformAdmin, isHomeOrgAdmin: true, canManageHomeShield: true,
     hasFeature: () => true, hasTier: () => true, canManageUsers: true, ...over,
 });
 

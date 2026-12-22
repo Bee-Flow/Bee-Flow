@@ -32,6 +32,7 @@ export interface CheckRecord extends ProjectFindingCheck {
     severity: string;
     details?: string | null;
     auto_fix_count?: number | null;
+    finding_state?: { active?: boolean } | null;
     evidence?: (NonNullable<ProjectFindingCheck['evidence']> & { [key: string]: unknown }) | null;
 }
 

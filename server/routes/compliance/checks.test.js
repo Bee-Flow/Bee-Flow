@@ -102,6 +102,7 @@ const calls = { latest: [], history: [], runAll: [], runOne: [], autoFix: [], us
 const reset = () => { for (const k of Object.keys(calls)) calls[k].length = 0; };
 
 const ACTIVE_REGS = new Set(['GDPR', 'AIA', 'ISO27001', 'CUSTOM']);
+const LICENSED_REGS = new Set(ACTIVE_REGS);
 
 class HttpishError extends Error {
     constructor(status, body) { super(body.error); this.status = status; this.body = body; }
@@ -112,7 +113,7 @@ let autoFixImpl = async () => ({ fixed: true });
 
 const runner = {
     runAll: async (orgId, opts) => {
-        calls.runAll.push({ orgId, opts });
+        calls.runAll.push({ orgId, opts: { runType: opts.runType } });
         return [
             { check_id: 'GDPR-Art33-breach-notification', regulation: 'GDPR', status: 'pass' },
             { check_id: 'GDPR-Art32-dlp-enabled', regulation: 'GDPR', status: 'fail' },
@@ -147,6 +148,7 @@ const userStore = {
 
 const frameworkPolicy = {
     activeRegulations: async () => new Set(ACTIVE_REGS),
+    licensedRegulations: async () => new Set(LICENSED_REGS),
     resolve: async () => [],
 };
 
@@ -189,6 +191,7 @@ const restore = installResolveStub({
     '../../stores/ismsDocStore': { listDocs: async () => [] },
     '../../stores/customFrameworkStore': customFrameworkStore,
     '../../compliance/runner': runner,
+    './controlsAccess': { controlScope: async req => ({ orgId: 'orgA', canManage: req.session.user.id === 'u1' }) },
     '../../compliance/frameworkPolicy': frameworkPolicy,
     '../../auth/permissions': permissions,
 });
@@ -211,7 +214,7 @@ test.before(async () => {
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
-test.after(async () => { if (server) await new Promise(r => server.close(r)); });
+test.after(async () => { if (server) await new Promise(r => server.close(r)); await require('../../db').disconnectRedis(); });
 test.beforeEach(() => {
     reset();
     denyPermission = false;
@@ -228,16 +231,17 @@ const getJson = async (p, init) => {
 
 // ── GET /checks ────────────────────────────────────────────────────────────
 
-test('score history hides disabled frameworks, their samples and incomparable totals', async () => {
+test('score history hides unlicensed frameworks, their samples and incomparable totals', async () => {
     ACTIVE_REGS.delete('ISO27001');
+    LICENSED_REGS.delete('ISO27001');
     try {
         const { status, body } = await getJson('/score-history');
         assert.equal(status, 200);
         assert.deepEqual(body, [{
             captured_at: RUN_AT, scores: { gdpr: 84 }, overall_score: null, gdpr_score: 84,
-            iso_score: null, pass: null, fail: null, warn: null, na: null, coverage: null,
+            iso_score: null, pass: null, fail: null, warn: null, na: null, coverage: null, historical: true, measured_regulations: null,
         }]);
-    } finally { ACTIVE_REGS.add('ISO27001'); }
+    } finally { ACTIVE_REGS.add('ISO27001'); LICENSED_REGS.add('ISO27001'); }
 });
 
 test('GET /checks: one row per active check, per-source checks fan out, a check with no result is pending', async () => {
@@ -356,7 +360,8 @@ test('POST /checks/run scores against REGULATION CODES — an id set would empty
     // Only the ACTIVE built-in frameworks get a key. Two failure modes this
     // catches: handing scoresByFramework framework ids (→ `{}`), and falling
     // into the catch-all fallback (→ a key for all ten built-ins).
-    assert.deepEqual(Object.keys(body.scores).sort(), ['aia', 'gdpr', 'iso27001']);
+    assert.deepEqual(Object.keys(body.scores).sort(), ['aia', 'custom', 'gdpr', 'iso27001']);
+    assert.equal(body.scores.custom, null, 'unmeasured custom checks have no score');
     assert.equal(body.scores.gdpr, 40, 'Art. 33 pass (high, w2) + Art. 32 fail (critical, w3) → 2/5');
     assert.equal(body.scores.iso27001, 100, 'A.5.1 pass + the Art. 33 pass tagged A.5.24');
     assert.equal(body.scores.aia, 50, 'one medium warn');
@@ -422,6 +427,51 @@ test('POST /checks/:id/auto-fix runs the fix with the actor, re-runs the check, 
     assert.equal(bad.status, 400);
     assert.equal(bad.body.error, 'no auto-fix for this check');
     assert.equal(bad.body.code, 'bad_request');
+});
+
+test('mentions-only repair requires an own-org administrator and a specific chat', async () => {
+    const path = '/checks/GDPR-Art35-project-ai-participation/auto-fix';
+    assert.equal((await getJson(path, { method: 'POST' })).status, 400);
+    assert.equal((await getJson(path, { method: 'POST', body: JSON.stringify({ subjectId: 'agent:a' }) })).status, 400);
+    assert.equal(calls.autoFix.length, 0);
+    const body = JSON.stringify({ subjectId: 'project_chat:a' });
+    assert.equal((await getJson(path, { method: 'POST', body, headers: hdrs({ 'x-test-user': 'reader' }) })).status, 403);
+    assert.equal((await getJson(path, { method: 'POST', body })).status, 200);
+    assert.deepEqual(calls.autoFix[0].opts, { subjectId: 'project_chat:a', actorId: 'u1' });
+});
+
+test('security.txt repair requires both the host organisation and a CRA licence even for a shared ISO assessment', async t => {
+    const before = process.env.SECURITY_TXT_POLICY_ORG_ID;
+    process.env.SECURITY_TXT_POLICY_ORG_ID = 'host-org';
+    t.after(() => {
+        if (before === undefined) delete process.env.SECURITY_TXT_POLICY_ORG_ID;
+        else process.env.SECURITY_TXT_POLICY_ORG_ID = before;
+    });
+    const id = 'CRA-AnnexI-II5-disclosure-policy';
+    const path = `/checks/${id}/auto-fix`;
+    const active = new Set(['ISO27001']);
+    t.mock.method(frameworkPolicy, 'activeRegulations', async () => active);
+    t.mock.method(frameworkPolicy, 'licensedRegulations', async () => active);
+    t.mock.method(registry, 'getAll', () => [{
+        id, regulation: 'CRA', severity: 'high', scope: 'global', autoFixId: 'publish',
+        frameworks: [{ regulation: 'ISO27001', ref: 'A.5.24' }],
+    }]);
+    const disclosure = async () => (await getJson('/checks')).body.find(row => row.check_id === id);
+    const refused = await getJson(path, { method: 'POST' });
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.error, 'security_txt_host_required');
+    assert.deepEqual(calls.autoFix, []);
+    process.env.SECURITY_TXT_POLICY_ORG_ID = 'orgA';
+    assert.equal((await disclosure()).autoFixId, null);
+    const unlicensed = await getJson(path, { method: 'POST' });
+    assert.equal(unlicensed.status, 403);
+    assert.equal(unlicensed.body.error, 'feature_locked');
+    assert.equal(unlicensed.body.regulation, 'CRA');
+    assert.deepEqual(calls.autoFix, []);
+    active.add('CRA');
+    assert.equal((await disclosure()).autoFixId, 'publish');
+    assert.equal((await getJson(path, { method: 'POST' })).status, 200);
+    assert.equal(calls.autoFix.length, 1);
 });
 
 test('POST /checks/:id/auto-fix: a failed re-run never turns a successful fix into an error', async () => {
@@ -514,6 +564,14 @@ test('the overview omits historical rows and totals from disabled regulations', 
     assert.equal(body.frameworks.nis2, undefined);
 });
 
+test('the overview also redacts settings of an unlicensed framework', async t => {
+    t.mock.method(frameworkPolicy, 'licensedRegulations', async () => new Set(['GDPR']));
+    t.mock.method(complianceStore, 'getSettings', async () => ({ dpo_name: 'Dana', ai_content_marking_footer: 'Private footer' }));
+    const { status, body } = await getJson('/overview');
+    assert.equal(status, 200);
+    assert.deepEqual(body.settings, { dpo_name: 'Dana' });
+});
+
 test('policy unavailable → no dashboard or report, even when result rows exist', async () => {
     const original = frameworkPolicy.activeRegulations;
     frameworkPolicy.activeRegulations = async () => { throw new Error('test outage'); };
@@ -526,4 +584,17 @@ test('policy unavailable → no dashboard or report, even when result rows exist
         assert.equal(calls.latest.length, 0);
         assert.equal(calls.runAll.length, 0);
     } finally { frameworkPolicy.activeRegulations = original; }
+});
+
+test('paused controls allow licensed history while check lists and manual runs pause', async () => {
+    const original = new Set(ACTIVE_REGS);
+    ACTIVE_REGS.clear();
+    try {
+        const id = 'GDPR-Art32-dlp-enabled';
+        assert.deepEqual((await getJson('/checks')).body, []);
+        assert.equal((await getJson(`/checks/${id}/history`)).body.length, 1);
+        assert.equal((await getJson('/score-history')).body[0].historical, true);
+    } finally {
+        for (const reg of original) ACTIVE_REGS.add(reg);
+    }
 });

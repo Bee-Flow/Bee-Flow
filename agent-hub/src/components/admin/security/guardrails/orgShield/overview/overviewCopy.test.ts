@@ -99,12 +99,12 @@ describe('review copy', () => {
         const unknown = reviewCopy(row('toolcalls', { external: 0, total: 21, toolPii: null, leakedCount: null }, 'warn'), t);
         expect(unknown?.body).toBe('No kind is held back from outside tools (0 of 21).');
         const noLeak = reviewCopy(row('toolcalls', { external: 0, total: 21, toolPii: 12, leakedCount: null }, 'warn'), t);
-        expect(noLeak?.body).toBe('No kind is held back from outside tools (0 of 21). In the last 30 days, 12 tool calls left with personal data.');
+        expect(noLeak?.body).toBe('No kind is held back from outside tools (0 of 21). In the last 30 days, personal data was detected in 12 tool calls.');
     });
 
     it('does not say "1 tool calls"', () => {
         const one = reviewCopy(row('toolcalls', { external: 0, total: 21, toolPii: 1, leakedCount: 1 }, 'warn'), t);
-        expect(one?.body).toContain('1 tool call left with personal data, to a server outside Europe.');
+        expect(one?.body).toContain('personal data was detected in 1 tool call associated with a location outside Europe.');
     });
 
     it('names the missing and the silent detection service apart', () => {

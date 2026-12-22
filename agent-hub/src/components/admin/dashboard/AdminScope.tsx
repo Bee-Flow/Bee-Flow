@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { Building2, Layers, Lock, Server } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { cx, TEXT_XS } from '@/ui/cx';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Select } from '@/ui/fields';
 import type { AdminOrgChoice } from './useAdminOrg';
 import type { ScopeBarView } from './scopeBarView';
@@ -30,14 +30,18 @@ interface ChipProps {
     label: string;
     /** The sentence behind the chip: its tooltip, and read after the label. */
     hint?: string;
+    fullName?: boolean;
 }
 
-function Chip({ kind, reach, label, hint }: ChipProps) {
+function Chip({ kind, reach, label, hint, fullName }: ChipProps) {
     const Icon = ICON[reach];
+    const style = fullName
+        ? cx('inline-flex max-w-full items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)
+        : cx(CHIP, reach === 'server' ? SERVER : QUIET);
     return (
-        <span className={cx(CHIP, reach === 'server' ? SERVER : QUIET)} title={hint} data-testid="admin-scope" data-kind={kind} data-reach={reach}>
+        <span className={style} title={hint} data-testid="admin-scope" data-kind={kind} data-reach={reach}>
             <Icon className={cx('size-3.5 shrink-0', reach === 'server' && 'text-[var(--ui-warning)]')} aria-hidden="true" data-icon={reach} />
-            <span className="truncate">{label}</span>
+            <span className={fullName ? 'min-w-0 [overflow-wrap:anywhere]' : 'truncate'}>{label}</span>
             {hint && <span className="sr-only">{`. ${hint}`}</span>}
         </span>
     );
@@ -73,7 +77,7 @@ function OrgPicker({ choice }: { choice: AdminOrgChoice }) {
     );
 }
 
-export default function AdminScope({ view, choice }: { view: ScopeBarView; choice: AdminOrgChoice }): ReactNode {
+export default function AdminScope({ view, choice, fullName }: { view: ScopeBarView; choice: AdminOrgChoice; fullName?: boolean }): ReactNode {
     const { t } = useTranslation();
     switch (view.kind) {
         case 'server':
@@ -86,7 +90,7 @@ export default function AdminScope({ view, choice }: { view: ScopeBarView; choic
             return <Chip kind="all-orgs" reach="all-orgs" label={t('admin.scope_all_orgs', 'All organisations')} hint={t('admin.scope_all_orgs_showing', 'Showing every organisation on this server')} />;
         default:
             return (
-                <Chip kind="org" reach="one-org" label={orgLabel(t, view.name)}
+                <Chip kind="org" reach="one-org" label={orgLabel(t, view.name)} fullName={fullName}
                     hint={view.note === 'compliance' ? t('admin.scope_compliance_home', 'Compliance shows your own organisation') : undefined} />
             );
     }

@@ -92,8 +92,23 @@ function _sameTerms(a, b) {
  */
 function applyToGetResponse(config, { orgId, stored, featureEnabled }) {
     const state = deriveCustomState(stored, orgId);
-    config.customDataTypes = JSON.parse(JSON.stringify(state.types));
+    const types = featureEnabled ? state.types : state.types.filter(type => type.legacy);
+    config.customDataTypes = structuredClone(types);
     if (state.lazilyMigrated) config.piiDetectionCategories = withMigratedIds(config.piiDetectionCategories, state);
+    if (!featureEnabled) {
+        const visible = new Set(types.map(type => type.id));
+        const filter = (/** @type {string[]} */ list) => list?.filter(id => !isCustomTypeId(id) || visible.has(id));
+        config.piiDetectionCategories = filter(config.piiDetectionCategories);
+        config.webSearchGuardPiiCategories = filter(config.webSearchGuardPiiCategories);
+        for (const policy of Object.values(config.toolPiiPolicy || {})) {
+            const entry = /** @type {{blockCategories?: string[], appExemptions?: Record<string, string[]>}} */ (policy);
+            if (entry.blockCategories) entry.blockCategories = filter(entry.blockCategories);
+            if (entry.appExemptions) {
+                entry.appExemptions = Object.fromEntries(Object.entries(entry.appExemptions).map(([app, ids]) => [app, filter(ids)]));
+            }
+        }
+        config.customSensitiveTerms = buildLegacyMirror(types.filter(type => type.status !== 'invalid'));
+    }
     return !featureEnabled && state.types.some(t => !t.legacy) ? ['customDataTypes'] : [];
 }
 
@@ -113,8 +128,7 @@ function _customPart(list, ids) {
 
 /**
  * May a Community org make this change? Only removing migrated types: every
- * incoming type must be a stored one, unchanged, and every missing one a
- * migrated type.
+ * incoming type must match an existing type. Omitted paid types are kept.
  * @param {import('./spec').CustomDataType[]} storedTypes
  * @param {import('./spec').CustomDataType[]} incoming
  */
@@ -124,8 +138,7 @@ function _communityAccepts(storedTypes, incoming) {
         const s = byId.get(t.id);
         if (!s || canonicalContent(s) !== canonicalContent(t)) return false;
     }
-    const kept = new Set(incoming.map(t => t.id));
-    return storedTypes.every(t => kept.has(t.id) || t.legacy === true);
+    return true;
 }
 
 /**
@@ -213,9 +226,9 @@ async function planPut({ orgId, body, storedRow, featureEnabled, userId, now = n
     if (incoming !== null) {
         if (featureEnabled) {
             finalTypes = incoming;
-        } else if (_communityAccepts(storedTypes, incoming)) {
+        } else if (!typeErrors.length && _communityAccepts(storedTypes, incoming)) {
             const kept = new Set(incoming.map(t => t.id));
-            finalTypes = storedTypes.filter(t => kept.has(t.id));
+            finalTypes = storedTypes.filter(t => !t.legacy || kept.has(t.id));
             typeErrors = [];
         } else {
             finalTypes = storedTypes;
@@ -249,14 +262,16 @@ async function planPut({ orgId, body, storedRow, featureEnabled, userId, now = n
         for (const id of unknown) {
             typeErrors.push({ id, field: 'piiDetectionCategories', code: 'unknown_type', message: 'A switch refers to a data type this organisation does not have; it was left off.' });
         }
-    } else if (typesSent && !featureEnabled) {
-        // Community: the switches of stored types are not the admin's to flip.
-        const bodyIds = new Set([body.piiDetectionCategories, body.toolPiiPolicy?.external?.blockCategories, body.toolPiiPolicy?.internal?.blockCategories]
-            .flatMap(l => (Array.isArray(l) ? l.filter(isCustomTypeId) : [])));
-        const storedSwitchIds = new Set([piiSource, extSource, intSource].flatMap(l => _customPart(l, finalIds)));
-        const differs = [...bodyIds].some(id => finalIds.has(id) && !storedSwitchIds.has(id))
-            || [...storedSwitchIds].some(id => !bodyIds.has(id));
-        if (differs && !clamped.includes('customDataTypes')) clamped.push('customDataTypes');
+    } else if (typesSent && !featureEnabled && !clamped.includes('customDataTypes')) {
+        const visible = new Set(finalTypes.filter(type => type.legacy).map(type => type.id));
+        const switches = [
+            [body.piiDetectionCategories, piiSource],
+            [body.toolPiiPolicy?.external?.blockCategories, extSource],
+            [body.toolPiiPolicy?.internal?.blockCategories, intSource],
+            [body.webSearchGuardPiiCategories, webSource],
+        ];
+        if (switches.some(([sent, saved]) => Array.isArray(sent)
+            && !sameVisibleSwitches(sent, saved, visible))) clamped.push('customDataTypes');
     }
 
     const enforced = finalTypes.filter(t => t.status !== 'invalid' && (featureEnabled || t.legacy));
@@ -278,4 +293,16 @@ async function planPut({ orgId, body, storedRow, featureEnabled, userId, now = n
     };
 }
 
-module.exports = { planPut, applyToGetResponse, sanitizeLegacyTerms };
+/** @param {string[]} sent @param {string[]} saved @param {Set<string>} visible */
+function sameVisibleSwitches(sent, saved, visible) {
+    const proposed = new Set(_customPart(sent, visible));
+    const current = _customPart(saved, visible);
+    return proposed.size === current.length && current.every(id => proposed.has(id));
+}
+
+/** @param {import('../shieldPolicyTypes.mts').ShieldPolicy} row @param {string} orgId */
+function typesForPolicy(row, orgId) {
+    return deriveCustomState(row, orgId).types;
+}
+
+module.exports = { planPut, applyToGetResponse, sanitizeLegacyTerms, typesForPolicy };

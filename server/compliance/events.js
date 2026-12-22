@@ -103,8 +103,14 @@ async function dispatch(eventName, payload) {
         if (!user) return;
         orgId = user.organizationId || 'default';
     }
-    if (!orgId || !await require('./frameworkPolicy').isHubActive(orgId)) return;
-    _bus.emit(eventName, { ...payload, orgId });
+    if (!orgId) return;
+    const policy = require('./frameworkPolicy');
+    const checksActive = await policy.isHubActive(orgId);
+    if (!checksActive) {
+        const independent = eventName === EVENTS.DSR_SUBMITTED || eventName === EVENTS.BREACH_SIGNAL;
+        if (!independent || !(await policy.licensedRegulations(orgId)).has('GDPR')) return;
+    }
+    _bus.emit(eventName, { ...payload, orgId, checksActive });
 }
 
 function emit(eventName, payload = {}) {
@@ -182,24 +188,23 @@ _bus.on(EVENTS.AGENT_PUBLISHED, async ({ orgId, agentId }) => {
     if (agentId) await _review(orgId, [String(agentId)]);
 });
 
-_bus.on(EVENTS.DSR_SUBMITTED, async ({ orgId, requestType }) => {
-    if (!orgId) return;
-    const checkId = requestType === 'deletion'
-        ? 'GDPR-Art17-dsr-deletion'
-        : 'GDPR-Art15-dsr-access';
-    try { await _lazyRunner().runOne(orgId, checkId, { runType: 'event' }); }
-    catch (e) { log.warn('[ComplianceEvents] DSR rerun failed:', e.message); }
+async function notifyDsrSubmitted(orgId, requestType) {
     await _notifyAdmins(
         orgId,
         'urgent',
         'New data-subject request',
         `A ${requestType || 'data-subject'} request was submitted. GDPR Art. 12(3) requires a response within one month of receipt. Open Compliance → Requests (DSR) to respond.`,
         complianceSectionPath('dsr'),
-        // One bell line per request type per hour: the inbox lists every
-        // request, and a flood through the public form must not become a
-        // flood in every admin's bell.
         { key: `dsr_submitted:${requestType || 'data-subject'}`, window: 'hour' },
     );
+}
+
+_bus.on(EVENTS.DSR_SUBMITTED, async ({ orgId, requestType, checksActive = true }) => {
+    if (!orgId) return;
+    const checkId = requestType === 'deletion' ? 'GDPR-Art17-dsr-deletion' : 'GDPR-Art15-dsr-access';
+    if (checksActive) await _rerun(orgId, checkId);
+    _invalidateCounts(orgId);
+    await notifyDsrSubmitted(orgId, requestType);
 });
 
 _bus.on(EVENTS.CONTROL_DRIFT, async ({ orgId, connectorId, checkIds }) => {
@@ -218,7 +223,7 @@ _bus.on(EVENTS.CONTROL_DRIFT, async ({ orgId, connectorId, checkIds }) => {
     );
 });
 
-_bus.on(EVENTS.BREACH_SIGNAL, async ({ orgId, userId, summary, source }) => {
+_bus.on(EVENTS.BREACH_SIGNAL, async ({ orgId, userId, summary, source, checksActive = true }) => {
     try {
         const org = orgId;
         const incidentStore = require('../stores/incidentStore');
@@ -234,8 +239,8 @@ _bus.on(EVENTS.BREACH_SIGNAL, async ({ orgId, userId, summary, source }) => {
             source: src,
             created_by: null,
         });
-        try { await _lazyRunner().runOne(org, 'GDPR-Art33-breach-detection', { runType: 'event' }); }
-        catch (e) { log.warn('[ComplianceEvents] Art33 rerun failed:', e.message); }
+        if (checksActive) await _rerun(org, 'GDPR-Art33-breach-detection');
+        _invalidateCounts(org);
         await _notifyAdmins(
             org,
             'urgent',

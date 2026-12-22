@@ -56,7 +56,10 @@ const readEntitlementFields = shapeOf({
 /** GET /auth/my-entitlements (server/auth/admin/featureAccessRoutes.js). */
 export const readEntitlements: (raw: unknown) => Entitlements | null = nullable((raw) => {
     const read = readEntitlementFields(raw);
-    return { ...read, tier: normalizeTier(read.tier) };
+    const management = raw && typeof raw === 'object' && 'privacyShieldManageOrgId' in raw
+        ? { privacyShieldManageOrgId: field.strOrNull(raw.privacyShieldManageOrgId) }
+        : {};
+    return { ...read, ...management, tier: normalizeTier(read.tier) };
 });
 
 const readLicenseFields = shapeOf({

@@ -85,6 +85,7 @@ const mockPermissions = {
 };
 // shared.requireOrgId: strict — no organisation → 403, never 'default'.
 const mockShared = {
+    resolveOrgIdStrict: async req => req.session?.user?.organizationId || null,
     requireOrgId: async (req, res) => {
         const orgId = req.session?.user?.organizationId || null;
         if (!orgId) { res.status(403).json({ error: 'no_organisation' }); return null; }
@@ -93,6 +94,7 @@ const mockShared = {
 };
 
 const STUBS = [
+    ['../../compliance/frameworkPolicy.js', { licensedRegulations: async (_orgId, { req }) => new Set(req.session.user.id === 'unlicensed' ? ['GDPR'] : ['GDPR', 'AIA']) }],
     ['../../compliance/aiAct/signals.js', mockSignals],
     ['../../stores/aiActAssessmentStore.js', mockAssessmentStore],
     ['../../stores/complianceStore.js', mockComplianceStore],
@@ -151,6 +153,18 @@ test('kind and id are validated', async () => {
     assert.deepStrictEqual((await call('GET', '/ai-act/assessments/widget/au-1')).json, { error: 'invalid_kind', allowed: ['automation', 'agent'] });
     assert.strictEqual((await call('GET', '/ai-act/assessments/automation/' + encodeURIComponent('bad id!'))).status, 400);
     assert.strictEqual((await call('PUT', '/ai-act/assessments/automation/au-1', { answers: ['x'] })).status, 400);
+});
+
+test('the AI Act wizard refuses assessment reads, signals and writes without an AI Act licence', async () => {
+    const user = { user: { ...ADMIN.user, id: 'unlicensed' } };
+    const path = '/ai-act/assessments/automation/au-1';
+    for (const [method, url, body] of [['GET', '/ai-act/assessments'], ['GET', path], ['GET', `${path}/signals`], ['PUT', path, { answers: {} }]]) {
+        const response = await call(method, url, body, user);
+        assert.strictEqual(response.status, 403);
+        assert.strictEqual(response.json.feature, 'compliance_hub_aia');
+    }
+    assert.deepStrictEqual(state.rows, []);
+    assert.deepStrictEqual(state.evidence, []);
 });
 
 test('org scoping per kind: a target in another org (or unknown) is a 404 on detail, signals and PUT', async () => {

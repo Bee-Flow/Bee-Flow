@@ -119,6 +119,7 @@ interface ChecksTableProps {
     testId?: string;
     onRerun?: ExpansionProps['onRerun'];
     onAutoFix?: ExpansionProps['onAutoFix'];
+    canChangeChatMode?: boolean;
     loadTrail?: ExpansionProps['loadTrail'];
     dl?: ExpansionProps['dl'];
 }
@@ -131,6 +132,7 @@ export default function ChecksTable({
     focusId = null,
     rerunningId = null,
     autoFixingId = null,
+    canChangeChatMode = true,
     onRerun,
     onAutoFix,
     onDecide,
@@ -191,7 +193,7 @@ export default function ChecksTable({
             loadTrail={loadTrail}
             onOpenLink={onOpenLink}
             canOpenLink={canOpenLink}
-            onAutoFix={typeof onAutoFix === 'function' ? (id) => { setAsked((a) => ({ ...a, autoFix: key })); onAutoFix(id); } : undefined}
+            onAutoFix={typeof onAutoFix === 'function' && (check.autoFixId !== 'project_ai_mode_mention' || canChangeChatMode) ? (...args) => { setAsked((a) => ({ ...a, autoFix: key })); onAutoFix(...args); } : undefined}
             autoFixing={isBusyRow(autoFixingId, check, asked.autoFix)}
             onRerun={typeof onRerun === 'function' ? (id) => { setAsked((a) => ({ ...a, rerun: key })); onRerun(id); } : undefined}
             rerunning={isBusyRow(rerunningId, check, asked.rerun)}

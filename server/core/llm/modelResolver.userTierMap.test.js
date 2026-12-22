@@ -15,7 +15,7 @@ const assert = require('node:assert');
 const configStore = require('../../stores/configStore');
 const { getUserTierMap, getEUAwareTiers } = require('./modelResolver');
 
-function stubConfig(t) {
+function stubConfig(t, readShield = async () => null) {
     // One object per key, returned by reference on every read: the store's cache.
     const cache = {
         chat_model_tiers: { fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-think' } },
@@ -23,8 +23,27 @@ function stubConfig(t) {
         custom_chat_model_tiers_org_orgA: [{ id: 'custom:secret-a', modelId: 'm-a', label: 'Org A only' }],
     };
     t.mock.method(configStore, 'getConfig', async (key) => (Object.hasOwn(cache, key) ? cache[key] : null));
+    t.mock.method(configStore, 'getConfigFresh', readShield);
     return cache;
 }
+
+test('a change to the organisation’s EU setting takes effect even with cached model tiers', async (t) => {
+    let active = true;
+    const cache = stubConfig(t, async (key) => {
+        assert.strictEqual(key, 'org_privacy_shield_orgA');
+        return { enabled: active, euModeEnabled: true };
+    });
+    cache.chat_model_tiers_eu = { fast: { modelId: 'm-eu' } };
+    const caller = { userOrgId: 'orgA', userId: 'u1' };
+    assert.strictEqual((await getEUAwareTiers(caller)).fast.modelId, 'm-eu');
+    active = false;
+    assert.strictEqual((await getEUAwareTiers(caller)).fast.modelId, 'm-fast');
+});
+
+test('a failed live policy read cannot silently fall back to unrestricted models', async (t) => {
+    stubConfig(t, async () => { throw new Error('test store unavailable'); });
+    await assert.rejects(getUserTierMap({ userOrgId: 'orgA', userId: 'u1' }), { code: 'shield_access_unavailable' });
+});
 
 test('an organisation sees its own custom tiers and the global ones', async (t) => {
     stubConfig(t);

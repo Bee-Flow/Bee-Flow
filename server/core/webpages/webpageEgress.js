@@ -90,7 +90,8 @@ async function resolveWebpagePolicy({ webpageId, authorUserId, authorOrgId, page
  * callers turn that into the sandbox's `{ error }` shape, which is what a
  * refused URL or a disallowed tool already looks like to handler code.
  */
-async function guardWebpageOutbound({ ctx, policy, auditBase }, { toolName, payload, destination, integMeta = null }) {
+async function guardWebpageOutbound({ ctx, auditBase }, { toolName, payload, destination, integMeta = null }) {
+    const policy = await safety.resolveAutomationPolicy(ctx, { honourAutomationOptOut: false });
     let guarded;
     try {
         guarded = await safety.guardToolInput(payload, policy, auditBase, LIVE, ctx);

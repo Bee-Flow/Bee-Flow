@@ -13,7 +13,7 @@
  */
 
 const assert = require('node:assert');
-const { test } = require('node:test');
+const { test, after, mock: nodeMock } = require('node:test');
 const path = require('path');
 const Module = require('module');
 
@@ -63,17 +63,21 @@ Module._resolveFilename = function (request, parent, ...rest) {
 };
 
 const { execTokenize, execUntokenize } = require('./engine');
-const safety = require('./safety');
 const { createTokenVault } = require('./tokenVault');
 
 const MAIL = { category: 'Email', text: 'tomsmit@beeflow.nl' };
 const JAN = { category: 'Person', text: 'Jan de Vries' };
 const DIRTY = 'mijn email is: tomsmit@beeflow.nl';
 
+// Stub the organisation lookup only. Each scan still consumes the supplied policy.
+const safety = require('./safety');
+const resolvePolicy = nodeMock.method(safety, 'resolveAutomationPolicy', async ctx => ctx.fixturePolicy);
+after(() => resolvePolicy.mock.restore());
+
 function ctxWith(over = {}) {
     return {
         tokenVault: createTokenVault({}),
-        _safetyPolicy: {
+        fixturePolicy: {
             shield: {}, orgId: 'bee-flow', piiEnabled: true, action: 'tokenize', regexRules: [],
             monitorIntegrations: true, scope: {}, privacyScope: 'external',
             confidence: 0.7, categories: null, customTerms: [],

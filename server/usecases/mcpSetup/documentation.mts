@@ -25,11 +25,10 @@ function searchDeps(): SearchDeps {
         resolve: web.resolveWebResearch,
         run: web.runWebResearchTool,
         async gate({ orgId, userId }, model) {
-            const { toolLoopGate } = nodeRequire('../../core/privacy/toolPiiGate.js') as typeof import('../../core/privacy/toolPiiGate.js');
+            const { toolLoopGate, resolveToolShield } = nodeRequire('../../core/privacy/toolPiiGate.js') as typeof import('../../core/privacy/toolPiiGate.js');
             const { resolveShieldFor } = nodeRequire('../../core/privacy/orgShield.js') as typeof import('../../core/privacy/orgShield.js');
-            const shield = await resolveShieldFor({ orgId, userId });
             return toolLoopGate({
-                shield, tag: 'McpSetup',
+                shield: () => resolveToolShield(() => resolveShieldFor({ orgId, userId }), 'McpSetup'), tag: 'McpSetup',
                 audit: fields => (nodeRequire('../../stores/guardrailEventStore.js') as typeof import('../../stores/guardrailEventStore.js')).logGuardrailEvent({
                     organization_id: orgId, user_id: userId, ...fields, source: 'mcp_setup', model,
                 }),

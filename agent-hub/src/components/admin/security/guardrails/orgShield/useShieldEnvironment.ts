@@ -2,14 +2,14 @@ import {
     useShieldAiConfigQuery, useShieldEuModelsQuery, useShieldGuardStatusQuery, useShieldOrganizationsQuery,
 } from '@/api/queries/shellReads';
 
-export interface ShieldOrg {
+interface ShieldOrg {
     id: string;
     name?: string;
     [key: string]: unknown;
 }
 
 /** Is the PII Guard installed and answering? */
-export interface GuardStatus {
+interface GuardStatus {
     configured: boolean;
     reachable: boolean;
 }

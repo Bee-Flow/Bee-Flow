@@ -7,6 +7,8 @@
  * skipped the signup_org_enabled flag the password route enforced, and wrote an
  * `isConsumer` field that updateUser silently discards.
  */
+// The isolated signup flow has no cross-replica permissions subscriber.
+delete process.env.REDIS_URL;
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const Module = require('node:module');
@@ -46,8 +48,6 @@ Module._load = function (request, parent, isMain) {
             return { isFreeEmailDomain: (d, l) => l.includes(d), getEffectiveFreeEmailDomains: async () => ['gmail.com'] };
         case '../services/trialService':
             return { maybeAutoGrantOrgTrial: () => {}, maybeAutoGrantConsumerTrial: () => {} };
-        case '../core/privacy/signupShield':
-            return { buildSignupShieldConfig: () => ({ piiDetectionCategories: [], piiDetectionAction: 'block' }) };
         case '../core/privacy/userShieldDefaults':
             return { buildUserShieldConfig: () => ({ enabled: true, piiDetectionAction: 'tokenize', piiDetectionCategories: [] }) };
         case '../utils/emailService':

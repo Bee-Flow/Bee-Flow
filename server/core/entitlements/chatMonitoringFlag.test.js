@@ -40,6 +40,7 @@ function deps(over = {}) {
     const d = {
         isModuleActive: async () => true,
         hasCapability: async () => true,
+        getControls: async () => ({ enabled: true, choices: {}, scope_revision: null }),
         getSettings: async () => { calls.settings++; return settings(); },
         getDpia: async () => ({ approved_at: new Date(NOW - 30 * DAY), expires_at: null, risk_level: 'medium' }),
         hasAnyOrganization: async () => true,
@@ -77,11 +78,11 @@ test('on: every surface, outcomes first, the version and the notice links', asyn
 test('an inactive module or a lapsed licence reads off, with the org passed for the capability', async () => {
     assert.equal(await flag.makeResolver(deps({ isModuleActive: async () => false }).d).resolveChatMonitoring('org1'), flag.OFF);
     const seen = [];
-    const lapsed = deps({ hasCapability: async (cap, opts) => { seen.push([cap, opts.orgId]); return false; } });
+    const lapsed = deps({ hasCapability: async (cap, opts) => { seen.push([cap, opts.orgId, opts.orgLicenceOnly]); return false; } });
     assert.equal(await flag.makeResolver(lapsed.d).resolveChatMonitoring('org1'), flag.OFF);
     assert.equal(lapsed.calls.settings, 0, 'the settings are not even read');
     await flag.makeResolver(lapsed.d).resolveChatMonitoring('default');
-    assert.deepEqual(seen, [['compliance_hub_gdpr', 'org1'], ['compliance_hub_gdpr', null]]);
+    assert.deepEqual(seen, [['compliance_hub_gdpr', 'org1', true], ['compliance_hub_gdpr', null, false]]);
 });
 
 test('before the start: scheduled, with the date and the version', async () => {
@@ -183,4 +184,28 @@ test('the default instance exposes resolve, invalidate and a test reset', () => 
     assert.equal(typeof flag.resolveChatMonitoring, 'function');
     assert.equal(typeof flag.invalidate, 'function');
     assert.equal(typeof flag._resetForTests, 'function');
+});
+
+test('a warm monitoring configuration does not outlive the licence', async () => {
+    let licensed = true;
+    const { d, calls } = deps({ hasCapability: async () => licensed });
+    const check = flag.makeResolver(d).resolveChatMonitoring;
+    assert.equal((await check('org1')).state, 'on');
+    licensed = false;
+    assert.equal(await check('org1'), flag.OFF);
+    licensed = true;
+    assert.equal((await check('org1')).state, 'on');
+    assert.equal(calls.settings, 1);
+});
+
+test('a pause in shared controls overrides a warm chat signal memo for that org only', async () => {
+    let paused = false;
+    const { d } = deps({ getControls: async orgId => ({
+        enabled: !(orgId === 'org-a' && paused), choices: {}, scope_revision: paused ? 'paused' : null,
+    }) });
+    const resolver = flag.makeResolver(d);
+    assert.equal((await resolver.resolveChatMonitoring('org-a')).state, 'on');
+    paused = true;
+    assert.equal(await resolver.resolveChatMonitoring('org-a'), flag.OFF);
+    assert.equal((await resolver.resolveChatMonitoring('org-b')).state, 'on');
 });

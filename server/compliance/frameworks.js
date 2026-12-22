@@ -16,9 +16,9 @@
  * date per article (Art. 4/5 → 2025-02-02, Art. 50 → 2026-08-02, …) so a check
  * can say from when *its* article applies: `inForceSince('AIA', '50')`.
  *
- * `core` frameworks (GDPR, AI Act, ISO 27001) are always enabled for an org;
- * the others are opt-in behind a per-framework licence capability and are
- * never hidden when locked (frameworkPolicy.js resolves that per org).
+ * Core frameworks default to on. Administrators can pause any framework.
+ * The remaining frameworks are opt-in. frameworkPolicy.js also checks the
+ * organisation's licence and the viewer's access for each framework.
  *
  * Nothing in here touches the database or the licence layer; the file is safe
  * to require from a route, a store or a test without stubs.
@@ -469,7 +469,7 @@ function frameworkIdOf(regulation) {
  * @param {string} frameworkId
  */
 function regulationOf(frameworkId) {
-    if (isCustomId(frameworkId)) return CUSTOM_REGULATION;
+    if (frameworkId === 'custom' || isCustomId(frameworkId)) return CUSTOM_REGULATION;
     return _byId.get(frameworkId)?.regulation || null;
 }
 /**

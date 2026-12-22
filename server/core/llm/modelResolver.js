@@ -100,7 +100,7 @@ const TIER_DEFAULTS = {
 async function isEUModeActive({ userOrgId = null, userId = null } = {}) {
     // 1. Check org-level privacy shield first (takes priority)
     if (userOrgId) {
-        const shield = await configStore.getConfig(`org_privacy_shield_${userOrgId}`);
+        const shield = await require('../privacy/shieldAvailability').readActiveOrgPolicy(userOrgId, configStore);
         if (shield?.enabled && shield?.euModeEnabled) {
             return { isEU: true, source: 'org' };
         }

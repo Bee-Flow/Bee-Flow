@@ -119,12 +119,12 @@ describe('DetectionTab matrix and the org\'s own types', () => {
 
     it('shows what left with tools per kind only when the last 30 days are known', () => {
         renderTab({}, stub<Parameters<typeof renderTab>[1]>({ days: 30, toolKinds: { Email: 12 } }));
-        expect(screen.getByText('12 left with tools')).toBeInTheDocument();
+        expect(screen.getByText('12 detections')).toBeInTheDocument();
     });
 
     it('shows no tool figures at all when they are unknown', () => {
         renderTab({}, null);
-        expect(screen.queryByText(/left with tools/)).toBeNull();
+        expect(screen.queryByText(/detections/)).toBeNull();
     });
 });
 

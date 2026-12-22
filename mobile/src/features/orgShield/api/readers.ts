@@ -24,7 +24,7 @@ const readDocMeta = shapeOf({
     updatedBy: field.strOrNull,
 });
 
-/** The document, kept whole: the PUT rebuilds the row, so unknown keys must travel back. */
+/** Retain revision metadata and rules managed by other clients. */
 export function readShieldDoc(raw: unknown): ShieldDoc | null {
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const meta = readDocMeta(raw);
@@ -47,8 +47,11 @@ const readTermErrors = shapeListOf({
 
 export function readSaveResult(raw: unknown): ShieldSaveResult {
     const config = field.recordOrNull(pick(raw, 'config'));
+    const typeErrors = pick(raw, 'typeErrors');
     return {
         config,
+        partialFailures: field.strArray(pick(raw, 'partialFailures')),
+        typeErrors: Array.isArray(typeErrors) ? typeErrors : [],
         termErrors: readTermErrors(pick(raw, 'termErrors')),
         clampedFields: field.strArray(pick(raw, 'clamped_fields')),
         clampedTier: field.strOrNull(pick(raw, 'clamped_tier')),

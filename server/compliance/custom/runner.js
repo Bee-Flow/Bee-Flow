@@ -27,6 +27,8 @@
 const complianceStore = require('../../stores/complianceStore');
 const customFrameworkStore = require('../../stores/customFrameworkStore');
 const log = require('../../telemetry/log');
+const registry = require('../registry');
+const { isCurrent } = require('../selection');
 
 const GRACE_DAYS = 30;
 const GRACE_MS = GRACE_DAYS * 24 * 60 * 60 * 1000;
@@ -172,9 +174,9 @@ function evaluateCheck(check, framework, attestation, mappedRow, now = Date.now(
  * 'archived' are skipped. Never throws for a single framework — a failure is
  * logged and the others still run.
  * @param {string} orgId
- * @param {{ runType?: string }} [opts]
+ * @param {{ runType?: string, active?: import('../selection').Selection, sameScope?: () => Promise<boolean> }} [opts]
  */
-async function runAll(orgId, { runType = 'scheduled' } = {}) {
+async function runAll(orgId, { runType = 'scheduled', active: selected, sameScope } = {}) {
     if (!orgId) throw new Error('orgId is required');
     const now = Date.now();
     const frameworks = (await customFrameworkStore.listFrameworks(orgId)) || [];
@@ -190,12 +192,12 @@ async function runAll(orgId, { runType = 'scheduled' } = {}) {
     /** @param {string} checkId */
     const builtinFor = async (checkId) => {
         if (!latestBuiltin) {
-            const all = (await complianceStore.getLatestPerCheck(orgId)) || [];
+            const all = (await complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true })) || [];
             /** @type {Map<string, Record<string, any>[]>} */
             const byCheck = new Map();
             for (const r of all) {
                 // A retired slot is a subject that no longer exists.
-                if (r?.evidence?.retired === true) continue;
+                if (r?.evidence?.retired === true || (selected && !isCurrent(r, registry.get(r.check_id) || r, selected))) continue;
                 if (!byCheck.has(r.check_id)) byCheck.set(r.check_id, []);
                 /** @type {unknown[]} */ (byCheck.get(r.check_id)).push(r); // set on the line above
             }
@@ -217,6 +219,7 @@ async function runAll(orgId, { runType = 'scheduled' } = {}) {
     };
 
     for (const fw of active) {
+        if (sameScope && !await sameScope()) break;
         const fwRows = [];
         try {
             const checks = (await customFrameworkStore.listChecks(orgId, fw.id)) || [];
@@ -247,6 +250,8 @@ async function runAll(orgId, { runType = 'scheduled' } = {}) {
                     scope_type: 'global',
                     scope_id: /** @type {string | null} */ (null),
                     run_type: runType,
+                    scope_revision: selected?.scopeRevision ?? null,
+                    measured_regulations: ['CUSTOM'],
                 };
                 try {
                     await complianceStore.recordCheckResult(row);

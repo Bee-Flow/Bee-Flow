@@ -46,6 +46,7 @@ const restores = [
         async executeTool(name, args, context) { fx.dispatched.push({ name, args, context }); return fx.toolResult; },
     }),
     patchExports(require('./safety'), {
+        async resolveAutomationPolicy() { return { action: 'off', shield: null }; },
         async guardToolInput(args) { return { value: args }; },
         prepareForEgress: (value) => value,
         async guardToolOutput(result) { return { result }; },

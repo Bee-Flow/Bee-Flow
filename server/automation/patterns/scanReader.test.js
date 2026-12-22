@@ -12,6 +12,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
+const { toolLoopGate } = require('../../core/privacy/toolPiiGate');
+const { unavailableShieldPolicy } = require('../../core/privacy/shieldAvailability');
 const { makeScanReader, asToolExecutor } = require('./scanReader');
 
 function setup({ refuse = null, fail = null } = {}) {
@@ -99,4 +101,22 @@ test('a stopped scan or a stopped source reads nothing more; the source\'s signa
     const r = await reader.read('gmail_search', {});
     assert.strictEqual(r.ok, false);
     assert.strictEqual(fx.calls.length, 1);
+});
+
+test('a live scan resolves argument, ledger and model-result policy independently', async () => {
+    const { fx, deps } = setup();
+    let reads = 0;
+    const reader = makeScanReader(ctx({
+        resolvePolicy: async () => {
+            reads++;
+            if (reads === 3) throw unavailableShieldPolicy();
+            return { shield: null, monitorIntegrations: reads === 2 };
+        },
+    }), { ...deps, toolLoopGate });
+    assert.equal((await reader.read('gmail_search', {})).ok, true);
+    assert.equal(fx.calls.length, 1);
+    assert.equal(fx.egress[0].policy.monitorIntegrations, true);
+    await assert.rejects(reader.gate.forModel('tool result', 'gmail_search'), { code: 'shield_access_unavailable' });
+    assert.equal(reads, 3);
+    assert.equal(fx.calls.length, 1);
 });

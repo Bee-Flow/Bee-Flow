@@ -1,28 +1,8 @@
-/**
- * The last 30 days in numbers, for every pane of the Privacy Shield that is
- * not "What happened" itself: the Overview's review card and "Last 30 days",
- * the strip, the tool-gap note on the checks pane, and "left with tools" in
- * the category matrix.
- *
- * ── Why the editor fetches this, and not only the activity pane ──────────
- * These panes judge settings against what actually happened ("no kind is held
- * back from tools — and 83 tool calls carried personal data out"). That used
- * to be known only after someone had opened "What happened", which lifted a
- * number back up; the Overview then changed its mind mid-session. Now the two
- * AGGREGATE endpoints are fetched once, without the detail rows and without
- * polling, when the mount offers the activity pane at all.
- *
- * ── Where it must NOT run ─────────────────────────────────────────────────
- * The usage endpoints take the organisation from the SESSION. The admin
- * console mount can pin a different organisation, so it never offers the
- * activity pane and never gets these figures (`enabled` is false there, and
- * on a plan without `advanced_usage_monitoring`). `null` then means "unknown",
- * and every consumer must render nothing rather than a zero.
- */
-
 import { useMemo } from 'react';
 
+import type { RawDestination, RawOrigin } from './egressMap/mapModel';
 import { sumByAction, type ByActionRow } from './outcomes';
+import { shieldCallCounts } from './shieldCallCounts';
 import useShieldActivity from './useShieldActivity';
 
 /** The window every consumer names in its copy ("in the last 30 days"). */
@@ -30,13 +10,21 @@ export const EVIDENCE_DAYS = 30;
 
 export interface ShieldEvidence {
     days: number;
+    window?: { start?: string | null; end?: string | null };
+    counts?: ReturnType<typeof shieldCallCounts>;
+    map?: {
+        origin?: RawOrigin | null;
+        destinations?: RawDestination[];
+        geo_db?: { available?: boolean | null } | null;
+        attribution?: { text?: string | null } | null;
+    };
     /** Shield events where personal data was replaced by placeholders or removed. */
     replaced: number;
     /** Shield events where the message, search or tool call was stopped. */
     stopped: number;
-    /** Shield events where personal data was found and went out anyway. */
+    /** Shield events where personal data was found and the check allowed continuation. */
     passed: number;
-    /** Calls to outside services that carried personal data (`pii_events`). */
+    /** Calls where personal data was detected (`pii_events`). */
     toolPii: number;
     /** …of which to a server outside Europe (`pii_non_eu_count`). */
     piiNonEuCount: number;
@@ -52,14 +40,16 @@ export interface ShieldEvidence {
     outside: number;
     viaNetwork: number;
     unknown: number;
-    /** Canonical category id → calls to outside services that carried it. */
+    /** Canonical category id → calls where it was detected. */
     toolKinds: Record<string, number>;
-    /** The three categories that left with tools most often, most first. */
+    /** The three categories detected in tool calls most often, most first. */
     topToolKinds: string[];
 }
 
 interface Overview {
     summary?: Record<string, unknown>;
+    window?: ShieldEvidence['window'];
+    map?: ShieldEvidence['map'];
     by_action?: ByActionRow[];
     pii_categories?: Array<{ category?: string; pii_category?: string; count?: number | string }>;
     health?: { scan_levels?: { full?: unknown; basic?: unknown; none?: unknown } | null } | null;
@@ -85,6 +75,9 @@ export function deriveEvidence(guard: Overview | null | undefined, integ: Overvi
         .map(([id]) => id);
     return {
         days: EVIDENCE_DAYS,
+        window: i.window,
+        counts: shieldCallCounts(s),
+        map: i.map,
         ...acted,
         toolPii: num(s.pii_events),
         piiNonEuCount: num(s.pii_non_eu_count),
@@ -105,9 +98,9 @@ const RANGE = { days: EVIDENCE_DAYS };
 /**
  * @param orgId    The organisation to read (a platform admin's choice); null = the caller's own.
  * @param enabled  The mount offers the activity pane AND the plan has the
- *   monitoring licence. Anything else fetches nothing and returns null.
+ *   monitoring licence. Unavailable data must not look like zero findings.
  */
-export default function useShieldEvidence({ enabled, orgId = null }: { enabled: boolean; orgId?: string | null }): ShieldEvidence | null {
+export default function useShieldEvidence({ enabled, orgId = null }: { enabled: boolean; orgId?: string | null }) {
     const { loaded, error, guard, integ } = useShieldActivity({
         enabled,
         rangeParams: RANGE,
@@ -115,8 +108,9 @@ export default function useShieldEvidence({ enabled, orgId = null }: { enabled: 
         poll: false,
         orgId,
     });
-    return useMemo(() => {
+    const evidence = useMemo(() => {
         if (!enabled || !loaded || error) return null;
         return deriveEvidence(guard, integ);
     }, [enabled, loaded, error, guard, integ]);
+    return { evidence, failed: !!error };
 }

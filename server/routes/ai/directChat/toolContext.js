@@ -16,6 +16,19 @@ const { keepPageRows } = require('../../../core/documents/pagePictures/trustRow.
 const { webResultsReceiver } = require('../../../core/webSearch/searchCard.mts');
 
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
+async function resolveToolPrivacy(turn) {
+    const { resolveCurrentTurnShield } = require('./inputShield');
+    const { resolveRegexConfig } = require('../../../usecases/ai/directChat/inputRegexGate');
+    const { orgShield, shieldSource } = await resolveCurrentTurnShield(turn.req, turn.userOrgId, turn.userId);
+    return {
+        orgShield,
+        regexConfig: await resolveRegexConfig(orgShield, shieldSource),
+        webSearchGuardEnabled: !!orgShield?.webSearchGuardEnabled,
+        webSearchGuardPiiCategories: orgShield?.webSearchGuardPiiCategories || [],
+    };
+}
+
+/** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
     const getTierToolParams = makeTierToolParamsGetter(configStore);
     // What this turn adds to the conversation's files for office_inspect / office_edit: its own uploads
@@ -52,7 +65,7 @@ function createToolContextFactory(turn) {
         // The first browse_web call of a turn starts no browser (usecases/ai/directChat/browseAskTwice.mts).
         browseAsk: turn.browseAsk, userMessage: () => turn.message,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).
-        orgShield: turn.orgShield,
+        orgShield: turn.orgShield, resolveToolPrivacy: () => resolveToolPrivacy(turn),
         nanoBananaSettings: turn.nanoBananaSettings,
         // Incognito: a generated image is shown once and never stored (core/tools/imageGenTool.js).
         incognito: turn.incognito === true,

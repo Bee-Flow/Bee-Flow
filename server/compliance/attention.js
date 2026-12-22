@@ -22,6 +22,8 @@
 'use strict';
 
 const { complianceSectionPath, complianceIncidentPath } = require('../utils/appPaths');
+const { isCurrent } = require('./selection');
+const { groupRetentionHeartbeat } = require('./attentionRetention');
 const log = require('../telemetry/log');
 const findingState = require('./findingState');
 const { fallback } = require('../utils/bestEffort');
@@ -128,13 +130,7 @@ function baseItem(def, row, d, sectionOf) {
     };
 }
 
-/**
- * ONE item for every open subject row of a per-source check. A check that
- * judges each project separately would otherwise put a hundred lines on the
- * Overview for one missing policy; the card names the check once, carries the
- * worst status, and lists (capped) which subjects it is about. A single open
- * subject keeps its own id and detail, so nothing changes for the common case.
- */
+// One action per check, with the most urgent verdict and a capped subject list.
 function collapsedItem(def, rows, d, sectionOf) {
     const sorted = rows.slice().sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9)
         || (toMs(b.run_at) || 0) - (toMs(a.run_at) || 0));
@@ -176,7 +172,7 @@ async function loadStates(orgId, d) {
  */
 async function checkItems(orgId, d, active, nowMs, preloaded) {
     const [latest, states] = await Promise.all([
-        preloaded ?? d.complianceStore.getLatestPerCheck(orgId),
+        preloaded ?? d.complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true }),
         loadStates(orgId, d),
     ]);
     const sectionOf = (r) => SECTION_FOR_REGULATION[r] || 'overview';
@@ -186,7 +182,7 @@ async function checkItems(orgId, d, active, nowMs, preloaded) {
         if (row.status !== 'fail' && row.status !== 'warn') continue;
         const def = d.registry.get(row.check_id);
         const reg = def?.regulation || row.regulation;
-        if (!reg || !active.has(reg)) continue;
+        if (!reg || !isCurrent(row, def || row, active)) continue;
         // A custom-framework row has no registry entry: synthesise the minimum.
         const effDef = def || {
             id: row.check_id, regulation: reg, severity: row.severity || 'medium',
@@ -204,10 +200,9 @@ async function checkItems(orgId, d, active, nowMs, preloaded) {
         out.push(baseItem(effDef, row, d, sectionOf));
     }
     for (const { def, rows } of perSource.values()) out.push(collapsedItem(def, rows, d, sectionOf));
+    groupRetentionHeartbeat(out, latest);
     return out;
 }
-
-// ── Source (b): register findings ────────────────────────────────────────
 
 function registerItem(/** @type {{id: string, code: any, severity: any, status: any, title: any, detail?: any, section: string, target?: string, regulation?: any, ref?: any, at: any}} */ { id, code, severity, status, title, detail, section, target, regulation, ref, at }) {
     return {
@@ -410,12 +405,17 @@ async function build(orgId, opts = {}) {
     let complete = true;
     let total = 0;
     const all = [];
-    let active;
+    let active, licensed;
     try {
-        active = await d.frameworkPolicy.activeRegulations(orgId, { req: opts.req || null });
+        const scope = { req: opts.req || null };
+        [active, licensed] = await Promise.all([
+            d.frameworkPolicy.activeRegulations(orgId, scope),
+            d.frameworkPolicy.licensedRegulations(orgId, scope),
+        ]);
     } catch (e) {
         complete = false;
         active = new Set();
+        licensed = new Set();
         log.warn('[ComplianceAttention] framework settings unavailable:', /** @type {Error} */ (e).name);
     }
 
@@ -432,7 +432,7 @@ async function build(orgId, opts = {}) {
     };
     await Promise.all([
         active.size && run('checks', () => checkItems(orgId, d, active, nowMs, opts.latest)),
-        ...REGISTER_SOURCES.filter(([, , regs]) => regs.some(reg => active.has(reg)))
+        ...REGISTER_SOURCES.filter(([, , regs]) => regs.some(reg => licensed.has(reg)))
             .map(([name, fn]) => run(name, () => fn(orgId, d, nowMs, opts.settings))),
     ]);
 

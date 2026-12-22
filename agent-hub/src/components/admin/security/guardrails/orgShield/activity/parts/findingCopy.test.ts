@@ -17,11 +17,11 @@ const copy = (f: Partial<Finding> & Pick<Finding, 'id' | 'vars'>) => findingCopy
 describe('findingCopy', () => {
     it('tool calls: every sentence the figures back, and none they do not', () => {
         const full = copy({ id: 'tool_pii', vars: { n: 83, outside: 26, hostA: 'a.nl', hostB: 'b.com', held: 0, total: 21 } });
-        expect(full.title).toBe('83 tool calls carried personal data out unchanged');
-        expect(full.body).toBe('Tools hold back 0 of 21 kinds. 26 of these went to a server outside Europe. Most went to a.nl and b.com.');
+        expect(full.title).toBe('Personal data detected in 83 tool calls');
+        expect(full.body).toBe('Current external tool rules block 0 of 21 data types. 26 were associated with a location outside Europe. Recorded destinations include a.nl and b.com.');
 
         const bare = copy({ id: 'tool_pii', vars: { n: 2, outside: 0, hostA: 'a.nl', hostB: '', held: -1, total: -1 } });
-        expect(bare.body).toBe('Most went to a.nl.');
+        expect(bare.body).toBe('One recorded destination was a.nl.');
     });
 
     it('a global network, named or not, and never a claim about where the service runs', () => {
@@ -33,14 +33,14 @@ describe('findingCopy', () => {
 
     it('unplaced calls name the hosts, and how many more', () => {
         expect(copy({ id: 'unknown', vars: { n: 5, hosts: 'smtp', more: 0, pii: 4 } }).body)
-            .toBe('No known country for smtp. Calls to them carried personal data 4 times.');
+            .toBe('No known country for smtp. Personal data was detected in 4 calls with unresolved locations.');
         expect(copy({ id: 'unknown', vars: { n: 9, hosts: 'smtp, ftp', more: 2, pii: 0 } }).body)
             .toBe('No known country for smtp, ftp and 2 more.');
     });
 
-    it('keeps the wording of the old alerts', () => {
-        expect(copy({ id: 'low_score', vars: { score: 31 } }).body).toBe('Only 31 of 100 calls stayed in Europe or on your own servers.');
+    it('describes the share of located calls and the recorded outcomes', () => {
+        expect(copy({ id: 'low_score', vars: { score: 31 } }).body).toBe('31% of calls with a known location were on your own server or in Europe.');
         expect(copy({ id: 'many_catches', vars: { n: 40 } }).title).toBe('The shield is catching a lot of personal data');
-        expect(copy({ id: 'protected', tone: 'good', vars: { n: 55 } }).title).toBe('Nothing got past the shield unprotected');
+        expect(copy({ id: 'protected', tone: 'good', vars: { n: 55 } }).title).toBe('Recorded checks hid or blocked personal data');
     });
 });

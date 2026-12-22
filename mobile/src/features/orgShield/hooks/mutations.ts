@@ -10,7 +10,7 @@ import { readShieldDoc } from '../api/readers';
 import type { ShieldSaveResult } from '../model/types';
 
 /**
- * PUT the whole document. On success the server's row becomes the cached
+ * Save the edited fields. The server's response becomes the cached
  * document (with the clamps it reported), and the personal screen's summary
  * of the same row is refetched.
  */
@@ -19,14 +19,20 @@ export function useSaveShield(orgId: string | null) {
     return useMutation({
         mutationFn: (body: Record<string, unknown>): Promise<ShieldSaveResult> => {
             if (!orgId) return Promise.reject(new Error('No organisation'));
-            return saveShieldDoc(orgId, body);
+            return saveShieldDoc(orgId, body).then((result) => {
+                if (!result.config || typeof result.config.enabled !== 'boolean'
+                    || ('revision' in body && typeof result.config.revision !== 'string')) {
+                    throw new Error('The saved policy could not be verified.');
+                }
+                return result;
+            });
         },
-        onSuccess: (result, body) => {
+        onSuccess: (result) => {
             if (!orgId) return;
             const stored = readShieldDoc({
-                ...(result.config ?? body),
-                clamped_fields: result.clampedFields,
-                clamped_tier: result.clampedTier,
+                ...result.config,
+                clamped_fields: result.clampedFields.length ? result.clampedFields : result.config?.clamped_fields,
+                clamped_tier: result.clampedTier ?? result.config?.clamped_tier,
             });
             queryClient.setQueryData(orgShieldKeys.doc(orgId), stored);
             void queryClient.invalidateQueries({ queryKey: accessKeys.entitlementsRoot });

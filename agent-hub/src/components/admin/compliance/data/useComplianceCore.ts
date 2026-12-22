@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { API, fetchJson, json, jsonInit } from '@/api/complianceApi';
+import { apiJson } from '@/api/typedRequest';
 import { useComplianceCoreQuery } from '@/api/queries/complianceCore';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -20,10 +21,12 @@ import type { SetupSettings } from '../setup/SetupSteps';
 import type { HistoryRow } from '../shared/miniBarsMath';
 import { logger } from '@/utils/logger';
 
-type ScoreHistoryRow = HistoryRow & { captured_at: string };
+type ScoreHistoryRow = HistoryRow & { captured_at: string; historical?: boolean };
+
+export interface HistoricalFrameworkScore { score: number | null; captured_at: string }
 
 interface FrameworkScore {
-    score: number;
+    score: number | null;
     total: number;
     pass: number;
     warn: number;
@@ -38,12 +41,15 @@ interface VerificationSummary {
 }
 
 /** GET /api/compliance/overview, as far as the hub's pages read it. */
-interface ComplianceOverview {
+export interface ComplianceOverview {
     onboarded?: boolean;
     first_scan_ran?: boolean;
     settings?: (SetupSettings & { org_name?: string | null }) | null;
     organization_name?: string | null;
     last_run_at?: string | null;
+    historical?: { captured_at?: string } | null;
+    historical_frameworks?: Record<string, HistoricalFrameworkScore>;
+    active_regulations?: string[];
     frameworks_detail?: Record<string, (FrameworkScore & { checks_count?: number }) | null | undefined> | null;
     gdpr?: FrameworkScore | null;
     aia?: FrameworkScore | null;
@@ -92,7 +98,7 @@ function useCoreRead(t: ReturnType<typeof useTranslation>['t'], bump: () => void
     const refetchCore = core.refetch;
     const refresh = useCallback(async () => { await refetchCore(); }, [refetchCore]);
 
-    return { overview, checks, scoreHistory, loading, setupOpen, setSetupOpen, refresh };
+    return { overview, checks, scoreHistory: scoreHistory.filter(row => !row.historical), loading, failed: core.isError, setupOpen, setSetupOpen, refresh };
 }
 
 export default function useComplianceCore({ onChanged = null }: UseComplianceCoreArgs = {}) {
@@ -104,7 +110,7 @@ export default function useComplianceCore({ onChanged = null }: UseComplianceCor
     useEffect(() => { changed.current = onChanged; });
     const bump = () => { try { changed.current?.(); } catch (err) { logger.debug('counts are best-effort', err); } };
 
-    const { overview, checks, scoreHistory, loading, setupOpen, setSetupOpen, refresh } = useCoreRead(t, bump);
+    const { overview, checks, scoreHistory, loading, failed, setupOpen, setSetupOpen, refresh } = useCoreRead(t, bump);
 
     const runNow = async () => {
         setRunning(true);
@@ -131,16 +137,30 @@ export default function useComplianceCore({ onChanged = null }: UseComplianceCor
         } finally { setRerunningId(null); }
     };
 
-    const autoFix = async (checkId: string | undefined) => {
+    const autoFix = async (checkId: string | undefined, subjectId?: string) => {
         setAutoFixingId(checkId);
         try {
-            const r = await fetchJson(`${API}/checks/${encodeURIComponent(String(checkId))}/auto-fix`, json({}));
+            const r = await fetchJson(`${API}/checks/${encodeURIComponent(String(checkId))}/auto-fix`, json(subjectId ? { subjectId } : {}));
             await refresh();
             toast.success(r?.result?.summary || t('compliance.toast_auto_fixed', 'Automatic fix applied'));
         } catch (e) {
             console.error('[ComplianceHub] auto-fix error:', (e as Error).message);
             toast.error(t('compliance.toast_auto_fix_failed', 'Automatic fix failed — see server logs'));
         } finally { setAutoFixingId(null); }
+    };
+
+    const confirmMentionOnly = async (rows: readonly string[]) => {
+        if (!rows.length) return;
+        const id = 'GDPR-Art35-project-ai-participation';
+        setAutoFixingId(id);
+        try {
+            for (const subjectId of new Set(rows)) {
+                await apiJson('POST /api/compliance/checks/{id}/auto-fix', { params: { id }, body: { subjectId } });
+            }
+        } finally {
+            await refresh();
+            setAutoFixingId(null);
+        }
     };
 
     // An admin's decision about one open finding (acknowledge / accept risk /
@@ -197,10 +217,10 @@ export default function useComplianceCore({ onChanged = null }: UseComplianceCor
     };
 
     return {
-        overview, checks, scoreHistory, loading, running, rerunningId, autoFixingId,
+        overview, checks, scoreHistory, loading, failed, running, rerunningId, autoFixingId,
         onboarded: overview ? overview.onboarded !== false : null,
         settings: overview?.settings || null,
         setupOpen, openSetup: () => setSetupOpen(true), closeSetup: () => setSetupOpen(false),
-        refresh, runNow, rerun, autoFix, decideFinding, loadTrail, saveSettings, autoDetect, finishSetup,
+        refresh, runNow, rerun, autoFix, confirmMentionOnly, decideFinding, loadTrail, saveSettings, autoDetect, finishSetup,
     };
 }

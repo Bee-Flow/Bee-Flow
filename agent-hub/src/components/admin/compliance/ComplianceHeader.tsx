@@ -37,6 +37,7 @@ import { REGISTER_SPECS, type HeaderCtx, type HeaderSpec, type Translate } from 
 import { formatClock, railScore } from './railMeta';
 import { tabLabelKey, frameworkOf, type Section } from './sections';
 import StatusPill from './shared/StatusPill';
+import { checkPauseReason, licensedSection } from './data/checkAvailability';
 import { useTranslation } from '@/hooks/useTranslation';
 import { openChecksFor } from './data/openChecks';
 import { toneOfScore, headlineKeyOfScore, HEADLINE_FALLBACK } from '../../shared/statusTone';
@@ -191,8 +192,17 @@ const EMPTY_SPEC: HeaderSpec = Object.freeze({ pill: null, infoChip: null, secon
 /** Resolve the spec for a section: its own entry (given the framework default as `base`), else that default. */
 export function headerSpec(ctx: HubHeaderCtx, t: Translate): HeaderSpec {
     const id = ctx.section?.id;
-    const base = frameworkOf(id) ? frameworkSpec(ctx, t) : EMPTY_SPEC;
-    return HEADER_SPECS[id] ? HEADER_SPECS[id](ctx, t, base) : base;
+    const regulation = frameworkOf(id);
+    if (!regulation && !licensedSection(ctx.policy, id)) return EMPTY_SPEC;
+    const base = regulation ? frameworkSpec(ctx, t) : EMPTY_SPEC;
+    const spec = HEADER_SPECS[id] ? HEADER_SPECS[id](ctx, t, base) : base;
+    if (!regulation && id !== 'overview') return spec;
+    const reason = checkPauseReason(ctx.policy, t, regulation);
+    if (!reason) return spec;
+    return {
+        ...spec, primary: null, infoChip: null,
+        pill: <StatusPill tone="neutral" testId="header-pill">{reason}</StatusPill>,
+    };
 }
 
 interface ComplianceHeaderProps {

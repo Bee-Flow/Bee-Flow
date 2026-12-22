@@ -418,7 +418,7 @@ async function runOnce({ deps = null } = {}) {
         const enabledOrgs = new Set();
         for (const orgId of orgIds) {
             try {
-                if (!await d.delivery.isHubActive(orgId)) continue;
+                if (!await d.delivery.hasHubLicence(orgId)) continue;
             } catch (e) {
                 failures++;
                 log.warn('[ComplianceDeadlines] skipping organisation, entitlement unavailable:', e?.code);

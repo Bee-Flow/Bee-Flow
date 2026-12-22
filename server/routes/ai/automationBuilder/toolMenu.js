@@ -111,14 +111,11 @@ async function buildToolMenu(turn) {
     // webpage_db_query / webpage_file_read / ...), called here on behalf of
     // the builder's model. The Privacy Shield tool block lists ("Outside
     // tools" / "Own server") hold for them as in direct chat:
-    // the turn's shield, resolved on the first such call only. A failed
-    // lookup leaves the lists unapplied, as a missing shield does. The web
-    // research tools (agent_search, read_url) go through the same gate.
+    // resolve policy for each scan, including those for web research.
     const toolPiiGate = require('../../../core/privacy/toolPiiGate');
-    let shieldLookup = null; // started by the first webpage or web tool call
     const webpageToolGate = toolPiiGate.toolLoopGate({
-        shield: () => (shieldLookup ??= toolPiiGate.resolveToolShield(
-            () => require('../../../core/privacy/orgShield').resolveShieldFor({ orgId: userOrgForTiers, userId }), 'AutomationBuilder')),
+        shield: () => toolPiiGate.resolveToolShield(
+            () => require('../../../core/privacy/orgShield').resolveShieldFor({ orgId: userOrgForTiers, userId }), 'AutomationBuilder'),
         tag: 'AutomationBuilder',
         // This turn's attribution, read when the row is written.
         audit: (fields) => require('../../../stores/guardrailEventStore').logGuardrailEvent({

@@ -11,7 +11,7 @@ function Step({ personal = false }: { personal?: boolean }) {
 }
 
 describe('Privacy on signup', () => {
-    it('explains who can enable a hidden organisation shield and labels both switches', async () => {
+    it('explains who can enable an inactive organisation shield and labels both switches', async () => {
         const user = userEvent.setup();
         render(<Step />);
         const master = screen.getByRole('switch', { name: 'Privacy Shield' });
@@ -22,7 +22,7 @@ describe('Privacy on signup', () => {
         await user.click(master);
         expect(master).not.toBeChecked();
         expect(screen.queryByRole('switch', { name: /EU/i })).not.toBeInTheDocument();
-        expect(screen.getByText(/server administrator can enable it later/i)).toBeInTheDocument();
+        expect(screen.getByText(/organisation administrator can turn it on later/i)).toBeInTheDocument();
     });
 
     it('explains where messages are checked and keeps the personal settings link', async () => {

@@ -3,12 +3,15 @@
   "step": "exports",
   "surface": {
    "initDB": "function",
+   "getControls": "function",
+   "updateControls": "function",
    "SETTINGS_FIELDS": "array",
    "SETTINGS_REQUEST_DENY": "array",
    "SettingsValidationError": "function",
    "sanitizeSettingsPatch": "function",
    "getSettings": "function",
    "saveSettings": "function",
+   "saveSettingsWithRetention": "function",
    "markOnboarded": "function",
    "setSccConfirmed": "function",
    "markRopaReviewed": "function",
@@ -123,6 +126,11 @@
  },
  {
   "via": "exec",
+  "sql": "CREATE TABLE IF NOT EXISTS compliance_controls ( organization_id TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT true, choices JSONB NOT NULL DEFAULT '{}'::jsonb, draft_choices JSONB NOT NULL DEFAULT '{}'::jsonb, revision TEXT NOT NULL DEFAULT '', scope_revision TEXT, scope_changed_at TIMESTAMPTZ )",
+  "params": null
+ },
+ {
+  "via": "exec",
   "sql": "CREATE TABLE IF NOT EXISTS compliance_checks ( id SERIAL PRIMARY KEY, organization_id TEXT, check_id TEXT NOT NULL, regulation TEXT NOT NULL, article TEXT, severity TEXT NOT NULL DEFAULT 'medium', status TEXT NOT NULL, evidence JSONB DEFAULT '{}'::jsonb, details TEXT, scope_type TEXT DEFAULT 'global', scope_id TEXT, run_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), run_type TEXT DEFAULT 'scheduled' )",
   "params": null
  },
@@ -188,7 +196,11 @@
    "ALTER TABLE compliance_evidence ADD COLUMN IF NOT EXISTS prev_hash TEXT",
    "ALTER TABLE compliance_evidence ADD COLUMN IF NOT EXISTS payload_hash TEXT",
    "CREATE UNIQUE INDEX IF NOT EXISTS idx_compliance_evidence_seq ON compliance_evidence(organization_id, seq) WHERE seq IS NOT NULL",
-   "ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS framework_code TEXT"
+   "ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS framework_code TEXT",
+   "ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS scope_revision TEXT",
+   "ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS measured_regulations TEXT[]",
+   "ALTER TABLE compliance_score_history ADD COLUMN IF NOT EXISTS scope_revision TEXT",
+   "ALTER TABLE compliance_score_history ADD COLUMN IF NOT EXISTS measured_regulations TEXT[]"
   ]
  },
  {
@@ -867,25 +879,18 @@
   "step": "saveSettings (update)"
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgA"
-  ]
- },
- {
   "via": "run",
-  "sql": "UPDATE compliance_settings SET dpo_name = $2, dpo_email = $3, dpo_phone = $4, legal_bases = $5::jsonb, data_residency = $6, breach_recipients = $7::jsonb, default_retention_days = $8, memory_retention_enabled = $9, datatable_review_days = $10, project_retention_days = $11, project_owner_hints_enabled = $12, privacy_notice_url = $13, onboarded_at = $14, ai_literacy_confirmed_at = $15, ai_literacy_material_url = $16, enabled_frameworks = $17::jsonb, framework_relevance = $18::jsonb, ai_content_marking_enabled = $19, ai_content_marking_footer = $20, ai_content_marking_enabled_at = $21, ai_content_marking_enabled_by = $22, chat_monitoring_enabled = $23, chat_monitoring_surfaces = $24::jsonb, chat_monitoring_signals = $25::jsonb, chat_monitoring_effective_from = $26, chat_monitoring_retention_days = $27, chat_monitoring_legal_basis = $28, chat_monitoring_lia_at = $29, chat_monitoring_works_council = $30, chat_monitoring_works_council_reason = $31, chat_monitoring_works_council_at = $32, chat_monitoring_works_council_scope = $33::jsonb, chat_monitoring_dpia_ref = $34, chat_monitoring_dpia_at = $35, chat_monitoring_dpia_risk_level = $36, chat_monitoring_dpo_advice_at = $37, chat_monitoring_prior_consultation_at = $38, chat_monitoring_notice_url = $39, chat_monitoring_notice_published_at = $40, chat_monitoring_enabled_at = $41, chat_monitoring_enabled_by = $42, public_base_url = $43, sso_enforces_mfa = $44, nis2_entity_class = $45, nis2_registration_reference = $46, nis2_registered_at = $47, nis2_authority_channel = $48, nis2_csirt_contact = $49, nis2_board_training_at = $50, cra_role = $51, cra_reporting_channel = $52, psirt_contact_email = $53, vuln_disclosure_url = $54, security_txt_policy_enabled = $55, support_policy_url = $56, support_end_date = $57, security_update_channel = $58, data_act_provider_role = $59, notice_period_days = $60, exit_procedure_tested_at = $61, exit_procedure_tested_by = $62, accessibility_statement_url = $63, accessibility_conformance_level = $64, accessibility_conformance_at = $65, incident_customer_contacts = $66::jsonb, dora_customer_notice_hours = $67, dora_contract_clauses_confirmed_at = $68, dora_contract_clauses_confirmed_by = $69, dora_contract_template_url = $70, machinery_manual_subjects = $71::jsonb, updated_at = NOW() WHERE organization_id = $1",
+  "sql": "INSERT INTO compliance_settings (organization_id, dpo_name, dpo_email, dpo_phone, legal_bases, data_residency, breach_recipients, default_retention_days, memory_retention_enabled, datatable_review_days, project_retention_days, project_owner_hints_enabled, privacy_notice_url, onboarded_at, ai_literacy_confirmed_at, ai_literacy_material_url, enabled_frameworks, framework_relevance, ai_content_marking_enabled, ai_content_marking_footer, ai_content_marking_enabled_at, ai_content_marking_enabled_by, chat_monitoring_enabled, chat_monitoring_surfaces, chat_monitoring_signals, chat_monitoring_effective_from, chat_monitoring_retention_days, chat_monitoring_legal_basis, chat_monitoring_lia_at, chat_monitoring_works_council, chat_monitoring_works_council_reason, chat_monitoring_works_council_at, chat_monitoring_works_council_scope, chat_monitoring_dpia_ref, chat_monitoring_dpia_at, chat_monitoring_dpia_risk_level, chat_monitoring_dpo_advice_at, chat_monitoring_prior_consultation_at, chat_monitoring_notice_url, chat_monitoring_notice_published_at, chat_monitoring_enabled_at, chat_monitoring_enabled_by, public_base_url, sso_enforces_mfa, nis2_entity_class, nis2_registration_reference, nis2_registered_at, nis2_authority_channel, nis2_csirt_contact, nis2_board_training_at, cra_role, cra_reporting_channel, psirt_contact_email, vuln_disclosure_url, security_txt_policy_enabled, support_policy_url, support_end_date, security_update_channel, data_act_provider_role, notice_period_days, exit_procedure_tested_at, exit_procedure_tested_by, accessibility_statement_url, accessibility_conformance_level, accessibility_conformance_at, incident_customer_contacts, dora_customer_notice_hours, dora_contract_clauses_confirmed_at, dora_contract_clauses_confirmed_by, dora_contract_template_url, machinery_manual_subjects) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20, $21, $22, $23, $24::jsonb, $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33::jsonb, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66::jsonb, $67, $68, $69, $70, $71::jsonb) ON CONFLICT (organization_id) DO UPDATE SET enabled_frameworks = EXCLUDED.enabled_frameworks, nis2_entity_class = EXCLUDED.nis2_entity_class, updated_at = NOW() RETURNING *",
   "params": [
    "orgA",
-   "Dana",
    null,
    null,
-   "\"[\\\"contract\\\"]\"",
+   null,
+   "[]",
    "eu",
    "[]",
-   30,
-   true,
+   null,
+   false,
    null,
    null,
    true,
@@ -894,7 +899,7 @@
    null,
    null,
    "[]",
-   "\"not json\"",
+   "{}",
    false,
    null,
    null,
@@ -951,13 +956,6 @@
   ]
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgA"
-  ]
- },
- {
   "result": {
    "organization_id": "orgA",
    "dpo_name": "Dana",
@@ -968,9 +966,7 @@
    "data_residency": "eu",
    "breach_recipients": [],
    "framework_relevance": {},
-   "enabled_frameworks": [
-    "gdpr"
-   ],
+   "enabled_frameworks": [],
    "scc_confirmed_operators": [
     {
      "operator": "OpenAI",
@@ -979,6 +975,7 @@
    ],
    "memory_retention_enabled": true,
    "default_retention_days": 30,
+   "nis2_entity_class": "essential",
    "chat_monitoring_surfaces": [],
    "chat_monitoring_signals": [],
    "chat_monitoring_works_council_scope": {},
@@ -990,15 +987,8 @@
   "step": "saveSettings (insert)"
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgB"
-  ]
- },
- {
   "via": "run",
-  "sql": "INSERT INTO compliance_settings (organization_id, dpo_name, dpo_email, dpo_phone, legal_bases, data_residency, breach_recipients, default_retention_days, memory_retention_enabled, datatable_review_days, project_retention_days, project_owner_hints_enabled, privacy_notice_url, onboarded_at, ai_literacy_confirmed_at, ai_literacy_material_url, enabled_frameworks, framework_relevance, ai_content_marking_enabled, ai_content_marking_footer, ai_content_marking_enabled_at, ai_content_marking_enabled_by, chat_monitoring_enabled, chat_monitoring_surfaces, chat_monitoring_signals, chat_monitoring_effective_from, chat_monitoring_retention_days, chat_monitoring_legal_basis, chat_monitoring_lia_at, chat_monitoring_works_council, chat_monitoring_works_council_reason, chat_monitoring_works_council_at, chat_monitoring_works_council_scope, chat_monitoring_dpia_ref, chat_monitoring_dpia_at, chat_monitoring_dpia_risk_level, chat_monitoring_dpo_advice_at, chat_monitoring_prior_consultation_at, chat_monitoring_notice_url, chat_monitoring_notice_published_at, chat_monitoring_enabled_at, chat_monitoring_enabled_by, public_base_url, sso_enforces_mfa, nis2_entity_class, nis2_registration_reference, nis2_registered_at, nis2_authority_channel, nis2_csirt_contact, nis2_board_training_at, cra_role, cra_reporting_channel, psirt_contact_email, vuln_disclosure_url, security_txt_policy_enabled, support_policy_url, support_end_date, security_update_channel, data_act_provider_role, notice_period_days, exit_procedure_tested_at, exit_procedure_tested_by, accessibility_statement_url, accessibility_conformance_level, accessibility_conformance_at, incident_customer_contacts, dora_customer_notice_hours, dora_contract_clauses_confirmed_at, dora_contract_clauses_confirmed_by, dora_contract_template_url, machinery_manual_subjects) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20, $21, $22, $23, $24::jsonb, $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33::jsonb, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66::jsonb, $67, $68, $69, $70, $71::jsonb)",
+  "sql": "INSERT INTO compliance_settings (organization_id, dpo_name, dpo_email, dpo_phone, legal_bases, data_residency, breach_recipients, default_retention_days, memory_retention_enabled, datatable_review_days, project_retention_days, project_owner_hints_enabled, privacy_notice_url, onboarded_at, ai_literacy_confirmed_at, ai_literacy_material_url, enabled_frameworks, framework_relevance, ai_content_marking_enabled, ai_content_marking_footer, ai_content_marking_enabled_at, ai_content_marking_enabled_by, chat_monitoring_enabled, chat_monitoring_surfaces, chat_monitoring_signals, chat_monitoring_effective_from, chat_monitoring_retention_days, chat_monitoring_legal_basis, chat_monitoring_lia_at, chat_monitoring_works_council, chat_monitoring_works_council_reason, chat_monitoring_works_council_at, chat_monitoring_works_council_scope, chat_monitoring_dpia_ref, chat_monitoring_dpia_at, chat_monitoring_dpia_risk_level, chat_monitoring_dpo_advice_at, chat_monitoring_prior_consultation_at, chat_monitoring_notice_url, chat_monitoring_notice_published_at, chat_monitoring_enabled_at, chat_monitoring_enabled_by, public_base_url, sso_enforces_mfa, nis2_entity_class, nis2_registration_reference, nis2_registered_at, nis2_authority_channel, nis2_csirt_contact, nis2_board_training_at, cra_role, cra_reporting_channel, psirt_contact_email, vuln_disclosure_url, security_txt_policy_enabled, support_policy_url, support_end_date, security_update_channel, data_act_provider_role, notice_period_days, exit_procedure_tested_at, exit_procedure_tested_by, accessibility_statement_url, accessibility_conformance_level, accessibility_conformance_at, incident_customer_contacts, dora_customer_notice_hours, dora_contract_clauses_confirmed_at, dora_contract_clauses_confirmed_by, dora_contract_template_url, machinery_manual_subjects) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20, $21, $22, $23, $24::jsonb, $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33::jsonb, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66::jsonb, $67, $68, $69, $70, $71::jsonb) ON CONFLICT (organization_id) DO UPDATE SET legal_bases = EXCLUDED.legal_bases, support_end_date = EXCLUDED.support_end_date, updated_at = NOW() RETURNING *",
   "params": [
    "orgB",
    null,
@@ -1074,19 +1064,14 @@
   ]
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgB"
-  ]
- },
- {
   "result": {
    "organization_id": "orgB",
    "dpo_name": null,
    "dpo_email": null,
    "dpo_phone": null,
-   "legal_bases": [],
+   "legal_bases": [
+    "consent"
+   ],
    "data_residency": "eu",
    "breach_recipients": [],
    "default_retention_days": null,
@@ -1138,7 +1123,7 @@
    "vuln_disclosure_url": null,
    "security_txt_policy_enabled": null,
    "support_policy_url": null,
-   "support_end_date": null,
+   "support_end_date": "2030-01-01",
    "security_update_channel": null,
    "data_act_provider_role": null,
    "notice_period_days": null,
@@ -1153,25 +1138,15 @@
    "dora_contract_clauses_confirmed_by": null,
    "dora_contract_template_url": null,
    "machinery_manual_subjects": [],
-   "scc_confirmed_operators": [],
-   "ropa_reviewed_at": null,
-   "ropa_reviewed_by": null,
-   "last_retention_run_at": null
+   "scc_confirmed_operators": []
   }
  },
  {
   "step": "saveSettings (null patch)"
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgB"
-  ]
- },
- {
   "via": "run",
-  "sql": "INSERT INTO compliance_settings (organization_id, dpo_name, dpo_email, dpo_phone, legal_bases, data_residency, breach_recipients, default_retention_days, memory_retention_enabled, datatable_review_days, project_retention_days, project_owner_hints_enabled, privacy_notice_url, onboarded_at, ai_literacy_confirmed_at, ai_literacy_material_url, enabled_frameworks, framework_relevance, ai_content_marking_enabled, ai_content_marking_footer, ai_content_marking_enabled_at, ai_content_marking_enabled_by, chat_monitoring_enabled, chat_monitoring_surfaces, chat_monitoring_signals, chat_monitoring_effective_from, chat_monitoring_retention_days, chat_monitoring_legal_basis, chat_monitoring_lia_at, chat_monitoring_works_council, chat_monitoring_works_council_reason, chat_monitoring_works_council_at, chat_monitoring_works_council_scope, chat_monitoring_dpia_ref, chat_monitoring_dpia_at, chat_monitoring_dpia_risk_level, chat_monitoring_dpo_advice_at, chat_monitoring_prior_consultation_at, chat_monitoring_notice_url, chat_monitoring_notice_published_at, chat_monitoring_enabled_at, chat_monitoring_enabled_by, public_base_url, sso_enforces_mfa, nis2_entity_class, nis2_registration_reference, nis2_registered_at, nis2_authority_channel, nis2_csirt_contact, nis2_board_training_at, cra_role, cra_reporting_channel, psirt_contact_email, vuln_disclosure_url, security_txt_policy_enabled, support_policy_url, support_end_date, security_update_channel, data_act_provider_role, notice_period_days, exit_procedure_tested_at, exit_procedure_tested_by, accessibility_statement_url, accessibility_conformance_level, accessibility_conformance_at, incident_customer_contacts, dora_customer_notice_hours, dora_contract_clauses_confirmed_at, dora_contract_clauses_confirmed_by, dora_contract_template_url, machinery_manual_subjects) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20, $21, $22, $23, $24::jsonb, $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33::jsonb, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66::jsonb, $67, $68, $69, $70, $71::jsonb)",
+  "sql": "INSERT INTO compliance_settings (organization_id, dpo_name, dpo_email, dpo_phone, legal_bases, data_residency, breach_recipients, default_retention_days, memory_retention_enabled, datatable_review_days, project_retention_days, project_owner_hints_enabled, privacy_notice_url, onboarded_at, ai_literacy_confirmed_at, ai_literacy_material_url, enabled_frameworks, framework_relevance, ai_content_marking_enabled, ai_content_marking_footer, ai_content_marking_enabled_at, ai_content_marking_enabled_by, chat_monitoring_enabled, chat_monitoring_surfaces, chat_monitoring_signals, chat_monitoring_effective_from, chat_monitoring_retention_days, chat_monitoring_legal_basis, chat_monitoring_lia_at, chat_monitoring_works_council, chat_monitoring_works_council_reason, chat_monitoring_works_council_at, chat_monitoring_works_council_scope, chat_monitoring_dpia_ref, chat_monitoring_dpia_at, chat_monitoring_dpia_risk_level, chat_monitoring_dpo_advice_at, chat_monitoring_prior_consultation_at, chat_monitoring_notice_url, chat_monitoring_notice_published_at, chat_monitoring_enabled_at, chat_monitoring_enabled_by, public_base_url, sso_enforces_mfa, nis2_entity_class, nis2_registration_reference, nis2_registered_at, nis2_authority_channel, nis2_csirt_contact, nis2_board_training_at, cra_role, cra_reporting_channel, psirt_contact_email, vuln_disclosure_url, security_txt_policy_enabled, support_policy_url, support_end_date, security_update_channel, data_act_provider_role, notice_period_days, exit_procedure_tested_at, exit_procedure_tested_by, accessibility_statement_url, accessibility_conformance_level, accessibility_conformance_at, incident_customer_contacts, dora_customer_notice_hours, dora_contract_clauses_confirmed_at, dora_contract_clauses_confirmed_by, dora_contract_template_url, machinery_manual_subjects) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20, $21, $22, $23, $24::jsonb, $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33::jsonb, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66::jsonb, $67, $68, $69, $70, $71::jsonb) ON CONFLICT (organization_id) DO UPDATE SET updated_at = NOW() RETURNING *",
   "params": [
    "orgB",
    null,
@@ -1247,13 +1222,6 @@
   ]
  },
  {
-  "via": "getOne",
-  "sql": "SELECT * FROM compliance_settings WHERE organization_id = $1",
-  "params": [
-   "orgB"
-  ]
- },
- {
   "result": {
    "organization_id": "orgB",
    "dpo_name": null,
@@ -1326,10 +1294,7 @@
    "dora_contract_clauses_confirmed_by": null,
    "dora_contract_template_url": null,
    "machinery_manual_subjects": [],
-   "scc_confirmed_operators": [],
-   "ropa_reviewed_at": null,
-   "ropa_reviewed_by": null,
-   "last_retention_run_at": null
+   "scc_confirmed_operators": []
   }
  },
  {
@@ -1537,7 +1502,7 @@
  },
  {
   "via": "run",
-  "sql": "INSERT INTO compliance_checks (organization_id, check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_type, framework_code) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)",
+  "sql": "INSERT INTO compliance_checks (organization_id, check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_type, framework_code, scope_revision, measured_regulations) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)",
   "params": [
    null,
    "C-1",
@@ -1550,6 +1515,8 @@
    "global",
    null,
    "scheduled",
+   null,
+   null,
    null
   ]
  },
@@ -1561,7 +1528,7 @@
  },
  {
   "via": "run",
-  "sql": "INSERT INTO compliance_checks (organization_id, check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_type, framework_code) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)",
+  "sql": "INSERT INTO compliance_checks (organization_id, check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_type, framework_code, scope_revision, measured_regulations) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)",
   "params": [
    "orgA",
    "C-2",
@@ -1574,7 +1541,9 @@
    "per-source",
    "s",
    "manual",
-   "F"
+   "F",
+   null,
+   null
   ]
  },
  {
@@ -1585,7 +1554,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT DISTINCT ON (check_id, scope_type, scope_id) check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_at, run_type, framework_code FROM compliance_checks WHERE organization_id = $1 ORDER BY check_id, scope_type, scope_id, run_at DESC",
+  "sql": "SELECT DISTINCT ON (check_id, scope_type, scope_id) check_id, regulation, article, severity, status, evidence, details, scope_type, scope_id, run_at, run_type, framework_code, scope_revision, measured_regulations FROM compliance_checks WHERE organization_id = $1 ORDER BY check_id, scope_type, scope_id, run_at DESC, id DESC",
   "params": [
    "orgA"
   ]
@@ -1603,7 +1572,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT DISTINCT ON (scope_type, scope_id) scope_type, scope_id, status, evidence, run_at FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 ORDER BY scope_type, scope_id, run_at DESC",
+  "sql": "SELECT DISTINCT ON (scope_type, scope_id) scope_type, scope_id, status, evidence, run_at, scope_revision, measured_regulations FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 ORDER BY scope_type, scope_id, run_at DESC",
   "params": [
    "orgA",
    "C-1"
@@ -1628,7 +1597,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT DISTINCT ON (check_id, scope_type, scope_id) check_id, status, evidence, scope_type, scope_id, run_at FROM compliance_checks WHERE organization_id = $1 AND check_id = ANY($2::text[]) AND run_at >= NOW() - ($3 || ' days')::interval ORDER BY check_id, scope_type, scope_id, run_at DESC",
+  "sql": "SELECT DISTINCT ON (check_id, scope_type, scope_id) check_id, status, evidence, scope_type, scope_id, run_at, scope_revision, measured_regulations FROM compliance_checks WHERE organization_id = $1 AND check_id = ANY($2::text[]) AND scope_revision IS NOT DISTINCT FROM ( SELECT scope_revision FROM compliance_controls WHERE organization_id = $1 ) AND COALESCE((SELECT enabled FROM compliance_controls WHERE organization_id = $1), TRUE) AND run_at >= NOW() - ($3 || ' days')::interval ORDER BY check_id, scope_type, scope_id, run_at DESC, id DESC",
   "params": [
    "orgA",
    [
@@ -1657,7 +1626,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 ORDER BY run_at DESC LIMIT $3",
+  "sql": "SELECT check_id, regulation, status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code, scope_revision, measured_regulations FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 ORDER BY run_at DESC LIMIT $3",
   "params": [
    "orgA",
    "C-1",
@@ -1677,7 +1646,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 AND scope_id IS NOT DISTINCT FROM $4 ORDER BY run_at DESC LIMIT $3",
+  "sql": "SELECT check_id, regulation, status, details, run_at, run_type, evidence, scope_type, scope_id, framework_code, scope_revision, measured_regulations FROM compliance_checks WHERE organization_id = $1 AND check_id = $2 AND scope_id IS NOT DISTINCT FROM $4 ORDER BY run_at DESC LIMIT $3",
   "params": [
    "orgA",
    "C-1",
@@ -1698,7 +1667,7 @@
  },
  {
   "via": "run",
-  "sql": "INSERT INTO compliance_score_history (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)",
+  "sql": "INSERT INTO compliance_score_history (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage, scope_revision, measured_regulations) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14)",
   "params": [
    "default",
    70,
@@ -1711,6 +1680,8 @@
    null,
    "scheduled",
    "{\"gdpr\":60}",
+   null,
+   null,
    null
   ]
  },
@@ -1722,7 +1693,7 @@
  },
  {
   "via": "run",
-  "sql": "INSERT INTO compliance_score_history (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)",
+  "sql": "INSERT INTO compliance_score_history (organization_id, overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, scores, coverage, scope_revision, measured_regulations) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14)",
   "params": [
    "orgA",
    null,
@@ -1735,7 +1706,9 @@
    null,
    "manual",
    "{\"gdpr\":50,\"nis2\":10,\"aia\":30}",
-   "{\"examined\":2}"
+   "{\"examined\":2}",
+   null,
+   null
   ]
  },
  {
@@ -1746,7 +1719,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage FROM compliance_score_history WHERE organization_id = $1 AND captured_at >= NOW() - ($2 || ' days')::interval ORDER BY captured_at ASC",
+  "sql": "SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage, scope_revision, measured_regulations FROM compliance_score_history WHERE organization_id = $1 AND captured_at >= NOW() - ($2 || ' days')::interval ORDER BY captured_at ASC",
   "params": [
    "orgA",
    "90"
@@ -1798,7 +1771,7 @@
  },
  {
   "via": "getAll",
-  "sql": "SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage FROM compliance_score_history WHERE organization_id = $1 AND captured_at >= NOW() - ($2 || ' days')::interval ORDER BY captured_at ASC",
+  "sql": "SELECT overall_score, gdpr_score, aia_score, iso_score, pass, warn, fail, na, run_type, captured_at, scores, coverage, scope_revision, measured_regulations FROM compliance_score_history WHERE organization_id = $1 AND captured_at >= NOW() - ($2 || ' days')::interval ORDER BY captured_at ASC",
   "params": [
    "orgA",
    "7"

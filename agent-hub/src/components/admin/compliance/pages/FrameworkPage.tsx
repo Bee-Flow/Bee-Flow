@@ -1,5 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { frameworkOf, tabsOf, type Section } from '../sections';
+import { Button } from '@/ui/Button';
+import { useTranslation } from '@/hooks/useTranslation';
+import { checkPauseReason, type CheckPolicy } from '../data/checkAvailability';
+import type { HistoricalFrameworkScore } from '../data/useComplianceCore';
+import { formatDay } from '../shared/formatDates';
 import { PAGE_FRAME } from './audits/auditForms';
 import { checksForRegulation, canFollow, type CheckRecord } from './framework/checkSort';
 import ChecksTable from './framework/ChecksTable';
@@ -33,13 +38,13 @@ import type { DecideFinding } from './framework/FindingDecision';
 
 /** `data.core`: the useComplianceCore hook's values the framework page reads. */
 interface ComplianceCore {
-    overview?: { last_run_at?: string | number | Date | null } | null;
+    overview?: { last_run_at?: string | number | Date | null; historical_frameworks?: Record<string, HistoricalFrameworkScore> } | null;
     checks?: CheckRecord[] | null;
     loading?: boolean;
     rerunningId?: string | null;
     autoFixingId?: string | null;
     rerun?: ((checkId: string) => void) | undefined;
-    autoFix?: ((checkId: string) => void) | undefined;
+    autoFix?: ((checkId: string, subjectId?: string) => void) | undefined;
     decideFinding?: DecideFinding;
     loadTrail?: Parameters<typeof ChecksTable>[0]['loadTrail'];
     refresh?: () => Promise<unknown>;
@@ -55,12 +60,37 @@ interface FrameworkPageArgs {
     exportsEnabled?: boolean | undefined;
     dl?: (url: string) => string | null;
     data?: {
+        policy?: CheckPolicy;
         core?: ComplianceCore;
         calendar?: CalendarData | CalendarMilestone[] | null;
         frameworks?: FrameworksData | CatalogueFramework[] | null;
     };
     isMobile?: boolean | undefined;
     onOpenLadder?: (kind: string, id: string, title?: string | null) => void;
+}
+
+function PausedFramework({ policy, regulation, core, pauseReason, navigate }: {
+    policy: CheckPolicy | undefined;
+    regulation: string;
+    core: ComplianceCore;
+    pauseReason: string;
+    navigate: FrameworkPageArgs['navigate'];
+}) {
+    const { t, resolvedLocale } = useTranslation();
+    const row = policy?.controls?.frameworks.find(item => item.regulation === regulation);
+    const previous = row && !row.locked && !policy?.failed ? core.overview?.historical_frameworks?.[row.id] : null;
+    return (
+        <div className={`h-full min-h-0 overflow-y-auto ${PAGE_FRAME}`} data-testid="framework-page" data-regulation={regulation} data-tab="checks">
+            <p role="status" className="font-semibold">{pauseReason}</p>
+            {previous && <p className="text-[var(--ui-text-muted)]">
+                {t('compliance.priority_historical', 'Historical · {date}', { date: formatDay(previous.captured_at, resolvedLocale) })}
+                {previous.score != null && <strong> · {previous.score} / 100</strong>}
+            </p>}
+            {navigate && <Button variant="secondary" className="max-sm:min-h-11" onClick={() => navigate('overview')}>
+                {t('compliance.mob_back_home', 'Back to overview')}
+            </Button>}
+        </div>
+    );
 }
 
 export default function FrameworkPage({
@@ -76,6 +106,7 @@ export default function FrameworkPage({
     isMobile = false,
     onOpenLadder = undefined,
 }: FrameworkPageArgs) {
+    const { t } = useTranslation();
     const sectionId = typeof section === 'string' ? section : section?.id;
     const regulation = frameworkOf(sectionId);
     const core: ComplianceCore = data?.core || {};
@@ -100,6 +131,11 @@ export default function FrameworkPage({
 
     if (!regulation) return null;
 
+    const pauseReason = checkPauseReason(data.policy, t, regulation);
+    if (activeTab === 'checks' && pauseReason) {
+        return <PausedFramework policy={data.policy} regulation={regulation} core={core} pauseReason={pauseReason} navigate={navigate} />;
+    }
+
     return (
         <div className={`h-full min-h-0 overflow-y-auto ${PAGE_FRAME}`} data-testid="framework-page" data-regulation={regulation} data-tab={activeTab}>
             {activeTab === 'checks' && (
@@ -113,6 +149,7 @@ export default function FrameworkPage({
                     autoFixingId={core.autoFixingId ?? null}
                     onRerun={typeof core.rerun === 'function' ? core.rerun : undefined}
                     onAutoFix={typeof core.autoFix === 'function' ? core.autoFix : undefined}
+                    canChangeChatMode={!data.policy || (data.policy.controls?.canManage === true && data.policy.controls.enabled && !data.policy.failed)}
                     onDecide={typeof core.decideFinding === 'function' ? core.decideFinding : undefined}
                     loadTrail={typeof core.loadTrail === 'function' ? core.loadTrail : undefined}
                     onOpenLink={openLink}

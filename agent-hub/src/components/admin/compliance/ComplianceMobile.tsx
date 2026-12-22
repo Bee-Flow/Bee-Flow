@@ -25,7 +25,10 @@
  * ≥ 44px (MOBILE_ROW_CLASS). The subtitle prints only the parts the counts
  * endpoint stated — no "0 open" invented.
  */
-import { ChevronLeft, Play, Scale } from 'lucide-react';
+import { ChevronLeft, Menu, Play, Scale } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { Dialog } from '@/ui/Dialog';
+import ComplianceRail from './ComplianceRail';
 import React, { useState } from 'react';
 import ComplianceHeader, { type HubHeaderCtx } from './ComplianceHeader';
 import { countFor } from './data/useComplianceCounts';
@@ -33,6 +36,7 @@ import MobileHomeOverview, { type HomeData } from './mobile/MobileHomeOverview';
 import MobileRailList from './mobile/MobileRailList';
 import { formatClock } from './railMeta';
 import { sectionById, type Section } from './sections';
+import { checkPauseReason, type CheckPolicy } from './data/checkAvailability';
 import { formatDay } from './shared/formatDates';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import SegmentedControl from '../../shared/SegmentedControl';
@@ -78,7 +82,7 @@ interface ComplianceMobileProps {
     active?: string;
     navigate: (sectionId: string, subId?: string | null, tab?: string | null) => void;
     onBack?: (() => void) | null;
-    data?: (HomeData & { core?: { runNow?: () => unknown; running?: boolean } | null }) | null;
+    data?: (HomeData & { policy?: CheckPolicy; core?: { runNow?: () => unknown; running?: boolean } | null }) | null;
     tab: string | null;
     onTab?: (tab: string) => void;
     exportsEnabled?: boolean;
@@ -88,13 +92,7 @@ interface ComplianceMobileProps {
     headerCtx?: Partial<HubHeaderCtx>;
 }
 
-export default function ComplianceMobile({
-    active = 'overview', navigate, onBack = null, data, tab, onTab, page = null, section = null, headerCtx = {},
-}: ComplianceMobileProps) {
-    const { t, resolvedLocale } = useTranslation();
-    const atHome = active === 'overview';
-    const homeTab = atHome && tab !== null && Object.hasOwn(HOME_TABS, tab) ? HOME_TABS[tab] : null;
-    const sec = section || sectionById(active);
+function useHomeSegment(atHome: boolean) {
     const [view, setView] = useState<string>('overview');
     // Coming back home from a section lands on the overview segment again.
     const [prevAtHome, setPrevAtHome] = useState(atHome);
@@ -102,11 +100,24 @@ export default function ComplianceMobile({
         setPrevAtHome(atHome);
         if (!atHome) setView('overview');
     }
+    return [view, setView] as const;
+}
+
+export default function ComplianceMobile({
+    active = 'overview', navigate, onBack = null, data, tab, onTab, page = null, section = null, headerCtx = {}, exportsEnabled,
+}: ComplianceMobileProps) {
+    const { t, resolvedLocale } = useTranslation();
+    const atHome = active === 'overview';
+    const homeTab = atHome && tab !== null && Object.hasOwn(HOME_TABS, tab) ? HOME_TABS[tab] : null;
+    const sec = section || sectionById(active);
+    const [view, setView] = useHomeSegment(atHome);
 
     const counts = data?.counts || null;
     const core = data?.core || {};
     const subtitle = mobileSubtitle(counts, t, { locale: resolvedLocale });
-    const canRun = typeof core.runNow === 'function';
+    const priorityHome = !!data?.policy && atHome && !homeTab;
+    const pauseReason = checkPauseReason(data?.policy, t, sec.regulation);
+    const canRun = typeof core.runNow === 'function' && !pauseReason;
 
     const backToStatus = () => onTab?.('status');
     const goBack = () => {
@@ -123,8 +134,7 @@ export default function ComplianceMobile({
 
     return (
         <div data-testid="compliance-mobile" data-view={homeTab ? 'tab' : atHome ? view : 'section'} className="flex flex-col h-full min-h-0 bg-[var(--bg-primary)]">
-            {/* ── Top bar ── */}
-            <div className="flex items-center gap-2.5 px-4 py-1.5 flex-shrink-0 [background:var(--bg-secondary)] [border-bottom:1px_solid_var(--border-default)]">
+            {(!priorityHome || onBack) && <div className="flex items-center gap-2.5 px-4 py-1.5 flex-shrink-0 [background:var(--bg-secondary)] [border-bottom:1px_solid_var(--border-default)]">
                 <button type="button" data-testid="mobile-back" onClick={goBack} className={`${ICON_BUTTON} -ml-2.5 text-[var(--text-secondary)]`}
                     aria-label={atHome && !homeTab ? t('compliance.back_to_settings', 'Back to settings') : t('compliance.mob_back_home', 'Back to overview')}>
                     <ChevronLeft size={20} aria-hidden="true" />
@@ -136,19 +146,21 @@ export default function ComplianceMobile({
                     <div className="text-[15px] font-semibold leading-[18px] truncate text-[var(--text-primary)]">
                         {t('settings.compliance', 'Compliance')}
                     </div>
-                    {subtitle && (
+                    {subtitle && !priorityHome && (
                         <div data-testid="mobile-subtitle" className="text-[11px] truncate text-[var(--text-tertiary)]">{subtitle}</div>
                     )}
                 </div>
-                <button type="button" data-testid="mobile-run-now" onClick={() => core.runNow?.()} disabled={!canRun || !!core.running}
+                {!priorityHome && !pauseReason && <button type="button" data-testid="mobile-run-now" onClick={() => core.runNow?.()} disabled={!canRun || !!core.running}
                     className={`${ICON_BUTTON} -mr-2.5 [color:var(--text-secondary)]`}
                     aria-label={core.running ? t('compliance.running', 'Running...') : t('compliance.run_now', 'Run checks now')}>
                     <Play size={18} aria-hidden="true" className={core.running ? 'animate-pulse' : ''} />
-                </button>
-            </div>
+                </button>}
+            </div>}
 
             {homeTab ? (
                 <HomeTabFrame tab={tab} title={t(homeTab.key, homeTab.en)} onBack={backToStatus} page={page} t={t} />
+            ) : priorityHome ? (
+                <MobilePriorityHome page={page} active={active} data={data} exportsEnabled={exportsEnabled} navigate={navigate} onTab={onTab} />
             ) : atHome ? (
                 <>
                     <div className="px-4 pt-3 flex-shrink-0">
@@ -158,10 +170,10 @@ export default function ComplianceMobile({
                     <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5">
                         {view === 'overview' && <MobileHomeOverview data={data} navigate={navigate} onTab={onTab} />}
                         {view === 'frameworks' && (
-                            <MobileRailList groups={['frameworks']} counts={counts} frameworks={data?.frameworks} active={active} onSelect={(id) => navigate?.(id)} />
+                            <MobileRailList groups={['frameworks']} counts={counts} frameworks={data?.frameworks} policy={data?.policy} active={active} onSelect={(id) => navigate?.(id)} />
                         )}
                         {view === 'registers' && (
-                            <MobileRailList groups={['registers', 'admin']} counts={counts} frameworks={data?.frameworks} active={active} onSelect={(id) => navigate?.(id)} showHeads />
+                            <MobileRailList groups={['registers', 'admin']} counts={counts} frameworks={data?.frameworks} policy={data?.policy} active={active} onSelect={(id) => navigate?.(id)} showHeads />
                         )}
                     </div>
                 </>
@@ -171,6 +183,26 @@ export default function ComplianceMobile({
                     <div className="@container/cpage flex-1 min-h-0 overflow-y-auto">{page}</div>
                 </div>
             )}
+        </div>
+    );
+}
+
+function MobilePriorityHome({ page, active = 'overview', data, exportsEnabled, navigate, onTab }:
+    Pick<ComplianceMobileProps, 'page' | 'active' | 'data' | 'exportsEnabled' | 'navigate' | 'onTab'>) {
+    const { t } = useTranslation();
+    const [browse, setBrowse] = useState(false);
+    return (
+        <div className="@container/cpage flex-1 min-h-0 overflow-y-auto px-4 py-3.5">
+            {page}
+            <Button variant="ghost" size="sm" icon={Menu} className="mt-2 min-h-11" aria-haspopup="dialog"
+                aria-expanded={browse} onClick={() => setBrowse(true)}>
+                {t('compliance_layout.browse_sections', 'Browse sections')}
+            </Button>
+            <Dialog open={browse} title={t('compliance_layout.browse_sections', 'Browse sections')} onClose={() => setBrowse(false)}>
+                <ComplianceRail active={active} counts={data?.counts} frameworks={data?.frameworks} policy={data?.policy} checks={data?.core?.checks ?? null}
+                    exportsEnabled={exportsEnabled} onSelect={(id, item) => { setBrowse(false); navigate(id, item); }}
+                    onOpenReports={() => { setBrowse(false); onTab?.('reports'); }} />
+            </Dialog>
         </div>
     );
 }

@@ -70,6 +70,31 @@ function harness(over = {}) {
 
 const run = (deps) => notifier.runOnce({ deps });
 
+test('production deadline eligibility follows the licence when checks are paused', async () => {
+    const policy = require.resolve('../compliance/frameworkPolicy');
+    const original = require.cache[policy];
+    require.cache[policy] = { id: policy, filename: policy, loaded: true, exports: {
+        isHubActive: async () => false,
+        licensedRegulations: async orgId => new Set(orgId === 'org_a' ? ['GDPR', 'ISO27001'] : []),
+    } };
+    try {
+        const { deps, sent } = harness({
+            isHubActive: undefined,
+            dsrStore: { listOpenWithDeadlines: async () => [{ id: 1, request_type: 'deletion', due_at: at(-HOUR) }] },
+            obligationStore: {
+                listDueForNotification: async () => [{ obligation: { id: 2, organization_id: 'org_a', due_at: at(HOUR), title: 'Review controls', kind: 'audit' }, offset: 1 }],
+                markNotified: async () => {},
+            },
+        });
+        await run(deps);
+        assert.ok(sent.some(item => item.title.includes('Data-subject request')));
+        assert.ok(sent.some(item => item.title.includes('Review controls')));
+    } finally {
+        if (original) require.cache[policy] = original;
+        else delete require.cache[policy];
+    }
+});
+
 test('DSR tiers on due_at: 5 d and 1 d fire once each, overdue fires daily, messages carry "#id · type" and no address', async () => {
     const rows = [
         { id: 1, request_type: 'access', status: 'pending', due_at: at(4 * DAY), subject_email: 'leak@example.org' },

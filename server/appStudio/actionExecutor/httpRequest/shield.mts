@@ -32,14 +32,12 @@ type Safety = {
     logEgress: (entry: Obj) => Promise<void>;
 };
 
-export type ShieldSession = { ctx: Obj; policy: Obj; auditBase: Obj; meta: Obj; safety: Safety };
+export type ShieldSession = { policyUnavailable?: boolean; ctx: Obj; policy: Obj; auditBase: Obj; meta: Obj; safety: Safety };
 export type ShieldDeps = { safety?: Safety };
 
 const SOURCE = 'studio_app';
 const TOOL = 'http_request';
 const LIVE = 'live';
-/** A marker that means part of the content was not looked at. */
-const UNCHECKED_MARKERS = ['privacy_protection_unavailable', 'scan_overflow'];
 /** A marker for a finding the pipeline let through on its own (an id-like field). */
 const PASSED_MARKERS = ['identifier_passed_unredacted'];
 
@@ -56,13 +54,19 @@ export async function openShield(app: ShieldApp, actionId: unknown, target: { or
         automationTitle: app.name || null,
         runId: null,
     };
-    const policy = await safety.resolveAutomationPolicy(ctx, { honourAutomationOptOut: false });
+    const { isShieldUnavailable } = nodeRequire('../../../core/privacy/shieldAvailability.js') as typeof import('../../../core/privacy/shieldAvailability.js');
+    let policyUnavailable = false;
+    const policy = await safety.resolveAutomationPolicy(ctx, { honourAutomationOptOut: false }).catch(error => {
+        if (!isShieldUnavailable(error)) throw error;
+        policyUnavailable = true;
+        return {};
+    });
     const auditBase = safety.buildAuditBase(ctx, { id: `studio_app:${app.id}:${typeof actionId === 'string' ? actionId : '-'}` }, { source: SOURCE });
     const meta = {
         integration: TOOL, label: target.hostname, server: target.origin,
         direction: target.write ? 'outbound' : 'both', dataCategories: 'auto_detected', isLocal: false,
     };
-    return { ctx, policy, auditBase, meta, safety };
+    return { ctx, policy, auditBase, meta, safety, policyUnavailable };
 }
 
 function found(categories: string[]): ShieldVerdict {
@@ -80,12 +84,21 @@ async function logRefusal(session: ShieldSession, error: unknown): Promise<void>
     await safety.logEgress({ toolName: TOOL, toolArgs: {}, blocked: true, error, policy, auditBase, mode: LIVE, integMeta: meta, durationMs: 0 });
 }
 
+function mustHoldIncompleteScan(markers: string[], policy: Obj): boolean {
+    return markers.includes('scan_overflow')
+        || (policy.failureMode !== 'fail_open' && markers.includes('privacy_protection_unavailable'));
+}
+
 /**
  * May `texts` leave? They are handed over as a flat list, so no text is ever taken for an
  * addressing id that the pipeline would let through.
  */
 export async function checkOutbound(session: ShieldSession, texts: string[]): Promise<ShieldVerdict> {
     const { safety, policy, auditBase, ctx } = session;
+    if (session.policyUnavailable) {
+        await logRefusal(session, new Error('Privacy Shield policy unavailable'));
+        return unchecked();
+    }
     const payload = texts.filter((t) => t !== '');
     if (!payload.length) return { ok: true };
     let guarded: GuardResult;
@@ -100,7 +113,7 @@ export async function checkOutbound(session: ShieldSession, texts: string[]): Pr
     const markers = list(guarded.markers);
     const categories = list(guarded.categories);
     const refused = categories.length > 0 || guarded.tokenMap != null || guarded.wouldBlock === true || markers.some((m) => PASSED_MARKERS.includes(m));
-    const blind = markers.some((m) => UNCHECKED_MARKERS.includes(m));
+    const blind = mustHoldIncompleteScan(markers, policy);
     if (!refused && !blind) return { ok: true };
     await logRefusal(session, new Error(refused ? 'personal data found' : 'privacy check incomplete'));
     return refused ? found(categories) : unchecked();

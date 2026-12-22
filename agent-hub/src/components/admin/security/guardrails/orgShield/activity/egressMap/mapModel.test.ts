@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest';
 
 import { REGION_FILL } from '../../shieldPalette';
 import pins from './countryPins.json';
+import { decodeWorld } from './useWorldAtlas';
+import countries from './worldAtlas.json';
 import { applyZoom, buildArcs, fitTransform, trafficBounds, unionBox, type Pt, type Size } from './mapGeometry';
 import {
     countryFill, EEA_CODES, lineStyle, lineWidth, PIN_REF_CALLS, pinRadius, placeDestinations, receivedByCountry,
@@ -24,6 +26,23 @@ const PINS = pins as Record<string, number[]>;
 const NL: Pt = [4.9, 52.37];
 
 const dest = (over: RawDestination) => toMapDestination({ dest_host: 'x.example', total: 10, ...over });
+
+describe('the offline world outline', () => {
+    it('restarts coordinates for each polygon and hole and preserves the antimeridian', () => {
+        const { features } = decodeWorld(countries);
+        expect(features).toHaveLength(177);
+        const fiji = features.find(f => f.properties.code === 'FJ');
+        expect(fiji?.geometry.type).toBe('MultiPolygon');
+        if (fiji?.geometry.type !== 'MultiPolygon') throw new Error('Missing Fiji islands');
+        const islands = fiji.geometry.coordinates;
+        expect(islands[0][0].slice(0, 3)).toEqual([[178.1, -17.5], [178.4, -17.3], [178.7, -17.6]]);
+        expect(islands[1][0][0]).toEqual([-180, -16.1]);
+        const country = decodeWorld([{ code: null, multi: false, polygons: [['SGq@H', 'IVPE']] }]);
+        expect(country.features[0].geometry).toEqual({ type: 'Polygon', coordinates: [
+            [[1, 0.4], [3.5, -0.1]], [[0.5, -1.2], [-0.4, -0.9]],
+        ] });
+    });
+});
 
 describe('toMapDestination', () => {
     it('reads the overview contract', () => {

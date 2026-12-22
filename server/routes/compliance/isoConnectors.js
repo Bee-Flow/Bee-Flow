@@ -23,7 +23,9 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const { resolveOrgId } = require('./shared');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -53,7 +55,7 @@ const NoBody = bodyOf({});
 // stay in the integration_connections vault — a config only references a
 // connection id; credential-less probes (DNS/TLS) need none.
 
-router.get('/iso/connectors', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/connectors', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const isoConnectors = require('../../compliance/connectors');
     const isoEvidenceStore = require('../../stores/isoEvidenceStore');
@@ -90,7 +92,7 @@ router.get('/iso/connectors', requireAuth, requirePermission('admin_compliance')
 });
 
 // Vault connections the caller may link for this connector's provider.
-router.get('/iso/connectors/:id/connections', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/connectors/:id/connections', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const isoConnectors = require('../../compliance/connectors');
     const connector = isoConnectors.get(String(req.params.id));
     if (!connector) return res.status(404).json({ error: 'unknown connector' });
@@ -105,7 +107,7 @@ router.get('/iso/connectors/:id/connections', requireAuth, requirePermission('ad
     res.json((rows || []).map(r => ({ id: r.id, label: r.label, kind: r.kind, provider: r.provider })));
 });
 
-router.put('/iso/connectors/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: ConnectorConfig }), async (req, res) => {
+router.put('/iso/connectors/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: ConnectorConfig }), async (req, res) => {
     const isoConnectors = require('../../compliance/connectors');
     const connector = isoConnectors.get(String(req.params.id));
     if (!connector) return res.status(404).json({ error: 'unknown connector' });
@@ -117,7 +119,7 @@ router.put('/iso/connectors/:id', requireAuth, requirePermission('admin_complian
 });
 
 // Manual sweep — the connect-flow's "test" button and the admin's refresh.
-router.post('/iso/connectors/:id/sweep', requireAuth, requirePermission('admin_compliance'), validate({ body: NoBody }), async (req, res) => {
+router.post('/iso/connectors/:id/sweep', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: NoBody }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const isoEvidenceStore = require('../../stores/isoEvidenceStore');
     const config = await isoEvidenceStore.getConfig(orgId, String(req.params.id));

@@ -13,7 +13,7 @@
  */
 
 const assert = require('node:assert');
-const { test } = require('node:test');
+const { test, after, mock: nodeMock } = require('node:test');
 const path = require('path');
 const Module = require('module');
 
@@ -86,11 +86,14 @@ const MAIL = { category: 'Email', text: 'jan@acme.nl' };
 const CLEAN = 'Quarterly figures are up and the warehouse is on schedule.';
 const DIRTY = 'Mail Jan de Vries at jan@acme.nl about the invoice.';
 
-// resolveAutomationPolicy returns ctx._safetyPolicy verbatim when set, so the
-// tests state the org's posture directly instead of standing up an org.
+// Stub the organisation lookup only. Each scan still consumes the supplied policy.
+const safety = require('./safety');
+const resolvePolicy = nodeMock.method(safety, 'resolveAutomationPolicy', async ctx => ctx.fixturePolicy);
+after(() => resolvePolicy.mock.restore());
+
 function ctxWith(over = {}) {
     return {
-        _safetyPolicy: {
+        fixturePolicy: {
             shield: {}, orgId: 'org1', piiEnabled: true, action: 'tokenize', regexRules: [],
             monitorIntegrations: true, scope: {}, privacyScope: 'external',
             confidence: 0.7, categories: null, customTerms: [],
@@ -312,7 +315,6 @@ test('nothing found means nothing to mask', async () => {
 // because a reveal that cannot reverse would be a lie told by a privacy product.
 
 const { createTokenVault } = require('./tokenVault');
-const safety = require('./safety');
 
 const ctxHiding = (over = {}) => ({ ...ctxWith(over), tokenVault: createTokenVault({}) });
 

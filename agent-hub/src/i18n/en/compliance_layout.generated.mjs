@@ -8,4 +8,5 @@
 export default {
     "compliance_layout.sections": "Compliance sections",
     "compliance_layout.sections_current": "Compliance sections: {section}",
+    "compliance_layout.browse_sections": "Browse sections",
 };

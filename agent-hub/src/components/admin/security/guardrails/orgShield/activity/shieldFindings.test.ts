@@ -55,20 +55,20 @@ describe('deriveFindings', () => {
                 { dest_host: 'c', location_state: 'eu', network: 'Akamai', total: 50 },
             ],
         });
-        expect(f).toMatchObject({ id: 'via_network', tone: 'info', vars: { n: 12, network: 'Cloudflare' }, action: { axis: 'region', value: 'via_network' } });
+        expect(f).toMatchObject({ id: 'via_network', tone: 'info', vars: { n: 12, network: '' }, action: { axis: 'region', value: 'via_network' } });
     });
 
     it('unplaced calls: the hosts, how many more, and how often they carried personal data', () => {
         const [f] = deriveFindings({
             ...base,
-            summary: { unknown_count: 9 },
+            summary: { unknown_count: 9, pii_unresolved_count: 7 },
             destinations: [
                 { dest_host: 'smtp', location_state: 'unknown', total: 5, pii_events: 4 },
                 { dest_host: 'ftp', location_state: 'unknown', total: 3, pii_events: 0 },
                 { dest_host: 'x', location_state: 'unknown', total: 1, pii_events: 1 },
             ],
         });
-        expect(f).toMatchObject({ id: 'unknown', vars: { n: 9, hosts: 'smtp, ftp', more: 1, pii: 5 }, action: { axis: 'region', value: 'unknown' } });
+        expect(f).toMatchObject({ id: 'unknown', vars: { n: 9, hosts: 'smtp, ftp', more: 1, pii: 7 }, action: { axis: 'region', value: 'unknown' } });
     });
 
     it('keeps the old alerts: too little stayed in Europe, and a lot of catches', () => {

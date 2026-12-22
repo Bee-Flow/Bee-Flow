@@ -1,12 +1,4 @@
-/**
- * "More frameworks" (web: pages/FrameworksPage, the All tab): every built-in
- * framework with a switch — enabling one runs its first sweep and adds its
- * checks, registers and calendar dates; a core framework is always on, and
- * one the plan does not include is shown locked, not hidden.
- *
- * Server: POST /frameworks/:id/enable | disable (NoBody), 403 when the plan
- * lacks the framework (frameworks.js / frameworkPolicy).
- */
+/** Manage the home organisation or use standalone framework controls without an organisation. */
 
 import React from 'react';
 
@@ -15,9 +7,11 @@ import { useTranslation } from '@/core/i18n';
 import { useConfirm, useUserRefresh } from '@/shared/patterns';
 import { ErrorState, Group, GroupedScroll, LoadingState, ToggleRow, useToast } from '@/shared/ui';
 
+import { PolicySwitches } from './PolicySwitches';
 import type { Framework } from '../api/readers';
 import { useToggleFramework } from '../hooks/mutations';
-import { useFrameworks } from '../hooks/queries';
+import { useControls, useFrameworks } from '../hooks/queries';
+import { useComplianceAccess } from '../hooks/useComplianceAccess';
 import { formatDate } from '../hooks/useFormatter';
 
 function describe(fw: Framework, t: ReturnType<typeof useTranslation>): string {
@@ -33,9 +27,11 @@ export function FrameworksView() {
     const t = useTranslation();
     const { toast } = useToast();
     const confirm = useConfirm();
+    const gate = useComplianceAccess();
+    const controls = useControls(gate.organizationId);
     const frameworks = useFrameworks(true);
     const toggle = useToggleFramework();
-    const refresh = useUserRefresh(() => frameworks.refetch());
+    const refresh = useUserRefresh(() => Promise.all([frameworks.refetch(), gate.organizationId ? controls.refetch() : null]));
 
     const onToggle = async (fw: Framework, enabled: boolean) => {
         const name = fw.name_key ? t(fw.name_key, fw.id) : fw.id;
@@ -54,7 +50,15 @@ export function FrameworksView() {
         }
     };
 
-    if (frameworks.isLoading) return <LoadingState />;
+    if (frameworks.isLoading || controls.isLoading) return <LoadingState />;
+    if (gate.organizationId) {
+        if (!controls.data || controls.isError) return <ErrorState error={controls.error} onRetry={() => void controls.refetch()} />;
+        return (
+            <GroupedScroll refresh={refresh}>
+                <PolicySwitches controls={controls.data} names={frameworks.data?.frameworks ?? []} orgName={gate.organizationName} />
+            </GroupedScroll>
+        );
+    }
     if (frameworks.isError || !frameworks.data) return <ErrorState error={frameworks.error} onRetry={() => void frameworks.refetch()} />;
     return (
         <GroupedScroll refresh={refresh}>

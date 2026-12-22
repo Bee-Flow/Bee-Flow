@@ -27,9 +27,10 @@ const invalidated = [];
 const subjectRuns = [];
 
 inject('./frameworkPolicy.js', {
+    licensedRegulations: async orgId => new Set(orgId === 'disabled' ? [] : ['GDPR']),
     isHubActive: async orgId => {
         if (orgId === 'error') throw new Error('entitlement unavailable');
-        return orgId !== 'disabled';
+        return orgId !== 'disabled' && orgId !== 'paused';
     },
 });
 inject('./runner.js', {
@@ -98,6 +99,14 @@ test('disabled and unresolved organisations produce no checks, project work or n
     await settle();
     assert.deepStrictEqual([runnerCalls, notifications, subjectRuns, invalidated], [[], [], [], []]);
     assert.strictEqual(events._projectRerunCount(), 0);
+});
+
+test('a licensed pause keeps new DSR notifications without running the request check', async () => {
+    events.emit(events.EVENTS.DSR_SUBMITTED, { orgId: 'paused', requestType: 'access' });
+    await settle();
+    assert.equal(runnerCalls.length, 0);
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].title, 'New data-subject request');
 });
 
 test('the producer returns before an entitled organisation starts its check', async () => {

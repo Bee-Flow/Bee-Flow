@@ -51,7 +51,7 @@ before(async () => {
     await store.initDB();
     clock = await pinPgliteNow(pg, NOW);
 });
-after(close);
+after(async () => { await close(); await require('../db').disconnectRedis(); });
 beforeEach(async () => {
     await pg.exec('TRUNCATE compliance_settings, compliance_notify_log');
     await clock.set(NOW);

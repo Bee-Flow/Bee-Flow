@@ -42,10 +42,14 @@ async function buildRepairMessages({ base, prior, errors, policy, auditBase, mod
         role: 'user',
         content: `Your answer did not pass these checks:\n${lines.join('\n')}\nReturn the complete corrected answer in the same format. Use only values from the lists you were given and only numbers that appear in the input data.`,
     };
-    const guard = await safety.guardAiInput([userMsg], policy, auditBase, mode, ctx);
-    if (guard.blocked) return null;
     const assistantText = typeof prior === 'string' ? prior : JSON.stringify(prior);
-    return [...base, { role: 'assistant', content: assistantText || '(no answer)' }, userMsg];
+    const replay = [...base, { role: 'assistant', content: assistantText || '(no answer)' }, userMsg];
+    // Repair makes a new outbound request. Previously accepted model and tool
+    // text also goes through the current input policy before being replayed.
+    const review = replay.map(message => ({ ...message, role: 'user' }));
+    const guard = await safety.guardAiInput(review, policy, auditBase, mode, ctx);
+    if (guard.blocked) return null;
+    return replay.map((message, index) => ({ ...message, content: review[index].content }));
 }
 
 /** The report that rides next to `piiSummary` on the step result (never inside the output). */

@@ -77,8 +77,18 @@ const WATCHED_CATEGORIES = [
 export function shieldDoc() {
     return {
         organization_id: ORG,
+        revision: '1',
+        hasDraft: false,
+        draftFields: [] as string[],
+        capabilities: {
+            pii_tokenize: true, web_search_guard: true, custom_data_types: true, advanced_usage_monitoring: true,
+        },
         enabled: true,
-        collectionIds: [],
+        collectionIds: ['claims-reference'],
+        patternCollections: [
+            { id: 'claims-reference', name: pick({ en: 'Claims references', nl: 'Schadereferenties' }) },
+            { id: 'member-codes', name: pick({ en: 'Member codes', nl: 'Ledencodes' }) },
+        ],
         scope: { userInput: true, agentOutput: true },
         action: 'delete',
 
@@ -102,6 +112,8 @@ export function shieldDoc() {
 
         dlpEnabled: true,
         dlpMode: 'ask',
+        dlpFailureMode: 'fail_closed',
+        dlpAllowlistedHosts: ['models.meridian.example:8443'],
         webSearchGuardEnabled: true,
         webSearchGuardPiiCategories: ['NationalIdentificationNumber', 'HealthInsuranceNumber', 'MedicalCondition'],
         disableSearchOnUpload: true,
@@ -138,11 +150,40 @@ export function shieldDoc() {
 
 /* ── State + routes ─────────────────────────────────────────────────── */
 
-type State = { shield: ReturnType<typeof shieldDoc> };
+type Shield = ReturnType<typeof shieldDoc>;
+type State = { shield: Shield; draft: Partial<Shield> };
 type Ctx = { state: State; body: Record<string, unknown> | null; query: URLSearchParams };
 
 export function createState(): State {
-    return { shield: shieldDoc() };
+    return { shield: shieldDoc(), draft: {} };
+}
+
+function shieldView(state: State) {
+    const draftFields = Object.keys(state.draft);
+    return { ...state.shield, ...state.draft, hasDraft: draftFields.length > 0, draftFields };
+}
+
+function saveShield({ state, body }: Ctx) {
+    if (!body || body.revision !== state.shield.revision) {
+        return new Response(JSON.stringify({ error: 'controls_conflict' }), {
+            status: 409, headers: { 'Content-Type': 'application/json' },
+        });
+    }
+    const { enabled, discardDraft, revision, capabilities: _caps, draftFields: _fields, hasDraft: _has, patternCollections: _collections, stalenessWarnings: _warnings, ...changes } = body;
+    const current = shieldView(state);
+    const patch = changes as Partial<Shield>;
+    if (patch.toolPiiPolicy) patch.toolPiiPolicy = { ...current.toolPiiPolicy, ...patch.toolPiiPolicy };
+    if (enabled === true) {
+        state.shield = { ...current, ...patch, enabled: true };
+        state.draft = {};
+    } else {
+        state.shield.enabled = false;
+        state.draft = discardDraft ? {} : { ...state.draft, ...patch };
+    }
+    state.shield.revision = String(Number(revision) + 1);
+    state.shield.updatedAt = demoDate().toISOString();
+    state.shield.updatedBy = 'Demo user';
+    return { config: shieldView(state), clamped_fields: [], termErrors: [], typeErrors: [] };
 }
 
 export const ROUTES = {
@@ -165,28 +206,12 @@ export const ROUTES = {
      */
     'GET /api/org-privacy-shield/user/guard-status': () => ({ configured: true, reachable: true }),
 
-    'GET /api/org-privacy-shield/:orgId': ({ state }: Ctx) => state.shield,
+    'GET /api/org-privacy-shield/:orgId': ({ state }: Ctx) => shieldView(state),
 
     // The "Your own data" test bench, answered in the browser.
     ...OWN_DATA_ROUTES,
 
-    /**
-     * Saving really saves — for this tab. The editor overlays its fields onto
-     * the document it loaded and PUTs the whole thing, so writing the body
-     * straight back is what the server does too. `clamped_fields` and
-     * `termErrors` are empty because the demo grants the capabilities the
-     * document uses; returning them absent would render as "saved with notes".
-     */
-    'PUT /api/org-privacy-shield/:orgId': ({ state, body }: Ctx) => {
-        state.shield = {
-            ...state.shield,
-            ...(body || {}),
-            organization_id: ORG,
-            updatedAt: demoDate().toISOString(),
-            updatedBy: 'Demo user',
-        };
-        return { config: state.shield, clamped_fields: [], termErrors: [], typeErrors: [] };
-    },
+    'PUT /api/org-privacy-shield/:orgId': saveShield,
 
     /**
      * These two decide whether two Overview rows exist at all. `searchProvider`

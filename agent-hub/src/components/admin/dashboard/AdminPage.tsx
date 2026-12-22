@@ -22,7 +22,7 @@ import { cx, PAGE_COLUMN, TEXT_MD } from '@/ui/cx';
 import { PageHeader } from '@/ui/PageHeader';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useAdminPageChrome, type AdminPageChrome } from './adminPageChrome';
+import { isPolicyTab, useAdminPageChrome, type AdminPageChrome } from './adminPageChrome';
 
 export type AdminPageWidth = 'settings' | 'wide' | 'fill';
 
@@ -52,13 +52,21 @@ function tabPanelProps(chrome: AdminPageChrome | null) {
 function Header({ title, chrome, sticky }: { title: string; chrome: AdminPageChrome | null; sticky: boolean }) {
     const { t } = useTranslation();
     const tabs = chrome?.tabs ?? [];
+    const policy = isPolicyTab(chrome?.activeTab);
     return (
         <div className={cx('shrink-0 bg-[var(--ui-bg-surface)]', sticky && 'sticky top-0 z-10')} data-testid="admin-page-header">
-            <PageHeader title={title} home={chrome?.home} />
+            {policy ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-4">
+                    <PageHeader title={title} className="min-w-0 grow" />
+                    {chrome?.home && <div className="min-w-0 max-w-full px-4 pb-2 md:px-8 md:pb-0">{chrome.home}</div>}
+                </div>
+            ) : <PageHeader title={title} home={chrome?.home} />}
             {chrome && tabs.length > 1 && (
                 <div className={PAGE_COLUMN} data-testid="admin-page-tabs">
                     <Tabs
-                        items={tabs.map(tab => ({ id: tab.id, label: tab.label }))}
+                        items={tabs.map(tab => ({ id: tab.id, label: tab.label, icon: policy ? tab.icon : undefined }))}
+                        variant={policy ? 'underline' : 'pill'}
+                        wrap={policy}
                         value={chrome.activeTab}
                         onChange={chrome.onSelectTab}
                         label={t('admin_shell.page_tabs', 'Sections of {page}', { page: title })}

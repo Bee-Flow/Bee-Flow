@@ -36,9 +36,9 @@ function LeftWithTools({ n, days, t }: { n: number; days: number; t: TranslateFn
     return (
         <span
             className={cx('font-medium text-[var(--warning-ink)] whitespace-nowrap', TEXT_XS)}
-            title={t('shield_look.left_with_tools_title', '{n} tool calls carried this kind in the last {days} days.', { n, days })}
+            title={t('shield_management.look_left_with_tools_title', 'This data type was detected in {n} tool calls in the last {days} days.', { n, days })}
         >
-            {t('shield_look.left_with_tools', '{n} left with tools', { n })}
+            {t('shield_management.look_left_with_tools', '{n} detections', { n })}
         </span>
     );
 }

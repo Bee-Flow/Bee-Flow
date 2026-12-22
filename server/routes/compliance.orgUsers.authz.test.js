@@ -76,6 +76,8 @@ const MOCKS = {
     // the real store load for the other.
     '../stores/userStore': userStoreDouble,
     '../../auth/permissions': {
+        hasPermissionInOrg: async (id, perm, orgId) => fx.users.some((u) => u.id === id && u.organizationId === orgId)
+            && (fx.perms.includes(perm) || fx.perms.includes('all')),
         requireAuth: (req, res, next) => (req.session?.isAuthenticated ? next() : res.status(401).json({ error: 'unauthenticated' })),
         requirePermission: (perm) => (req, res, next) =>
             (fx.perms.includes(perm) || fx.perms.includes('all') ? next() : res.status(403).json({ error: 'forbidden' })),
@@ -107,6 +109,12 @@ try {
     loadError = err;
 }
 Module._resolveFilename = originalResolve;
+
+// This suite varies the caller's permissions inside a licensed organisation.
+// The subscription matrix is exercised with real sessions in the journey suite.
+test.mock.method(require('../compliance/frameworkPolicy'), 'requireHubAccess', async (orgId) => {
+    assert.strictEqual(orgId, 'orgA');
+});
 
 async function dispatch({ method, url, body = {}, session }) {
     await syncUsers();

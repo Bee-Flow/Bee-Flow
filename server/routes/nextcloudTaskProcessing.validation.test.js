@@ -36,6 +36,9 @@ const MOCKS = {
     '../stores/userStore': {
         getUserByNcUid: async (orgId, ncUid) => ({ id: `bf-${orgId}-${ncUid}` }),
     },
+    // The test organisations have no Shield configured. An unavailable
+    // policy store would block the request before conversation continuity.
+    '../core/privacy/orgShield': { resolveShieldFor: async () => null },
     '../core/llm/modelResolver': { resolveModelWithGlobalFallback: async () => 'model-1' },
     '../core/llm/llmClient': {
         async chat(modelId, messages) {

@@ -277,12 +277,12 @@ function toolEvidence(toolPii: number | null | undefined, leaked: number | null 
     const p = { days: EVIDENCE_DAYS, n: toolPii, leaked };
     if (leaked != null && leaked > 0) {
         return toolPii === 1
-            ? t('shield_overview.review_tools_left_abroad', 'In the last {days} days, {n} tool call left with personal data, to a server outside Europe.', p)
-            : t('shield_overview.review_tools_left_abroad_plural', 'In the last {days} days, {n} tool calls left with personal data — {leaked} of them outside Europe.', p);
+            ? t('shield_management.overview_review_tools_left_abroad', 'In the last {days} days, personal data was detected in {n} tool call associated with a location outside Europe.', p)
+            : t('shield_management.overview_review_tools_left_abroad_plural', 'In the last {days} days, personal data was detected in {n} tool calls. The record associates {leaked} of these with a location outside Europe.', p);
     }
     return toolPii === 1
-        ? t('shield_overview.review_tools_left', 'In the last {days} days, {n} tool call left with personal data.', p)
-        : t('shield_overview.review_tools_left_plural', 'In the last {days} days, {n} tool calls left with personal data.', p);
+        ? t('shield_management.overview_review_tools_left', 'In the last {days} days, personal data was detected in {n} tool call.', p)
+        : t('shield_management.overview_review_tools_left_plural', 'In the last {days} days, personal data was detected in {n} tool calls.', p);
 }
 
 function toolsReview(row: PostureRow, t: TranslateFn): ReviewText {
@@ -291,7 +291,7 @@ function toolsReview(row: PostureRow, t: TranslateFn): ReviewText {
     // otherwise the finding is the leak itself.
     const title = external === 0
         ? t('shield_overview.review_tools_title', 'Tools may carry any personal data out')
-        : t('admin.shield_activity_alert_pii_abroad', 'Personal data left Europe');
+        : t('shield_management.admin_shield_activity_alert_pii_abroad', 'Personal data detected on calls associated with locations outside Europe');
     const held = external === 0
         ? t('shield_overview.review_tools_none', 'No kind is held back from outside tools ({external} of {total}).', { external, total })
         : t('shield_overview.review_tools_some', '{external} of {total} kinds are held back from outside tools.', { external, total });

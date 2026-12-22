@@ -1,3 +1,5 @@
+import type { useComplianceControls } from '@/api/queries/complianceControls';
+import MemoryRetentionControls from './settings/MemoryRetentionControls';
 import { ChevronDown, Save } from 'lucide-react';
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
@@ -7,7 +9,8 @@ import { cx, FOCUS_RING_INSET, TEXT_SM } from '@/ui/cx';
 import StatusPill from '../shared/StatusPill';
 import { PAGE_FRAME } from './audits/auditForms';
 import ChatMonitoringCard from './settings/chatMonitoring/ChatMonitoringCard';
-import { SETTINGS_GROUPS, normaliseSettings, buildSettingsBody, groupIsInactive } from './settings/settingsFields';
+import { normaliseSettings, changedSettings, groupIsInactive } from './settings/settingsFields';
+import { visibleSettingsGroups } from './settings/settingsScope';
 import SettingsGroup, { type MemberValue, type SettingsValue } from './settings/SettingsGroup';
 import { groupProgress, type SettingsForm } from './settings/settingsLayout';
 import type { SettingsGroupDef } from './settings/settingsFields.types';
@@ -65,25 +68,22 @@ function openOnArrival(groups: Readonly<SettingsGroupDef>[], form: SettingsForm,
 
 /**
  * The form and its baseline (the settings as last loaded or saved). Fresh
- * settings from the server (first read, or the refresh after a save) replace
- * both, during render, so the first paint already shows them. Dirty is a
- * difference in the save BODY, so a change typed and taken back is not one.
+ * Refresh the baseline during render and retain local edits in the same
+ * organisation. A change typed and taken back leaves an empty patch.
  */
-function useSettingsForm(settings: Record<string,unknown>|null|undefined) {
+function useSettingsForm(settings: Record<string, unknown> | null | undefined, fields: ReadonlySet<string>) {
     const [form, setForm] = useState(() => normaliseSettings(settings));
     const [saved, setSaved] = useState(() => normaliseSettings(settings));
     const [seenSettings, setSeenSettings] = useState(settings);
     if (seenSettings !== settings) {
         setSeenSettings(settings);
         const next = normaliseSettings(settings);
-        setForm(next);
+        const edits = settings?.organization_id === seenSettings?.organization_id ? changedSettings(form, saved, fields) : {};
+        setForm({ ...next, ...Object.fromEntries(Object.keys(edits).map(name => [name, form[name]])) });
         setSaved(next);
     }
-    const dirty = useMemo(
-        () => JSON.stringify(buildSettingsBody(form)) !== JSON.stringify(buildSettingsBody(saved)),
-        [form, saved],
-    );
-    return { form, setForm, saved, setSaved, dirty };
+    const patch = useMemo(() => changedSettings(form, saved, fields), [form, saved, fields]);
+    return { form, setForm, saved, setSaved, patch, dirty: Object.keys(patch).length > 0 };
 }
 
 /**
@@ -148,6 +148,7 @@ interface SettingsPageArgs {
             overview?: { settings?: { org_name?: string | null } | null; organization_name?: string | null } | null;
         };
         frameworks?: FrameworksApi | null;
+        policy?: ReturnType<typeof useComplianceControls>;
         orgUsers?: OrgUser[] | null;
     } | undefined;
     isMobile?: boolean | undefined;
@@ -162,16 +163,21 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
     const orgUsers = data.orgUsers ?? null;
     const settings = core.settings;
     const ready = !!settings && typeof settings === 'object';
+    const groups = useMemo(() => visibleSettingsGroups(data.policy), [data.policy]);
+    const fields = useMemo(() => new Set(groups.flatMap(group => group.fields.map(field => field.name))), [groups]);
 
-    const { form, setForm, saved, setSaved, dirty } = useSettingsForm(settings);
+    const { form, setForm, saved, setSaved, patch, dirty } = useSettingsForm(settings, fields);
     const [saving, setSaving] = useState(false);
     const [offOpen, setOffOpen] = useState(false);
     const confirmDialog = useLeaveGuard(dirty, setLeaveGuard);
 
     const relevanceOf = (id: string) => frameworks?.byId?.(id)?.relevance || 'unknown';
     const setRelevance = (id: string, value: string) => frameworks?.setRelevance?.(id, value);
-    const activeGroups = SETTINGS_GROUPS.filter(g => !groupIsInactive(g, frameworks));
-    const offGroups = SETTINGS_GROUPS.filter(g => groupIsInactive(g, frameworks));
+    const inactive = (group: SettingsGroupDef) => group.id !== 'general' && (data.policy
+        ? !data.policy.controls?.frameworks.find(row => row.id === group.framework)?.active
+        : groupIsInactive(group, frameworks));
+    const activeGroups = groups.filter(g => !inactive(g));
+    const offGroups = groups.filter(inactive);
     const openState = useGroupOpen(ready, settings, activeGroups, relevanceOf);
 
     const update = (name: string, value: SettingsValue) => {
@@ -186,10 +192,10 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
     const save = async () => {
         if (!ready || saving || !dirty) return;
         setSaving(true);
-        const submitted = form;
+        const submitted = Object.fromEntries(Object.keys(patch).map(name => [name, form[name]]));
         try {
-            await core.saveSettings?.(buildSettingsBody(submitted));
-            setSaved(submitted);
+            await core.saveSettings?.(patch);
+            setSaved(previous => ({ ...previous, ...submitted }));
         } catch (err) { logger.debug('the hook owns the error toast', err); }
         finally { setSaving(false); }
     };
@@ -228,6 +234,9 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
                     <SettingsGroup key={g.id} {...groupProps(g, false)} sectionFooters={g.id === 'general' ? generalFooters : null} />
                 ))}
 
+                {data.policy && ready && <MemoryRetentionControls settings={settings} save={core.saveSettings}
+                    canManage={!data.policy.failed && data.policy.controls?.canManage === true} />}
+
                 <ChatMonitoringCard
                     orgName={core.overview?.settings?.org_name || core.overview?.organization_name || null}
                     onOpenChecks={typeof navigate === 'function' ? () => navigate('gdpr') : null}
@@ -239,6 +248,11 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
                             <SettingsGroup key={g.id} {...groupProps(g, true)} />
                         ))}
                     </FrameworksOff>
+                )}
+                {data.policy?.controls?.canPublishSecurityTxt === false && groups.some(g => g.id === 'cra') && (
+                    <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('compliance.set_security_txt_host_only', 'Only the organisation designated to manage this host can publish security.txt.')}
+                    </p>
                 )}
             </div>
 

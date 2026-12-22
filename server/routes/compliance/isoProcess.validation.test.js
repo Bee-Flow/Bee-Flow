@@ -58,7 +58,9 @@ const obligationStore = {
     completeObligation: async (...a) => { touched.push({ what: 'completeObligation', args: a }); return { id: 1 }; },
 };
 
+let isoLicensed = true;
 const MOCKS = {
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(isoLicensed ? ['ISO27001'] : []) },
     '../../stores/complianceStore': {
         addEvidence: async (row) => { touched.push({ what: 'addEvidence', args: [row] }); return row; },
         getLatestPerCheck: async () => [], getScoreHistory: async () => [], getSettings: async () => ({}),
@@ -90,7 +92,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /compliance[\\/]isoProcess\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/](?:isoProcess|frameworkAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -104,7 +106,7 @@ const { dispatcher } = require('../../testUtils/routeHarness');
 
 const dispatch = dispatcher(router);
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; isoLicensed = true; });
 
 /** Assert: refused with 400, the named field is in `details`, nothing touched. */
 async function refuses(request, field) {

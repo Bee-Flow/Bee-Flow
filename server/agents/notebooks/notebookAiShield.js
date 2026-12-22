@@ -43,7 +43,6 @@
 const telemetryLog = require('../../telemetry/log');
 
 async function shieldNotebookPrompt({ orgId, userId, notebookId, sourceText, otherUnits = [] }, deps = {}) {
-    const getConfig = deps.getConfig || ((/** @type {string} */ key) => require('../../stores/configStore').getConfig(key));
     const resolveShieldFor = deps.resolveShieldFor || require('../../core/privacy/orgShield').resolveShieldFor;
     const stripInjectedText = deps.stripInjectedText || require('../../core/privacy/toolPiiGate').stripInjectedText;
     const composeScan = deps.composeScan || require('../../core/dlp/composeScan').composeScan;
@@ -54,7 +53,9 @@ async function shieldNotebookPrompt({ orgId, userId, notebookId, sourceText, oth
 
     // The notebook's token map, so tokens minted in its chat are reused here.
     try { await dlp.getConversationTokenMapAsync(notebookId); } catch (err) { telemetryLog.debug('best-effort', err); }
-    const storedShield = orgId ? await getConfig(`org_privacy_shield_${orgId}`) : null;
+    const storedShield = deps.getConfig
+        ? (orgId ? await deps.getConfig(`org_privacy_shield_${orgId}`) : null)
+        : (orgId ? await require('../../core/privacy/orgShield').resolveOrgShield(orgId) : null);
     const resolved = await resolveShieldFor({ orgId, userId });
     const failClosed = !!storedShield?.enabled && storedShield?.dlpFailureMode === 'fail_closed';
 

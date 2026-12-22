@@ -1,5 +1,6 @@
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SETTINGS_GROUPS, SETTINGS_FIELD_NAMES, buildSettingsBody, normaliseSettings } from './settings/settingsFields';
 import SettingsPage from './SettingsPage';
@@ -185,8 +186,7 @@ describe('SettingsPage', () => {
         await user.type(screen.getByTestId('settings-f-nis2_csirt_contact'), 'csirt@example.org');
         await user.click(screen.getByTestId('settings-save'));
         await waitFor(() => expect(saveSettings).toHaveBeenCalled());
-        expect(saveSettings.mock.calls[0][0].nis2_csirt_contact).toBe('csirt@example.org');
-        expect(saveSettings.mock.calls[0][0].nis2_entity_class).toBe('important');
+        expect(saveSettings.mock.calls[0][0]).toEqual({ nis2_csirt_contact: 'csirt@example.org' });
     });
 
     it('offers the AI-content-marking toggle with its 2 Dec 2026 hint', () => {
@@ -374,4 +374,58 @@ describe('SettingsPage', () => {
         expect(screen.getByTestId('settings-loading')).toBeTruthy();
         expect((screen.getByTestId('settings-save') as HTMLInputElement).disabled).toBe(true);
     });
+});
+
+const LIMITED_POLICY = {
+    failed: false, loading: false, save: vi.fn(), reload: vi.fn(),
+    controls: {
+        organizationId: 'org1', canManage: true, canPublishSecurityTxt: false, revision: 'r1', enabled: false, scopeChangedAt: null,
+        frameworks: [
+            { id: 'gdpr', regulation: 'GDPR', active: false, enabled: true, locked: null },
+            { id: 'aia', regulation: 'AIA', active: false, enabled: false, locked: 'ceiling' as const },
+            { id: 'cra', regulation: 'CRA', active: false, enabled: true, locked: null },
+        ],
+    },
+};
+
+it('covers settings for a limited licence, a paused licensed group, and a non-host tenant', async () => {
+    const user = userEvent.setup();
+    const props = pageProps();
+    render(<SettingsPage {...props} data={{ ...props.data, policy: LIMITED_POLICY }} />);
+    expect(screen.queryByTestId('settings-group-ai_act')).toBeNull();
+    await user.click(screen.getByTestId('settings-frameworks-off-toggle'));
+    await user.click(screen.getByTestId('settings-group-cra-toggle'));
+    expect(screen.getByTestId('settings-f-vuln_disclosure_url')).toBeVisible();
+    expect(screen.queryByTestId('settings-f-security_txt_policy_enabled')).toBeNull();
+    expect(screen.getByText('Only the organisation designated to manage this host can publish security.txt.')).toBeVisible();
+    await user.type(screen.getByTestId('settings-f-dpo_phone'), '42');
+    await user.click(screen.getByTestId('settings-save'));
+    expect(props.data.core.saveSettings).toHaveBeenCalledWith({ dpo_phone: '42' });
+});
+
+it('preserves an unsaved project hints edit after a confirmed retention shortening reloads settings', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn();
+    function ReloadingPage() {
+        const [settings, setSettings] = useState({ ...SETTINGS, default_retention_days: 90, memory_retention_enabled: true });
+        const props = pageProps({ core: { settings, saveSettings: async (body: Record<string, unknown>) => {
+            save(body);
+            setSettings(previous => ({ ...previous, ...body }));
+        } } });
+        return <SettingsPage {...props} data={{ ...props.data, policy: LIMITED_POLICY }} />;
+    }
+    render(<ReloadingPage />);
+    const hints = () => screen.getByTestId('settings-f-project_owner_hints_enabled').querySelector('input');
+    await user.click(hints()!);
+    const period = screen.getByRole('spinbutton', { name: 'Memory retention (days)' });
+    await user.clear(period);
+    await user.type(period, '60');
+    await user.click(screen.getByRole('button', { name: 'Save memory retention' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm deletion policy' }));
+    expect(save).toHaveBeenNthCalledWith(1, { default_retention_days: 60, memory_retention_enabled: true, confirm_memory_retention: true });
+    expect(hints()).not.toBeChecked();
+    expect(screen.getByTestId('settings-dirty')).toBeVisible();
+    await user.click(screen.getByTestId('settings-save'));
+    expect(save).toHaveBeenNthCalledWith(2, { project_owner_hints_enabled: false });
+    await waitFor(() => expect(screen.queryByTestId('settings-dirty')).toBeNull());
 });

@@ -24,6 +24,7 @@
  * the day's digest went out waits for tomorrow's, which is the point.
  */
 
+const { isCurrent } = require('./selection');
 const findingState = require('./findingState');
 const { complianceSectionPath } = require('../utils/appPaths');
 const log = require('../telemetry/log');
@@ -60,7 +61,7 @@ function makeProjectDigest(overrides = {}) {
     async function openFindings(orgId) {
         const { complianceStore, registry, frameworkPolicy } = d();
         const [latest, active, states] = await Promise.all([
-            complianceStore.getLatestPerCheck(orgId),
+            complianceStore.getLatestPerCheck(orgId, { onlyCurrent: true }),
             frameworkPolicy.activeRegulations(orgId),
             complianceStore.listFindingStates ? complianceStore.listFindingStates(orgId).catch((e) => fallback('compliance/projectDigest:openFindings', e, [])) : [],
         ]);
@@ -69,7 +70,7 @@ function makeProjectDigest(overrides = {}) {
         for (const row of latest || []) {
             if (row.status !== 'warn' && row.status !== 'fail') continue;
             const def = registry.get(row.check_id);
-            if (!def || def.projectCheck !== true || !active.has(def.regulation)) continue;
+            if (!def || def.projectCheck !== true || !isCurrent(row, def, active)) continue;
             if (findingState.applies(findingState.stateFor(index, row), row, def, d().now())) continue;
             out.push({
                 key: `${row.check_id}:${findingState.scopeKeyOf(row)}`,

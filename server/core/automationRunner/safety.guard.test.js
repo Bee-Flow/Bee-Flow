@@ -508,3 +508,29 @@ test('scope userInput=false switches the prompt guard off', async () => {
 });
 
 test.after(() => { Module._resolveFilename = origResolve; });
+
+test('the next scan in the same run uses the current organisation policy and keeps a workflow scan', async (t) => {
+    const orgShield = require('../privacy/orgShield');
+    const aiAgent = require('../aiAgent');
+    const store = orgShield._deps.configStore;
+    const aiConfig = aiAgent.getAIConfig;
+    const license = orgShield._deps.license;
+    t.after(() => {
+        orgShield._deps.configStore = store;
+        orgShield._deps.license = license;
+        aiAgent.getAIConfig = aiConfig;
+    });
+    let row = { enabled: true, monitorIntegrations: true, piiDetectionAction: 'tokenize' };
+    orgShield._deps.configStore = { getConfigFresh: async () => row };
+    orgShield._deps.license = () => ({ resolveTier: async () => 'community', tiers: { tierHasFeature: () => false } });
+    aiAgent.getAIConfig = async () => ({ piiDetectionEnabled: false });
+    const ctx = { ...freshCtx(), orgId: 'live-switch-org' };
+    assert.equal((await safety.resolveAutomationPolicy(ctx)).piiEnabled, true);
+    row = { ...row, enabled: false, _draft: { monitorIntegrations: true } };
+    const off = await safety.resolveAutomationPolicy(ctx);
+    assert.equal(off.piiEnabled, false);
+    assert.equal(off.monitorIntegrations, false);
+    assert.equal(off.shield, null);
+    ctx.definition = { safety: { scanEnabled: true } };
+    assert.equal((await safety.resolveAutomationPolicy(ctx)).piiEnabled, true);
+});

@@ -16,7 +16,9 @@ export function ProcessingPane({
     fields,
     set,
     tokenize,
+    versioned,
 }: {
+    versioned: boolean;
     fields: ShieldFields;
     set: (changes: Partial<ShieldFields>) => void;
     tokenize: Lock;
@@ -95,6 +97,24 @@ export function ProcessingPane({
                     />
                 ))}
             </Group>
+            {versioned ? (
+                <Group title={t('privacy_compliance.incomplete', 'Incomplete checks')}>
+                    <ToggleRow
+                        label={t('privacy_compliance.notebook_failure', 'Block Notebook AI when a check fails')}
+                        description={t('privacy_compliance.notebook_risk', 'When off, notebook content may reach the model without a complete check.')}
+                        value={fields.dlpFailureMode === 'fail_closed'}
+                        onValueChange={(block) => set({ dlpFailureMode: block ? 'fail_closed' : 'fail_open' })}
+                        testID="notebook-failure"
+                    />
+                    <ToggleRow
+                        label={t('privacy_compliance.large_failure', 'Block files too large to check in full')}
+                        description={t('privacy_compliance.large_risk', 'When off, uploads use only checked pages. Automations may continue with partially checked content.')}
+                        value={fields.attachmentLargeInputPolicy === 'fail_closed'}
+                        onValueChange={(block) => set({ attachmentLargeInputPolicy: block ? 'fail_closed' : 'fail_open' })}
+                        testID="large-file-failure"
+                    />
+                </Group>
+            ) : null}
         </GroupedScroll>
     );
 }

@@ -51,7 +51,7 @@ const restore = installResolveStub({
             },
         }),
     },
-    '../../core/voice/voxtralStt': { transcribe: async () => ({ text: 'zoek het op', language: 'nl', duration: 1 }) },
+    '../../core/voice/voxtralStt': { transcribe: async () => { fx.transcriptions++; return { text: 'zoek het op', language: 'nl', duration: 1 }; } },
     '../../core/voice/voxtralTts': { synthesize: async () => ({ audioBase64: null }) },
     '../../core/integrations/integrationTools': {
         getIntegrationTools: async () => ({
@@ -66,7 +66,7 @@ const restore = installResolveStub({
     '../../stores/guardrailEventStore': { logGuardrailEvent: async (row) => { fx.guardrailRows.push(row); } },
     // The ledger sink, as core/llm/surfaceUsage.js requires it.
     '../../stores/usageStore': { logUsage: async (row) => { fx.usageRows.push(row); } },
-    '../../core/privacy/orgShield': { resolveShieldFor: async () => fx.shield },
+    '../../core/privacy/orgShield': { resolveShieldFor: async () => { if (fx.shield instanceof Error) throw fx.shield; return fx.shield; } },
     '../../auth/permissions': { requireAuth: pass },
     '../../auth/audience': {
         resolveAudienceContext: async () => ({ userId: 'u1', orgIds: new Set(['orgA']), userGroups: [] }),
@@ -108,7 +108,7 @@ const OWN_SERVER_EMAIL = {
 };
 
 async function turn({ shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true } }) {
-    Object.assign(fx, { shield, toolCall, dispatchResult, dispatched: [], guardrailRows: [], toolMessages: [], usageRows: [] });
+    Object.assign(fx, { shield, toolCall, dispatchResult, dispatched: [], guardrailRows: [], toolMessages: [], usageRows: [], transcriptions: 0 });
     const form = new FormData();
     form.append('audio', new Blob([Buffer.from('fake-opus')], { type: 'audio/webm' }), 'turn.webm');
     form.append('history', '[]');
@@ -166,4 +166,12 @@ test('a voice turn writes one usage row: the person, the org and the tokens of e
     assert.strictEqual(row.completion_tokens, 15);
     assert.ok(row.model, 'the model is named');
     assert.notStrictEqual(areaOf(row.source), 'other');
+});
+
+test('unreadable policy holds the uploaded recording before transcription or tool dispatch', async () => {
+    const shield = require('../../core/privacy/shieldAvailability').unavailableShieldPolicy();
+    const res = await turn({ shield, toolCall: { name: 'kb_search', args: {} } });
+    assert.match(res.body, /Unable to verify Privacy Shield/);
+    assert.strictEqual(fx.transcriptions, 0);
+    assert.strictEqual(fx.dispatched.length, 0);
 });

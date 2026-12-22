@@ -51,6 +51,17 @@ function createSchema({ exec, runDdl }) {
         ]);
 
         await exec(`
+            CREATE TABLE IF NOT EXISTS compliance_controls (
+                organization_id TEXT PRIMARY KEY,
+                enabled BOOLEAN NOT NULL DEFAULT true,
+                choices JSONB NOT NULL DEFAULT '{}'::jsonb,
+                draft_choices JSONB NOT NULL DEFAULT '{}'::jsonb,
+                revision TEXT NOT NULL DEFAULT '',
+                scope_revision TEXT,
+                scope_changed_at TIMESTAMPTZ
+            )
+        `);
+        await exec(`
             CREATE TABLE IF NOT EXISTS compliance_checks (
                 id SERIAL PRIMARY KEY,
                 organization_id TEXT,
@@ -149,6 +160,10 @@ function createSchema({ exec, runDdl }) {
             // regulation 'CUSTOM' + the framework code, so a per-framework
             // score is a plain filter on this column.
             `ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS framework_code TEXT`,
+            `ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS scope_revision TEXT`,
+            `ALTER TABLE compliance_checks ADD COLUMN IF NOT EXISTS measured_regulations TEXT[]`,
+            `ALTER TABLE compliance_score_history ADD COLUMN IF NOT EXISTS scope_revision TEXT`,
+            `ALTER TABLE compliance_score_history ADD COLUMN IF NOT EXISTS measured_regulations TEXT[]`,
         ]);
 
         await runDdl('complianceStore', FINDING_DDL);

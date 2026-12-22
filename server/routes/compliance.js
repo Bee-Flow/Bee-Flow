@@ -8,6 +8,9 @@
 
 const express = require('express');
 const router = express.Router();
+const isoDocs = require('./compliance/isoDocs');
+router.use('/', isoDocs.memberRouter);
+router.use(require('./compliance/controlsAccess').requireHomeCompliance);
 
 // Ensure checks are loaded (auto-register on require)
 require('../compliance/checks');
@@ -21,6 +24,7 @@ require('../compliance/checks');
 // would otherwise swallow them.
 // Redesign (2026-09-14): the aggregate and framework routers are literal
 // paths, so they go ahead of the sub-routers that match a bare '/:param'.
+router.use('/', require('./compliance/controls'));
 router.use('/', require('./compliance/counts'));
 router.use('/', require('./compliance/attention'));
 router.use('/', require('./compliance/deadlines'));
@@ -41,7 +45,7 @@ router.use('/', require('./compliance/orgUsers'));
 router.use('/', require('./compliance/isoSoa'));
 router.use('/', require('./compliance/isoConnectors'));
 router.use('/', require('./compliance/isoStatements'));
-router.use('/', require('./compliance/isoDocs'));
+router.use('/', isoDocs.adminRouter);
 router.use('/', require('./compliance/isoProcess'));
 router.use('/', require('./compliance/isoAuditPack'));
 router.use('/', require('./compliance/evidence'));

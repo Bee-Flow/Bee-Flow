@@ -2,10 +2,7 @@
 /** @typedef {import('express-serve-static-core').NextFunction} NextFunction */
 /** @typedef {import('qs').ParsedQs} ParsedQs */
 /**
- * Automation Builder — "Find repeating work": the scan (POST /suggest, SSE),
- * the sources it can read (GET /suggest/sources), the viewer's last scan
- * (GET /suggest/last) and the reactions that hide a result next time
- * (POST /feedback).
+ * Automation Builder scans, source selection, last results and feedback.
  *
  * A thin adapter. The work lives in automation/patterns/:
  *   mode 'patterns' (default)  pipeline.js: a deterministic miner over the
@@ -286,9 +283,10 @@ function createSuggestionsRouter(deps = null) {
 
             // ── Shield policy: always on for the scan, whatever automations do ──
             const guardCtx = { orgId, userId, automationId: null, automationTitle: 'Suggestion scan', runId: null };
-            const policy = await d.safety.resolveAutomationPolicy(guardCtx, { honourAutomationOptOut: false });
+            const resolvePolicy = () => d.safety.resolveAutomationPolicy(guardCtx, { honourAutomationOptOut: false });
+            const policy = await resolvePolicy();
             const auditBase = d.safety.buildAuditBase(guardCtx, { id: 'scan' }, { source: 'pattern_scan' });
-            const reader = d.makeScanReader({ userId, orgId, session: req.session, policy, auditBase, signal });
+            const reader = d.makeScanReader({ userId, orgId, session: req.session, policy, resolvePolicy, auditBase, signal });
             const modelId = await d.resolveModelForTierName('fast', { userOrgId: orgId, userId, fallback: 'gemini-2.0-flash-lite' });
             sendEvent('model', { eu });
 

@@ -8,6 +8,7 @@
  * order; `round` carries the per-round bookkeeping the loop reads afterwards.
  */
 
+const { isShieldUnavailable } = require('../../../core/privacy/shieldAvailability');
 const log = require('../../../telemetry/log');
 const { applyToolCall, compactDryRunForModel, truncateToolResultJson } = require('../../../automation/builderTools');
 const { validateDefinition } = require('../../../automation/validate');
@@ -57,6 +58,7 @@ async function runTool(turn, name, args) {
         }
         return { toolResult: await applyToolCall(name, args, draftWrap), shieldModelCopy: false };
     } catch (e) {
+        if (isShieldUnavailable(e)) throw e;
         return { toolResult: { error: /** @type {Error} */ (e).message }, shieldModelCopy: false };
     }
 }
@@ -334,6 +336,9 @@ async function dispatchToolCall(turn, round, tc) {
     if (titled && titled.derived && !toolResult?.automation) draftWrap.title = titleBefore;
     if (name === 'builder_finalize' && toolResult?.automation) toolResult = checkFinalize(turn, toolResult, titled);
 
+    const checkedContent = ran.shieldModelCopy
+        ? await turn.webpageToolGate.forModel(modelContentOf(name, toolResult), name)
+        : null;
     const partialBatch = isPartialBatch(toolResult);
     tickPlan(turn, name, args, toolResult, partialBatch);
     markChangeStatus(turn, round, name, toolResult);
@@ -348,13 +353,9 @@ async function dispatchToolCall(turn, round, tc) {
         afterMutation(turn, round);
     }
     sendResultEvents(turn, round, name, toolResult);
-    const modelContent = modelContentOf(name, toolResult);
     turn.messages.push({
-        role: 'tool',
-        tool_call_id: tc.id,
-        // An org tool's result with the categories its class forbids
-        // stripped out; the panel got the full result.
-        content: ran.shieldModelCopy ? await turn.webpageToolGate.forModel(modelContent, name) : modelContent,
+        role: 'tool', tool_call_id: tc.id,
+        content: ran.shieldModelCopy ? checkedContent : modelContentOf(name, toolResult),
     });
     countOutcome(round, name, args, toolResult, partialBatch);
 }

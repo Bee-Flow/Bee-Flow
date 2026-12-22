@@ -226,4 +226,4 @@ function redactRegexText(text, rules) {
     return text;
 }
 
-module.exports = { runInputGuardrails, applyRegexGuardrails, redactRegexText };
+module.exports = { agentLocalRegexConfig, runInputGuardrails, applyRegexGuardrails, redactRegexText };

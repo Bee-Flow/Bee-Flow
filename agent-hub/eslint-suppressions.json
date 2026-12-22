@@ -4534,17 +4534,6 @@
       "count": 1
     }
   },
-  "src/components/admin/security/guardrails/orgShield/OrgShieldEditor.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/components/admin/security/guardrails/orgShield/activity/activityLabels.ts": {
     "complexity": {
       "count": 1

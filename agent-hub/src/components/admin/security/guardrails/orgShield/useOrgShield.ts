@@ -1,35 +1,19 @@
+import { collectionsFor } from './safeguardFields';
 import { useState, useEffect, useEffectEvent, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import { refreshShieldAccess, useOrgShieldPolicyQuery } from '@/api/queries/orgShieldPolicy';
-import { describeClampsOnLoad, describeSaveResult } from './orgShieldClamps';
+import { describeClampsOnLoad } from './orgShieldClamps';
 import { dirtyStages as computeDirtyStages } from './orgShieldDirty';
-import { buildPayload, normaliseDoc } from './orgShieldDoc';
-import type { ShieldFields, ToolPiiPolicy } from './orgShieldDoc';
+import { dirtyChips } from './orgShieldStrip';
+import { buildPayload, buildShieldEdit, capabilitiesOf, normaliseDoc } from './orgShieldDoc';
+import type { ShieldDoc as Doc, ToolPiiPolicy } from './orgShieldDoc';
 import type { ShieldEnvironment } from './useShieldEnvironment';
 import useShieldFields, { type ShieldFieldsState } from './useShieldFields';
 import { piiCategoriesLocalized } from '@/config/piiCategories';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { deepEqual } from '@/utils/deepEqual';
 import useConfirm from '@/components/shared/useConfirm';
-import { RefusedError, errorBody } from '@/api/mutate';
-import { type ApiBody, apiRequest } from '@/api/typedRequest';
-
-type Doc = Record<string, unknown>;
-
-/** The save bar's line; `tabs` names the panes a warning concerns. */
-interface ShieldMessage {
-    type: 'success' | 'warning' | 'error';
-    text: string;
-    tabs?: string[];
-}
-
-/** What a save resolves to, for the caller that wants to react to it. */
-export interface ShieldSaveResult {
-    ok: boolean;
-    error?: string;
-    clamped?: string[];
-    termErrors?: unknown[];
-    typeErrors?: unknown[];
-}
+import { RefusedError } from '@/api/mutate';
+import { describeSaveFailure, describeShieldSave, writeShieldPolicy, type ShieldMessage, type ShieldSaveResult } from './orgShieldSave';
 
 /** Who last saved this policy and when (server-written provenance). */
 type ShieldMeta = { updatedAt: string | null; updatedBy: string | null };
@@ -41,18 +25,9 @@ interface UseOrgShieldOptions {
 }
 
 /**
- * The shield document and its baseline. `loadedDoc` is the server's document,
- * verbatim, exactly as it was loaded: every save is layered ON TOP of it
- * rather than assembled from the form fields.
- *
- * Why: the PUT handler rebuilds the whole row from the request body, so a key
- * this page does not send comes back as its default. This page did not send
- * `customSensitiveTerms`, `dlpFailureMode`, `dlpAllowlistedHosts`
- * or `attachmentLargeInputPolicy` — so every admin save silently wiped the
- * org's own sensitive terms and reset four policies nobody touched. Keeping
- * the raw document means a field this page has never heard of (including one
- * added in a future release) survives a save it was never part of. `null`
- * also doubles as "we do not have a trustworthy document" — see `canSave`.
+ * Keep the server document intact. A revisioned save sends the revision
+ * and edited fields. Legacy servers need the full document, including
+ * fields unknown to this editor. A null baseline prevents saving.
  *
  * `snapshot` is the payload as it was at load / last successful save; dirty
  * tracking compares against it and nothing else may write it. `version` is
@@ -117,7 +92,7 @@ function applyLoadedPolicy(data: Doc, state: FetchShieldArgs) {
 // The parent keys the form by organisation. React Query cancels its read
 // on exit. A submitted write still belongs to the original organisation.
 function useFetchShield(orgId: string, state: FetchShieldArgs) {
-    const { data, error, isPending } = useOrgShieldPolicyQuery(orgId);
+    const { data, error, isPending, refetch } = useOrgShieldPolicyQuery(orgId);
     const mounted = useRef(false);
     const adopt = useEffectEvent(() => {
         try {
@@ -135,17 +110,7 @@ function useFetchShield(orgId: string, state: FetchShieldArgs) {
         if (!isPending) adopt();
         return () => { mounted.current = false; };
     }, [isPending]);
-    return useCallback(() => mounted.current, []);
-}
-
-function refuseSave(error: RefusedError, setLoadError: FetchShieldArgs['setLoadError'], setMessage: FetchShieldArgs['setMessage']): ShieldSaveResult {
-    if (error.status === 403 || error.status === 404) {
-        setLoadError({ status: error.status });
-        refreshShieldAccess();
-    }
-    const text = errorBody(error)?.error || 'Failed to save.';
-    setMessage({ type: 'error', text });
-    return { ok: false, error: text };
+    return { isCurrent: useCallback(() => mounted.current, []), refetch };
 }
 
 /**
@@ -176,9 +141,10 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
     const { t } = useTranslation();
     const { loadedDocRef, snapshotRef, snapshotVersion, bump } = useShieldBaseline();
     const [loadError, setLoadError] = useState<{ status: number } | null>(null);
-    const { values, fields, applyFields, toggleToolPiiCat, setToolPiiCats } = useShieldFields();
-    const { setCustomDataTypes, setCustomDataTests, setPiiAction } = fields;
+    const { values: v, fields, applyFields, toggleToolPiiCat, setToolPiiCats } = useShieldFields();
+    const [conflict, setConflict] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [reloading, setReloading] = useState(false);
     const [shieldLoading, setShieldLoading] = useState(!!selectedOrgId);
     const [message, setMessage] = useState<ShieldMessage | null>(null);
     // Provenance the server writes and this page only reads: who last saved
@@ -192,14 +158,13 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
     // Declared BEFORE the callbacks that read it: `selectOrg` guards on
     // `isDirty`. The payload as it stands right now is also the dirty
     // comparand, so "what changed" and "what we would send" can never diverge.
-    const v = values;
     const currentPayload = useMemo(() => (
         loadedDocRef.current === null ? null : buildPayload(loadedDocRef.current, v)
     // Deps: snapshotVersion stands in for the two refs; the fields below are what `v` holds
     ), [v.enabled, v.euModeEnabled, v.webSearchGuard, v.disableSearchOnUpload, v.monitorIntegrations,
         v.applyToAutomations, v.dlpEnabled, v.dlpScope, v.dlpMode, v.dlpAlwaysReview, v.customDataTypes, v.customDataTests,
         v.piiAllowTerms, v.piiAllowPublicOrgs, v.toolPiiPolicy, v.piiCategories, v.piiConfidenceThreshold,
-        v.piiAction, v.piiFailureMode, v.showRawPayload, v.scanKnowledgeBases, snapshotVersion]);
+        v.piiAction, v.safeguards, v.showRawPayload, v.scanKnowledgeBases, snapshotVersion]);
 
     // Memoised: the payload is a deep structure (every custom type and its
     // test sentences), and this ran a full deep compare on every render.
@@ -224,7 +189,7 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
     );
 
     // Save is only meaningful when we hold a document we trust.
-    const canSave = !!selectedOrgId && !loadError && !shieldLoading && currentPayload !== null;
+    const canSave = !!selectedOrgId && !loadError && !conflict && !shieldLoading && currentPayload !== null;
 
     useBeforeUnloadWhileDirty(isDirty);
 
@@ -242,7 +207,7 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
         setMessage(null);
     }, [applyFields, categories, loadedDocRef]);
 
-    const isCurrent = useFetchShield(selectedOrgId, {
+    const { isCurrent, refetch } = useFetchShield(selectedOrgId, {
         categories, applyFields, t, bump, loadedDocRef, snapshotRef, setShieldLoading, setLoadError, setMeta, setMessage,
     });
 
@@ -257,70 +222,64 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
         if (isCurrent()) onSelect(orgId);
     }, [onSelect, isDirty, confirm, isCurrent]);
 
-    /**
-     * Make a saved document the new baseline.
-     *
-     * The server canonicalises the org's own types (trims, drops the unused
-     * method blocks, stamps `updatedAt`, marks a broken pattern invalid).
-     * Showing its version is what keeps the page from reading as dirty right
-     * after a clean save, and what puts an `invalid` badge on the row that
-     * earned it. Everything else keeps what the admin sees, so a clamp still
-     * shows as a difference (see describeSaveResult).
-     */
-    const adoptSaved = useCallback((config: Doc | null | undefined, sentPayload: Doc) => {
-        if (config) {
-            loadedDocRef.current = config;
-            setMeta({ updatedAt: (config.updatedAt as string) || null, updatedBy: (config.updatedBy as string) || null });
-            const savedFields: ShieldFields = normaliseDoc(config, new Set(categories.map(c => c.id)));
-            snapshotRef.current = buildPayload(config, savedFields);
-            setCustomDataTypes(savedFields.customDataTypes);
-            setCustomDataTests(savedFields.customDataTests);
-        } else {
-            snapshotRef.current = sentPayload;
-        }
+    function adopt(doc: Doc) {
+        applyLoadedPolicy(doc, {
+            categories, applyFields, t, bump, loadedDocRef, snapshotRef, setShieldLoading, setLoadError, setMeta, setMessage,
+        });
+        setLoadError(null);
+        setConflict(false);
         bump();
-        refreshShieldAccess();
-    }, [categories, setCustomDataTypes, setCustomDataTests, bump, loadedDocRef, snapshotRef]);
+    }
 
-    const save = useCallback(async (): Promise<ShieldSaveResult> => {
-        if (!selectedOrgId) return { ok: false };
-        if (!currentPayload) {
-            // Belt-and-braces behind the disabled button: without a loaded
-            // document a save would write constructor defaults over real config.
-            const text = 'Cannot save: the current settings could not be loaded.';
-            setMessage({ type: 'error', text });
-            return { ok: false, error: text };
+    async function reload() {
+        const previous = snapshotRef.current;
+        setReloading(true);
+        try {
+            const result = await refetch();
+            if (!isCurrent()) return;
+            if (result.isSuccess && result.data) {
+                adopt(result.data);
+                if (conflict) {
+                    const differences = refreshedChoices(previous, snapshotRef.current, t);
+                    setMessage(notice => ({ ...notice, type: 'warning', text: [notice?.text, differences].filter(Boolean).join(' ') }));
+                }
+            } else setLoadError({ status: result.error instanceof RefusedError ? result.error.status : 0 });
+        } finally {
+            setReloading(false);
         }
+    }
+
+    async function save(discardDraft = false): Promise<ShieldSaveResult> {
+        const previous = loadedDocRef.current;
+        const snapshot = snapshotRef.current;
+        if (!canSave || !previous || !snapshot || !currentPayload || saving) return { ok: false };
         setSaving(true);
         setMessage(null);
         try {
-            let res: Response;
-            try {
-                res = await apiRequest('PUT /api/org-privacy-shield/{orgId}', { params: { orgId: selectedOrgId }, // The document the server sent, edited in the form: its own shape, sent back whole.
-                    body: currentPayload as ApiBody<'PUT /api/org-privacy-shield/{orgId}'> });
-            } catch (err) {
-                if (!(err instanceof RefusedError)) throw err;
-                return refuseSave(err, setLoadError, setMessage);
+            const payload = buildShieldEdit(previous, snapshot, currentPayload, discardDraft);
+            const data = await writeShieldPolicy(selectedOrgId, payload);
+            if (!isCurrent()) return { ok: false };
+            const accepted = describeShieldSave(data, { previous, payload, discardDraft }, t);
+            if (!accepted) {
+                setConflict(true);
+                return { ok: false, conflict: true };
             }
-            const data = await res.json().catch(() => ({}));
-
-            // The save succeeded, so the server's row is the new baseline:
-            // including any value it clamped or rejected.
-            adoptSaved(data.config, currentPayload);
-            const outcome = describeSaveResult(data, t);
-            // A clamped field means the stored value differs from what was
-            // submitted. Reflect the stored value rather than a bare "saved"
-            // that hides the override.
-            if (outcome.clampedAction) setPiiAction(outcome.clampedAction);
-            setMessage(outcome.message as ShieldMessage);
-            return outcome.result as ShieldSaveResult;
-        } catch {
-            setMessage({ type: 'error', text: 'Error saving.' });
-            return { ok: false, error: 'Error saving.' };
+            adopt(accepted.policy);
+            setMessage(accepted.message);
+            return accepted.result;
+        } catch (error) {
+            const failure = describeSaveFailure(error, t);
+            if (failure.result.conflict) setConflict(true);
+            if (failure.accessError) {
+                setLoadError(failure.accessError);
+                refreshShieldAccess(selectedOrgId);
+            }
+            setMessage(failure.message ?? null);
+            return failure.result;
         } finally {
             setSaving(false);
         }
-    }, [selectedOrgId, currentPayload, adoptSaved, t, setPiiAction]);
+    }
 
     return {
         loading: env.loading, shieldLoading, saving, message, setMessage,
@@ -329,11 +288,37 @@ function useOrgShield({ selectedOrgId, onSelect, env }: UseOrgShieldOptions) {
         hasEuModelsConfigured: env.hasEuModelsConfigured, hasWebSearchEnabled: env.hasWebSearchEnabled,
         guardStatus: env.guardStatus, guardCheckedAt: env.guardCheckedAt, meta,
         categories,
-        save, discard, isCurrent,
+        save, discard, isCurrent, reload, reloading, conflict,
+        capabilities: capabilitiesOf(loadedDocRef.current),
+        patternCollections: collectionsFor(loadedDocRef.current, v.safeguards.collectionIds),
+        versioned: typeof loadedDocRef.current?.revision === 'string',
+        hasDraft: loadedDocRef.current?.hasDraft === true,
+        draftFields: Array.isArray(loadedDocRef.current?.draftFields)
+            ? loadedDocRef.current.draftFields.filter((field): field is string => typeof field === 'string') : [],
+
         toggleToolPiiCat, setToolPiiCats,
         confirm, confirmDialog,
         fields,
     };
+}
+
+/** Compare only authorised controls, without echoing terms, examples or rules into a banner. */
+function refreshedChoices(previous: Doc | null, current: Doc | null, t: TranslateFn) {
+    const parts = [t('privacy_compliance.version_loaded', 'The latest settings are shown. Your changes were not saved.')];
+    if (!previous || !current) return parts[0];
+    const label = (value: unknown) => value ? t('common.on', 'On') : t('common.off', 'Off');
+    const changed = (field: string, name: string) => {
+        if (previous[field] === current[field]) return;
+        parts.push(t('privacy_compliance.revised_choice', '{name} changed from {before} to {after}', {
+            name, before: label(previous[field]), after: label(current[field]),
+        }));
+    };
+    changed('enabled', t('shield_management.organisation_protection', 'Organisation protection'));
+    changed('monitorIntegrations', t('shield_management.scan_apps', 'Scan connected apps'));
+    const other = { ...previous, enabled: current.enabled, monitorIntegrations: current.monitorIntegrations };
+    const areas = dirtyChips(computeDirtyStages(current, other), t).map(chip => chip.label);
+    if (areas.length) parts.push(t('privacy_compliance.changes_in', 'Updated sections · {names}', { names: areas.join(', ') }));
+    return parts.join(' ');
 }
 
 export default useOrgShield;

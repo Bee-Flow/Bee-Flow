@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AppExemptions, ShieldFields, ToolClassPolicy, ToolPiiPolicy } from './orgShieldDoc';
+import { readSafeguards } from './safeguardFields';
 import type { CustomDataType, TestsDoc } from './ownData/ownDataModel';
 
 type Setter<K extends keyof ShieldFields> = Dispatch<SetStateAction<ShieldFields[K]>>;
@@ -15,7 +16,8 @@ function withBlockList(current: ToolClassPolicy, ids: string[]): ToolClassPolicy
 }
 
 /** The form's fields and their setters, as `useOrgShield().fields` hands them to the panes. */
-export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'> {
+export interface ShieldFieldBindings extends ShieldFields {
+    setSafeguards: Setter<'safeguards'>;
     setEnabled: Setter<'enabled'>;
     setEuModeEnabled: Setter<'euModeEnabled'>;
     setWebSearchGuard: Setter<'webSearchGuard'>;
@@ -81,9 +83,7 @@ export default function useShieldFields(): ShieldFieldsState {
     const [piiCategories, setPiiCategories] = useState<string[]>([]);
     const [piiConfidenceThreshold, setPiiConfidenceThreshold] = useState(0.7);
     const [piiAction, setPiiAction] = useState('block');
-    // Not exposed in the UI: stays at its safe default so a degraded detector
-    // never silently sends unmasked text to the model (BFSF-269).
-    const [piiFailureMode, setPiiFailureMode] = useState<ShieldFields['piiFailureMode']>('fail_closed');
+    const [safeguards, setSafeguards] = useState(() => readSafeguards({}));
     const [scanKnowledgeBases, setScanKnowledgeBases] = useState(true);
     const [showRawPayload, setShowRawPayload] = useState(false);
 
@@ -106,7 +106,7 @@ export default function useShieldFields(): ShieldFieldsState {
         setPiiCategories(f.piiCategories);
         setPiiConfidenceThreshold(f.piiConfidenceThreshold);
         setPiiAction(f.piiAction);
-        setPiiFailureMode(f.piiFailureMode);
+        setSafeguards(f.safeguards);
         setScanKnowledgeBases(f.scanKnowledgeBases);
         setShowRawPayload(f.showRawPayload);
     }, []);
@@ -141,7 +141,7 @@ export default function useShieldFields(): ShieldFieldsState {
         enabled, euModeEnabled, webSearchGuard, disableSearchOnUpload,
         monitorIntegrations, applyToAutomations, dlpEnabled, dlpScope, dlpMode, dlpAlwaysReview,
         customDataTypes, customDataTests, piiAllowTerms, piiAllowPublicOrgs, toolPiiPolicy,
-        piiCategories, piiConfidenceThreshold, piiAction, piiFailureMode, showRawPayload,
+        piiCategories, piiConfidenceThreshold, piiAction, safeguards, showRawPayload,
         scanKnowledgeBases,
     };
     const fields: ShieldFieldBindings = {
@@ -163,6 +163,7 @@ export default function useShieldFields(): ShieldFieldsState {
         piiCategories, setPiiCategories,
         piiConfidenceThreshold, setPiiConfidenceThreshold,
         piiAction, setPiiAction,
+        safeguards, setSafeguards,
         showRawPayload, setShowRawPayload,
         scanKnowledgeBases, setScanKnowledgeBases,
     };

@@ -213,9 +213,9 @@ const TIER_FEATURES = {
         // compound feature flag (betaFeatures.js) so cloud plans can include or
         // exclude it per subscription ("Included beta features"); this tiers.js
         // entry stays load-bearing for SELF-HOSTED, where the enterprise tier
-        // satisfies the compound licence term. compliance_hub_aia and
-        // compliance_hub_iso27001 are declared-but-unenforced, reserved for a
-        // future per-regulation split (e.g. ISO 27001 as a paid add-on).
+        // satisfies the compound licence term. Once the Hub is available,
+        // frameworkPolicy.js checks the AI Act and ISO 27001 entitlements
+        // individually, including on plans with individual add-ons.
         'compliance_hub_gdpr',
         'compliance_hub_aia',
         'compliance_hub_iso27001',

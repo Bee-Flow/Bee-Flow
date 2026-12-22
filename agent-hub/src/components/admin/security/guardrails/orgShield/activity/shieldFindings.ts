@@ -7,26 +7,24 @@
  *
  * Every finding is a claim the data can back:
  *
- *  - tool_pii      calls that left with personal data (`pii_events`), how
- *                  many went outside Europe (`pii_non_eu_count`), the hosts
- *                  that received the most, and how many kinds tools hold back.
+ *  - tool_pii      calls with detections (`pii_events`), how
+ *                  many went outside Europe (`pii_non_eu_count`), example hosts in the map, and how many kinds tools hold back.
  *  - via_network   calls through a global network. Only the network's edge is
  *                  known, never where the service behind it runs, so this
  *                  says exactly that — no vendor's processing location.
  *  - unknown       calls to a server with no known location, with the hosts
- *                  and how often calls to them carried personal data.
+ *                  and the whole-window count of detections on unresolved calls.
  *  - low_score     the share of calls that stayed in Europe below the alert
  *                  threshold — the same figure as the "Stayed in Europe" KPI,
  *                  so the pane never shows two different percentages.
  *  - many_catches  a lot of personal data in messages.
- *  - protected     nothing got past the shield: no shield event let anything
- *                  through, no tool call carried personal data out, and the
- *                  shield did act. Only then, never by default.
+ *  - protected     recorded checks hid data or blocked a request without a recorded pass or a tool-call detection.
  *
  * Pure: the pane turns ids and vars into words.
  */
 
 import type { Region } from '../shieldPalette';
+import { shieldCallCounts } from './shieldCallCounts';
 
 export type FindingId = 'tool_pii' | 'via_network' | 'unknown' | 'low_score' | 'many_catches' | 'protected';
 export type FindingTone = 'warn' | 'info' | 'good';
@@ -104,14 +102,12 @@ function toolPii(input: FindingsInput): Finding | null {
     };
 }
 
-/** The network most calls went through, by name; '' when none was named. */
-function busiestNetwork(dests: Destination[]): string {
-    const calls = new Map<string, number>();
-    for (const d of dests) {
-        if (d.location_state !== 'via_network' || !d.network) continue;
-        calls.set(d.network, (calls.get(d.network) || 0) + num(d.total));
-    }
-    return [...calls.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))[0]?.[0] || '';
+/** Name a network only when the map accounts for the complete window under that name. */
+function soleNetwork(dests: Destination[], total: number): string {
+    const rows = dests.filter(d => d.location_state === 'via_network');
+    const network = rows[0]?.network;
+    if (!network || rows.some(d => d.network !== network)) return '';
+    return rows.reduce((count, row) => count + num(row.total), 0) === total ? network : '';
 }
 
 function viaNetwork(input: FindingsInput): Finding | null {
@@ -120,7 +116,7 @@ function viaNetwork(input: FindingsInput): Finding | null {
     return {
         id: 'via_network',
         tone: 'info',
-        vars: { n, network: busiestNetwork(input.destinations) },
+        vars: { n, network: soleNetwork(input.destinations, n) },
         action: { axis: 'region', value: 'via_network' },
     };
 }
@@ -137,7 +133,7 @@ function unknownPlace(input: FindingsInput): Finding | null {
             n,
             hosts: hosts.join(', '),
             more: Math.max(0, unplaced.filter(d => hostOf(d)).length - hosts.length),
-            pii: unplaced.reduce((s, d) => s + num(d.pii_events), 0),
+            pii: shieldCallCounts(input.summary).unresolved ?? 0,
         },
         action: { axis: 'region', value: 'unknown' },
     };
@@ -156,8 +152,7 @@ function manyCatches(input: FindingsInput): Finding | null {
 
 function protectedAll(input: FindingsInput): Finding | null {
     const acted = input.replaced + input.stopped;
-    // "Nothing got past" beside "83 tool calls carried personal data out"
-    // would be a false all-clear.
+    // Put the recorded harm-reduction result last and avoid a blanket all-clear.
     if (input.passed !== 0 || acted <= 0 || num(input.summary.pii_events) > 0) return null;
     return { id: 'protected', tone: 'good', vars: { n: acted } };
 }

@@ -2,6 +2,7 @@
 
 export const complianceKeys = {
     all: ['compliance'] as const,
+    controls: (orgId: string) => ['compliance', 'controls', orgId] as const,
     counts: () => ['compliance', 'counts'] as const,
     attention: () => ['compliance', 'attention'] as const,
     deadlines: () => ['compliance', 'deadlines'] as const,

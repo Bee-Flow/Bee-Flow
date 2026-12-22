@@ -233,8 +233,9 @@ test('the model sees evidence cards only: no address, link, name or domain from 
 });
 
 test('the scan keeps the shield on, and files its reads and its model usage under pattern_scan', () => {
-    assert.deepStrictEqual(fx.policy, [{ honourAutomationOptOut: false }]);
     assert.ok(fx.reads.length === 2 && fx.reads.every((r) => r.name === 'gmail_search'), 'the server chose the reads');
+    // The scan and each egress record resolve the current policy.
+    assert.deepStrictEqual(fx.policy, Array.from({ length: 1 + fx.reads.length }, () => ({ honourAutomationOptOut: false })));
     assert.ok(fx.egress.length === 2 && fx.egress.every((r) => r.auditBase.source === 'pattern_scan'));
     assert.strictEqual(fx.usage.length, 1);
     assert.strictEqual(fx.usage[0].source, 'pattern_scan');

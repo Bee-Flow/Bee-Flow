@@ -27,11 +27,11 @@ import { DestinationList } from './DestinationList';
 import type { EgressMapFilters } from './egressMapContract';
 import { MapCanvas } from './MapCanvas';
 import {
-    placeDestinations, toMapDestinations, unplacedReason, type MapOrigin, type RawDestination, type UnplacedDestination,
+    placeDestinations, toMapDestinations, unplacedReason, toOrigin, type RawOrigin, type RawDestination, type UnplacedDestination,
 } from './mapModel';
 import { useWorldAtlas } from './useWorldAtlas';
 
-export interface RawOrigin { lat?: number | string | null; lon?: number | string | null; label?: string | null; country_code?: string | null; country_name?: string | null }
+export type { RawOrigin } from './mapModel';
 
 interface Props {
     /** Every destination for the map (the overview's `map.destinations`, ≤200). */
@@ -48,16 +48,6 @@ interface Props {
     /** Cross-filter state and sample detail from the pane — see egressMapContract.ts. */
     filters?: EgressMapFilters;
     t: TranslateFn;
-}
-
-/** A usable origin, or null: an unset BEEFLOW_SERVER_LOCATION draws pins without lines. */
-function toOrigin(raw: RawOrigin | null | undefined): MapOrigin | null {
-    if (!raw) return null;
-    const lat = Number(raw.lat);
-    const lon = Number(raw.lon);
-    if (raw.lat === null || raw.lon === null || raw.lat === undefined || raw.lon === undefined) return null;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-    return { lat, lon, label: raw.label || null, country_code: raw.country_code || null, country_name: raw.country_name || null };
 }
 
 export default function EgressMapCard({
@@ -147,7 +137,7 @@ function MapFootnote({ attribution, t }: { attribution: Props['attribution'] | n
                 {t('egress_map.footnote',
                     'The location comes from the actual connection: the IP address the data went to, not who runs the service. A global network such as Cloudflare is shown at its edge, where your data entered it.')}
                 {' '}
-                {t('egress_map.footnote_bar', 'The darker part of each bar is the calls that carried personal data.')}
+                {t('shield_management.egress_map_footnote_bar', 'The darker part of each bar shows calls with detected personal data.')}
                 {attribution?.text && (
                     <>
                         {' '}

@@ -58,6 +58,7 @@ const DETAIL_LIMIT = 200;
 
 const EMPTY_GUARD = { summary: {}, timeline: [], top_categories: [], by_action: [], top_users: [], by_surface: [], health: {} };
 const EMPTY_INTEG = {
+    window: undefined as { start?: string | null; end?: string | null } | undefined,
     summary: {}, timeline: [],
     top: { destinations: [], non_eu_destinations: [], integrations: [], actors: [], users: [] },
     pii_categories: [], data_categories: [], health: {},

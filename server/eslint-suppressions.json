@@ -2691,7 +2691,7 @@
   },
   "compliance/runner.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-depth": {
       "count": 1
@@ -5952,7 +5952,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "jobs/memoryEmbeddingBackfill.js": {
@@ -7090,11 +7090,6 @@
       "count": 2
     }
   },
-  "routes/compliance/checks.js": {
-    "complexity": {
-      "count": 3
-    }
-  },
   "routes/compliance/customFrameworks.js": {
     "complexity": {
       "count": 1
@@ -7111,9 +7106,6 @@
     }
   },
   "routes/compliance/frameworks.js": {
-    "complexity": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
@@ -7124,9 +7116,6 @@
     }
   },
   "routes/compliance/isoAuditPack.js": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -7387,10 +7376,7 @@
   },
   "routes/orgPrivacyShield.js": {
     "complexity": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 2
     }
   },
   "routes/playbooks/accessPhaseRoutes.js": {
@@ -9435,7 +9421,7 @@
   },
   "usecases/ai/automationBuilder/webResearch.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "usecases/ai/automationBuilder/workMode.js": {
@@ -9492,7 +9478,7 @@
       "count": 2
     },
     "max-depth": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1

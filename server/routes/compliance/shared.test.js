@@ -41,6 +41,7 @@ const users = {
     op: { id: 'op', role: 'admin', organizationId: 'orgOp' },
 };
 const userStore = {
+    hasAnyOrganization: async () => false,
     getUser: async (id) => {
         if (id === 'u-boom') throw new Error('users table gone');
         return users[id] || null;
@@ -60,7 +61,7 @@ const restore = installResolveStub({
 });
 
 const shared = require('./shared');
-test.after(() => restore());
+test.after(async () => { restore(); await require('../../db').disconnectRedis(); });
 test.beforeEach(() => { policyCalls.length = 0; ACTIVE = new Set(['GDPR', 'ISO27001']); });
 
 // ── activeResultsFilter ────────────────────────────────────────────────────
@@ -95,10 +96,8 @@ test('activeResultsFilter falls back to the row column for a check the registry 
     const isActive = await shared.activeResultsFilter('orgA');
     assert.equal(isActive({ check_id: 'GDPR-Art7-retired', regulation: 'GDPR' }), true, 'retired check, active regulation');
     assert.equal(isActive({ check_id: 'NIS2-Art99-retired', regulation: 'NIS2' }), false, 'retired check, disabled regulation');
-    // Neither the registry nor the row says which regulation this is. Hiding it
-    // would silently drop evidence, so the documented choice is to keep it.
-    assert.equal(isActive({ check_id: 'mystery', regulation: null }), true, 'an unattributable row is kept, not hidden');
-    assert.equal(isActive({ check_id: 'mystery' }), true);
+    assert.equal(isActive({ check_id: 'mystery', regulation: null }), false, 'a null attribution cannot establish access');
+    assert.equal(isActive({ check_id: 'mystery' }), false, 'a missing attribution cannot establish access');
     assert.equal(isActive(null), false, 'a missing row is not a visible row');
     assert.equal(isActive(undefined), false);
 });
@@ -108,14 +107,18 @@ test('activeResultsFilter falls back to the row column for a check the registry 
 // The `default` fallback is the single-tenant install's org key, so it exists
 // in self-hosted mode only; on a shared (cloud) instance a caller without a
 // home org is refused instead of being handed the shared bucket.
-test('resolveOrgId: session org, and the `default` fallback (no session, no org, store failure) in self-hosted mode', async () => {
+test('resolveOrgId: only verified standalone accounts and platform admins can use the self-hosted default', async t => {
     const saved = process.env.DEPLOYMENT_MODE;
     process.env.DEPLOYMENT_MODE = 'self-hosted';
     try {
         assert.equal(await shared.resolveOrgId({ session: { user: { id: 'u1' } } }), 'orgA');
-        assert.equal(await shared.resolveOrgId({}), 'default', 'no session');
+        const denied = { status: 403, code: 'org_required' };
+        await assert.rejects(shared.resolveOrgId({}), denied);
         assert.equal(await shared.resolveOrgId({ session: { user: { id: 'u-orgless' } } }), 'default', 'user without an org');
-        assert.equal(await shared.resolveOrgId({ session: { user: { id: 'u-boom' } } }), 'default', 'store error');
+        await assert.rejects(shared.resolveOrgId({ session: { user: { id: 'u-boom' } } }), denied);
+        t.mock.method(userStore, 'hasAnyOrganization', async () => true);
+        await assert.rejects(shared.resolveOrgId({ session: { user: { id: 'u-orgless' } } }), denied);
+        assert.equal(await shared.resolveOrgId({ session: { user: { id: 'u-orgless', role: 'admin' } } }), 'default');
     } finally {
         if (saved === undefined) delete process.env.DEPLOYMENT_MODE; else process.env.DEPLOYMENT_MODE = saved;
     }
@@ -169,10 +172,14 @@ test('computeVerificationSummary splits on how a check is VERIFIED and excludes 
         { check_id: 'GDPR-Art32-dlp-enabled', status: 'pass' },            // no `verification` on the def → automated
         { check_id: 'GDPR-Art33-breach-notification', status: 'fail' },
         { check_id: 'ISO27001-A.5.20-supplier-agreements', status: 'not_applicable' },
-        { check_id: 'unknown-check', status: 'pass' },                     // unknown → automated
+        { check_id: 'unknown-check', status: 'pass' },
+        { check_id: 'custom-item', regulation: 'CUSTOM', status: 'pass', evidence: { mode: 'attestation' } },
+        { check_id: 'custom-mapped', regulation: 'CUSTOM', status: 'pass', evidence: { mode: 'mapped', satisfied_by: 'GDPR-Art32-dlp-enabled', source_run_at: '2026-02-01' } },
+        { check_id: 'custom-mapping-pending', regulation: 'CUSTOM', status: 'warn', evidence: { mode: 'mapped', satisfied_by: 'GDPR-Art32-dlp-enabled', source_run_at: null } },
+        { check_id: 'custom-not-applicable', regulation: 'CUSTOM', status: 'na', evidence: { mode: 'attestation' } },
     ]);
     assert.deepEqual(s.automated, { total: 3, pass: 2 });
-    assert.deepEqual(s.attestation, { total: 0, pass: 0 });
+    assert.deepEqual(s.attestation, { total: 1, pass: 1 });
     assert.deepEqual(s.hybrid, { total: 0, pass: 0 });
 });
 

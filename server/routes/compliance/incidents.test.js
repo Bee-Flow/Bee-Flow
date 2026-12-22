@@ -67,7 +67,7 @@ const emailServiceStub = {
     },
 };
 const runnerStub = { runOne: async (orgId, checkId, opts) => { state.reruns.push({ orgId, checkId, opts }); } };
-const frameworkPolicyStub = { activeRegulations: async (orgId, opts) => { rec('activeRegulations', orgId, !!opts?.req); return state.active; } };
+const frameworkPolicyStub = { licensedRegulations: async (orgId, opts) => { rec('activeRegulations', orgId, !!opts?.req); return state.active; } };
 const eventsStub = { emit: (name, payload) => state.events.push({ name, payload }), EVENTS: {} };
 const permissionsStub = {
     requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Not authenticated' })),
@@ -311,6 +311,28 @@ test('cra-report is refused with 409 framework_disabled once the CRA framework i
     assert.equal(res.status, 409);
     assert.equal(res.body.error, 'framework_disabled');
     assert.ok(!state.calls.some(x => x.name === 'stampCraReport'));
+});
+
+test('losing CRA access hides vulnerability records and prevents edits, stamps and mail', async () => {
+    const id = await seedVuln();
+    const shared = await call('POST', '/incidents', ADMIN_A, { title: 'Mixed', kind: 'security_incident', regimes: ['NIS2', 'CRA'] });
+    const plain = await call('POST', '/incidents', ADMIN_A, { title: 'Ordinary breach' });
+    state.settings.org_a = { breach_recipients: ['team@example.invalid'] };
+    state.active.delete('CRA');
+    state.calls = []; state.evidence = []; state.reruns = [];
+    assert.equal((await call('GET', '/incidents?kind=vulnerability', ADMIN_A)).status, 409);
+    assert.deepEqual((await call('GET', '/incidents', ADMIN_A)).body.map(i => i.id), [plain.body.id]);
+    for (const target of [id, shared.body.id]) {
+        for (const [method, suffix, body] of [['PATCH', '', { title: 'Changed' }], ['POST', '/customer-notified'], ['POST', '/notify-recipients']]) {
+            const result = await call(method, '/incidents/' + target + suffix, ADMIN_A, body);
+            assert.equal(result.status, 409);
+            assert.equal(result.body.error, 'framework_disabled');
+        }
+    }
+    assert.equal((await call('PATCH', '/incidents/' + id, ADMIN_B, { title: 'Foreign' })).status, 404);
+    assert.ok(!state.calls.some(c => ['updateIncident', 'stampCustomerNotified', 'getSettings'].includes(c.name)));
+    assert.deepEqual([state.evidence, state.mails, state.reruns], [[], [], []]);
+    assert.equal((await call('PATCH', '/incidents/' + plain.body.id, ADMIN_A, { title: 'Allowed' })).status, 200);
 });
 
 // ── Customer notice ──────────────────────────────────────────────────

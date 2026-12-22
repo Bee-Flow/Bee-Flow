@@ -15,8 +15,9 @@ const complianceStore = require('../../stores/complianceStore');
 const soaStore = require('../../stores/soaStore');
 const ismsDocStore = require('../../stores/ismsDocStore');
 const registry = require('../../compliance/registry');
+const { computeVerificationSummary } = require('../../compliance/verification');
 const { orgScope } = require('../../auth/orgScope');
-const { deploymentMode } = require('../../license');
+const { mayUseDefaultCompliance } = require('../../auth/defaultCompliance');
 const { HttpError } = require('../../core/http/errors');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
@@ -27,36 +28,16 @@ const { fallback, bestEffort } = require('../../utils/bestEffort');
  * @param {OrgScopeRequest | null} req
  */
 async function resolveOrgId(req) {
-    const home = (await orgScope(req)).homeOrgId;
-    if (home) return home;
+    const scope = await orgScope(req);
+    if (scope.homeOrgId) return scope.homeOrgId;
     // On a shared instance a caller without a home organisation (a group-only
     // membership) has no bucket of their own; the shared one is nobody's.
-    if (deploymentMode() === 'self-hosted') return 'default';
+    if (await mayUseDefaultCompliance(scope)) return 'default';
     throw new HttpError(403, 'org_required', 'This action needs a home organisation.');
 }
 
 // Regulation id → response/report key ('GDPR' → overview.gdpr etc.).
 const REGULATION_KEY = { GDPR: 'gdpr', AIA: 'aia', ISO27001: 'iso' };
-
-// Split the latest results by how each check is verified (see registry.js) so
-// the UI can say "N verified automatically · M self-attested" instead of
-// presenting attested declarations as verified facts.
-function computeVerificationSummary(results) {
-    /** @type {Record<string, { total: number; pass: number; }>} */
-    const summary = {
-        automated: { total: 0, pass: 0 },
-        attestation: { total: 0, pass: 0 },
-        hybrid: { total: 0, pass: 0 },
-    };
-    for (const r of results) {
-        if (r.status === 'not_applicable') continue;
-        const check = registry.get(r.check_id);
-        const v = summary[check?.verification] ? check.verification : 'automated';
-        summary[v].total++;
-        if (r.status === 'pass') summary[v].pass++;
-    }
-    return summary;
-}
 
 // Strict org resolution for routes whose data is org-scoped by contract: a
 // session without an organisation gets 403 `no_organisation` instead of the
@@ -122,22 +103,23 @@ async function readActiveRegulations(orgId, opts = {}) {
     }
 }
 
-// Result rows whose check's HOME regulation is active for the org. A disabled
-// framework's rows never surface (they are not run or persisted either — rows
-// from before a disable are hidden the same way). Regulations the policy does
-// not know (legacy rows of a deleted check) fall back to the row's own column.
 /**
  * @param {string} orgId
  */
 async function activeResultsFilter(orgId, opts = {}) {
     const active = await readActiveRegulations(orgId, opts);
-    return Object.assign((row) => {
-        if (!row) return false;
-        const check = registry.get(row.check_id);
-        const reg = check?.regulation || row.regulation || null;
-        if (!reg) return true;
-        return active.has(reg);
-    }, { active });
+    const { isCurrent } = require('../../compliance/selection');
+    return Object.assign((row) => !!row && isCurrent(row, registry.get(row.check_id) || row, active), { active });
+}
+
+/** @param {string} orgId */
+async function readLicensedRegulations(orgId, opts = {}) {
+    try {
+        return await require('../../compliance/frameworkPolicy').licensedRegulations(orgId, opts);
+    } catch (e) {
+        bestEffort('compliance:frameworkLicence', e);
+        throw new HttpError(503, 'framework_policy_unavailable', 'Framework policy unavailable');
+    }
 }
 
 // Clause 4–10 conformity pack — the Stage-1 deliverable. Collects what the
@@ -145,12 +127,15 @@ async function activeResultsFilter(orgId, opts = {}) {
 // ISMS process stores (risks, audits, reviews) plug in as they ship.
 /**
  * @param {string} orgId
+ * @param {{req?: import('express').Request | null}} [options]
  */
-async function _buildClauseConformity(orgId) {
-    const [docs, soaStats, latest, history, settings] = await Promise.all([
+async function _buildClauseConformity(orgId, options = {}) {
+    const { loadIsoMeasurements, isoHistory } = require('../../usecases/compliance/isoMeasurements');
+    const active = await readActiveRegulations(orgId, options);
+    const [docs, soaStats, latest, snapshots, settings] = await Promise.all([
         ismsDocStore.listDocs(orgId).catch((e) => fallback('routes/compliance/shared:_buildClauseConformity', e, [])),
         soaStore.getStats(orgId).catch((e) => fallback('routes/compliance/shared:_buildClauseConformity#2', e, null)),
-        complianceStore.getLatestPerCheck(orgId).catch((e) => fallback('routes/compliance/shared:_buildClauseConformity#3', e, [])),
+        loadIsoMeasurements(orgId, active),
         complianceStore.getScoreHistory(orgId, 365).catch((e) => fallback('routes/compliance/shared:_buildClauseConformity#4', e, [])),
         complianceStore.getSettings(orgId).catch((e) => fallback('routes/compliance/shared:_buildClauseConformity#5', e, {})),
     ]);
@@ -159,9 +144,9 @@ async function _buildClauseConformity(orgId) {
      * @param {string} slug
      */
     const doc = (slug) => published.find(d => d.slug === slug) || null;
-    const lastRun = latest.length ? latest.reduce((/** @type {number} */ m, /** @type {{ run_at: number; }} */ r) => (r.run_at > m ? r.run_at : m), latest[0].run_at) : null;
-    const operatingSince = history.length ? history[0].captured_at : null;
-    const isoResults = latest.filter((/** @type {{ regulation: string; }} */ r) => r.regulation === 'ISO27001');
+    const isoResults = latest.filter(r => ['pass', 'warn', 'fail'].includes(r.status));
+    const lastRun = latestOf(isoResults.map(r => r.run_at));
+    const history = isoHistory(snapshots, active);
 
     // ISMS process stores land later in the ISO build; read them lazily so
     // this statement upgrades itself the moment they exist.
@@ -221,16 +206,16 @@ async function _buildClauseConformity(orgId) {
         clause: '8', title: 'Operation',
         status: lastRun ? 'in_place' : 'not_recorded',
         evidence: [
-            lastRun ? `Automated control checks operating — last full run ${fmtDate(lastRun)}.` : null,
-            isoResults.length ? `${isoResults.length} ISO control check result(s) on record with hash-chained evidence.` : null,
+            lastRun ? `Latest ISO control check in the current assessment scope: ${fmtDate(lastRun)}.` : null,
+            isoResults.length ? `${isoResults.length} current ISO control check result(s) on record.` : null,
         ].filter(Boolean),
-        gap: lastRun ? null : 'No check runs recorded yet.',
+        gap: lastRun ? null : 'No ISO check runs recorded in the current assessment scope.',
     });
     clauses.push({
         clause: '9', title: 'Performance evaluation (monitoring, internal audit, management review)',
         status: (audits.length && reviews.length) ? 'in_place' : history.length ? 'partial' : 'not_recorded',
         evidence: [
-            operatingSince ? `Continuous monitoring with score snapshots since ${fmtDate(operatingSince)} (${history.length} data points).` : null,
+            history.length ? `ISO score snapshots on record: ${history.length} (${history.filter(row => row.historical).length} historical).` : null,
             audits.length ? `${audits.length} internal audit(s) recorded.` : null,
             reviews.length ? `${reviews.length} management review(s) recorded.` : null,
         ].filter(Boolean),
@@ -294,7 +279,7 @@ module.exports = {
     REGULATION_KEY,
     computeVerificationSummary,
     checksByFrameworkRef,
-    activeResultsFilter, readActiveRegulations,
+    activeResultsFilter, readActiveRegulations, readLicensedRegulations,
     _isoChecksByControl,
     _buildClauseConformity,
     _recordSoaEvidence,

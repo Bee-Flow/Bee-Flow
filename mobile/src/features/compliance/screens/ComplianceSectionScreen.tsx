@@ -18,6 +18,7 @@ import { FrameworksView } from '../components/FrameworksView';
 import { PortabilityView } from '../components/PortabilityView';
 import { RecordList } from '../components/RecordList';
 import { RopaView } from '../components/RopaView';
+import { SectionAvailability } from '../components/SectionAvailability';
 import { SettingsView } from '../components/SettingsView';
 import { useComplianceAccess } from '../hooks/useComplianceAccess';
 import { labelText } from '../model/fields';
@@ -78,16 +79,18 @@ export function ComplianceSectionScreen({ section: id }: { section: string }) {
     const section = sectionById(id);
     if (section?.view === 'overview') return <ComplianceScreen />;
     return (
-        <ComplianceFrame
-            title={section ? labelText(section.label, t) : t('settings.compliance', 'Compliance')}
-            subtitle={t('settings.compliance', 'Compliance')}
-            gate={gate}
-        >
-            {section ? (
-                <SectionBody section={section} />
-            ) : (
-                <EmptyState icon="Scale" title={t('mobile.compliance.no_section', 'This part of the Compliance Center does not exist.')} />
-            )}
-        </ComplianceFrame>
+        <SectionAvailability gate={gate} id={id}>
+            <ComplianceFrame
+                title={section ? labelText(section.label, t) : t('settings.compliance', 'Compliance')}
+                subtitle={t('settings.compliance', 'Compliance')}
+                gate={gate}
+            >
+                {section ? (
+                    <SectionBody section={section} />
+                ) : (
+                    <EmptyState icon="Scale" title={t('mobile.compliance.no_section', 'This part of the Compliance Center does not exist.')} />
+                )}
+            </ComplianceFrame>
+        </SectionAvailability>
     );
 }

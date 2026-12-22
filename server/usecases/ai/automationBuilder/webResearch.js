@@ -25,6 +25,7 @@
 
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { isShieldUnavailable } = require('../../../core/privacy/shieldAvailability');
 const { searchQueryText } = require('../../../core/webSearch/searchCall.mts');
 
 const WEB_RESEARCH_TOOL_NAMES = new Set(['agent_search', 'read_url']);
@@ -60,13 +61,26 @@ const _deps = {
 
 const hasFiles = (list) => Array.isArray(list) && list.length > 0;
 
+/** @param {Awaited<ReturnType<typeof _deps.getShield>>} shield @param {boolean} withFiles */
+function researchGuard(shield, withFiles) {
+    const active = shield?.enabled === true;
+    return {
+        uploadsBlocked: active && withFiles && shield.disableSearchOnUpload === true,
+        piiCategories: active && Array.isArray(shield.webSearchGuardPiiCategories) ? shield.webSearchGuardPiiCategories : [],
+        block: active && shield.webSearchGuardEnabled === true,
+    };
+}
+
+/** @typedef {{ piiCategories: string[], block: boolean }} Guard */
+/** @typedef {{ offered: boolean, reason: string|null, tools: object[], guard: Guard, refreshGuard?: () => Promise<Guard & { uploadsBlocked: boolean }> }} Research */
+
 /**
  * Decide, once per turn, whether the builder model gets the web tools.
  *
  * @param {{ requested: boolean, userId: string, orgId?: string | null, session?: import('express').Request['session'] | null,
  *   isAdmin?: boolean, attachments?: unknown[], history?: unknown[] }} p
  * @param {typeof _deps} [deps]
- * @returns {Promise<{ offered: boolean, reason: string|null, tools: object[], guard: { piiCategories: string[], block: boolean } }>}
+ * @returns {Promise<Research>}
  */
 async function resolveWebResearch({ requested, userId, orgId = null, session = null, isAdmin = false, attachments = [], history = [] }, deps = _deps) {
     /**
@@ -78,14 +92,12 @@ async function resolveWebResearch({ requested, userId, orgId = null, session = n
         const status = await deps.providerStatus();
         if (!status?.available) return none('not_configured');
         if (!(await deps.isPermitted({ userId, appId: 'agent-search', session, isAdmin }))) return none('not_permitted');
-        const shield = await deps.getShield({ orgId: orgId || null, userId });
-        const on = !!shield?.enabled;
-        if (on && shield.disableSearchOnUpload
-            && (hasFiles(attachments) || (Array.isArray(history) && history.some(m => hasFiles(/** @type {{ attachments?: unknown } | null} */ (m)?.attachments))))) {
-            return none('upload_policy');
-        }
-        const piiCategories = on && Array.isArray(shield.webSearchGuardPiiCategories) ? shield.webSearchGuardPiiCategories : [];
-        return { offered: true, reason: null, tools: deps.tools(), guard: { piiCategories, block: on && !!shield.webSearchGuardEnabled } };
+        const withFiles = hasFiles(attachments) || (Array.isArray(history)
+            && history.some(message => hasFiles(/** @type {{ attachments?: unknown } | null} */ (message)?.attachments)));
+        const refreshGuard = async () => researchGuard(await deps.getShield({ orgId: orgId || null, userId }), withFiles);
+        const { uploadsBlocked, ...guard } = await refreshGuard();
+        if (uploadsBlocked) return none('upload_policy');
+        return { offered: true, reason: null, tools: deps.tools(), guard, refreshGuard };
     } catch (e) {
         // Fail closed: a check that cannot run offers nothing, and the model is
         // told so instead of being handed a tool that may not be allowed.
@@ -99,6 +111,12 @@ async function resolveWebResearch({ requested, userId, orgId = null, session = n
  */
 function isWebResearchTool(name) {
     return WEB_RESEARCH_TOOL_NAMES.has(name);
+}
+
+/** @param {Research} research @param {string} name */
+function canRunResearch(research, name) {
+    if (!research?.offered || !isWebResearchTool(name)) return false;
+    return !Array.isArray(research.tools) || research.tools.some(tool => /** @type {{ function?: { name?: string } }} */ (tool).function?.name === name);
 }
 
 // What leaves Bee Flow: every query of the call, or the URL plus the passage to find.
@@ -125,17 +143,20 @@ async function runWebResearchTool(name, args, { research, gate, ids, source = 'a
      * @param {string} error
      */
     const refuse = (error) => ({ result: { error }, modelText: null });
-    if (!research?.offered || !isWebResearchTool(name)) return refuse('Web search is not available in this chat.');
+    if (!canRunResearch(research, name)) return refuse('Web search is not available in this chat.');
     const text = outboundText(name, args);
     if (!text.trim()) return refuse(name === 'agent_search' ? 'query is required' : 'url is required');
 
-    const cats = research.guard?.piiCategories || [];
+    const current = research.refreshGuard ? await research.refreshGuard() : null;
+    if (current?.uploadsBlocked) return refuse('Web search is unavailable in this chat with attached files.');
+    const guard = current ?? research.guard;
+    const cats = guard?.piiCategories || [];
     if (cats.length) {
         try {
             const scan = await deps.detectPii(text, cats);
             if (scan?.hasPii) {
                 const found = [...new Set((scan.entities || []).map(e => e.label))].join(', ');
-                const block = !!research.guard.block;
+                const block = !!guard.block;
                 deps.logGuardrailEvent({
                     organization_id: ids.orgId || null, user_id: ids.userId, automation_id: ids.automationId || null,
                     violation_type: 'pii', violation_categories: found, direction: 'input',
@@ -144,6 +165,7 @@ async function runWebResearchTool(name, args, { research, gate, ids, source = 'a
                 if (block) return refuse(`Web search blocked: the query contains sensitive personal information (${found}). Rephrase it without personal data.`);
             }
         } catch (e) {
+            if (isShieldUnavailable(e)) throw e;
             if (source === 'mcp_setup') return refuse('The privacy check could not be completed.');
             // Fail open, as direct chat's Web Search Guard does: the guard is
             // monitoring first, and the shield's block lists below still apply.

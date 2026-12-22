@@ -29,6 +29,7 @@ function createLicenceCheck({ license = null, log = null } = {}) {
         if (!organizationId) return false;
         try {
             const l = lic();
+            if (typeof l.resolveVerifiedOrgFeatures === 'function') return (await l.resolveVerifiedOrgFeatures(organizationId)).features.has(FEATURE);
             if (typeof l.hasFeature === 'function') return !!(await l.hasFeature({ organizationId }, FEATURE));
             const tier = await l.resolveTier({ organizationId });
             return !!l.tiers.tierHasFeature(tier, FEATURE);

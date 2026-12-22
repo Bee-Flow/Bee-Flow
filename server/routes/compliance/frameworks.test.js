@@ -93,7 +93,7 @@ const complianceStore = {
     getSettings: async () => ({}),
 };
 const runner = {
-    runFramework: async (orgId, id, opts) => { calls.runFramework.push({ orgId, id, opts }); return [{ check_id: 'CRA-Art14-vuln-reporting-clocks', status: 'fail' }]; },
+    runFramework: async (orgId, id, opts) => { calls.runFramework.push({ orgId, id, opts: { runType: opts.runType } }); return [{ check_id: 'CRA-Art14-vuln-reporting-clocks', status: 'fail' }]; },
     runOne: async () => { throw new Error('not used'); },
 };
 const calendarStub = {
@@ -122,6 +122,7 @@ const restore = installResolveStub({
         },
     },
     './counts': counts,
+    './controlsAccess': { controlScope: async req => ({ orgId: req.headers['x-test-org'], canManage: req.headers['x-test-user'] === 'u1' }) },
 });
 // compliance/score.js requires './registry' — its own path form; give it the same fake.
 const path = require('node:path');
@@ -316,20 +317,20 @@ test('a failing first sweep still leaves the framework enabled and reports run_e
     } finally { runner.runFramework = orig; console.warn = warn; }
 });
 
-test('a tagged check whose home framework is off neither scores nor counts for the framework it is tagged for', async () => {
-    // The runner runs a check only when its HOME framework is active, so a
-    // NIS2 row written before NIS2 was switched off is frozen: it must not keep
-    // a pass on the DORA card, and the NIS2 check must not be counted as one
-    // of DORA's checks while it cannot run.
+test('a shared check counts for an active mapped framework only after a result measured it', async () => {
     DEFS['NIS2-mfa'] = { id: 'NIS2-mfa', regulation: 'NIS2', severity: 'high', frameworks: [{ regulation: 'NIS2', ref: 'Art. 21', framework_id: 'nis2' }, { regulation: 'DORA', ref: 'Art. 9', framework_id: 'dora' }] };
     DEFS['DORA-reg'] = { id: 'DORA-reg', regulation: 'DORA', severity: 'high', frameworks: [{ regulation: 'DORA', ref: 'Art. 28(3)', framework_id: 'dora' }] };
-    latestRows.push({ check_id: 'NIS2-mfa', regulation: 'NIS2', severity: 'high', status: 'pass', run_at: new Date(NOW).toISOString() });
+    const measurement = { check_id: 'NIS2-mfa', regulation: 'NIS2', severity: 'high', status: 'pass', run_at: new Date(NOW).toISOString(), measured_regulations: ['NIS2'] };
+    latestRows.push(measurement);
     policyState.dora.enabled = true;
     try {
         const body = await (await get()).json();
         const dora = body.frameworks.find(f => f.id === 'dora');
-        assert.equal(dora.checks_count, 1, 'only the DORA-home check would run');
-        assert.equal(dora.score, null, 'the frozen NIS2 pass does not score for DORA');
+        assert.equal(dora.checks_count, 2, 'DORA can run both its home and shared checks');
+        assert.equal(dora.score, null, 'a past verdict measured for NIS2 does not score for DORA');
+        measurement.measured_regulations = ['DORA'];
+        const refreshed = await (await get()).json();
+        assert.equal(refreshed.frameworks.find(f => f.id === 'dora').score, 100);
     } finally {
         delete DEFS['NIS2-mfa'];
         delete DEFS['DORA-reg'];
@@ -338,6 +339,7 @@ test('a tagged check whose home framework is off neither scores nor counts for t
 });
 
 test('the Machinery card counts the detector\'s matches, not NaN of the match list', async () => {
+    policyState.machinery.enabled = true;
     latestRows.push({
         check_id: 'MACHINERY-Art3-industrial-detection', regulation: 'MACHINERY', severity: 'medium', status: 'warn', run_at: new Date(NOW).toISOString(),
         evidence: { matches: [{ source: 'automation', id: 'a1' }, { source: 'connection', id: 'c1' }], match_count: 7, derived_relevance: 'relevant' },

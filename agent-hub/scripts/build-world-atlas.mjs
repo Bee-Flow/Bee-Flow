@@ -2,7 +2,7 @@
 /**
  * Vendors the two data files the Privacy Shield egress map needs:
  *
- *   activity/egressMap/worldAtlas.json    the world outline, as plain GeoJSON,
+ *   activity/egressMap/worldAtlas.json    the world outline, as delta-encoded rings,
  *                                         each country tagged with its ISO
  *                                         alpha-2 code
  *   activity/egressMap/countryPins.json   alpha-2 code → [lon, lat]
@@ -129,18 +129,44 @@ const codeOf = (f) => {
 
 // One decimal place. At this map's scale a tenth of a degree is well under a
 // pixel (even at the 8x zoom ceiling), and it roughly halves the file.
-const round = (c) => (Array.isArray(c[0]) ? c.map(round) : [Math.round(c[0] * 10) / 10, Math.round(c[1] * 10) / 10]);
+// Signed deltas, in tenths of a degree, using the encoded polyline format.
+// Coordinates stay in GeoJSON order. Most deltas fit into a single character.
+function encodeDelta(delta) {
+    let bits = delta < 0 ? ~(delta << 1) : delta << 1;
+    let value = '';
+    while (bits >= 32) {
+        value += String.fromCharCode(63 + (32 | (bits & 31)));
+        bits >>>= 5;
+    }
+    return value + String.fromCharCode(63 + bits);
+}
+
+// Each ring resets at the origin, including holes and remote islands.
+function encodeRing(ring) {
+    let deltas = '';
+    let x = 0;
+    let y = 0;
+    for (const [longitude, latitude] of ring) {
+        const nextX = Math.round(longitude * 10);
+        const nextY = Math.round(latitude * 10);
+        deltas += encodeDelta(nextX - x) + encodeDelta(nextY - y);
+        x = nextX;
+        y = nextY;
+    }
+    return deltas;
+}
 
 const missing = [];
 const features = fc.features.map((f) => {
     const code = codeOf(f);
     if (code === undefined) missing.push(`atlas id ${f.id ?? '(none)'} "${f.properties?.name}" has no alpha-2 code`);
+    const { type, coordinates } = f.geometry;
+    if (type !== 'Polygon' && type !== 'MultiPolygon') throw new Error('Unsupported atlas geometry: ' + type);
+    const multi = type === 'MultiPolygon';
     return {
-        type: 'Feature',
-        // `code` tints the countries that received data, `name` is kept for
-        // readability of the file. Everything else is dropped.
-        properties: { name: f.properties?.name || '', code: code || null },
-        geometry: { type: f.geometry.type, coordinates: round(f.geometry.coordinates) },
+        // Labels come from the destination data. Only the ISO code is needed to colour an outline.
+        code: code || null, multi,
+        polygons: (multi ? coordinates : [coordinates]).map(polygon => polygon.map(encodeRing)),
     };
 });
 
@@ -181,7 +207,7 @@ if (missing.length) {
 
 const sortedPins = Object.fromEntries(Object.entries(pins).sort(([a], [b]) => a.localeCompare(b)));
 
-writeFileSync(resolve(OUT_DIR, 'worldAtlas.json'), JSON.stringify({ type: 'FeatureCollection', features }));
+writeFileSync(resolve(OUT_DIR, 'worldAtlas.json'), JSON.stringify(features));
 writeFileSync(resolve(OUT_DIR, 'countryPins.json'), `${JSON.stringify(sortedPins)}\n`);
 
 const kb = (p) => (readFileSync(resolve(OUT_DIR, p)).byteLength / 1024).toFixed(0);

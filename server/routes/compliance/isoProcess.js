@@ -6,8 +6,7 @@
  *
  * ── What a caller may send ──────────────────────────────────────────
  *
- * Every body schema below is `.strict()`, and on this router that is the
- * whole point. The ISMS stores under it are built to never throw: each one
+ * Every body schema below is `.strict()`. The ISMS stores accept fallbacks:
  * answers an unrecognised enum value by keeping what was already there
  * (`VALID_STATUSES.has(patch.status) ? patch.status : existing.status`) or by
  * substituting the mildest member of the set. The row then comes back 200,
@@ -24,8 +23,7 @@
  *     happened, answered with the unchanged row;
  *   · `likelihood:'hoog'` was stored as **3**, a score nobody chose.
  *
- * A zod enum answers each of those with a 400 that names the field and lists
- * the values. Nothing here is coerced into a decision on the caller's behalf.
+ * A zod enum answers each of those with a 400 naming the field and its values.
  */
 
 const express = require('express');
@@ -39,7 +37,10 @@ const incidentStore = require('../../stores/incidentStore');
 const configStore = require('../../stores/configStore');
 const { getAll } = require('../../db');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
-const { resolveOrgId, _riskStore, _auditStore, _obligationStore, latestOf, orNotFound } = require('./shared');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
+const { resolveOrgId, readActiveRegulations, _riskStore, _auditStore, _obligationStore, latestOf, orNotFound } = require('./shared');
+const { loadIsoMeasurements, isoHistory, auditMeasurementInputs } = require('../../usecases/compliance/isoMeasurements');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -280,7 +281,7 @@ const ObligationPatch = bodyOf({
 // the single obligations due-date engine. Human judgment stays human: the
 // tool records who decided what and when — it never decides.
 
-router.get('/iso/risks', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.get('/iso/risks', requireAuth, requirePermission('admin_compliance'), isoLicence, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const store = _riskStore();
     const [risks, treatments, stats] = await Promise.all([
@@ -291,13 +292,13 @@ router.get('/iso/risks', requireAuth, requirePermission('admin_compliance'), asy
     res.json({ risks, treatments, stats });
 });
 
-router.post('/iso/risks', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateRisk }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/risks', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: CreateRisk }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(await _riskStore().createRisk(orgId, req.body || {}, actorId));
 });
 
-router.put('/iso/risks/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: RiskPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.put('/iso/risks/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: RiskPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const saved = orNotFound(await _riskStore().updateRisk(orgId, req.params.id, req.body || {}, actorId));
@@ -313,7 +314,7 @@ router.put('/iso/risks/:id', requireAuth, requirePermission('admin_compliance'),
     res.json(saved);
 });
 
-router.post('/iso/risks/:id/treatments', requireAuth, requirePermission('admin_compliance'), validate({ body: TreatmentBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/risks/:id/treatments', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: TreatmentBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(orNotFound(await _riskStore().addTreatment(orgId, req.params.id, req.body || {}, actorId)));
@@ -322,7 +323,7 @@ router.post('/iso/risks/:id/treatments', requireAuth, requirePermission('admin_c
 // Seed risk scenarios from LIVE facts — failing checks and unattested non-EU
 // operators — plus three universal AI-workspace scenarios. seed_key dedupes,
 // so re-seeding never duplicates and never touches edited rows.
-router.post('/iso/risks/seed', requireAuth, requirePermission('admin_compliance'), validate({ body: EmptyBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/risks/seed', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: EmptyBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const seeds = [];
     try {
@@ -368,7 +369,7 @@ router.post('/iso/risks/seed', requireAuth, requirePermission('admin_compliance'
 
 // The audit & review bundle. mr_inputs is the auto-built 9.3.2 agenda; the
 // minutes and decisions stay human.
-router.get('/iso/audit', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.get('/iso/audit', requireAuth, requirePermission('admin_compliance'), isoLicence, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const store = _auditStore();
     const [audits, findings, reviews, ncs, objectives] = await Promise.all([
@@ -380,17 +381,16 @@ router.get('/iso/audit', requireAuth, requirePermission('admin_compliance'), asy
     ]);
     let mrInputs = null;
     try {
+        const active = await readActiveRegulations(orgId, { req });
         const [history, latest, riskStats, soaStats, incidents] = await Promise.all([
             complianceStore.getScoreHistory(orgId, 90),
-            complianceStore.getLatestPerCheck(orgId),
+            loadIsoMeasurements(orgId, active),
             _riskStore().getStats(orgId).catch((e) => fallback('routes/compliance/isoProcess:anon#2', e, null)),
             soaStore.getStats(orgId).catch((e) => fallback('routes/compliance/isoProcess:anon#3', e, null)),
             incidentStore.getDeadlineStats(orgId).catch((e) => fallback('routes/compliance/isoProcess:anon#4', e, null)),
         ]);
         mrInputs = {
-            score_now: history.length ? /** @type {Record<string, any>} */ (history[history.length - 1]).overall_score : null,
-            score_90d_ago: history.length ? /** @type {Record<string, any>} */ (history[0]).overall_score : null,
-            failing_checks: latest.filter((/** @type {Record<string, any>} */ r) => r.status === 'fail').length,
+            ...auditMeasurementInputs(latest, isoHistory(history, active)),
             open_nonconformities: ncs.filter(n => n.status !== 'closed').length,
             open_incidents: incidents?.open ?? null,
             risks_open: riskStats?.open ?? null,
@@ -405,7 +405,7 @@ router.get('/iso/audit', requireAuth, requirePermission('admin_compliance'), asy
 // Independence probe (clause 9.2.2) — does this prospective auditor OWN any of
 // the things they would audit? The server records the conflict; choosing to
 // proceed anyway stays a human decision, visible in the audit row.
-router.get('/iso/audit/independence/:userId', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.get('/iso/audit/independence/:userId', requireAuth, requirePermission('admin_compliance'), isoLicence, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const userId = String(req.params.userId);
     /** @type {string[]} */
@@ -425,23 +425,23 @@ router.get('/iso/audit/independence/:userId', requireAuth, requirePermission('ad
     res.json({ user_id: userId, independent: conflicts.length === 0, conflicts });
 });
 
-router.post('/iso/audits', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateAudit }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/audits', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: CreateAudit }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(await _auditStore().createAudit(orgId, req.body || {}, actorId));
 });
 
-router.put('/iso/audits/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: AuditPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.put('/iso/audits/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: AuditPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     res.json(orNotFound(await _auditStore().updateAudit(orgId, req.params.id, req.body || {})));
 });
 
-router.post('/iso/audits/:id/findings', requireAuth, requirePermission('admin_compliance'), validate({ body: FindingBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/audits/:id/findings', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: FindingBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     res.json(orNotFound(await _auditStore().addFinding(orgId, req.params.id, req.body || {})));
 });
 
-router.post('/iso/reviews', requireAuth, requirePermission('admin_compliance'), validate({ body: ReviewBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/reviews', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: ReviewBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const review = await _auditStore().createReview(orgId, req.body || {}, actorId);
@@ -454,25 +454,25 @@ router.post('/iso/reviews', requireAuth, requirePermission('admin_compliance'), 
     res.json(review);
 });
 
-router.post('/iso/ncs', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateNc }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/ncs', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: CreateNc }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(await _auditStore().createNonconformity(orgId, req.body || {}, actorId));
 });
 
-router.put('/iso/ncs/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: NcPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.put('/iso/ncs/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: NcPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(orNotFound(await _auditStore().updateNonconformity(orgId, req.params.id, req.body || {}, actorId)));
 });
 
-router.post('/iso/objectives', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateObjective }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/objectives', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: CreateObjective }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(await _auditStore().createObjective(orgId, req.body || {}, actorId));
 });
 
-router.put('/iso/objectives/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: ObjectivePatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.put('/iso/objectives/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: ObjectivePatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     res.json(orNotFound(await _auditStore().updateObjective(orgId, req.params.id, req.body || {})));
 });
@@ -480,7 +480,7 @@ router.put('/iso/objectives/:id', requireAuth, requirePermission('admin_complian
 // Training & competence (7.2/7.3) — policy-ack coverage + platform learning
 // progress + an attest for external training. Attests live in the evidence
 // chain (subject_type 'training_attest'), not a separate table.
-router.get('/iso/training', requireAuth, requirePermission('admin_compliance'), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.get('/iso/training', requireAuth, requirePermission('admin_compliance'), isoLicence, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const [members, publishedDocs, obligations] = await Promise.all([
         getAll(`
@@ -532,7 +532,7 @@ router.get('/iso/training', requireAuth, requirePermission('admin_compliance'), 
     res.json({ personnel, obligations });
 });
 
-router.post('/iso/training/:userId/attest', requireAuth, requirePermission('admin_compliance'), validate({ body: TrainingAttestBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/training/:userId/attest', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: TrainingAttestBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const payload = {
@@ -549,18 +549,18 @@ router.post('/iso/training/:userId/attest', requireAuth, requirePermission('admi
     res.json({ attested: true });
 });
 
-router.post('/iso/obligations', requireAuth, requirePermission('admin_compliance'), validate({ body: CreateObligation }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/obligations', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: CreateObligation }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(await _obligationStore().createObligation(orgId, req.body || {}, actorId));
 });
 
-router.put('/iso/obligations/:id', requireAuth, requirePermission('admin_compliance'), validate({ body: ObligationPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.put('/iso/obligations/:id', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: ObligationPatch }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     res.json(orNotFound(await _obligationStore().updateObligation(orgId, req.params.id, req.body || {})));
 });
 
-router.post('/iso/obligations/:id/complete', requireAuth, requirePermission('admin_compliance'), validate({ body: EmptyBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/iso/obligations/:id/complete', requireAuth, requirePermission('admin_compliance'), isoLicence, validate({ body: EmptyBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     res.json(orNotFound(await _obligationStore().completeObligation(orgId, req.params.id, actorId)));
