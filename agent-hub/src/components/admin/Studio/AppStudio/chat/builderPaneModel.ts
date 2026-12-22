@@ -121,6 +121,7 @@ const ERROR_COPY: Record<string, ErrorCopy> = {
     subscription_limit: { key: 'app_studio.builder.chat.err_subscription_limit', en: "You've reached your plan's AI limit. Upgrade your plan to keep building with AI.", canRetry: false },
     rate_limited: { key: 'app_studio.builder.chat.err_rate_limited', en: "You're sending build requests too quickly. Wait a moment, then try again.", canRetry: true },
     model_unavailable: { key: 'studio_conversation.unavailable', en: 'The assistant is unavailable. Try again in a moment.', canRetry: true },
+    model_busy: { key: 'studio_conversation.model_busy', en: 'The AI service is limiting requests right now. I couldn’t finish this change. Wait a moment and try again.', canRetry: true },
     transient_upstream: { key: 'app_studio.builder.chat.err_transient_upstream', en: 'The AI provider had a brief hiccup. Your progress is saved — try again in a moment.', canRetry: true },
     model_rejected: { key: 'studio_conversation.rejected', en: 'The assistant couldn’t accept this request. Try rephrasing it or ask your administrator for help.', canRetry: false },
     model_truncated: { key: 'studio_conversation.shorten', en: 'The assistant couldn’t finish this request. Try asking for one change at a time.', canRetry: false },

@@ -324,6 +324,24 @@ test('the auto-finalize net respects read-only modes and open cards even after e
     assert.equal(sent.length, 0);
 });
 
+test('a valid definition cannot turn a failed test run into a saved or checked success at the round limit', async () => {
+    const { runAutoFinalizeNet } = require('./turnClosing');
+    const { finishAnswer } = require('./buildAnswer.mts');
+    const { emptyDefinition } = require('../../../appStudio/componentSpecs');
+    const turn = { iter: 20, lastFinalized: false, builtThisTurn: false, modelEndedTurn: false, mutatingToolCalls: 0,
+        testRun: { verdict: 'error', summary: { total: 3, error: 3, passed: 0 }, failures: [], mutationsBefore: 0 } };
+    const draftWrap = { appId: 'app_1', def: emptyDefinition('CRM'), dataModel: null };
+    const sent = [];
+    const opts = { draftWrap, workMode: 'build', locale: 'en', compactAnswer: true, iterationBudget: 20, approvedPlanForTurn: null,
+        send: (name, data) => sent.push({ name, data }), sendError: code => sent.push({ name: 'error', code }), proseParts: [] };
+    await runAutoFinalizeNet(turn, opts);
+    await finishAnswer(turn, opts);
+    assert.equal(turn.lastFinalized, false);
+    assert.equal(sent.length, 1);
+    assert.match(opts.proseParts.join(' '), /0 of 3 tests passed/);
+    assert.doesNotMatch(opts.proseParts.join(' '), /saved|checked your draft|validates/i);
+});
+
 test('a staged change cannot be committed by closing an unapproved turn', async () => {
     const { runAutoFinalizeNet } = require('./turnClosing');
     const { startVisualDraft, visualDraft } = require('../../../appStudio/code/visualDraft.mts');

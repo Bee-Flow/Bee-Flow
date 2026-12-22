@@ -8,6 +8,9 @@
 
 'use strict';
 
+// Translation fixtures do not need a Redis subscriber.
+delete process.env.REDIS_URL;
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sayTurnLine, sendTurnLine, repeatedStopLine } = require('./turnLine.mts');
@@ -64,4 +67,25 @@ test('the repeated-refusal line carries its values, and its English reads as bef
     assert.match(await sayTurnLine('en', line), /^I tried .+ 3 times in a row and the builder refused each one \(last reason: no such field\)\./);
     const added = repeatedStopLine({ name: 'app_add_components', error: '', alreadyAdded: { added: [{ type: 'chart', id: 'cmp_1' }] } });
     assert.match(await sayTurnLine('en', added), /they are in the app once \(chart cmp_1\)/);
+});
+
+test('reports only blocked previews, once per limit, without echoing browser data', async () => {
+    const { reportPreviewBlock } = require('./turnLine.mts');
+    const { TURN_RENDERS_SPENT } = require('../../../appStudio/screenRenderer.mts');
+    const turn = {};
+    const sent = [];
+    const ctx = { locale: 'en', proseParts: [], send: (event, data) => sent.push([event, data.content]) };
+    await reportPreviewBlock(turn, ctx, 'app_screenshot', { _screenshotDataUrl: 'image' });
+    await reportPreviewBlock(turn, ctx, 'app_get_draft', { content: TURN_RENDERS_SPENT });
+    assert.equal(sent.length, 0);
+    await reportPreviewBlock(turn, ctx, 'app_screenshot', { content: 'private diagnostic' });
+    await reportPreviewBlock(turn, ctx, 'app_screenshot', { previewReserved: true });
+    await reportPreviewBlock(turn, ctx, 'app_code_render', { content: TURN_RENDERS_SPENT });
+    await reportPreviewBlock(turn, ctx, 'app_screenshot', { content: TURN_RENDERS_SPENT });
+    assert.equal(sent.length, 3);
+    assert.deepEqual(sent, ctx.proseParts.map(line => ['message', line]));
+    assert.match(sent[0][1], /couldn’t open/);
+    assert.match(sent[1][1], /last preview/);
+    assert.match(sent[2][1], /preview limit/);
+    assert.doesNotMatch(JSON.stringify(sent), /private diagnostic|app_code_render/);
 });

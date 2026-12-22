@@ -188,6 +188,7 @@ function onImage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
             kind: 'image',
             dataUrl,
             caption: data.caption || '',
+            ...(data.viewport ? { viewport: data.viewport } : {}),
         }]);
     }
 }
@@ -207,6 +208,7 @@ function onPlan(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
         ctx.setPendingPlan(p);
         ctx.cb.onPlan.current?.(p);
     } else if (Array.isArray(data.todos)) {
+        ctx.patchTurn(() => ({ hasChecklistUpdate: true }));
         ctx.setTodos(data.todos
             .filter((t: BuilderTodo) => t && typeof t.text === 'string')
             .map((t: BuilderTodo) => ({ text: t.text, done: !!t.done })));

@@ -28,7 +28,9 @@ const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./h
 const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
 const { markHeldForOwner, tellHeldForOwner } = require('./builderSaves.mts');
 const { readToolGuide } = require('./toolGuide.mts');
+const { deferredRead, noteDryRun } = require('./team/screenProgress.mts');
 const { modelToolContent } = require('./modelToolContent.mts');
+const { trackRepair } = require('./testRepair.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
@@ -279,7 +281,7 @@ async function runToolCall(turn, tc, ctx, ls) {
         // A change held for the user's confirmation ends the turn at its card (./heldChanges.mts).
         // A builder of the app (not its owner) runs only what a builder may change (builderTurnRights.mts).
         // A team run answers its own tools and refusals first (team/agentGate.mts); a normal turn has no such gate.
-        const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || heldWait(turn) || workModeCall(name, args, turn, ctx)
+        const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || deferredRead(ctx.screenWork, name) || heldWait(turn) || workModeCall(name, args, turn, ctx)
             || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx)
             || prepareVisualCall(ctx, name, args, savesDraftAfter(name) && !DATA_MODEL_TOOLS.has(name), !turn.builtThisTurn);
         toolResult = refusal || await dispatchCall(name, args, turn, ctx);
@@ -287,8 +289,9 @@ async function runToolCall(turn, tc, ctx, ls) {
     }
     addCallHints(tc, toolResult);
     const ok = !(toolResult && typeof toolResult === 'object' && toolResult.error);
+    const previewIssue = name === 'app_code_render' && (toolResult?.failedStep || toolResult?.drawn === false);
     if (!isTableMigrationPreview(name, toolResult)) {
-        if (ok) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
+        if (ok && !previewIssue && !toolResult?.previewEmpty && !toolResult?.previewReserved && !toolResult?.previewSpent) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
         noteVisualCall(turn, draftWrap, { name, args, mutating: MUTATING_TOOLS.has(name), data: DATA_MODEL_TOOLS.has(name) }, toolResult);
         if (ok && (MUTATING_TOOLS.has(name) || DATA_MODEL_TOOLS.has(name))) { turn.mutatingToolCalls += 1; turn.builtThisTurn = true; }
     }
@@ -310,14 +313,16 @@ async function runToolCall(turn, tc, ctx, ls) {
     // `errorSaid`: the error is that sentence, written for the person; any other refusal's error is the model's English.
     const callEvent = { ...toolCallEvent(name, args, toolResult, ok, draftWrap), ...(personError ? { error: personError, errorSaid: true } : {}), ...(tc._recovered ? { recovered: tc._recoveredFrom || true } : {}) };
     send('tool_call', callEvent);
+    await require('./turnLine.mts').reportPreviewBlock(turn, ctx, name, toolResult);
     recordStep(turn, callEvent); // the step row survives a reload (./turnRecord.mts)
     // app_finalize is neither a phase marker nor a template: its report follows its own snapshot.
     if (ok && !builderSaveFirst) mutated = await afterSuccessfulCall(turn, name, toolResult, ctx);
+    if (!isTableMigrationPreview(name, toolResult)) trackRepair(ctx, name, args, toolResult, mutated || DATA_MODEL_TOOLS.has(name));
     // The person reads what waits for the owner in their language.
     await tellHeldForOwner(heldForOwner, { send, proseParts: ctx.proseParts, locale: ctx.locale });
     if (name === 'app_finalize') await reportFinalize(turn, ok, toolResult, ctx, args?.summary);
-    if (!ok) ls.escalateNextRound = true;
-    trackRefusals(name, ok, toolResult, ls);
+    if (!ok || previewIssue) ls.escalateNextRound = true;
+    if (!noteDryRun(ctx.screenWork, name, ok, toolResult?.code)) trackRefusals(name, ok, toolResult, ls);
     if (ls.repeatedStop) stopVisualTurn(draftWrap, turn, ls.repeatedStop.name);
 
     messages.push({
@@ -355,13 +360,7 @@ async function runRoundTools(turn, toolCalls, ctx, ls) {
  */
 function flushVisionImages(messages, ls) {
     if (!ls.pendingVisionImages.length) return;
-    messages.push({
-        role: 'user',
-        content: [
-            ...ls.pendingVisionImages.map((url) => ({ type: 'image_url', image_url: { url } })),
-            { type: 'text', text: require('./screenshotReviewNote.mts').SCREENSHOT_REVIEW_NOTE },
-        ],
-    });
+    messages.push(require('./screenshotReviewNote.mts').previewMessage(ls.pendingVisionImages));
     ls.pendingVisionImages.length = 0;
 }
 

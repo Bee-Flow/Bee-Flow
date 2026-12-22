@@ -82,25 +82,55 @@ function beforeFirstOutput(turn: BuilderTurn | null, tail: BuilderMessage | unde
         && !(Array.isArray(tail?.toolCalls) && tail.toolCalls.length);
 }
 
+// The stream validates raster images before adding them. Only images after
+// this turn's assistant bubble can replace the empty canvas.
+function screenshots(messages: BuilderMessage[], tail: BuilderMessage | undefined) {
+    if (!tail?.isStreaming) return undefined;
+    const shots: NonNullable<BuildCueValue['previews']> = {};
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i];
+        if (message.role === 'user' || (message.role === 'assistant' && !message.kind && !message.continuation)) break;
+        const { kind, fromUser, viewport, dataUrl } = message;
+        if (kind !== 'image' || fromUser || typeof dataUrl !== 'string') continue;
+        if (viewport === 'desktop' || viewport === 'tablet' || viewport === 'mobile') shots[viewport] ??= dataUrl;
+    }
+    return shots;
+}
+
+function useScreenPreviews(running: boolean, messages: BuilderMessage[], tail: BuilderMessage | undefined) {
+    const shots = running ? screenshots(messages, tail) : undefined;
+    const desktop = shots?.desktop, tablet = shots?.tablet, mobile = shots?.mobile;
+    return useMemo(() => desktop || tablet || mobile ? { desktop, tablet, mobile } : undefined, [desktop, tablet, mobile]);
+}
+
+function phaseLabel(phase: BuildPhaseInfo | null) {
+    return phase ? { ...phase, label: plainLine(phase.label) || null } : null;
+}
+
+function screenCount(def: AppDefinition | null) {
+    return def?.screens?.length ?? 0;
+}
+
 /** Publish a small, human-readable snapshot at milestones. Streaming answer
  * characters alone never move the camera or restart the canvas timer. */
 export function useBuildCue({
     running, messages, turn, engine, toolDraft, todos, currentPhase, reveal, awaitingInput,
     validationErrors, doneInfoRef, definitionRef, chromeRef,
-}: BuildCueInputs): { waitingForFirstToken: boolean } {
+}: BuildCueInputs) {
     const { t } = useTranslation();
     // The first leg's actual send time stays put across automatic continuations.
     const sentAt = turn?.sentAt ?? null;
     const [start, setStart] = useState({ running, at: sentAt });
     if (start.running !== running) setStart({ running, at: running ? sentAt : start.at });
     const tail = messages.findLast(m => m.role === 'assistant' && !m.kind);
+    const previews = useScreenPreviews(running, messages, tail);
     const lastToolCalls = tail?.toolCalls;
     const check = tail?.testOutcome;
     const team = tail?.teamRun as TeamRunView | undefined;
     const waitingForFirstToken = running && beforeFirstOutput(turn, tail);
-    const cleanTodos = useMemo(() => todos.map((item, index) => ({
+    const cleanTodos = useMemo(() => turn?.hasChecklistUpdate ? todos.map((item, index) => ({
         text: taskLabel(item.text, index, t), done: item.done,
-    })), [todos, t]);
+    })) : [], [todos, t, turn?.hasChecklistUpdate]);
     const pending = useMemo(() => cleanDraft(toolDraft), [toolDraft]);
     useEffect(() => {
         const publish = chromeRef.current?.publishBuildCue;
@@ -117,22 +147,23 @@ export function useBuildCue({
             || calls.some(call => call.ok === false && !call.corrected);
         publish({
             running,
+            previews,
             startedAt: start.at,
             phase: activePhase(pending?.name ?? lastOk?.name),
             lastCall: canvasCall(lastOk, t, def),
             skipped: skippedReason(calls.at(-1), t),
             todos: cleanTodos,
-            phaseInfo: currentPhase ? { ...currentPhase, label: plainLine(currentPhase.label) || null } : null,
+            phaseInfo: phaseLabel(currentPhase),
             engine, turn, toolDraft: pending, reveal,
             finalized: !!done?.finalized,
             stopped: !!done?.stopped,
             outcome: done ? { at: done.at, saved: done.saved, failed: done.failed, needsAttention, awaitingInput } : undefined,
             componentCount: countComponents(def),
-            screenCount: def?.screens?.length ?? 0,
+            screenCount: screenCount(def),
         });
-    }, [running, doneInfoRef, lastToolCalls, definitionRef, start.at, cleanTodos, currentPhase, engine, turn,
+    }, [running, previews, doneInfoRef, lastToolCalls, definitionRef, start.at, cleanTodos, currentPhase, engine, turn,
         pending, reveal, t, validationErrors, check, team, awaitingInput, chromeRef]);
-    return { waitingForFirstToken };
+    return { waitingForFirstToken, activeTask: cleanTodos.find(item => !item.done)?.text };
 }
 
 const technicalWords = new Set([

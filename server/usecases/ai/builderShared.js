@@ -132,6 +132,8 @@ async function streamWithRetry(adapter, cfg, modelId, messages, options, {
     signal,
     onToolArgsDelta,
     onPromptProgress,
+    scheduleAttempt,
+    requireCompleteResponse = false,
     retries = 2,
     baseDelayMs = 500,
     logPrefix = '[Builder]',
@@ -228,6 +230,8 @@ async function streamWithRetry(adapter, cfg, modelId, messages, options, {
                 });
             } else if (type === 'error') {
                 streamErr = new Error((data && (data.error || data.message)) || 'stream error');
+                const status = data?.status ?? data?.statusCode;
+                if (typeof status === 'number') Object.assign(streamErr, { status });
             } else if (type === 'done') {
                 // Every adapter normalizes usage into its 'done' payload
                 // (prompt_tokens / completion_tokens / cached_tokens /
@@ -267,10 +271,15 @@ async function streamWithRetry(adapter, cfg, modelId, messages, options, {
                     ...options,
                 }
                 : (signal ? { signal, ...options } : options);
-            await adapter.stream(cfg.apiKey, cfg.url, modelId, messages, streamOptions, onEvent);
-            // An in-stream error with nothing usable produced → treat as a throw
-            // so the retry / graceful path handles it consistently.
-            if (streamErr && !fullContent && !toolCalls.length) throw streamErr;
+            const request = async () => {
+                await adapter.stream(cfg.apiKey, cfg.url, modelId, messages, streamOptions, onEvent);
+                // A team stages the response as a unit. A partial batch of
+                // tools must not execute. Other callers can retain partial
+                // text as before. emittedAny prevents replay in both cases.
+                if (streamErr && (requireCompleteResponse || (!fullContent && !toolCalls.length))) throw streamErr;
+            };
+            if (scheduleAttempt) await scheduleAttempt(request);
+            else await request();
             return {
                 content: fullContent || null,
                 toolCalls: toolCalls.length ? toolCalls : null,
@@ -287,7 +296,7 @@ async function streamWithRetry(adapter, cfg, modelId, messages, options, {
             };
         } catch (e) {
             lastErr = e;
-            if (attempt === retries || !isTransientChatError(e) || emittedAny) throw e;
+            if (signal?.aborted || attempt === retries || !isTransientChatError(e) || emittedAny) throw e;
             const delay = baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 250);
             log.warn(`${logPrefix} stream attempt ${attempt + 1} failed (${/** @type {Error} */ (e).message}); retrying in ${delay}ms`);
             await new Promise(r => setTimeout(r, delay));
@@ -317,6 +326,8 @@ module.exports = {
  *   signal?: AbortSignal,
  *   onToolArgsDelta?: (data: object) => void,
  *   onPromptProgress?: (data: object) => void,
+ *   scheduleAttempt?: (attempt: () => Promise<void>) => Promise<void>,
+ *   requireCompleteResponse?: boolean,
  *   retries?: number,
  *   baseDelayMs?: number,
  *   logPrefix?: string,

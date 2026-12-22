@@ -26,13 +26,15 @@ import { defaultDeps, runAction } from '../mcpRunAction.mts';
 import type { App, RunDeps } from '../mcpRunAction.mts';
 import { defaultTestDeps, listTests, runTests, saveTest, upsertTest } from '../appTests/runTests.mts';
 import type { TestDeps } from '../appTests/runTests.mts';
+import type { TestStatus } from '../appTests/testTypes.mts';
 import { applyProposal, prepareProposal } from '../appTests/proposals.mts';
 import { approveBaseline, proposeBaseline } from '../appTests/baselineApproval.mts';
 import { getRun, listRuns } from '../mcpRunLog.mts';
 import type { RunLogDeps } from '../mcpRunLog.mts';
 import { fitToolResult } from './resultFit.mts';
-import { takeTurnRender } from '../screenRenderer.mts';
+import { claimPreview } from './previewBudget.mts';
 import { proposalChecks } from './visualChecks.mts';
+import { visualDraft } from '../code/visualDraft.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -134,6 +136,13 @@ export async function builderSaveTest(draftWrap: unknown, args: unknown, deps: B
     return fitToolResult(await saveTest(writeArgs(args, String(target.appId)), String(target.userId), proposalChecks(draftWrap, deps.tests)));
 }
 
+// Compact tool replies and long diagnostics may omit test ids. Keep the
+// complete status list local to this result, outside the transcript and model.
+const checksByResult = new WeakMap<object, ReadonlyMap<string, TestStatus>>();
+export function checkedTests(result: object) {
+    return checksByResult.get(result);
+}
+
 export async function builderRunTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
     const target = draftTarget(draftWrap);
     if ('error' in target) return target;
@@ -141,7 +150,16 @@ export async function builderRunTests(draftWrap: unknown, args: unknown, deps: B
     // runner refuses anyone but the owner on a server without a twin).
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_run_tests');
     if (denied) return denied;
-    return fitToolResult(await runTests(writeArgs(args, String(target.appId)), String(target.userId), proposalChecks(draftWrap, deps.tests)));
+    const checks = proposalChecks(draftWrap, deps.tests);
+    const statuses = new Map<string, TestStatus>();
+    const result = fitToolResult(await runTests(writeArgs(args, String(target.appId)), String(target.userId), {
+        ...checks, recordProposalResult: test => {
+            checks.recordProposalResult?.(test);
+            statuses.set(test.id, test.status);
+        },
+    }));
+    if (!result.error) checksByResult.set(result, statuses);
+    return result;
 }
 
 /**
@@ -209,8 +227,14 @@ function componentFeedback(result: Obj, id: string): Obj {
 async function checkSavedComponent(saved: Obj, wrap: Obj, deps: TestDeps): Promise<Obj> {
     const t = saved.test;
     if (!isObject(t) || t.kind !== 'component' || typeof t.id !== 'string' || typeof t.revision !== 'number') return saved;
-    const spent = takeTurnRender(wrap);
-    if (spent) return { ...saved, verification: { status: 'not_run', hint: spent } };
+    const spent = claimPreview(wrap);
+    if (spent) {
+        // A staged test is still mandatory. The proposal gate runs it with
+        // the other pending revisions once interaction repairs are complete.
+        const deferred = visualDraft(wrap)?.tests.size;
+        const hint = spent.content + (deferred ? ' The pending test will run before saving. Do not write it again.' : '');
+        return { ...saved, verification: { status: 'not_run', hint, ...(deferred && { deferred: true }) } };
+    }
     try {
         const result = await runTests({ appId: wrap.appId, tier: 'full', only: [t.id] }, String(wrap.userId), deps, { kind: 'component', id: t.id, revision: t.revision });
         const verification = componentFeedback(result, t.id);

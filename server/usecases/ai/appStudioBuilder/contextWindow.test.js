@@ -182,3 +182,66 @@ test('a late selection retains its own section and screen when hundreds of headi
     assert.match(digest, /screen scr_last Summary\n  section sec_last\n    cmp_1 total/);
     assert.doesNotMatch(digest, /cmp_12/);
 });
+
+test('a focused React build can load an authorised tool on demand without reviving unavailable tools', () => {
+    const tools = TOOL_SCHEMAS.filter(t => nameOfTool(t) !== 'app_code_delete');
+    const req = { plan: { ...plan, codeBuild: true }, requested: 8192, messages: [sys, ask], tools, anchor: 1 };
+    const first = fitRequest(req);
+    const opened = 'app_code_export';
+    assert.ok(!first.tools.some(t => nameOfTool(t) === opened));
+    assert.ok(first.messages[0].content.includes(opened));
+    const next = fitRequest({ ...req, opened });
+    assert.ok(next.ok);
+    assert.equal(nameOfTool(next.tools.at(-1)), opened);
+    assert.ok(!fitRequest({ ...req, opened: 'app_code_delete' }).tools.some(t => nameOfTool(t) === 'app_code_delete'));
+});
+
+test('looking up help for a tool already offered leaves the cached menu in place', () => {
+    const req = { plan: { ...plan, codeBuild: true }, requested: 8192, messages: [sys, ask], tools: TOOL_SCHEMAS, anchor: 1 };
+    const first = fitRequest(req);
+    const opened = 'app_code_component';
+    assert.ok(first.tools.some(tool => nameOfTool(tool) === opened));
+    const next = fitRequest({ ...req, opened });
+    assert.deepEqual(next.tools.map(nameOfTool), first.tools.map(nameOfTool));
+    assert.deepEqual(next.messages, first.messages);
+});
+
+test('large duplicate reads preserve the previous prefix, changed results, signed calls, tool ids and all other verdicts', () => {
+    const group = (id, name, content) => [
+        { role: 'assistant', tool_calls: [{ id, function: { name, arguments: '{"path":"a"}' }, _thought_signature: 'signed-' + id }] },
+        { role: 'tool', tool_call_id: id, content },
+    ];
+    const initial = 'v1:' + 'code '.repeat(1800);
+    const changed = 'v2:' + 'code '.repeat(1800);
+    const messages = [sys, ask, ...group('a', 'app_code_read', initial), ...group('b', 'app_code_read', changed),
+        ...group('c', 'app_run_tests', changed), ...group('d', 'app_code_read', changed), ...group('e', 'app_run_tests', changed),
+        ...group('f', 'app_get_data_model', changed), ...group('g', 'app_get_data_model', changed)];
+    const original = structuredClone(messages);
+    const result = fitRequest({ plan, requested: 8192, messages, tools: [], anchor: 1 });
+    assert.ok(result.ok);
+    assert.deepEqual(result.messages.map(m => m.tool_call_id), messages.map(m => m.tool_call_id));
+    assert.deepEqual(result.messages.filter(m => m.role === 'assistant'), original.filter(m => m.role === 'assistant'));
+    const previous = fitRequest({ plan, requested: 8192, messages: messages.slice(0, 8), tools: [], anchor: 1 });
+    assert.deepEqual(result.messages.slice(0, 8), previous.messages);
+    assert.match(result.messages.find(m => m.tool_call_id === 'd').content, /Identical read/);
+    assert.match(result.messages.find(m => m.tool_call_id === 'g').content, /Identical read/);
+    for (const id of ['a', 'b', 'c', 'e', 'f']) {
+        assert.equal(result.messages.find(m => m.tool_call_id === id).content, id === 'a' ? initial : changed);
+    }
+    assert.deepEqual(messages, original);
+});
+
+test('trimming the original read retains the full result in the surviving round', () => {
+    const content = 'Data fields '.repeat(380);
+    const read = id => [
+        { role: 'assistant', tool_calls: [{ id, function: { name: 'app_get_data_model', arguments: '{}' } }] },
+        { role: 'tool', tool_call_id: id, content },
+    ];
+    const messages = [sys, ask, ...read('a'), ...toolGroup('write', 'Data changed '.repeat(1200)), ...read('b')];
+    const result = fitRequest({ plan: { ...plan, inputLimit: 2400 }, requested: 1024, messages, tools: [], anchor: 1 });
+    assert.ok(result.ok);
+    assert.equal(result.info.removedRounds, 2);
+    assert.deepEqual(result.messages, [sys, ask, ...read('b')]);
+    const blocked = fitRequest({ plan: { ...plan, inputLimit: 600 }, requested: 1024, messages, tools: [], anchor: 1 });
+    assert.equal(blocked.ok, false, 'a shortened reference cannot disguise an oversized last read');
+});

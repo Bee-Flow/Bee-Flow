@@ -16,11 +16,11 @@
 
 const configStore = require('../../../stores/configStore');
 const { boundPlanArtifact } = require('../../../appStudio/builderTools');
-const { focusDraft, planForModel, systemForPlan } = require('./contextPlan.mts');
-const { renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
+const { codeBuildPlan, focusDraft, planForModel, systemForPlan, testRepairPlan } = require('./contextPlan.mts');
+const { OWNER_CONTEXT_PREFIX, renderOwnerContextNote } = require('../../../appStudio/builderPrompt');
 const { getProfileForModel, selectToolMenu } = require('../../../appStudio/builderModelProfiles');
 const { TOOL_SCHEMAS } = require('../../../appStudio/builderTools');
-const { codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote } = require('../../../appStudio/code/builderMenu.mts');
+const { codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote, teamCodeNote } = require('../../../appStudio/code/builderMenu.mts');
 const { measureToolMenu } = require('../../../appStudio/builderPrompt/measuresMenu.mts');
 const { recipeToolsForTurn, recipeToolMenu } = require('../../../appStudio/warehouse/recipeMenu.mts');
 const { previousBuildNote } = require('./buildRepair.mts');
@@ -232,6 +232,15 @@ function isSpecialist(plan) {
     return !!plan.agentKind && plan.agentKind !== 'coordinator';
 }
 
+/** @param {ContextPlan} plan @param {readonly { function: { name: string } }[]} tools */
+function ownerDiscovery(plan, tools) {
+    if (!plan.codeBuild && !plan.testRepair && plan.agentKind !== 'coordinator') return null;
+    const available = new Set(tools.map(t => t.function.name));
+    if (!['app_list_automations', 'app_search_documents', 'app_read_document', 'app_inspect_catalog'].every(name => available.has(name))) return null;
+    return OWNER_CONTEXT_PREFIX + '\nOnly when needed, use app_list_automations or app_search_documents via the tool guide. '
+        + 'Use exact owner ids. Read the selected document with app_read_document before filling it and pin its versionId. Never invent ids.';
+}
+
 /**
  * Load the owner's catalog for write-time validation even when it must
  * stay out of a collaborator's or specialist's prompt. Data turns have a
@@ -243,19 +252,20 @@ function isSpecialist(plan) {
  */
 async function promptResources(opts, policy, profile, plan) {
     const { builderTurn, recipeOn, toolset, dataTurn } = policy;
-    if (dataTurn) return { sys: dataTurn.sys, tools: dataTurn.tools, ownerNote: null, codeNote: null };
+    if (dataTurn) return { contextPlan: plan, sys: dataTurn.sys, tools: dataTurn.tools, ownerNote: null, codeNote: null };
     const { userId, draftWrap, workMode, imageTools = [], agentKind } = opts;
     const ownerId = draftWrap.userId || userId;
     const automationRows = await loadOwnerAutomations(ownerId, draftWrap);
     const documentRows = await loadOwnerDocuments(ownerId, draftWrap);
-    const sys = systemForPlan(plan, toolset);
     const codeState = await codeComponentsForTurn(draftWrap);
     const tools = turnToolMenu({ profile, toolset, codeState, recipeOn, workMode, imageTools, builderTurn });
+    const base = codeBuildPlan(plan, opts, codeState.on && !builderTurn);
+    const contextPlan = !builderTurn && tools.some(t => t.function.name === 'app_run_tests') ? testRepairPlan(base, opts) : base;
     const ownerNote = builderTurn ? renderBuilderTurnNote()
-        : isSpecialist(plan) ? null : renderOwnerContextNote(automationRows, documentRows);
-    const codeNote = !isSpecialist(plan) || agentKind === 'code'
-        ? renderCodeComponentsNote(codeState, builderTurn, plan.compact || agentKind === 'coordinator') : null;
-    return { sys, tools, ownerNote, codeNote };
+        : isSpecialist(plan) ? null : ownerDiscovery(contextPlan, tools) ?? renderOwnerContextNote(automationRows, documentRows);
+    const codeNote = agentKind && !builderTurn ? teamCodeNote(codeState, agentKind)
+        : isSpecialist(plan) ? null : renderCodeComponentsNote(codeState, builderTurn, plan.compact);
+    return { contextPlan, sys: systemForPlan(contextPlan, toolset), tools, ownerNote, codeNote };
 }
 
 /**
@@ -290,7 +300,7 @@ async function userInput(opts) {
  */
 function messageProfile(profile, plan, dataTurn) {
     if (dataTurn) return dataComposeProfile(profile);
-    return isSpecialist(plan) || plan.compact ? { ...profile, fewShots: 0 } : profile;
+    return plan.agentKind || plan.compact || plan.codeBuild || plan.testRepair ? { ...profile, fewShots: 0 } : profile;
 }
 
 /**
@@ -303,11 +313,11 @@ async function assembleTurnPrompt(opts) {
     const { modelId, resolvedTier, draftWrap, priorSnapshot, planMode, agentKind, assignedScreens,
         editorContext, designNotes, confirmation = null, personLanguage = null } = opts;
     const profile = await turnProfile(modelId);
-    const contextPlan = await planForModel({ modelId, orgId: draftWrap.orgId, agentKind });
+    const basePlan = await planForModel({ modelId, orgId: draftWrap.orgId, agentKind });
     log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
     const policy = await turnPolicy(opts, profile);
     const { recipeOn, toolset, approvedPlanForTurn, workModeState, workModeNote, dataTurn } = policy;
-    const { sys, tools, ownerNote, codeNote } = await promptResources(opts, policy, profile, contextPlan);
+    const { contextPlan, sys, tools, ownerNote, codeNote } = await promptResources(opts, policy, profile, basePlan);
     const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => t.function?.name || t.name).filter(Boolean));
     const history = sanitizeHistory(priorSnapshot?.messages);
     const storedHistory = keptHistory(priorSnapshot?.messages);

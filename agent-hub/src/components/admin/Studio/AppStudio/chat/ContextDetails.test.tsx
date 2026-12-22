@@ -70,4 +70,36 @@ describe('Context and cache receipts', () => {
         expect(screen.getByText('900')).toBeInTheDocument();
         expect(screen.getByText('203 tokens used · 150 reused')).toBeInTheDocument();
     });
+
+    it('shows whose input was reused, with one denominator per group and no double counting', async () => {
+        const lead = { ...totals, inputTokens: 112916, observedInput: 112916, cachedTokens: 100203, observedRounds: 3 };
+        const work = { ...totals, inputTokens: 395000, observedInput: 395000, cachedTokens: 0, observedRounds: 3 };
+        const all = { ...totals, inputTokens: 902916, observedInput: 902916, cachedTokens: 100203, rounds: 9, observedRounds: 9 };
+        const team = restoreTeamRun({ modelUsage: all, agents: [
+            { id: 'c', kind: 'coordinator', modelUsage: lead }, { id: 'a', kind: 'build', modelUsage: work },
+            { id: 'b', kind: 'data', modelUsage: work }, { id: 't', kind: 'tests', state: 'waiting' },
+        ] });
+        if (!team) throw new Error('No team snapshot');
+        const { rerender } = render(<ContextDetails item={{}} team={team} />);
+        await userEvent.setup().click(screen.getByText('Context and usage'));
+        expect(screen.getByText('100,203 of 902,916 (11%)')).toBeVisible();
+        expect(screen.getByText('100,203 of 112,916 (89%)')).toBeVisible();
+        expect(screen.getByText('0 of 790,000 (0%)')).toBeVisible();
+        // A missing event or an old snapshot cannot be attributed to an unseen worker.
+        rerender(<ContextDetails item={{}} team={{ ...team, agents: team.agents.slice(0, 2) }} />);
+        expect(screen.queryByText('Reused by specialists')).toBeNull();
+        expect(screen.getByText('100,203 of 902,916 (11%)')).toBeVisible();
+    });
+
+    it('qualifies partial measurements on each row and never treats unreported rounds as zero', () => {
+        const team = restoreTeamRun({ agents: [{ id: 'a', kind: 'build', modelUsage: totals }] });
+        if (!team) throw new Error('No team snapshot');
+        const agent = team.agents[0];
+        const { rerender } = render(<AgentUsage agent={agent} />);
+        expect(screen.getByText('Reuse was measured for 1 of 3 requests.')).toBeVisible();
+        const unknown = { ...totals, cachedTokens: 0, observedInput: 0, observedRounds: 0 };
+        rerender(<AgentUsage agent={{ ...agent, modelUsage: unknown }} />);
+        expect(screen.getByText('903 tokens used · reuse not reported')).toBeVisible();
+        expect(screen.queryByText(/0 reused/)).toBeNull();
+    });
 });

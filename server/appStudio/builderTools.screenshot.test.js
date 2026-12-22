@@ -11,6 +11,9 @@
  * Run: node --test appStudio/builderTools.screenshot.test.js
  */
 
+// These isolated fixtures do not use a shared Redis subscriber.
+delete process.env.REDIS_URL;
+
 const test = require('node:test');
 const assert = require('node:assert');
 const Module = require('module');
@@ -85,9 +88,11 @@ function okShot(extra = {}) {
 }
 
 function savedWrap({ vision = true } = {}) {
+    const def = emptyDefinition('Test app');
+    def.screens[0].sections[0].children.push({ type: 'heading', id: 'cmp_heading', props: { text: 'Overview' } });
     return {
         userId: 'u1', orgId: null, appId: 'app-1', version: 3,
-        builderSessionId: 'bs_test', def: emptyDefinition('Test app'),
+        builderSessionId: 'bs_test', def,
         dataModel: { tables: [], roles: [] }, dataModelVersion: 1,
         rowCounts: {}, datasetIds: [],
         modelSupportsVision: vision,
@@ -285,8 +290,9 @@ test('the cap message hands over to the next turn instead of scolding', async ()
     for (let i = 0; i < CAP; i++) await applyToolCall('app_screenshot', {}, wrap);
     const { content } = await applyToolCall('app_screenshot', {}, wrap);
     assert.match(content, /refills on the next one/, 'the budget is stated as renewable');
-    assert.match(content, /nothing is lost/, 'the model is told this is not a failure');
-    assert.match(content, /Keep building/, 'it names the next move');
+    assert.match(content, /Stop requesting previews/);
+    assert.match(content, /unresolved interaction blocks saving/);
+    assert.doesNotMatch(content, /nothing is lost/);
     assert.ok(!/limit reached|too many|you have used/i.test(content), 'no cutoff/scolding framing');
 });
 
@@ -379,3 +385,82 @@ test('a frame that wrote nothing adds nothing', async () => {
         assert.strictEqual(wrap.def.screens[0].sections[0].children.at(-1).props.block.compiled, 'module.exports={}');
     });
 }
+
+test('a screen photo cannot spend the last retry for a failed interaction', async () => {
+    const wrap = savedWrap();
+    const draft = require('./code/visualDraft.mts').startVisualDraft(wrap, wrap.def, 3, []);
+    wrap._screenshotsThisTurn = CAP - 1;
+    draft.probes.set('counter', { component: 'Counter' });
+    const blocked = await applyToolCall('app_screenshot', {}, wrap);
+    assert.match(blocked.content, /app_code_render/);
+    assert.equal(renderState.calls.length, 0);
+    assert.equal(wrap._screenshotsThisTurn, CAP - 1);
+    draft.probes.clear();
+    assert.equal((await applyToolCall('app_screenshot', {}, wrap))._screenshotDataUrl, PNG_URL);
+});
+
+test('a builder cannot screenshot warehouse layers using owner access', async () => {
+    const wrap = { ...savedWrap(), buildRole: 'builder', actorId: 'other' };
+    wrap.dataModel.tables = [{ id: 'restricted', layer: 'model' }, { id: 'source', layer: 'raw' }, { id: 'ordinary' }];
+    renderState.result = okShot();
+    await applyToolCall('app_screenshot', {}, wrap);
+    const input = renderState.calls.at(-1);
+    assert.deepStrictEqual(input.model.tables, [{ id: 'ordinary' }]);
+    assert.strictEqual(input.viewerId, 'other');
+    assert.strictEqual(wrap.dataModel.tables.length, 3);
+});
+
+test('React screenshots cannot read restricted warehouse or protected personal rows, even as owner', async () => {
+    const { renderDefinition } = require('./code/codeRender.mts');
+    const { timelineApp } = require('./code/code.testkit.mts');
+    const { schemaHash } = require('./code/codeComponents.mts');
+    const { sha256Of } = require('../stores/studioAppCode/codeStore.mts');
+    const { _setCodeStore } = require('../stores/studioAppCode/index.mts');
+    const bundle = sha256Of('fixture');
+    const { def } = renderDefinition(timelineApp(), 'OrderTimeline', {});
+    def.code = { tree: 'sha256:' + 'a'.repeat(64), build: 'sha256:' + 'b'.repeat(64), schema: schemaHash(def.codeComponents), bundle };
+    require('./code/codeScreen.mts').codeScreenNode(def.screens[0]).props.values.orders = { kind: 'records', tableId: 'tbl_orders' };
+    _setCodeStore({
+        getBuild: async (_app, id) => ({ buildId: id, status: 'ok', artifacts: { bundle } }),
+        getBlob: async () => Buffer.from('fixture'),
+    });
+    try {
+        renderState.result = okShot({ code: { drawn: { ok: true } } });
+        for (const buildRole of ['builder', 'owner']) {
+            const wrap = { ...savedWrap(), def, buildRole, actorId: buildRole === 'builder' ? 'other' : 'u1' };
+            wrap.dataModel.tables = [{ id: 'tbl_orders', layer: 'model', subjectFields: ['email'], fields: [{ key: 'email', type: 'text' }] }];
+            const result = await applyToolCall('app_screenshot', {}, wrap);
+            assert.strictEqual(result._screenshotDataUrl, PNG_URL, result.content);
+            const input = renderState.calls.at(-1);
+            assert.strictEqual(input.app, null);
+            assert.strictEqual(input.model, null);
+            assert.strictEqual(input.viewerId, null);
+            assert.deepStrictEqual(input.code, { appId: 'app-1', artifacts: { [bundle]: 'fixture' } });
+        }
+    } finally { _setCodeStore(null); }
+});
+
+test('a blank starter screen costs no preview and asks for placement instead of sending a blank image', async () => {
+    const wrap = { ...savedWrap(), def: emptyDefinition('CRM') };
+    const result = await applyToolCall('app_screenshot', { chrome: true, viewport: 'mobile' }, wrap);
+    assert.ok(result.previewEmpty);
+    assert.match(result.content, /app_code_screen.*screenId/);
+    assert.equal(result._screenshotDataUrl, undefined);
+    assert.equal(renderState.calls.length, 0);
+    assert.equal(wrap._screenshotsThisTurn || 0, 0);
+});
+
+test('an implicit preview follows the real first page without editing the draft or changing an explicit target', async () => {
+    const wrap = { ...savedWrap(), def: emptyDefinition('CRM') };
+    const home = wrap.def.homeScreenId;
+    wrap.def.screens.push({ ...savedWrap().def.screens[0], id: 'scr_customers', name: 'Customers' });
+    const before = structuredClone(wrap.def);
+    const result = await applyToolCall('app_screenshot', {}, wrap);
+    assert.equal(renderState.calls[0].screenId, 'scr_customers');
+    assert.match(result._screenshotCaption, /Customers/);
+    assert.deepStrictEqual(wrap.def, before);
+    const explicit = await applyToolCall('app_screenshot', { screenId: home }, wrap);
+    assert.ok(explicit.previewEmpty);
+    assert.equal(renderState.calls.length, 1);
+    assert.equal(wrap._screenshotsThisTurn, 1);
+});

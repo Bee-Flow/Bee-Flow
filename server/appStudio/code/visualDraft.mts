@@ -15,7 +15,7 @@ export type VisualRender = {
 };
 export type FailedProbe = {
     component: string; scope: string; step: number; path: string;
-    invalid: boolean; detail: string; asked?: boolean;
+    mobile?: boolean; waiting?: boolean; invalid: boolean; invalidPlacement?: boolean; detail: string; asked?: boolean;
 };
 export type VisualDraft = {
     probes: Map<string, FailedProbe>;
@@ -25,6 +25,8 @@ export type VisualDraft = {
     files?: CodeFile[];
     errors: Map<string, string>;
     tests: Map<string, ProposedTest>;
+    /** Saved checks requested for repair before this proposal existed. */
+    repairIds?: ReadonlySet<string>;
     checked: Map<string, { revision?: number; release?: string; status: string; control?: number; component?: string; asked?: boolean }>;
     renders: Map<string, VisualRender>;
     repairs: number;

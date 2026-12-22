@@ -53,10 +53,10 @@ export async function savedControls(ctx: Pick<BuildCtx, 'beforeCall' | 'dataView
 function screenshotContent(result: ToolResult, ctx: BuildCtx, ls: LoopState) {
     if (result._screenshotDataUrl) {
         const m = /^data:([^;]+);base64,(.+)$/s.exec(result._screenshotDataUrl);
-        if (m) ctx.send('image', { data: m[2], mimeType: m[1], caption: result._screenshotCaption || 'Screenshot' });
+        if (m) ctx.send('image', { data: m[2], mimeType: m[1], caption: result._screenshotCaption || 'Screenshot', ...(result._screenshotViewport ? { viewport: result._screenshotViewport } : {}) });
         if (ctx.modelSupportsVision) ls.pendingVisionImages.push(result._screenshotDataUrl);
     }
-    return String(result.content || 'Screenshot captured.');
+    return frameAppData('app_screenshot', String(result.content || 'Screenshot captured.'));
 }
 
 // Keep the text, calls and interaction verdict even for large renders.

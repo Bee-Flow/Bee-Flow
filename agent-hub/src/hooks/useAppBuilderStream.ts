@@ -78,7 +78,7 @@ const MAX_CONTINUATIONS = 3;
  *                                          item is appended here as well). `code`
  *                                          is the server's error-taxonomy code
  *                                          (subscription_limit | rate_limited |
- *                                          model_unavailable | transient_upstream |
+ *                                          model_unavailable | model_busy | transient_upstream |
  *                                          budget_exhausted | validation_failed |
  *                                          save_conflict | internal) on an in-stream
  *                                          `error` event; undefined for a raw
@@ -288,7 +288,7 @@ export default function useAppBuilderStream({
                 { role: 'assistant' as const, content: '', thinkingParts: [], isStreaming: true, continuation: true },
             ]);
             // A continuation is a fresh prefill — its silence deserves its own card.
-            setTurn(openTurn(options.modelTier));
+            setTurn(continueTurn(openTurn(options.modelTier)));
             setToolDraft(null);
             turnOptions = { continueToken: cont.token, context: options.context, modelTier: options.modelTier };
         }
@@ -337,3 +337,9 @@ export default function useAppBuilderStream({
 // The turn record and the llama-server rate, shared with the automation
 // builder (builderStream), stay importable from here.
 export { openTurn, rateOf } from './builderStream';
+
+
+/** A new prefill belongs to the same request and keeps its checklist. */
+function continueTurn(next: BuilderTurn) {
+    return (previous: BuilderTurn | null) => ({ ...next, hasChecklistUpdate: previous?.hasChecklistUpdate });
+}

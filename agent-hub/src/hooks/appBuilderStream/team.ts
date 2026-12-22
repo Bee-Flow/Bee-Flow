@@ -19,6 +19,7 @@ export interface TeamAgentRow {
     state: TeamAgentState;
     /** What it is doing now: the label of its last step. */
     activity: string | null;
+    waitingForModel?: boolean;
     /** Live only. Never copy a tool's arguments, results or provider data. */
     activityStep?: { name: string; ok: boolean };
     steps: number;
@@ -105,7 +106,8 @@ function oneOf<T extends string>(value: unknown, allowed: readonly string[], fal
 /** The names an event carries, else the ones the row had (the plan gives them once; later events leave them out). */
 const namesOr = (raw: unknown, before: string[] | undefined): string[] => (Array.isArray(raw) ? names(raw) : before ?? []);
 
-function readActivity(step: unknown): Pick<TeamAgentRow, 'activityStep'> {
+function readActivity(step: unknown, waiting: unknown): Pick<TeamAgentRow, 'activityStep' | 'waitingForModel'> {
+    if (waiting === true) return { waitingForModel: true };
     if (!isObj(step) || typeof step.ok !== 'boolean' || typeof step.name !== 'string'
         || !/^app_[a-z0-9_]{1,90}$/.test(step.name)) return {};
     return { activityStep: { name: step.name, ok: step.ok } };
@@ -126,7 +128,7 @@ function readAgent(raw: unknown, before?: TeamAgentRow): TeamAgentRow | null {
         state: oneOf<TeamAgentState>(raw.state, STATES, before?.state ?? 'waiting'),
         title: text(raw.title) || before?.title || text(raw.id),
         activity: text(raw.activity) || null,
-        ...readActivity(raw.activityStep),
+        ...readActivity(raw.activityStep, raw.waitingForModel),
         steps: count(raw.steps),
         parts: count(raw.parts),
         error: readMsg(raw.error),

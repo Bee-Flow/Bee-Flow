@@ -143,8 +143,8 @@ function toolCallEvent(name, args, result, ok, draftWrap) {
     if (result && typeof result === 'object') {
         // Never the screenshot bytes: the success result carries the data URL
         // on a side channel that must stay server-side (see toolSummaries.js).
-        const { _screenshotDataUrl, _screenshotCaption, ...rest } = result;
-        void _screenshotDataUrl; void _screenshotCaption;
+        const { _screenshotDataUrl, _screenshotCaption, _screenshotViewport, ...rest } = result;
+        void _screenshotDataUrl; void _screenshotCaption; void _screenshotViewport;
         payload.result = truncateJson(rest, TOOL_CALL_PAYLOAD_CHARS);
     } else {
         payload.result = truncateJson(result, TOOL_CALL_PAYLOAD_CHARS);

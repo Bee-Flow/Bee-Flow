@@ -48,6 +48,22 @@ function screenFor(def: unknown, planned: PlannedScreen): Obj | null {
 
 const holdsComponent = (screen: Obj): boolean => list(screen.sections).some((section) => list(section.children).length > 0);
 
+/** Reuse the completion check on the pending draft. Only the server-assigned
+ * ids and the first usable parent are needed, never another part's contents. */
+export function emptyTargets(def: unknown, assigned: string[]) {
+    const screens = isObj(def) ? list(def.screens) : [];
+    const targets = [];
+    for (const screenId of assigned) {
+        const screen = screens.find(s => s.id === screenId);
+        if (!screen) targets.push({ screenId, missing: true });
+        else if (!holdsComponent(screen)) {
+            const parent = list(screen.sections).find(s => typeof s.id === 'string');
+            targets.push({ screenId, parentId: parent?.id ?? null });
+        }
+    }
+    return targets;
+}
+
 /** Every code component name placed anywhere on the screens of `value` (a screen or a definition). */
 function placedCode(value: unknown): Set<string> {
     const out = new Set<string>();

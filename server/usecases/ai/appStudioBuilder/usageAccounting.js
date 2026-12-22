@@ -18,7 +18,8 @@ const log = require('../../../telemetry/log');
 const { usageTotalsLogFields } = require('../../../core/providers/usageNormalizer');
 
 /**
- * @param {{ userId: string, draftWrap: import('../../../appStudio/builderTools').BuilderDraft, modelId: string, resolvedTier: string, usageTotals: Parameters<typeof usageTotalsLogFields>[0], turnStartedAt: number, turn: { iter?: number, toolCallCount?: number, mutatingToolCalls?: number, validationErrorCount?: number, lastFinalized?: boolean } }} opts
+ * @typedef {Partial<Pick<import('./turnClosing').BuilderTurn, 'iter'|'toolCallCount'|'mutatingToolCalls'|'validationErrorCount'|'lastFinalized'|'contextWindow'>>} UsageTurn
+ * @param {{ userId: string, draftWrap: import('../../../appStudio/builderTools').BuilderDraft, modelId: string, resolvedTier: string, usageTotals: Parameters<typeof usageTotalsLogFields>[0], turnStartedAt: number, turn: UsageTurn }} opts
  */
 function makeTurnUsageLogger({ userId, draftWrap, modelId, resolvedTier, usageTotals, turnStartedAt, turn }) {
     let usageLogged = false;
@@ -34,6 +35,13 @@ function makeTurnUsageLogger({ userId, draftWrap, modelId, resolvedTier, usageTo
             toolCallCount: turn.toolCallCount,
             mutatingToolCalls: turn.mutatingToolCalls,
             validationErrorCount: turn.validationErrorCount,
+            // Counts from the last request only. Never log messages, tool
+            // arguments or screenshots, or add estimates to provider usage.
+            estimatedInput: turn.contextWindow?.estimatedInput,
+            toolsOffered: turn.contextWindow?.offered,
+            toolsAvailable: turn.contextWindow?.available,
+            removedRounds: turn.contextWindow?.removedRounds,
+            previewsUsed: draftWrap._screenshotsThisTurn ?? 0,
             finalized: turn.lastFinalized,
             outcome,
             durationMs,

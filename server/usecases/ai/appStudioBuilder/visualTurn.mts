@@ -22,7 +22,7 @@ import type { BuilderTurn, TurnDraft } from './turnClosing.js';
 const nodeRequire = createRequire(import.meta.url);
 type Obj = Record<string, unknown>;
 type TurnContext = {
-    draftWrap: TurnDraft;
+    draftWrap: TurnDraft; iterationBudget?: number;
     send: (event: string, data: Obj) => void; sendError: (code: string, message: string) => void;
     locale?: string | null; proseParts?: string[]; failed?: boolean; compactAnswer?: boolean;
 };
@@ -86,16 +86,19 @@ function changeKey(name: string, args: Obj) {
     return [name, a.path ?? a.nodeId ?? a.actionId ?? action ?? a.id ?? a.screenId ?? a.tableId ?? a.name ?? ''].join(':');
 }
 
+function deferredCheck(name: string, r: Obj) {
+    return name === 'app_upsert_test' && isObject(r.verification)
+        && r.verification.status === 'not_run' && r.verification.deferred === true;
+}
+
 function noteTest(turn: BuilderTurn, draft: VisualDraft, name: string, args: Obj, r: Obj) {
-    if (name === 'app_code_render') {
-        noteInteraction(draft, args, r);
-        return true;
-    }
     if (name === 'app_run_tests' || name === 'app_upsert_test' || name === 'app_save_test') {
         const key = changeKey(name, args);
         if (r.error) draft.errors.set(key, 'tests');
         else {
             draft.errors.delete(key);
+            // Do not block the verifier itself, or erase a prior failure.
+            if (draft.tests.size && deferredCheck(name, r)) return true;
             if (turn.testRun?.verdict === 'passed') draft.errors.delete('tests');
             else if (turn.testRun) draft.errors.set('tests', 'tests');
         }
@@ -139,7 +142,11 @@ export function noteVisualCall(turn: BuilderTurn, wrap: TurnDraft, call: Tool, r
         turn.lastFinalized = false;
         wrap.finalized = false;
     }
-    if (name === 'app_code_render') notePreview(draft, wrap.def, args, r);
+    if (name === 'app_code_render') {
+        notePreview(draft, wrap.def, args, r);
+        noteInteraction(draft, args, r, wrap.def);
+        return;
+    }
     if (noteTest(turn, draft, name, args, r)) return;
     if (!mutating && name !== 'app_finalize') return;
     const key = sourceKey(wrap, name, args, r) ?? changeKey(name, args);
@@ -194,8 +201,12 @@ function incomplete(turn: BuilderTurn, ctx: TurnContext, draft: VisualDraft): Re
 
 type ProposalCheck = { checked?: Map<string, number>; changed?: Set<string>; unavailable?: boolean; issue?: Refusal };
 
+function needsTestCheck(draft: VisualDraft) {
+    return draft.tests.size || draft.checked.size || draft.repairIds?.size;
+}
+
 async function checkProposal(turn: BuilderTurn, wrap: TurnDraft, draft: VisualDraft, verifySource: boolean): Promise<ProposalCheck> {
-    if (!verifySource && !draft.tests.size && !draft.checked.size) return {};
+    if (!verifySource && !needsTestCheck(draft)) return {};
     const problem = await codeBuildRefusal({ appId: String(wrap.appId), ownerId: wrap.userId,
         orgId: wrap.orgId, def: wrap.def, dataModel: wrap.dataModel ?? null });
     if (problem) return { issue: 'invalid' };
@@ -282,11 +293,31 @@ export async function finishVisualTurn(turn: BuilderTurn, ctx: TurnContext): Pro
     return true;
 }
 
+function failedInteraction(failed: import('../../../appStudio/code/visualDraft.mts').FailedProbe) {
+    const key = failed.waiting
+        ? (failed.mobile ? 'studio_visual_turn.interaction_wait_mobile' : 'studio_visual_turn.interaction_wait')
+        : (failed.mobile ? 'studio_visual_turn.interaction_step_mobile' : 'studio_visual_turn.interaction_step');
+    return { key, vars: { step: failed.step } };
+}
+
+function rejectionLine(turn: BuilderTurn, ctx: TurnContext, draft: VisualDraft, issue: Refusal) {
+    if (issue === 'tests') {
+        const failed = [...draft.probes.values()].find(probe => probe.step > 0);
+        if (failed) return failedInteraction(failed);
+        if (turn.testRun?.summary.failed) return { key: 'studio_visual_turn.failed_check' };
+        if (turn.testRun?.summary.infra || turn.testRun?.summary.notRun) return { key: 'studio_visual_turn.incomplete_check' };
+    }
+    if (issue === 'interrupted' && !draft.stopped && !turn.persistBroken && ctx.iterationBudget && turn.iter >= ctx.iterationBudget) {
+        return { key: 'studio_visual_turn.turn_limit' };
+    }
+    return { key: 'studio_visual_turn.' + issue };
+}
+
 async function rejectProposal(turn: BuilderTurn, ctx: TurnContext, draft: VisualDraft, issue: Refusal) {
     if (issue === 'refused') turn.buildFailure ??= buildFailure(ctx.draftWrap);
     discardVisualTurn(turn, ctx.draftWrap);
     if (issue === 'conflict') turn.persistBroken = true;
-    const message = await sayTurnLine(ctx.locale, { key: 'studio_visual_turn.' + issue });
+    const message = await sayTurnLine(ctx.locale, rejectionLine(turn, ctx, draft, issue));
     // Only the legacy stream sends unverified model text. The compact
     // stream contains server notices only, such as a skipped attachment.
     const clearReply = !ctx.compactAnswer && !turn.clientGone && !ctx.failed && issue !== 'held';

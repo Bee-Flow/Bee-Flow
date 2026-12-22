@@ -53,7 +53,7 @@ const TIER_WORDS: Readonly<Record<string, { key: string; en: string }>> = {
 };
 
 const CHECK_WORDS: Readonly<Record<TeamCheck['id'], { key: string; en: string }>> = {
-    validation: { key: 'studio_team.check_validation', en: 'Validation' },
+    validation: { key: 'studio_team.check_validation', en: 'App structure' },
     planned_screens: { key: 'studio_team.check_planned_screens', en: 'Planned screens' },
     dry_run: { key: 'studio_team.check_dry_run', en: 'Data check' },
     code_build: { key: 'studio_conversation.team_check', en: 'Component check' },
@@ -138,6 +138,7 @@ function missingTiers(run: TeamRunView): string | null {
 }
 
 function activityLabel(agent: TeamAgentRow, t: TranslateFn) {
+    if (agent.waitingForModel) return t('studio_team.waiting_for_model', 'Waiting for the AI service. This part will resume automatically.');
     const step = agent.activityStep;
     if (!step) return plainLine(agent.activity);
     // The row never receives arguments, so it cannot infer a rename from
@@ -187,6 +188,9 @@ function AgentRow({ agent, run, waitsFor, t }: RowProps) {
 
 function checkWord(check: TeamCheck, t: TranslateFn): string {
     if (check.status === 'ok') return t('studio_team.check_ok', 'Passed');
+    if (check.status === 'failed' && check.id === 'planned_screens') {
+        return t('studio_team.check_empty_screens', '{count} empty or missing', { count: check.count });
+    }
     if (check.status === 'failed') return t('studio_team.check_failed', 'Problems: {count}', { count: check.count });
     const why = SKIPPED_WORDS[check.reason ?? 'none'];
     return t(why.key, why.en);
@@ -232,15 +236,16 @@ function RunDetails({ run, t }: { run: TeamRunView; t: TranslateFn }) {
 function Result({ run, t }: { run: TeamRunView; t: TranslateFn }) {
     const result = run.result;
     if (!result) return null;
+    const left = [...new Set(result.left.map(item => sayMsg(t, item)))];
     return (
         <>
             <p className="font-medium text-[var(--text-primary)]">
                 {result.finalized ? t('studio_team.card_saved', 'The app is saved.') : t('studio_team.card_not_saved', 'The app was not saved as finished.')}
             </p>
-            {result.left.length ? (
+            {left.length ? (
                 <Block title={t('studio_team.card_left', 'Left for you')}>
                     <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[var(--text-secondary)]" data-testid="team-left">
-                        {result.left.map((item, i) => <li key={i}>{sayMsg(t, item)}</li>)}
+                        {left.map(line => <li key={line}>{line}</li>)}
                     </ul>
                 </Block>
             ) : null}
@@ -300,10 +305,12 @@ export interface TeamRunCardProps {
 function TeamStatus({ run, live, t }: { run: TeamRunView; live: boolean; t: TranslateFn }) {
     const failed = run.agents.some(a => a.state === 'failed') || run.checks.some(c => c.status === 'failed' || c.reason === 'error');
     const stopped = !live && !run.awaiting && (!run.result || run.result.stopped);
+    const testsOpen = run.result && run.checks.some(c => c.id === 'tests' && c.status === 'failed');
     if (stopped || failed) return (
         <p role="alert" className="flex items-start gap-1.5 text-[var(--ui-warning)]">
             <TriangleAlert size={15} aria-hidden className="mt-0.5 shrink-0" />
             {stopped ? t('studio_conversation.team_stopped', 'The team stopped before finishing.')
+                : testsOpen ? t('studio_conversation.team_tests_open', 'Some tests failed. Open Tests to see what needs fixing.')
                 : t('studio_conversation.team_issue', 'Some work needs attention. Review the team activity below.')}
         </p>
     );

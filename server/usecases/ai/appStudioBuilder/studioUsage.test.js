@@ -9,6 +9,30 @@ function note(totals, vendor, raw) {
     return noteModelUsage(totals, normalizeUsage(vendor, raw), 'test-usage', vendor);
 }
 
+test('a single turn diagnostic counts the last request and browser draws without logging content or billing estimates', t => {
+    const { makeTurnUsageLogger } = require('./usageAccounting');
+    const rows = [], lines = [];
+    t.mock.method(require('../../../stores/usageStore'), 'logUsage', async row => rows.push(row));
+    t.mock.method(require('../../../telemetry/log'), 'info', line => lines.push(line));
+    const draftWrap = { appId: 'example', def: {}, _turnMessage: 'private request' };
+    const turn = { steps: [{ arguments: 'private test' }] };
+    const usageTotals = {};
+    note(usageTotals, 'openai', { prompt_tokens: 1200, completion_tokens: 10 });
+    const finish = makeTurnUsageLogger({ userId: 'owner', resolvedTier: 'fast', modelId: 'test',
+        usageTotals, turnStartedAt: Date.now(), draftWrap, turn });
+    draftWrap._screenshotsThisTurn = 3;
+    turn.contextWindow = { estimatedInput: 1974, offered: 40, available: 111, removedRounds: 1, prompt: 'private code' };
+    finish('finalized');
+    finish('error');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].estimatedInput, undefined);
+    assert.equal(lines.length, 1);
+    assert.doesNotMatch(lines[0], /private/);
+    const record = JSON.parse(lines[0].slice(lines[0].indexOf('{')));
+    assert.deepEqual([record.estimatedInput, record.toolsOffered, record.toolsAvailable, record.removedRounds,
+        record.previewsUsed, record.outcome], [1974, 40, 111, 1, 3, 'finalized']);
+});
+
 test('cache reads include a genuine zero only when reported, with a separate measured denominator', () => {
     const turn = {};
     const unknown = note(turn, 'openai', { prompt_tokens: 6400, completion_tokens: 100 });

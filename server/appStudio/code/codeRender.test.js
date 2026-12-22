@@ -9,10 +9,13 @@
  * Run: cd server && NODE_ENV=test node --require ./testUtils/registerFeatures.js --test appStudio/code/codeRender.test.js
  */
 
+// These isolated fixtures do not use a shared Redis subscriber.
+delete process.env.REDIS_URL;
+
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { renderCodeComponent, renderDefinition, _setRenderer } = require('./codeRender.mts');
+const { renderCodeComponent, renderDefinition, screenCodePayload, _setRenderer } = require('./codeRender.mts');
 const { renderAppScreenshot } = require('../../services/appStudioRender');
 const { schemaHash } = require('./codeComponents.mts');
 const { codeScreenNode } = require('./codeScreen.mts');
@@ -143,4 +146,42 @@ test('headless fixtures carry the shared design and the selected local design wi
     assert.deepEqual(fixture(), fixture(two.id), 'the only enabled placement supplies its design');
     const refused = await renderCodeComponent({ app: APP, def, component: 'OrderTimeline', nodeId: one.id }, store());
     assert.match(refused.reason, /enabled placement/);
+});
+
+test('screen previews respect app scope, the viewer switch and the selected screen', async () => {
+    const { def } = renderDefinition(built(timelineApp()), 'OrderTimeline', {});
+    const reads = [];
+    const scoped = {
+        ...store(),
+        getBuild: async (id, build) => {
+            reads.push(id);
+            return id === APP.id ? store().getBuild(id, build) : null;
+        },
+    };
+    const mixed = timelineApp([{ id: 'cmp_timeline01' }, { id: 'cmp_timeline02' }]);
+    def.screens.push({ ...mixed.screens[0], id: 'scr_other' });
+    assert.equal(await screenCodePayload(APP.id, mixed, null, scoped), null);
+    assert.equal(await screenCodePayload(APP.id, { ...mixed, code: { off: 'disabled' } }, null, scoped), null);
+    assert.equal(await screenCodePayload(APP.id, def, 'scr_other', scoped), null);
+    assert.match((await screenCodePayload(undefined, def, null, scoped)).reason, /unavailable/);
+    const off = require('../codePolicy.mts').withoutComponentCode(def, 'disabled');
+    assert.match((await screenCodePayload(APP.id, off, null, scoped)).reason, /disabled/);
+    assert.deepEqual(reads, []);
+    assert.match((await screenCodePayload('another-app', def, null, scoped)).reason, /not green/);
+    const preview = await screenCodePayload(APP.id, def, null, scoped);
+    assert.deepEqual(preview.code, { appId: APP.id, artifacts: { [bundle]: '/* the bundle */' } });
+    assert.deepEqual(reads, ['another-app', APP.id]);
+});
+
+test('component reports distinguish simulated navigation from waiting for a visible control', () => {
+    const { renderReport } = require('./codeRender.mts');
+    const shot = { ok: true, controls: ['Customers'], width: 390, height: 844, errors: [], text: 'Customers',
+        interaction: { index: 1, target: 'Customer list' }, calls: [{ op: 'navigate', name: 'customers' }] };
+    const steps = [{ click: 'Customers' }, { waitFor: { text: 'Customer list' } }];
+    const navigation = renderReport('MainMenu', shot, steps);
+    assert.equal(navigation.failedStep, 2);
+    assert.match(navigation.content, /navigate:customers without opening the destination/);
+    assert.match(navigation.content, /verify the destination separately/);
+    const control = renderReport('MainMenu', { ...shot, calls: [] }, [steps[0], { waitFor: { node: 'Customer list' } }]);
+    assert.match(control.content, /visible control.*waitFor.text/);
 });

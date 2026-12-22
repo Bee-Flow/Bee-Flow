@@ -29,6 +29,8 @@ export interface AgentRow {
     state: AgentRowState;
     /** What it is doing now (the label of its last step). */
     activity: string | null;
+    /** Waiting for capacity during this run. No provider details leave the server. */
+    waitingForModel?: boolean;
     steps: number;
     /** The parts of the app its work changed. */
     parts: number;

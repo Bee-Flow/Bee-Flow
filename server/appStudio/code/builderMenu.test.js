@@ -9,6 +9,7 @@
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test appStudio/code/builderMenu.test.js
  */
 
+delete process.env.REDIS_URL;
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -94,4 +95,17 @@ test('a small owner model can finish, render and test a code screen and inspect 
             assert.ok(!restrictedNote.includes(name), name);
         }
     }
+});
+
+test('custom React menus are actionable only for an owner with code enabled', () => {
+    const { renderCodeTopic } = require('../builderPrompt/codeTopic.mts');
+    for (const compact of [false, true]) {
+        const note = renderCodeComponentsNote({ on: true }, false, compact);
+        assert.match(note, /custom React or TypeScript menu/);
+        assert.match(note, /app_set_shell \{style:"none"\}/);
+        assert.doesNotMatch(renderCodeComponentsNote({ on: true }, true, compact), /build it in TSX/);
+        assert.doesNotMatch(renderCodeComponentsNote({ on: false, off: 'disabled' }, false, compact), /build it in TSX/);
+    }
+    assert.match(renderCodeTopic(), /app.navigate\("customers"\)/);
+    assert.doesNotMatch(buildSystemPrompt({ toolset: 'core', catalogText: 'CATALOG' }), /Always style the native menu/);
 });

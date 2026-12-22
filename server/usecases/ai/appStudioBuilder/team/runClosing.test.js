@@ -2,7 +2,8 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { say } = require('./runClosing.mts');
+const { say, summarize } = require('./runClosing.mts');
+const { settle } = require('./runSaving.mts');
 
 async function summary(checks) {
     const replies = [], saved = [];
@@ -14,6 +15,26 @@ async function summary(checks) {
 
 const validation = { id: 'validation', status: 'ok', count: 0 };
 const skipped = reason => ({ id: 'tests', status: 'skipped', count: 0, reason });
+
+test('a failed repair counts once and stops counting after a successful retry', async () => {
+    const row = { id: 'tests', kind: 'tests', title: 'Tests', state: 'done', parts: 1 };
+    const run = {
+        input: { deps: { logUsage: async () => {} } },
+        rows: new Map([[row.id, row]]), rowOf: () => row, emit: (agent, change) => Object.assign(agent, change),
+        finished: new Set([row.id]), unfinished: new Set(), failedFixes: new Map(),
+        left: [], checks: [], findings: [], budget: { used: () => ({ tokens: 0 }) },
+    };
+    const result = { end: 'failed', error: { key: 'studio_team.why_rounds' }, turn: {}, usageTotals: {}, startedAt: Date.now() };
+    for (let i = 0; i < 2; i++) {
+        await settle(run, row, result, { fix: true });
+        const status = summarize(run, true);
+        assert.deepEqual([status.finished, status.failed], [0, 1]);
+        assert.deepEqual(status.left.map(item => item.key), ['studio_team.left_fix_failed']);
+    }
+    await settle(run, row, { ...result, end: 'finished' }, { fix: true });
+    const status = summarize(run, true);
+    assert.deepEqual([status.finished, status.failed, status.left, row.error], [1, 0, [], null]);
+});
 
 test('the team names missing test coverage alongside the checks that ran', async () => {
     const text = await summary([validation, skipped('none')]);

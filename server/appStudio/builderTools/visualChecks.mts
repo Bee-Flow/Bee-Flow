@@ -165,10 +165,11 @@ export async function verifyVisualTests(wrap: Obj, draft: VisualDraft, deps = de
     const checks = proposalChecks(wrap, deps);
     const appId = String(wrap.appId), userId = String(wrap.userId);
     const rows = (await checks.store().listTests(appId)).filter(t =>
-        t.kind === 'component' || draft.tests.has(keyOf(t)) || draft.checked.has(t.id));
+        t.kind === 'component' || draft.tests.has(keyOf(t)) || draft.checked.has(t.id) || draft.repairIds?.has(t.id));
     const revisions = savedRevisions(draft, rows);
     const components = new Set(rows.filter(t => t.kind === 'component').map(t => t.targetKey));
-    if ([...draft.checked.keys()].some(id => !rows.some(t => t.id === id))) return { conflict: true };
+    const included = new Set(rows.map(t => t.id));
+    if ([...draft.checked.keys(), ...(draft.repairIds ?? [])].some(id => !included.has(id))) return { conflict: true };
     if (!rows.length) return { revisions, components };
     const target = await loadTestTarget(checks, appId, userId);
     if ('error' in target) return { conflict: target.status === 404 };

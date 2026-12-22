@@ -18,7 +18,7 @@
  *   note?: string, todos?: Array<{ done?: boolean }>, next?: string, roles?: string[], inserted?: number, failed?: unknown[],
  *   name?: string, filename?: string, datasetId?: string, rowCount?: number, connectors?: unknown[], more?: boolean,
  *   static?: { errors?: unknown[] }, emptyTables?: unknown[], ok?: boolean,
- *   _screenshotDataUrl?: string, _screenshotCaption?: string, content?: string,
+ *   _screenshotDataUrl?: string, _screenshotCaption?: string, _screenshotViewport?: string, content?: string,
  *   planId?: string, index?: number, label?: string, templates?: unknown[], templateId?: string, finalized?: boolean,
  * }} ToolResult
  * @typedef {(args: ToolArgs, result: ToolResult) => string} Summariser

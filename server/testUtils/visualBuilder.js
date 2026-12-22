@@ -55,6 +55,15 @@ function toolResult(id) {
 }
 
 const first = () => call('first', 'app_code_edit', edits('Initial', 'Interim'));
+/** @param {{ index: number, target: string } | null} interaction */
+function preview(interaction) {
+    return {
+        ok: true, png: Buffer.from('preview'), dataUrl: 'data:image/png;base64,AA==', width: 800, height: 600,
+        code: { drawn: { ok: true }, text: 'Count: 4', calls: [], interaction },
+    };
+}
+/** @param {string} id @param {object[]} journey */
+const check = (id, journey, viewport = 'desktop') => call(id, 'app_code_render', { component: 'Badge', journey, viewport });
 const retitle = () => call('title', 'app_update_screen', { screenId: home, name: 'Updated screen' });
 
 /** @param {...import('./builderStreamModel').ScriptStep} steps */
@@ -148,6 +157,6 @@ after(() => {
 module.exports = {
     state: () => ({ appId, original, api, home, path, file }),
     setClose: (/** @type {() => void} */ fn) => { onClose = fn; },
-    first, retitle, edits, saved, read, request, accepted, unchanged, event, toolResult,
+    first, retitle, edits, saved, read, request, accepted, unchanged, event, toolResult, preview, check,
     script, seen, call, say, apps, OWNER, _setRenderer, _setComponentRenderer, defaultStore,
 };

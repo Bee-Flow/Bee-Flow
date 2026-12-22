@@ -200,8 +200,9 @@ async function loopContext(host: LoopHost, spec: LoopSpec, draft: AgentDraft, st
         res: { get writableEnded() { return host.stopped(); } },
         send: spec.send,
         // The builder's own error of a model round (its code says which): the person reads that its model stopped.
-        sendError: (code: string) => { state.error = state.error ?? msg('why_model', { code }); },
+        sendError: (code: string) => { state.error ??= modelFailure(code); },
         messages: assembled.messages, contextPlan: assembled.contextPlan, agentKind: spec.kind, adapter: model.adapter, cfg: model.cfg, modelId: model.modelId, tier: model.tier,
+        screenWork: spec.kind === 'build' ? { ids: spec.assignedScreens ?? [], dryRunDenied: 0 } : undefined,
         profile: assembled.profile, tools, toolNameSet: new Set(tools.map((t) => String(t.function?.name ?? ''))),
         iterationBudget, draftWrap: draft, userId: host.actorId, modelSupportsVision: false, approvedPlanForTurn: null,
         writeCheckpoint: async () => undefined, usageTotals: state.usageTotals, proseParts: state.proseParts, clientAbort: host.abort,
@@ -211,6 +212,12 @@ async function loopContext(host: LoopHost, spec: LoopSpec, draft: AgentDraft, st
     return { ctx, iterationBudget, storedHistory: assembled.storedHistory ?? [] };
 }
 
+function modelFailure(code: string) {
+    if (code === 'model_busy') return msg('why_model_busy');
+    if (code === 'context_full') return msg('why_context_full');
+    return msg('why_model', { code });
+}
+
 /**
  * How the loop ended. A loop that ran out of rounds is `ranOut`: the run lands its part only when
  * that part is valid as it stands (the builder's own rule for a turn that ran out of rounds).
@@ -218,6 +225,11 @@ async function loopContext(host: LoopHost, spec: LoopSpec, draft: AgentDraft, st
 function endOf(host: LoopHost, turn: Obj, error: Msg | null, iterationBudget: number): { end: LoopEnd; error: Msg | null; ranOut: boolean } {
     if (host.stopped()) return { end: 'stopped', error: null, ranOut: false };
     if (error || turn.persistBroken) return { end: 'failed', error: error ?? msg('why_save'), ranOut: false };
+    if (turn.repeatedRefusal) {
+        const cause = turn.repeatedRefusal === 'placement' ? 'why_placement'
+            : turn.repeatedRefusal === 'tests' ? 'why_test_save' : 'why_refused';
+        return { end: 'failed', error: msg(cause), ranOut: false };
+    }
     const held = turn.heldChange as { prompt?: unknown } | null;
     if (held) return { end: 'failed', error: msg('why_needs_you', { what: String(held.prompt ?? '').slice(0, 300) }), ranOut: false };
     // A question card is out: the turn ended there on purpose, and the person's answer comes back as the next message.

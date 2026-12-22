@@ -7,6 +7,11 @@
  * A screenshot never fires an action: state is a starting picture, not a sequence of clicks.
  */
 
+import { createRequire } from 'node:module';
+import type { BuilderDraft } from '../builderTools.js';
+
+const nodeRequire = createRequire(import.meta.url);
+
 export const SCREENSHOT_VIEW_PROPERTIES = Object.freeze({
     chrome: { type: 'boolean', description: 'true = render inside the real app chrome: the navigation (as nav.style sets it), the brand with its logo and the user menu. Default: the screen alone.' },
     state: {
@@ -50,4 +55,18 @@ export function describeScreenshotView(view: Args): string {
     if (typeof view.hostTheme === 'string') bits.push(`host theme ${view.hostTheme}`);
     if (typeof view.nodeId === 'string') bits.push(`cropped to ${view.nodeId}`);
     return bits.join(', ');
+}
+
+/** A successful render of an empty starter page would be an empty image even
+ * with a working browser. Identify this before spending a preview slot. */
+export function screenshotTarget(original: BuilderDraft['def'], requested: string | null) {
+    const { dropEmptyDefaultHome } = nodeRequire('./persistence') as typeof import('./persistence.js');
+    const { def, removed } = requested ? { def: original, removed: null } : dropEmptyDefaultHome(original);
+    const screenId: string | null = requested || (removed ? def.homeScreenId : null);
+    const screens = Array.isArray(def.screens) ? def.screens : [];
+    const screen = screens.find((s: { id: string }) => s?.id === (screenId || def.homeScreenId)) ?? (screenId ? null : screens[0]);
+    if (screen && !screen.sections?.some((section: { children?: unknown[] }) => section?.children?.length)) {
+        return { def, screenId, reason: 'No screenshot: this screen is empty. Place the built component on this screen with app_code_screen using its screenId, or choose a populated screen from app_get_draft. No preview was spent.' };
+    }
+    return { def, screenId };
 }

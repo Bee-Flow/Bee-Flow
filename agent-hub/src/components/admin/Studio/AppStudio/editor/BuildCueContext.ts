@@ -31,6 +31,7 @@ interface BuildOutcome {
 /** The live build, as the chat pane publishes it. */
 export interface BuildCueValue {
     running: boolean;
+    previews?: Partial<Record<'desktop' | 'tablet' | 'mobile', string>>;
     outcome?: BuildOutcome;
     startedAt: number | null;
     phase: 'building' | 'checking' | 'finishing';

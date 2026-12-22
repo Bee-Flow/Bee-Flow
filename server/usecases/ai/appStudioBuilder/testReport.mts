@@ -24,7 +24,18 @@ type Obj = Record<string, unknown>;
 
 /** The last test round of the turn, as the loop saw it. */
 export type TurnTestRun = { proposal?: 'saved' | 'discarded'; verdict: string; scope?: 'component' | 'full'; summary: Record<string, number>; failures: string[]; mutationsBefore: number };
-type TurnLike = { testRun?: TurnTestRun | null; mutatingToolCalls: number; builtThisTurn: boolean };
+type TurnLike = { testRun?: TurnTestRun | null; testRepairRequested?: boolean; mutatingToolCalls: number; builtThisTurn: boolean };
+
+/** A structural validation or a save says nothing about a failing test. */
+export function unresolvedTests(turn: TurnLike) {
+    const run = turn.testRun;
+    if (!run) return turn.testRepairRequested ? { key: 'studio_conversation.tests_not_run' } : undefined;
+    if (run.scope === 'component' || run.proposal) return;
+    if (turn.mutatingToolCalls > run.mutationsBefore) return { key: 'studio_conversation.tests_stale' };
+    if (run.verdict === 'passed') return;
+    if (!run.summary.total || run.verdict === 'not_run') return { key: 'studio_conversation.tests_not_run' };
+    return { key: 'studio_conversation.tests_open', vars: { passed: run.summary.passed ?? 0, total: run.summary.total } };
+}
 
 const MAX_FAILURES = 5;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
