@@ -9,6 +9,7 @@
  *                                   the app's tests (editors in a test copy, owner for raw data or runs without a copy)
  *   app_propose_expectation         always refused: a person confirms it in the editor
  *   app_propose_baseline            runs the screen test once and leaves its drawing as a proposal; a person approves it
+ *   app_repair_test_data            previews or repairs the synthetic given rows of a saved action test (owner only)
  *   app_propose_test_data, app_upsert_test_data
  *                                   the app's test data (appTests/testData.mts; the app's editors)
  */
@@ -32,6 +33,7 @@ const DRAFTLESS: Readonly<Record<string, readonly [string, string]>> = Object.fr
     app_get_test_run: ['./appTests/mcpTests.mts', 'getTestRunTool'],
     app_delete_test: ['./appTests/mcpTests.mts', 'deleteTestTool'],
     app_upsert_test: ['./appTests/mcpTests.mts', 'upsertTestTool'],
+    app_repair_test_data: ['./appTests/repairTestData.mts', 'repairTestData'],
     app_run_tests: ['./appTests/runTests.mts', 'runTests'],
     app_propose_expectation: ['./appTests/proposals.mts', 'proposeOverMcp'],
     app_propose_baseline: ['./appTests/baselineApproval.mts', 'proposeBaselineTool'],

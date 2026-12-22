@@ -40,6 +40,9 @@ const specs = nodeRequire('../componentSpecs.js') as {
 
 /** A gloss in the index is at most this long: the index budget counts on it. */
 export const GLOSS_MAX_CHARS = 72;
+// Keep the dense property list within the prompt budget. Full descriptions
+// remain available through app_inspect_catalog.
+const PROP_GLOSS_MAX_CHARS = 54;
 
 const HEADING = '### Extensions';
 const RULE = 'BEFORE you use one, call app_inspect_catalog {extensions:["<name>"]} or {family:"<family>"} for its full entry.';
@@ -85,9 +88,10 @@ export function renderIndexOf(items: readonly ExtensionItem[], { compact = false
     for (const family of EXTENSION_FAMILIES) {
         const members = items.filter((item) => item.family === family);
         if (!members.length) continue;
+        const max = family === 'props' ? PROP_GLOSS_MAX_CHARS : GLOSS_MAX_CHARS;
         const entries = members.map((item) => {
             const shared = family === 'actionFields' && stepFields.get(item.name) === item.description;
-            const short = compact || shared ? '' : gloss(item.description);
+            const short = compact || shared ? '' : gloss(item.description, max);
             const name = oneLine(item.name);
             return short ? `${name} — ${short}` : name;
         });

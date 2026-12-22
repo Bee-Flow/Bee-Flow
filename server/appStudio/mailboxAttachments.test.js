@@ -15,6 +15,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const { transactionAttachmentId } = require('../utils/studioAttachmentObject.mts');
 
 function stub(path, exports) {
     const filename = require.resolve(path);
@@ -139,6 +140,15 @@ function run(over = {}, viewer = VIEWER) {
         }),
     };
 }
+
+test('the byte limit counts shared uploads once and each transaction object separately', async () => {
+    const { assertAttachmentTotalBytes, MAX_ATTACHMENT_TOTAL_BYTES: cap } = mailboxAttachments;
+    for (const id of ['shared-1', 'shared-2', transactionAttachmentId(), transactionAttachmentId()]) {
+        state.ledger.set(id, { id, sha256: 'a'.repeat(64), size: 10 });
+    }
+    await assertAttachmentTotalBytes(APP, cap - 30);
+    await assert.rejects(assertAttachmentTotalBytes(APP, cap - 29), { code: 'quota_exceeded' });
+});
 
 test('happy path: fetch → scan → store → ledger → descriptor written back', async () => {
     const { promise } = run();

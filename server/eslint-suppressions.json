@@ -148,14 +148,6 @@
       "count": 2
     }
   },
-  "appStudio/actionExecutor/transactionStep.mts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "appStudio/actionExecutor/writeToRows.mts": {
     "complexity": {
       "count": 1

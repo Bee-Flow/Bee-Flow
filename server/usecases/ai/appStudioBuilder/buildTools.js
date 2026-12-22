@@ -11,7 +11,7 @@
 
 const crypto = require('crypto');
 const { validateAppDefinition } = require('../../../appStudio/validate');
-const { MUTATING_TOOLS, DATA_MODEL_TOOLS, savesDraftAfter, applyToolCall, persistDraft } = require('../../../appStudio/builderTools');
+const { MUTATING_TOOLS, DATA_MODEL_TOOLS, isTableMigrationPreview, savesDraftAfter, applyToolCall, persistDraft } = require('../../../appStudio/builderTools');
 const { mergePlanTodos, applyPlanMarkDone, planEcho } = require('../../../core/llm/planChecklist');
 const { inferAppPlanProgress } = require('./planProgress');
 const { toolCallEvent } = require('./toolCallEvents');
@@ -161,6 +161,7 @@ function tickPlanFromCall(name, args, toolResult, ctx) {
  * @returns {Promise<boolean>}
  */
 async function afterSuccessfulCall(turn, name, toolResult, ctx) {
+    if (isTableMigrationPreview(name, toolResult)) return false;
     const { send, draftWrap, approvedPlanForTurn, writeCheckpoint } = ctx;
     // Persist + emit a draft snapshot after every successful mutation of the definition.
     // A save that found a newer version rebased onto it, or stopped and ended the turn (./saveAfterCall.mts).
@@ -286,9 +287,11 @@ async function runToolCall(turn, tc, ctx, ls) {
     }
     addCallHints(tc, toolResult);
     const ok = !(toolResult && typeof toolResult === 'object' && toolResult.error);
-    if (ok) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
-    noteVisualCall(turn, draftWrap, { name, args, mutating: MUTATING_TOOLS.has(name), data: DATA_MODEL_TOOLS.has(name) }, toolResult);
-    if (ok && (MUTATING_TOOLS.has(name) || DATA_MODEL_TOOLS.has(name))) { turn.mutatingToolCalls += 1; turn.builtThisTurn = true; }
+    if (!isTableMigrationPreview(name, toolResult)) {
+        if (ok) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
+        noteVisualCall(turn, draftWrap, { name, args, mutating: MUTATING_TOOLS.has(name), data: DATA_MODEL_TOOLS.has(name) }, toolResult);
+        if (ok && (MUTATING_TOOLS.has(name) || DATA_MODEL_TOOLS.has(name))) { turn.mutatingToolCalls += 1; turn.builtThisTurn = true; }
+    }
 
     // Wave 5: app_propose_plan is a read tool the ROUTE finishes. Capture the bounded plan, mint a
     // planId, and END the turn after this round. The model only sees the acknowledgement, not the plan.

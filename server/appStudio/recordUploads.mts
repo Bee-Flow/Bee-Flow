@@ -9,7 +9,7 @@ type App = { id: string; userId: string };
 type Change = { table: unknown; values?: Obj; rows?: Obj[] };
 type Context = { viewer?: unknown; model?: unknown };
 
-function attachmentsOf({ table, values, rows }: Change): string[] {
+export function attachmentsOf({ table, values, rows }: Change): string[] {
     const fields = (table as { fields?: { type: string; key: string }[] })?.fields;
     if (!Array.isArray(fields)) return [];
     const files = fields.filter(f => f.type === 'file');

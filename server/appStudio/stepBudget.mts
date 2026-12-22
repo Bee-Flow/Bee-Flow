@@ -9,6 +9,8 @@
 import { createRequire } from 'node:module';
 
 import { isBulkWriteStep } from './bulkWritePolicy.mts';
+import { isFileSubmission } from './transactionFileRules.mts';
+import { isRowSubmission } from './transactionGroups.mts';
 import { CODE_RPM_ENV, codeStepLimiter } from './codeStepLimit.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -58,5 +60,5 @@ export function limitersForStep(kind: string, limiters: Record<string, Limiter> 
 /** The limiters of one resolved step: its kind, plus the per-run bucket for a bulk write. */
 export function limitersForStepDef(step: unknown, limiters?: Record<string, Limiter>): StepBudget[] {
     const kind = step !== null && typeof step === 'object' ? String((step as { kind?: unknown }).kind) : '';
-    return limitersForStep(kind, limiters, isBulkWriteStep(step));
+    return limitersForStep(kind, limiters, isBulkWriteStep(step) || isFileSubmission(step) || isRowSubmission(step));
 }

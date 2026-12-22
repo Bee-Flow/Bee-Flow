@@ -5,7 +5,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { runAction, takeRunBudget, resetRunWindows, trimValue } = require('./mcpRunAction.mts');
+const { runAction, runOnce, takeRunBudget, resetRunWindows, trimValue } = require('./mcpRunAction.mts');
 
 const OWNER = 'user_owner';
 const EDITOR = 'user_editor';
@@ -688,6 +688,76 @@ test('dryRun: a transaction is skipped with the writes it would make', async () 
     const live = await run({ kind: 'sequence', steps: [{ kind: 'transaction', steps: [{ kind: 'create_record', tableId: 't', values: {} }] }] }, { dryRun: false });
     assert.equal(live.steps[0].status, 'ok', 'a live run commits it through the executor');
     assert.deepEqual(kindsRun(), ['transaction']);
+});
+
+const inTestCopy = (steps, over, options = {}) => runOnce({
+    app: appRow, model: { tables: [] }, def: { actions: { act_1: { kind: 'sequence', steps } } },
+}, {
+    actionId: 'act_1', userId: OWNER, test: true, dryRun: true, chargeUpFront: false,
+    scope: {}, mock: {}, twin: { viewer: { id: 'test_reader', role: 'member' }, originalModel: { tables: [] } }, ...options,
+}, deps(over));
+
+test('keyset pages are confined to the test copy, subject to the read budget and use its persona', async () => {
+    const page = { kind: 'read_records_page', source: { kind: 'records', tableId: 'tbl_reviews' }, resultVar: 'page' };
+    const action = { kind: 'sequence', steps: [page] };
+    assert.equal((await run(action)).steps[0].status, 'skipped');
+    assert.equal((await run(action, { dryRun: false })).steps[0].status, 'refused');
+    assert.deepEqual(kindsRun(), []);
+    const chargedBefore = budgetCalls;
+    const { report } = await inTestCopy([page, page], { limits: () => ({ maxReads: 1 }) });
+    assert.equal(report.ok, false);
+    assert.equal(report.steps[1].code, 'read_limit');
+    assert.deepEqual(kindsRun(), ['read_records_page']);
+    assert.equal(executed[0].ctx.viewerId, 'test_reader');
+    assert.equal(executed[0].ctx.role, 'member');
+    assert.equal(budgetCalls, chargedBefore);
+});
+
+test('a file transaction can be previewed, but tests and MCP cannot render files or approve records', async () => {
+    const step = { kind: 'transaction', prepareFiles: true, idempotencyKey: { kind: 'static', value: 'submission' }, steps: [
+        { kind: 'generate_document', resultVar: 'report' }, { kind: 'update_record', tableId: 'tbl_reviews' },
+    ] };
+    const action = { kind: 'sequence', steps: [step] };
+    const preview = await run(action);
+    assert.equal(preview.steps[0].status, 'skipped');
+    assert.deepEqual(preview.steps[0].result.wouldWrite.map(i => i.kind), ['generate_document', 'update_record']);
+    const { report } = await inTestCopy([step]);
+    assert.equal(report.ok, false);
+    assert.equal(report.steps[0].code, 'transaction_requires_files');
+    assert.equal((await run(action, { dryRun: false })).steps[0].code, 'transaction_requires_files');
+    assert.deepEqual(kindsRun(), []);
+});
+
+test('a twin cannot read a linked table just because the copy is local', async () => {
+    const viewer = { id: 'test_reader', role: 'member' };
+    const page = { kind: 'read_records_page', source: { kind: 'records', tableId: 'reviews' }, resultVar: 'page' };
+    for (const storage of [{ source: { kind: 'datatable' } }, { layer: 'raw' }]) {
+        const table = { id: 'tbl_reviews', key: 'reviews', ...storage };
+        const { report } = await inTestCopy([page], {}, { twin: { viewer, originalModel: { tables: [table] } } });
+        assert.equal(report.testIssue?.code, 'page_source_in_twin');
+    }
+    assert.deepEqual(kindsRun(), []);
+});
+
+test('handled facility refusals reach both capped reports and async monitors', async () => {
+    const set = { kind: 'set_variable', name: 'value', value: { kind: 'static', value: true } };
+    const runMany = {
+        kind: 'loop', source: { kind: 'static', value: Array.from({ length: 170 }, (_, i) => i) },
+        maxIterations: 170, steps: [set, set],
+    };
+    const submit = {
+        kind: 'transaction', prepareFiles: true,
+        onError: { steps: [set] }, steps: [],
+    };
+    const { report } = await inTestCopy([runMany, submit], { limits: () => ({ maxExecuted: 500 }) });
+    assert.equal(report.truncated, true);
+    assert.ok(!report.steps.some(s => s.kind === 'transaction'));
+    assert.equal(report.testIssue?.code, 'transaction_requires_files');
+    const monitor = { beforeStep: async () => {}, start: async () => {}, end: () => {}, stop: () => null };
+    const monitored = await inTestCopy([submit], {}, { monitor });
+    assert.deepEqual(monitored.report.steps, []);
+    assert.equal(monitored.report.testIssue?.code, 'transaction_requires_files');
+    assert.deepEqual(kindsRun(), []);
 });
 
 // ── Background actions ──────────────────────────────────────────────────────

@@ -133,6 +133,8 @@ export interface TableBindingProps {
      * "match any", no second sort level, no related fields, no single row: its reader keeps none.
      */
     plainRead?: boolean;
+    /** A keyset page always reads multiple rows in ID order, from one local table. */
+    paged?: boolean;
 }
 
 /**

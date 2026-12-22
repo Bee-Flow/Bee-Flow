@@ -30,6 +30,31 @@ test('the uploader proof stays in the ledger and a public visitor never owns a s
     assert.equal(await store.reserveUploads([file.id], app, owner), false);
 });
 
+test('transaction uploads retain their checksum but have a private object per ledger row', async () => {
+    const { buildStudioAppAttachmentKey: key } = require('../storageStore');
+    const sha = 'a'.repeat(64);
+    const shared = await fresh({ uploadedByUser: owner, sha256: sha });
+    const upload = () => fresh({ uploadedByUser: owner, sha256: sha, isolatedObject: true });
+    const a = await upload();
+    const b = await upload();
+    const name = file => key(owner, app, file.sha256, file.id);
+    assert.equal(a.sha256, sha);
+    assert.equal(name(shared), key(owner, app, sha));
+    assert.equal(name(a), name(await read(a, owner)));
+    const prefix = `studio-apps/${owner}/${app}/attachments/`;
+    assert.ok(name(a).startsWith(prefix));
+    assert.equal(name(a).slice(prefix.length), a.id);
+    assert.match(a.id, /^txf_/);
+    assert.equal(new Set([name(shared), name(a), name(b)]).size, 3);
+    assert.equal(await store.countAttachmentsBySha(app, owner, sha), 1);
+    assert.equal(await store.countAttachmentsBySha(app, owner, sha, a.id), 1);
+    assert.equal(await store.countAttachmentsBySha(app, 'other', sha, a.id), 0);
+    assert.equal(await discard(await read(a, owner), { userId: owner }), true);
+    assert.equal(await store.countAttachmentsBySha(app, owner, sha, a.id), 0);
+    assert.equal(await store.countAttachmentsBySha(app, owner, sha, b.id), 1);
+    assert.equal(await store.countAttachmentsBySha(app, owner, sha), 1);
+});
+
 test('both overlapping and completed associations invalidate a discard checked before the association', async () => {
     const actor = { visitorId: 'anon:form' };
     const file = await fresh({ uploadedByVisitor: actor.visitorId });

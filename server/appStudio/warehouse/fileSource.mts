@@ -216,8 +216,8 @@ async function fileBytes(app: { id: string; userId: string }, attachmentId: stri
     if (!att || !att.sha256 || !att.scanned || att.quarantined) {
         throw Object.assign(new Error('The file of this source is not among the app\'s files, or has not passed the malware scan.'), { status: 409, code: 'file_missing' });
     }
-    const storage = nodeRequire('../../stores/storageStore') as { buildStudioAppAttachmentKey: (o: string, a: string, s: string) => string; streamFile: (k: string) => Promise<{ stream: AsyncIterable<Buffer> }> };
-    const { stream } = await storage.streamFile(storage.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256));
+    const storage = nodeRequire('../../stores/storageStore') as { buildStudioAppAttachmentKey: (o: string, a: string, s: string, id: string) => string; streamFile: (k: string) => Promise<{ stream: AsyncIterable<Buffer> }> };
+    const { stream } = await storage.streamFile(storage.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256, attachmentId));
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(chunk);
     return Buffer.concat(chunks);

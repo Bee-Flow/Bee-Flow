@@ -392,7 +392,7 @@ router.get('/approvals/:id/files/:fileId', async (req, res, next) => {
         let streamed;
         try {
             streamed = await storageStore.streamFile(
-                storageStore.buildStudioAppAttachmentKey(approval.ownerId, approval.studioAppId, att.sha256));
+                storageStore.buildStudioAppAttachmentKey(approval.ownerId, approval.studioAppId, att.sha256, att.id));
         } catch (e) {
             log.warn(`[automation/approvals] app attachment ${att.id} has no bytes: ${/** @type {Error} */ (e).message}`);
             return res.status(404).json({ error: 'Not found' });

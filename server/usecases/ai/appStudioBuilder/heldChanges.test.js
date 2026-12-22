@@ -15,6 +15,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.NODE_ENV = 'test';
+// The suite uses store fixtures and does not need a Redis subscriber.
+delete process.env.REDIS_URL;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const state = { saves: [], defSaves: 0, liveCheck: null };
@@ -352,14 +354,44 @@ test('app data reaches the model inside one frame that its content cannot close'
 });
 
 /** One round of the build loop over one app_upsert_table call that adds the table "notes". */
-async function addNotesTable(w, sent = []) {
-    delete w.dataModel.connectors; // a mailbox without its sync block would make the model invalid
+async function addNotesTable(w, sent = [], overrides = {}) {
+    if (w.dataModel) delete w.dataModel.connectors; // a mailbox without its sync block would make the model invalid
     const turn = { toolCallCount: 0, mutatingToolCalls: 0, builtThisTurn: false, reviewQuestions: null, heldChange: null, proposedPlan: null };
     const ctx = { send: (type, data) => sent.push({ type, data }), sendError() {}, draftWrap: w, messages: [], workMode: null, approvedPlanForTurn: null, writeCheckpoint: async () => {} };
     const ls = { toolRefusalStreak: new Map(), escalateNextRound: false, repeatedStop: null, pendingVisionImages: [] };
-    await runRoundTools(turn, [{ id: 't1', function: { name: 'app_upsert_table', arguments: JSON.stringify({ key: 'notes', fields: [{ key: 'body', type: 'text' }] }) } }], ctx, ls);
-    return { turn, ctx };
+    const args = { key: 'notes', fields: [{ key: 'body', type: 'text' }], ...overrides };
+    const mutated = await runRoundTools(turn, [{ id: 't1', function: { name: 'app_upsert_table', arguments: JSON.stringify(args) } }], ctx, ls);
+    return { turn, ctx, mutated };
 }
+
+test('a table preview reports its migration without saving or counting as a builder edit', async (t) => {
+    const dataStore = require('../../../stores/studioAppDataStore');
+    const report = { summary: 'Create notes', recomputed: [], converted: [], unsupported: [] };
+    const preview = t.mock.method(dataStore, 'previewDataModelChange', async () => ({ ok: true, currentVersion: 1, report }));
+    for (const appId of ['app_1', null]) {
+        const w = { ...wrap({ rows: 0 }), appId, _todos: [{ text: 'Create Notes table', done: false }] };
+        if (!appId) Object.assign(w, { version: null, dataModel: null, dataModelVersion: 0, rowCounts: {} });
+        const sent = [];
+        const { turn, mutated } = await addNotesTable(w, sent, { dryRun: true });
+        const event = sent.find((e) => e.type === 'tool_call').data;
+        assert.equal(event.ok, true);
+        assert.equal(event.label, 'Preview table migration');
+        assert.equal(event.summary, appId ? report.summary : 'no schema change (the app has no rows yet)');
+        assert.equal(event.added, undefined);
+        assert.equal(mutated, false);
+        assert.equal(turn.builtThisTurn, false);
+        assert.equal(turn.mutatingToolCalls, 0);
+        assert.equal(w._todos[0].done, false);
+        assert.equal(w.appId, appId);
+        assert.equal(w.version, appId ? 1 : null);
+        assert.equal(w.dataModelVersion, appId ? 1 : 0);
+        assert.deepEqual(require('../../../appStudio/builderTools/definitionRebase.mts').unsavedOps(w), []);
+        assert.ok(!sent.some((e) => ['draft', 'data_model', 'plan'].includes(e.type)));
+    }
+    assert.equal(preview.mock.callCount(), 1);
+    assert.equal(state.saves.length, 0);
+    assert.equal(state.defSaves, 0);
+});
 
 test('a save of the published app that needs an acknowledgement waits on a card, and the user\'s "apply" saves it as acknowledged', async () => {
     state.liveCheck = 'needs_ack';

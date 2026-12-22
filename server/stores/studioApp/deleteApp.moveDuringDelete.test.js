@@ -20,6 +20,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
 const { newPglite } = require('../../testUtils/pgliteTemplate');
+const { transactionAttachmentId } = require('../../utils/studioAttachmentObject.mts');
 
 const { makeStudioAppWriters } = require('../studioAppStore');
 const deps = require('./deps');
@@ -67,6 +68,11 @@ before(async () => {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE TABLE studio_app_versions (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, user_id TEXT NOT NULL, definition JSONB NOT NULL);
+        CREATE TABLE studio_app_attachments (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, owner_user_id TEXT NOT NULL, sha256 TEXT NOT NULL);
+        CREATE TABLE studio_app_retention_blobs (
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            owner_user_id TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (app_id, owner_user_id, sha256)
+        );
     `);
 });
 
@@ -89,6 +95,35 @@ test('an app that stays on SQLite has no schema to drop, and the delete still su
     const out = await apps.deleteStudioApp(other, 'owner1');
     assert.ok(out && out.id === other);
     assert.strictEqual((await pg.query('SELECT 1 FROM studio_apps WHERE id = $1', [other])).rows.length, 0);
+});
+
+test('delete removes shared files and pending retention objects for the app owner exactly once', async (t) => {
+    const app = 'a1b2c3d4-0000-4000-8000-00000000eeee';
+    const shared = 'a'.repeat(64);
+    const retired = transactionAttachmentId();
+    const foreign = 'b'.repeat(64);
+    const deleted = [];
+    deps.install({ storageStore: () => ({
+        isAvailable: () => true,
+        buildStudioAppKey: (owner, id) => `studio-apps/${owner}/${id}/data.db`,
+        buildStudioAppAttachmentKey: (owner, id, key) => `studio-apps/${owner}/${id}/attachments/${key}`,
+        deleteFile: async (key) => { deleted.push(key); },
+    }) });
+    t.after(() => deps.install({ storageStore: () => ({ isAvailable: () => false }) }));
+    await pg.query('INSERT INTO studio_apps (id, user_id) VALUES ($1, $2)', [app, 'owner1']);
+    await pg.query('INSERT INTO studio_app_attachments VALUES ($1, $2, $3, $4)', ['shared', app, 'owner1', shared]);
+    await pg.query(
+        'INSERT INTO studio_app_retention_blobs VALUES ($1, $2, $3), ($1, $2, $4), ($1, $5, $6)',
+        [app, 'owner1', shared, retired, 'owner2', foreign],
+    );
+    const removed = await apps.deleteStudioApp(app, 'owner1');
+    assert.strictEqual(removed.id, app);
+    assert.deepEqual(deleted.sort(), [
+        `studio-apps/owner1/${app}/attachments/${shared}`,
+        `studio-apps/owner1/${app}/attachments/${retired}`,
+        `studio-apps/owner1/${app}/data.db`,
+    ]);
+    assert.strictEqual((await pg.query('SELECT 1 FROM studio_app_retention_blobs WHERE app_id = $1', [app])).rows.length, 0);
 });
 
 // ── App data in the separate app database ───────────────────────────────────

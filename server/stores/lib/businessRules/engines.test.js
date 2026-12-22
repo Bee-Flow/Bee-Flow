@@ -130,6 +130,31 @@ async function allOrNothing(engine) {
     assert.equal((await row(engine, a.id)).title, 'pending');
 }
 
+async function groupedSubmission(engine, t) {
+    await engine.reset([total]);
+    const outbox = standInOutbox(() => [{ appId: app.id, triggerId: 'after', config: { tableId: parent.id, on: ['create'] } }]);
+    outbox.install();
+    t.after(outbox.restore);
+    const create = amount => ({ kind: 'create_record', tableId: parent.id, values: { amount, region: stat('batch') } });
+    const loop = {
+        kind: 'loop', source: stat(Array.from({ length: 200 }, () => ({ amount: 0 }))),
+        steps: [create({ kind: 'formula', expr: 'item.amount' })],
+    };
+    const submit = amount => executeDataStep(app, model, {
+        kind: 'transaction', groupRows: true, idempotencyKey: stat('both-groups'),
+        steps: [loop, loop, create(stat(amount))],
+    }, { ...context(member), actionId: 'submit-groups', writeSource: { kind: 'user' } });
+    assert.equal((await submit(11)).code, 'business_rule');
+    assert.equal(await count(engine), 0);
+    assert.equal(outbox.recorded.length, 0);
+    const result = await submit(10);
+    assert.equal(result.ok, true, result.error);
+    assert.equal((await submit(10)).code, 'transaction_duplicate');
+    assert.equal(await count(engine), 401);
+    assert.equal(outbox.recorded.length, 401);
+    assert.equal(new Set(outbox.recorded.map(item => item.after.id)).size, 401);
+}
+
 async function retry(engine, t) {
     await engine.reset([total]);
     const outbox = standInOutbox(() => [{ appId: app.id, triggerId: 'after', config: { tableId: parent.id, on: ['create'] } }]);
@@ -329,6 +354,7 @@ for (const dialect of ['sqlite', 'pg']) {
         await t.test('filter, batch, hidden rows, role, single action', () => uniqueness(engine));
         await t.test('transactions see the final state and roll back all changes on refusal', () => allOrNothing(engine));
         await t.test('a successful transaction records each submission and its trigger once per actor', st => retry(engine, st));
+        await t.test('two full row groups enforce the final rule and trigger exactly once per saved row', st => groupedSubmission(engine, st));
         await t.test('an owner bulk upsert checks inserts and updates as one commit', () => combined(engine));
         await t.test('related fields on either side of the relation', () => relatedWrites(engine));
         await t.test('limits evaluate the stored result after calculations', () => computedTotals(engine));

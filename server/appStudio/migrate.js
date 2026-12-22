@@ -12,7 +12,7 @@
  * bumped and the (optional) `roles` list is seeded. The migration is therefore
  * an IDENTITY plus two seeds — it never rewrites nodes, actions or bindings.
  *
- * Each step from v2 through v6 preserves the definition. These additions are
+ * Each step from v2 through v10 preserves the definition. These additions are
  * optional and marked with their `since` in the catalogue (appStudio/schemaWords.freeze.test.js
  * pins which words belong to which version). The steps exist so a later,
  * non-additive change has a place to go.
@@ -70,6 +70,8 @@ const MIGRATIONS = Object.freeze([
     { from: 7, to: 8, run: (def) => def },
     // Visual React designs are opt-in. Existing trees keep their original code pins.
     { from: 8, to: 9, run: (def) => def },
+    // Paged reads and file preparation are opt-in. Existing actions keep their order and limits.
+    { from: 9, to: 10, run: (def) => def },
 ]);
 
 /**

@@ -73,12 +73,12 @@ test('a saved test runs only what stays inside the run, and records or mocks the
     for (const kind of ['send_email', 'request_approval', 'run_automation', 'fill_document', 'generate_file', 'copy_document']) {
         assert.equal(answer(kind), 'capture', kind);
     }
-    // Writes of rows run in the app's test twin (and are recorded where there is none: mcpRunHost.mts).
-    for (const kind of ['create_record', 'update_record', 'delete_record', 'transaction']) assert.equal(answer(kind), 'run', kind);
+    // Row writes and paged reads run only in the app's test twin (mcpRunHost.mts).
+    const inTwin = new Set(['create_record', 'update_record', 'delete_record', 'transaction', 'read_records_page']);
+    for (const kind of inTwin) assert.equal(answer(kind), 'run', kind);
     for (const kind of ['navigate', 'toast', 'open_modal', 'confirm', 'refresh']) assert.equal(answer(kind), 'skip', kind);
     // Nothing that reaches out of Bee Flow runs in a test; the code sandbox has no network, and the
     // steps that write rows write the twin only.
-    const inTwin = new Set(['create_record', 'update_record', 'delete_record', 'transaction']);
     for (const [kind, meta] of Object.entries(registry.STEP_META)) {
         if (kind === 'code' || inTwin.has(kind)) continue;
         if (meta.side === 'server' && meta.policy.test === 'run') assert.fail(`${kind}: a server step in a test is mocked or recorded`);

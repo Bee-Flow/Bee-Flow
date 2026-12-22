@@ -122,7 +122,7 @@ const SUMMARISERS = {
     app_find_nodes: (_args, result) => `${result.hitCount ?? 0} match(es)${result.truncated ? ' (truncated)' : ''}`,
     app_list_automations: (_args, result) => `${countOf(result.automations)} automation(s) available`,
     app_inspect_automation: (args, result) => `Inspected ${result.automation?.title || args.automationId}`,
-    app_upsert_table: (_args, result) => `Table "${result.key}" (${result.tableId}) — ${countOf(result.fields)} field(s), ${result.migration || 'saved'}`,
+    app_upsert_table: (_args, result) => result.dryRun === true ? String(result.migration) : `Table "${result.key}" (${result.tableId}) — ${countOf(result.fields)} field(s), ${result.migration || 'saved'}`,
     app_link_datatable: summariseLinkedTable,
     app_set_plan: summarisePlan,
     // A removal that waits for the owner answers its tableId and no `removed` (builderTools/dataToolsRoles.js).

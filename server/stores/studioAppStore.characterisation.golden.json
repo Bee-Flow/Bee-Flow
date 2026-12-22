@@ -1121,7 +1121,7 @@
    },
    {
     "ch": "getAll",
-    "sql": "SELECT sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2",
+    "sql": "SELECT id, sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2 UNION ALL SELECT NULL AS id, sha256 FROM studio_app_retention_blobs WHERE app_id = $1 AND owner_user_id = $2",
     "params": [
      "app-1",
      "u1"
@@ -1266,29 +1266,10 @@
     ]
    },
    {
-    "ch": "getAll",
-    "sql": "SELECT key, value FROM config",
-    "params": []
-   },
-   {
-    "ch": "run",
-    "sql": "DELETE FROM config WHERE key = $1",
-    "params": [
-     "studio_report_delivery_optout:app-1"
-    ]
-   },
-   {
-    "ch": "getAll",
-    "sql": "SELECT key FROM config WHERE key LIKE $1 ESCAPE '\\'",
-    "params": [
-     "studio\\_report\\_threshold:app-1:%"
-    ]
-   },
-   {
-    "ch": "getAll",
-    "sql": "SELECT key FROM config WHERE key LIKE $1 ESCAPE '\\'",
-    "params": [
-     "studio\\_report\\_delivered:app-1:%"
+    "ch": "dep",
+    "name": "reportState.forgetAppReports",
+    "args": [
+     "app-1"
     ]
    },
    {

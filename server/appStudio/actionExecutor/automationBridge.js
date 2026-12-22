@@ -113,7 +113,7 @@ async function expandFileInput(param, descriptor, app, ctx, model) {
 
     const storageStore = require('../../stores/storageStore');
     const { generateTempDownloadUrl } = require('../../utils/tempDownloadUrl');
-    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, attachment.sha256);
+    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, attachment.sha256, attachment.id);
     const url = generateTempDownloadUrl(key, FILE_URL_TTL_S);
 
     const rawName = typeof descriptor.name === 'string' && descriptor.name.trim()

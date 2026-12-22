@@ -46,7 +46,7 @@ async function mailAttachmentFor(app, desc, ctx, model) {
     // past the malware scan.
     if (!att || !att.scanned || att.quarantined) return null;
     const storageStore = require('../../stores/storageStore');
-    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256);
+    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256, att.id);
     // The display name lives on the DESCRIPTOR — the ledger has no
     // name column, so a name read off the ledger alone went out as "bijlage".
     // The ledger stays as a fallback for the day it grows one.

@@ -7,6 +7,7 @@
  *   getTest              one test by id
  *   upsertTest           insert, or replace the spec (and intent) of the test with the same kind,
  *                        target and name; a change adds a revision, an unchanged save does not
+ *   repairTestData       replace the given rows of one exact action test revision
  *   confirmTest          a person confirms the intent (one sentence) of a test
  *   deleteTest           by id
  *   countTests           how many tests the app has (the STUDIO_APP_TESTS_MAX cap)
@@ -151,19 +152,14 @@ const UPSERT_SQL = `
     )
     SELECT up.*, (SELECT COUNT(*)::int FROM rev) AS revision_added FROM up`;
 
-/** A person confirms the intent: one statement, so the new sentence and its revision land together. */
-const CONFIRM_SQL = `
-    WITH up AS (
-        UPDATE studio_app_tests
-           SET revision = revision + CASE WHEN intent IS DISTINCT FROM $3 THEN 1 ELSE 0 END,
-               intent = $3, confirmed_by = $4, confirmed_at = NOW(), updated_by = $4, updated_at = NOW(), draft_change = NULL
-         WHERE app_id = $1 AND id = $2 AND undone_at IS NULL AND ($7::int IS NULL OR revision = $7)
-        RETURNING *
-    ),
+/** Save a scoped test update, its revision and the history pruning in one statement. */
+function revisionUpdateSql(update: string, origin: 'person' | 'ai'): string {
+    return `
+    WITH up AS (${update}),
     rev AS (
         INSERT INTO studio_app_test_revisions (id, test_id, app_id, revision, spec, intent, origin, created_by)
-        SELECT $5 || '_' || up.revision, up.id, up.app_id, up.revision, up.spec, up.intent, 'person', $4 FROM up
-        ON CONFLICT (test_id, revision) DO NOTHING
+        SELECT $5 || '_' || up.revision, up.id, up.app_id, up.revision, up.spec, up.intent, '${origin}', $4 FROM up
+        ${origin === 'person' ? 'ON CONFLICT (test_id, revision) DO NOTHING' : ''}
         RETURNING revision
     ),
     pruned AS (
@@ -172,6 +168,27 @@ const CONFIRM_SQL = `
         RETURNING r.id
     )
     SELECT * FROM up`;
+}
+
+const CONFIRM_SQL = revisionUpdateSql(`
+        UPDATE studio_app_tests
+           SET revision = revision + CASE WHEN intent IS DISTINCT FROM $3 THEN 1 ELSE 0 END,
+               intent = $3, confirmed_by = $4, confirmed_at = NOW(), updated_by = $4, updated_at = NOW(), draft_change = NULL
+         WHERE app_id = $1 AND id = $2 AND undone_at IS NULL AND ($7::int IS NULL OR revision = $7::int)
+        RETURNING *
+`, 'person');
+
+const REPAIR_DATA_SQL = revisionUpdateSql(`
+        UPDATE studio_app_tests
+           SET spec = CASE WHEN $3::jsonb = '{}'::jsonb THEN spec - 'given' ELSE jsonb_set(spec, '{given}', $3::jsonb) END,
+               revision = revision + 1, updated_by = $4, updated_at = NOW(),
+               confirmed_by = NULL, confirmed_at = NULL,
+               last_status = NULL, last_run_at = NULL, last_run_id = NULL, last_release = NULL, touch = NULL
+         WHERE app_id = $1 AND id = $2 AND kind = 'action' AND undone_at IS NULL AND revision = $7::int
+           AND confirmed_by IS NOT DISTINCT FROM $8::text
+           AND COALESCE(NULLIF(spec->'given', 'null'::jsonb), '{}'::jsonb) IS DISTINCT FROM $3::jsonb
+        RETURNING *
+`, 'ai');
 
 type Ready = () => Promise<unknown>;
 
@@ -238,6 +255,16 @@ export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => 
         return { test: toTest(row), created: row.inserted === true, revisionAdded: Number(row.revision_added) > 0 };
     }
 
+    /** Replace the given rows of an exact revision. No insert or update is possible on a miss. */
+    async function repairTestData(appId: string, seen: SeenTest, given: Record<string, unknown[]>, userId: string): Promise<number | null> {
+        await ready();
+        const max = Math.max(0, Math.floor(Number(revisionsMax()) || 0));
+        const { rows } = await db.query(REPAIR_DATA_SQL, [
+            appId, seen.id, JSON.stringify(given), userId, newId('str'), max, seen.revision, seen.confirmedBy,
+        ]);
+        return rows[0] ? Number(rows[0].revision) : null;
+    }
+
     /** A person confirms what the test is for; a new sentence adds a revision. */
     async function confirmTest(appId: string, id: string, userId: string, intent: string, revision?: number): Promise<TestRow | null> {
         await ready();
@@ -276,7 +303,7 @@ export function makeTestWrites(db: Queryable, ready: Ready, revisionsMax: () => 
         ));
     }
 
-    return { upsertTest, confirmTest, deleteTest, recordTestStatuses };
+    return { upsertTest, repairTestData, confirmTest, deleteTest, recordTestStatuses };
 }
 
 /** The import of tests with their history, into a freshly created app. */
@@ -325,9 +352,9 @@ export function makeTestImport(db: Queryable, ready: Ready) {
 export function makeTestStore(db: Queryable, opts: { ready?: Ready; revisionsMax?: () => number } = {}) {
     const ready = opts.ready ?? (async () => {});
     const { listTests, getTest, countTests, listRevisions } = makeTestReads(db, ready);
-    const { upsertTest, confirmTest, deleteTest, recordTestStatuses } = makeTestWrites(db, ready, opts.revisionsMax ?? (() => 50));
+    const { upsertTest, repairTestData, confirmTest, deleteTest, recordTestStatuses } = makeTestWrites(db, ready, opts.revisionsMax ?? (() => 50));
     const { importTests } = makeTestImport(db, ready);
-    return { listTests, getTest, upsertTest, confirmTest, deleteTest, countTests, recordTestStatuses, listRevisions, importTests };
+    return { listTests, getTest, upsertTest, repairTestData, confirmTest, deleteTest, countTests, recordTestStatuses, listRevisions, importTests };
 }
 
 export type TestStore = ReturnType<typeof makeTestStore>;

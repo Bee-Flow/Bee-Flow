@@ -112,7 +112,7 @@ function toMcpTool(fn) {
         || fn.name === 'studio_create_app'
         // Not a definition edit, but with dryRun false it writes records and makes files.
         // Saved tests and fixtures have their own storage. A run writes the test status.
-        || ['app_run_action', 'app_save_test', 'app_delete_test', 'app_upsert_test', 'app_upsert_test_data', 'app_run_tests', 'app_propose_expectation', 'app_propose_baseline'].includes(fn.name);
+        || ['app_run_action', 'app_save_test', 'app_delete_test', 'app_upsert_test', 'app_upsert_test_data', 'app_repair_test_data', 'app_run_tests', 'app_propose_expectation', 'app_propose_baseline'].includes(fn.name);
 
     // Spread the source schema so sibling JSON Schema keys survive, then set
     // the two we own. `required` is deleted rather than left when empty: a
@@ -134,7 +134,7 @@ function toMcpTool(fn) {
             // Nothing here deletes an app; the destructive tools remove a
             // screen/node/table INSIDE one. Honest either way: a client that
             // confirms destructive calls should confirm those.
-            destructiveHint: writes && (/remove|delete/.test(fn.name) || fn.name === 'app_upsert_test_data'),
+            destructiveHint: writes && (/remove|delete/.test(fn.name) || ['app_upsert_test_data', 'app_repair_test_data'].includes(fn.name)),
         },
     };
 }
@@ -375,7 +375,7 @@ async function callTool(name, rawArgs, { userId }) {
     // Match SSE persistence. Templates and data tools already saved. Surface any automatic rebase.
     /** @type {string[]} */
     let rebaseNote = [];
-    if (ok && savesDraftAfter(name)) {
+    if (ok && savesDraftAfter(name, result)) {
         const persisted = await persistDraft(draftWrap);
         if (persisted.error) {
             return {

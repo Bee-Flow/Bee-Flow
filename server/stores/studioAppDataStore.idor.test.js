@@ -250,6 +250,33 @@ test('retention stages only scoped ledger IDs, protects assets and rechecks SHA 
     assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), []);
 });
 
+test('retention of a transaction file leaves identical shared and isolated files usable', async () => {
+    const { attachmentObjectName } = require('../utils/studioAttachmentObject.mts');
+    const app = 'app-alice';
+    const owner = 'alice';
+    const sha = 'd'.repeat(64);
+    const shared = await store.addAttachment(app, owner, { sha256: sha });
+    const addPrivate = () => store.addAttachment(app, owner, { sha256: sha, isolatedObject: true });
+    const expired = await addPrivate();
+    const kept = await addPrivate();
+
+    await store.stageRetentionAttachments(app, owner, [expired.id], async () => new Set());
+    const [marker] = await store.listRetentionBlobShas(app, owner, 10);
+    assert.equal(marker.sha, attachmentObjectName(sha, expired.id));
+    assert.notEqual(marker.sha, sha);
+    const deleted = [];
+    await store.finalizeRetentionBlob(app, owner, marker.sha, marker.revision, async () => { deleted.push(marker.sha); });
+    assert.deepEqual(deleted, [attachmentObjectName(sha, expired.id)]);
+    assert.ok(await store.getAttachment(shared.id, app, owner));
+    assert.ok(await store.getAttachment(kept.id, app, owner));
+
+    await store.stageRetentionAttachments(app, owner, [shared.id], async () => new Set());
+    const [sharedMarker] = await store.listRetentionBlobShas(app, owner, 10);
+    await store.finalizeRetentionBlob(app, owner, sharedMarker.sha, sharedMarker.revision, async () => { deleted.push(sharedMarker.sha); });
+    assert.deepEqual(deleted, [marker.sha, sha]);
+    assert.ok(await store.getAttachment(kept.id, app, owner));
+});
+
 test('publishing a replacement SHA protects a pending candidate and rolls back a failed publish', async () => {
     const sha = 'c'.repeat(64);
     const old = await store.addAttachment('app-alice', 'alice', { sha256: sha });

@@ -77,6 +77,7 @@
     "studio_apps_effects.phrase_close_modal": "sluit een dialoogvenster",
     "studio_apps_effects.phrase_close_modal_name": "sluit het dialoogvenster “{name}”",
     "studio_apps_effects.phrase_reset_form": "maakt het formulier leeg",
+    "studio_apps_effects.phrase_read_records_page": "leest een pagina met records",
     "studio_apps_effects.phrase_download_file": "downloadt een bestand",
     "studio_apps_effects.phrase_download_file_name": "downloadt {name}",
     "studio_apps_effects.phrase_confirm": "vraagt om bevestiging",

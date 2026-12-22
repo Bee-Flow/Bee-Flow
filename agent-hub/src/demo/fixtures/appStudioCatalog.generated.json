@@ -9,7 +9,8 @@
         6,
         7,
         8,
-        9
+        9,
+        10
     ],
     "limits": {
         "MAX_SCREENS": 300,
@@ -3610,6 +3611,7 @@
             "pdf_redact_regions",
             "predict",
             "raise_error",
+            "read_records_page",
             "return",
             "sanctions_screen",
             "scroll_to",
@@ -5084,6 +5086,16 @@
                         "envelope": true,
                         "description": "Skip on false. The server evaluates this formula before the step. If false, empty or invalid, the step writes and sends nothing, returns null and the sequence continues. A browser condition can be skipped. Use a server guard such as currentUser.roleKey == \"manager\" or form.amount <= 500. It reads the roots a server step has (form, vars, item, index, value, params, currentUser, now, today), and screen, forms and actions only when the app sets serverScope to \"wide\". Only currentUser comes from the server: every other root is sent by the browser, so decide who may do something with currentUser, never with vars, form or actions. A guard covers its own step only, so each step that needs the rule carries it. Every server step kind takes it, the kinds added later too. A step inside a transaction takes no guard of its own: put it on the transaction."
                     },
+                    "groupRows": {
+                        "type": "boolean",
+                        "since": 10,
+                        "description": "Save complete groups of rows and a final record together. Use a stable idempotencyKey and one or two loops over prepared lists of 1–200 rows. Each loop has one create_record or update_record by ID. End with a separate create_record or update_record by ID. Empty or conflicting groups and changes over 4 MiB fail before commit."
+                    },
+                    "prepareFiles": {
+                        "type": "boolean",
+                        "since": 10,
+                        "description": "Prepare private files before committing the records. With an idempotencyKey, start with up to two generate_document (PDF or DOCX) or generate_file (CSV or XLSX) steps. Give each a resultVar. Save every descriptor in a file field using create_record or update_record by ID. All record changes and file references commit together after upload and scanning. Signed-in users only."
+                    },
                     "idempotencyKey": {
                         "type": "binding",
                         "since": 9,
@@ -6002,6 +6014,42 @@
                 "since": 3,
                 "retrySafe": true
             },
+            "read_records_page": {
+                "mutatesData": true,
+                "fields": {
+                    "source": {
+                        "type": "binding",
+                        "required": true,
+                        "description": "A records binding on an app table. Optional filter, match, fields and limit (1–200, default 100). The order is always ascending record ID."
+                    },
+                    "cursor": {
+                        "type": "binding",
+                        "description": "Empty for the first page. Otherwise use the previous nextCursor for the same viewer and selection."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "required": true,
+                        "maxLen": 60,
+                        "description": "Stores { records, count, hasMore, nextCursor }. The last page has nextCursor null."
+                    },
+                    "retry": {
+                        "type": "retry",
+                        "envelope": true
+                    },
+                    "onError": {
+                        "type": "errorHandler",
+                        "envelope": true
+                    },
+                    "guard": {
+                        "type": "formula",
+                        "since": 10,
+                        "envelope": true,
+                        "description": "Skip on false. The server evaluates this formula before the step. If false, empty or invalid, the step writes and sends nothing, returns null and the sequence continues. A browser condition can be skipped. Use a server guard such as currentUser.roleKey == \"manager\" or form.amount <= 500. It reads the roots a server step has (form, vars, item, index, value, params, currentUser, now, today), and screen, forms and actions only when the app sets serverScope to \"wide\". Only currentUser comes from the server: every other root is sent by the browser, so decide who may do something with currentUser, never with vars, form or actions. A guard covers its own step only, so each step that needs the rule carries it. Every server step kind takes it, the kinds added later too. A step inside a transaction takes no guard of its own: put it on the transaction."
+                    }
+                },
+                "since": 10,
+                "retrySafe": true
+            },
             "return": {
                 "mutatesData": false,
                 "fields": {
@@ -6357,6 +6405,7 @@
             "http_request",
             "optimize",
             "predict",
+            "read_records_page",
             "sanctions_screen",
             "send_view"
         ]

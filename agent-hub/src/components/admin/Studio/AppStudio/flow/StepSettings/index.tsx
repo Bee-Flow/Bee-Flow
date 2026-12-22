@@ -125,9 +125,17 @@ export default function StepSettings({ step, onChange, definition, node = null, 
 
 function ServerNotice({ kind }: { kind: string }) {
     const { t } = useTranslation();
-    return <p className="text-[11px] text-[var(--text-secondary)]">
-        {isAnalysis(kind) ? t('studio_analysis.rights') : t('studio_apps_edit.step_settings.runs_on_server', 'Runs on the server, as the app’s owner — so it can reach data the person using the app cannot.')}
-    </p>;
+    let notice;
+    if (kind === 'read_records_page') {
+        notice = t('studio_apps_step_page.read_access', 'Each page includes only the rows and columns the current user can access.');
+    } else if (kind === 'transaction') {
+        notice = t('studio_apps_step_page.write_access', 'The server checks the current user’s access before saving the records.');
+    } else if (isAnalysis(kind)) {
+        notice = t('studio_analysis.rights');
+    } else {
+        notice = t('studio_apps_edit.step_settings.runs_on_server', 'Runs on the server, as the app’s owner — so it can reach data the person using the app cannot.');
+    }
+    return <p className="text-[11px] text-[var(--text-secondary)]">{notice}</p>;
 }
 
 /** The pick lists of one field: a field whose step kind names another list gets that one in place of its default. */

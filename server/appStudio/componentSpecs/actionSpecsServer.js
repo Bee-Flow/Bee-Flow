@@ -45,6 +45,19 @@ function extend(steps) {
     }
     steps.transaction.fields = {
         ...steps.transaction.fields,
+        groupRows: {
+            type: 'boolean', since: 10,
+            description: 'Save complete groups of rows and a final record together. '
+                + 'Use a stable idempotencyKey and one or two loops over prepared lists of 1–200 rows. Each loop has one create_record or update_record by ID. '
+                + 'End with a separate create_record or update_record by ID. Empty or conflicting groups and changes over 4 MiB fail before commit.',
+        },
+        prepareFiles: {
+            type: 'boolean', since: 10,
+            description: 'Prepare private files before committing the records. '
+                + 'With an idempotencyKey, start with up to two generate_document (PDF or DOCX) or generate_file (CSV or XLSX) steps. '
+                + 'Give each a resultVar. Save every descriptor in a file field using create_record or update_record by ID. '
+                + 'All record changes and file references commit together after upload and scanning. Signed-in users only.',
+        },
         idempotencyKey: {
             type: 'binding', since: 9,
             description: 'Retry key. Use a unique value per submission and transaction (1–200 characters). Keep it on retries. '

@@ -4,11 +4,11 @@
  * content-address reference count.
  */
 
-const crypto = require('crypto');
 const { run, getOne, getAll, withTransaction } = require('../../db');
 const { buildUpdate } = require('../lib/sqlBuilder');
 const { initDB } = require('./schema');
 const { mapAttachmentRow } = require('./rowMappers');
+const { newAttachmentId, attachmentObjectName } = require('../../utils/studioAttachmentObject.mts');
 
 /** @param {import('pg').PoolClient} client @param {string} appId @param {string} ownerId @param {string} sha */
 async function lockAttachmentBlob(client, appId, ownerId, sha) {
@@ -24,13 +24,13 @@ async function lockAttachmentBlob(client, appId, ownerId, sha) {
 /**
  * @param appId
  * @param ownerId
- * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string, uploadedByUser?: string | null }} [opts]
+ * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string, uploadedByUser?: string | null, isolatedObject?: boolean }} [opts]
  * @param {() => Promise<unknown>} [publishBlob] Publishes clean bytes while holding the same SHA lock as retention.
  */
-async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor, uploadedByUser } = {}, publishBlob) {
+async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor, uploadedByUser, isolatedObject } = {}, publishBlob) {
     await initDB();
     if (!appId || !ownerId) throw new Error('appId and ownerId required');
-    const id = crypto.randomUUID();
+    const id = newAttachmentId(isolatedObject);
     const sql = `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor, uploaded_by_user)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`;
     const params = [id, appId, ownerId, recordId || null, fieldKey || null,
@@ -40,7 +40,7 @@ async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha
         return mapAttachmentRow(await getOne(sql, params));
     }
     return withTransaction(async (client) => {
-        await lockAttachmentBlob(client, appId, ownerId, sha256);
+        await lockAttachmentBlob(client, appId, ownerId, attachmentObjectName(sha256, id));
         const { rows } = await client.query(sql, params);
         await publishBlob?.();
         return mapAttachmentRow(rows[0]);
@@ -192,19 +192,24 @@ async function deleteAttachment(id, appId, ownerId) {
 /**
  * How many attachment rows still point at these bytes (owner-scoped).
  *
- * Blobs are content-addressed on sha256, so two ledger rows for identical bytes
+ * Ordinary blobs are content-addressed on sha256, so two ledger rows for identical bytes
  * share ONE object in the store. Deleting a row must therefore only delete the
  * object when it was the last row referencing it — otherwise removing a
  * duplicate pick silently breaks the record that kept its copy.
+ * @param {string} appId
+ * @param {string} ownerId
+ * @param {string} sha256
+ * @param {string} [fileId] The ledger id for a transaction-specific object.
  */
-async function countAttachmentsBySha(appId, ownerId, sha256) {
+async function countAttachmentsBySha(appId, ownerId, sha256, fileId) {
     await initDB();
     if (!sha256) return 0;
     const rows = await getAll(
         `SELECT id FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2 AND sha256 = $3`,
         [appId, ownerId, sha256]
     );
-    return rows.length;
+    const objectName = attachmentObjectName(sha256, fileId);
+    return rows.filter(r => attachmentObjectName(sha256, r.id) === objectName).length;
 }
 
 /** Count attachments for an app (owner-scoped) — enforces the per-app cap. */

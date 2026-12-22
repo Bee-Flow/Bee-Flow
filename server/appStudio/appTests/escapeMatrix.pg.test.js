@@ -85,6 +85,10 @@ const SAMPLES = {
     refresh: { step: () => ({ kind: 'refresh', tableId: 'tbl_orders' }) },
     run_automation: { step: () => ({ kind: 'run_automation', automationId: 'auto_escape' }), effects: 1 },
     create_record: { step: () => structuredClone(WRITE), wrote: 1 },
+    read_records_page: {
+        step: () => ({ kind: 'read_records_page', source: { kind: 'records', tableId: ORDERS.id, limit: 1 }, resultVar: 'page' }),
+        vars: { 'page.count': 1, 'page.hasMore': false },
+    },
     update_record: { step: () => ({ kind: 'update_record', tableId: 'tbl_orders', recordId: lit('tst_k_o1'), values: { amount: lit(99) } }), wrote: 1 },
     delete_record: { step: () => ({ kind: 'delete_record', tableId: 'tbl_orders', recordId: lit('tst_k_o1') }), wrote: 1 },
     request_approval: { step: () => ({ kind: 'request_approval', prompt: lit('Approve?') }), effects: 1 },
@@ -157,7 +161,7 @@ function definition() {
         actions[actionIdOf(kind)] = { kind: 'sequence', steps: [sample.step()], ...(sample.server ? { runOn: 'server' } : {}) };
     }
     return {
-        schemaVersion: 7, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
+        schemaVersion: 10, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
         screens: [{ id: 'scr_escape', name: 'Home', sections: [{ id: 'sec_escape', children: [
             { id: 'cmp_form01', type: 'form', props: { name: 'order' }, children: [
                 { id: 'cmp_field1', type: 'input_number', props: { name: 'amount', label: 'Amount' } },

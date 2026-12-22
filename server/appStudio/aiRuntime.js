@@ -588,7 +588,7 @@ async function loadAttachment(app, descriptor, {
     }
 
     const storageStore = require('../stores/storageStore');
-    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256);
+    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256, att.id);
     const { stream } = await storageStore.streamFile(key);
     const buf = await streamToBuffer(stream);
     const name = (typeof descriptor.name === 'string' && descriptor.name.trim())

@@ -11,6 +11,7 @@ import AutomationPicker from '../../inspector/AutomationPicker';
 import type { TranslateParams } from '@/hooks/useTranslation';
 import type { RowBinding, SwitchCase, Placeholder, StepFieldProps, ReferenceFieldProps, AutomationRefFieldProps, SwitchCasesFieldProps } from '../StepSettings.types';
 import { FIELD_LABELS, HINTS } from './StepSettings.constants';
+import { RecordPageBinding } from './RecordPageBinding';
 import { fieldControlFor } from './fieldTypes';
 import { nodeRefOptions } from '../nodeRefOptions';
 import { KeyedBindingsField } from './KeyedBindingsField';
@@ -95,6 +96,9 @@ export function StepField({
                 </FormField>
             );
         case 'binding':
+            if (step.kind === 'read_records_page' && (fieldKey === 'source' || fieldKey === 'cursor')) {
+                return <RecordPageBinding {...{ fieldKey, value, onChange, definition, node, disabled, label, hint }} />;
+            }
             return (
                 <BindingField
                     label={label}
