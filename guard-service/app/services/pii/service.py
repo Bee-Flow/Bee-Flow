@@ -26,11 +26,9 @@ class PiiService(
     """
     Singleton GLiNER pipeline for CPU-based PII detection.
 
-    Two independent locks, for two independent reasons:
-      * ``_lock`` (class-level) — singleton construction and load()/reload.
-      * ``_inference_lock`` (instance) — every touch of the model or tokenizer.
-        The underlying Rust tokenizer is not thread-safe and the request path
-        is multi-threaded. See _locked_predict.
+    ``_lock`` guards construction and model loading. Workers use separate
+    tokenizers by default. In global mode, ``_inference_lock`` serializes
+    every touch of the shared tokenizer, including chunking.
     """
 
     _instance: PiiService | None = None
@@ -47,8 +45,7 @@ class PiiService(
                 # silent (BFSF-269: the GLiNER tier was silently regex-only).
                 obj._load_error = None
                 obj._backend = None
-                # Serialises every touch of the model / tokenizer. See
-                # _locked_predict for why this is not optional.
+                # The fallback when thread-local tokenizers are unavailable.
                 obj._inference_lock = threading.Lock()
                 # Set by load(): "tokenizer" (per-thread tokenizer, concurrent
                 # forward passes) or "global" (the historical pod-wide lock).

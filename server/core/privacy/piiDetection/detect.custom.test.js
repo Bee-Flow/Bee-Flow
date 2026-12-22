@@ -343,3 +343,17 @@ test('a type that hits its span cap is degraded as partial', async () => {
     assert.equal(r.degradedReason, 'custom_scan_partial');
     assert.deepEqual(r.degradedCategories, [WORDS]);
 });
+
+test('a tolerated gap in custom model coverage cannot pin a partial answer in the cache', async () => {
+    const text = TEXT + ' custom coverage gap';
+    guard.reply = { degraded: false, degraded_categories: [AI] };
+    const first = await pii.detectPii(text, ['Person', WORDS, AI], 0.7);
+    assert.equal(first.degraded, false);
+    assert.deepEqual(first.degradedCategories, [AI]);
+    assert.equal(first.engineFingerprint, null);
+    guard.reply = {};
+    const retry = await pii.detectPii(text, ['Person', WORDS, AI], 0.7);
+    assert.equal(guard.bodies.length, 2);
+    assert.equal(retry.degradedCategories, null);
+    assert.ok(retry.engineFingerprint);
+});

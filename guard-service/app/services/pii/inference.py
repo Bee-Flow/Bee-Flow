@@ -9,13 +9,17 @@ quietly losing its lock.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import time
-from typing import Any
+from collections.abc import Callable, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, wait
+from functools import partial
+from typing import Any, TypeVar
 
 from .chunking import _chunk_text, _chunk_text_chars, _ChunkBudget, _label_prompt_width
+from .scan_stats import _Timings
 from .state import _PiiState
+from .types import JsonDict
 
 logger = logging.getLogger("guard.pii")
 
@@ -62,6 +66,32 @@ logger = logging.getLogger("guard.pii")
 # So label-group bucketing is possible. It is still not FASTER (above), and
 # _predict still passes batch_size=len(texts) so each call stays one pass.
 _MODEL_BATCH_SIZE = 1
+
+
+# One (label group x chunk slice) forward pass, as queued for the workers. The
+# labels are a list for a shipped group and the {id: prompt} mapping for the
+# custom one (gliner 0.2.29 returns the mapping's KEYS as labels).
+_Labels = list[str] | dict[str, str]
+_ScanUnit = tuple[int, _Labels, float, list[str], list[int], int]
+# What a worker answers: the per-chunk raw spans, or the exception instead.
+_Outcome = tuple[Sequence[Sequence[JsonDict]] | None, Exception | None]
+_T = TypeVar("_T")
+
+
+def _scan_workers(limit: int, units: list[_ScanUnit]) -> int:
+    """Leave room for a short request alongside a multi-chunk document.
+
+    The final field is the first chunk index of a pass. Several label
+    groups on the same short text all start at zero. On four workers,
+    keeping two free for another scan let a chat finish in a few seconds
+    while the document retained parallel inference.
+    """
+    if limit > 2 and any(unit[-1] > 0 for unit in units):
+        from app.config import settings
+
+        if settings.pii_max_concurrency > 1:
+            limit = max(2, limit - 2)
+    return max(1, min(limit, len(units)))
 
 
 class _Inference(_PiiState):
@@ -153,18 +183,30 @@ class _Inference(_PiiState):
                 if predict_ms is not None:
                     predict_ms.append((time.perf_counter() - _p0) * 1000)
 
+    def _with_tokenizer(self, operation: Callable[[], _T]) -> _T:
+        """Run tokenization on a worker that already owns a tokenizer.
+
+        The event loop lends scans arbitrary threads. Building the 251k-piece
+        tokenizer on each new thread can take seconds, even after priming.
+        Only the caller dispatches these operations. Pool tasks never submit
+        more work to their own pool.
+        """
+        if self._lock_mode == "global":
+            with self._inference_lock:
+                return operation()
+        pool = self._predict_pool
+        if pool is None:
+            return operation()
+        return pool.submit(operation).result()
+
     def _locked_chunk(
         self, text: str, budget: _ChunkBudget | None = None
     ) -> list[tuple[int, str]]:
-        """Chunk under the inference lock.
+        """Chunk with the same tokenizer isolation as inference.
 
-        _chunk_text_tokens calls the tokenizer directly, so it needs the same
-        serialisation as inference. It already swallows a tokenizer error into
-        the char-based fallback, which is why this failure mode was invisible:
-        a concurrent chunking call did not error, it silently produced
-        900-char chunks instead of token-budget ones — different chunk
-        boundaries, different spans, no log line. The outer guard is
-        belt-and-braces; the lock is the fix.
+        A concurrent borrow error would trigger the character fallback and
+        silently move chunk boundaries. Use a worker-local tokenizer or the
+        global lock depending on the configured mode.
 
         ``budget`` overrides the load-time limits for one label group (a
         custom group with a wider prompt); None is the shipped behaviour.
@@ -177,21 +219,15 @@ class _Inference(_PiiState):
             )
         else:
             tokens, overlap, char_limit = budget
-        if self._lock_mode != "global":
-            # The proxy IS the serialisation here — chunking only touches the
-            # tokenizer, and that is now per-thread.
-            try:
-                return _chunk_text(text, self._tokenizer, tokens, overlap, char_limit)
-            except Exception as exc:  # noqa: BLE001 - tokenizer failure falls back to character chunking
-                logger.error("[PiiService] chunking failed (%s) — char fallback", exc)
-                return _chunk_text_chars(text, char_limit)
-
-        with self._inference_lock:
-            try:
-                return _chunk_text(text, self._tokenizer, tokens, overlap, char_limit)
-            except Exception as exc:  # noqa: BLE001 - tokenizer failure falls back to character chunking
-                logger.error("[PiiService] chunking failed (%s) — char fallback", exc)
-                return _chunk_text_chars(text, char_limit)
+        try:
+            return self._with_tokenizer(
+                partial(_chunk_text, text, self._tokenizer, tokens, overlap, char_limit)
+            )
+        except Exception as exc:  # noqa: BLE001 - tokenization errors fall back to character chunking
+            logger.error(
+                "[PiiService] chunking failed (%s) — char fallback", type(exc).__name__
+            )
+            return _chunk_text_chars(text, char_limit)
 
     def _locked_prompt_width(self, labels: list[str]) -> int | None:
         """_label_prompt_width under the same serialisation as chunking.
@@ -200,17 +236,69 @@ class _Inference(_PiiState):
         char chunking. The labels are admin-written prompts, so only the
         exception TYPE is logged.
         """
-        guard = (
-            self._inference_lock
-            if self._lock_mode == "global"
-            else contextlib.nullcontext()
-        )
-        with guard:
-            try:
-                return _label_prompt_width(self._tokenizer, labels)
-            except Exception as exc:  # noqa: BLE001 - tokenizer failure falls back to character chunking
-                logger.error(
-                    "[PiiService] custom prompt width unavailable (%s) — char fallback",
-                    type(exc).__name__,
-                )
-                return None
+        try:
+            return self._with_tokenizer(
+                partial(_label_prompt_width, self._tokenizer, labels)
+            )
+        except Exception as exc:  # noqa: BLE001 - tokenization errors fall back to character chunking
+            logger.error(
+                "[PiiService] custom prompt width unavailable (%s) — char fallback",
+                type(exc).__name__,
+            )
+            return None
+
+    def _run_scan_unit(self, unit: _ScanUnit, timings: _Timings) -> _Outcome:
+        """One forward pass. Workers do inference ONLY; acceptance stays on the
+        calling thread so the accepted set is independent of completion order."""
+        group_idx, group_labels, group_threshold, sub_texts, _sub_offsets, i = unit
+        try:
+            rows = self._locked_predict(
+                sub_texts,
+                group_labels,
+                group_threshold,
+                lock_wait_ms=timings.lock_wait_ms,
+                predict_ms=timings.predict_ms,
+            )
+            # No matches is one empty row per input. A missing row means
+            # the model has not answered for that part of the message.
+            if (
+                not isinstance(rows, (list, tuple))
+                or len(rows) != len(sub_texts)
+                or any(not isinstance(row, (list, tuple)) for row in rows)
+            ):
+                raise ValueError("incomplete prediction batch")
+            return rows, None
+        except Exception as exc:  # noqa: BLE001 - preserve unaffected passes and report lost coverage
+            # Exceptions can quote message text or an admin's custom prompt.
+            logger.error(
+                "[PiiService] inference failed (group %d, chunks %d-%d): %s",
+                group_idx,
+                i,
+                i + len(sub_texts),
+                type(exc).__name__,
+            )
+            return None, exc
+
+    def _run_scan_units(
+        self, units: list[_ScanUnit], timings: _Timings
+    ) -> tuple[list[_Outcome], int]:
+        """Keep even single passes on the warm pool and return them in order.
+
+        Queue at most one pass per worker from this scan. Eagerly submitting
+        an entire document would put a short chat behind every document
+        chunk. Refill on any completion, even if the first pass is slow.
+        """
+        run = partial(self._run_scan_unit, timings=timings)
+        pool = self._predict_pool
+        if pool is None or self._lock_mode == "global":
+            return [run(u) for u in units], 1
+        workers = _scan_workers(self._predict_workers, units)
+        pending: set[Future[_Outcome]] = set()
+        ordered: list[Future[_Outcome]] = []
+        for unit in units:
+            if len(pending) >= workers:
+                _, pending = wait(pending, return_when=FIRST_COMPLETED)
+            outcome = pool.submit(run, unit)
+            pending.add(outcome)
+            ordered.append(outcome)
+        return [outcome.result() for outcome in ordered], workers

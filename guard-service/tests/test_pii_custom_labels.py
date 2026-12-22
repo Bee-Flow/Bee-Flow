@@ -220,7 +220,7 @@ class CustomEntityTests(_ServiceCase):
 
 class CustomFloorTests(_ServiceCase):
     """A custom floor is the floor AT the slider anchor, shifted like a
-    built-in category's (detection._acceptance_floor)."""
+    built-in category's (scan_units._acceptance_floor)."""
 
     def _found(self, score, floor, slider):
         self.install(prompts={PROMPT_A: [("Falcon Ridge", score)]})

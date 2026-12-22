@@ -104,7 +104,7 @@ class _CustomSpec:
         return self._index[label_id]
 
     def floor_for(self, label_id: str) -> float:
-        """The per-request floor, mirroring detection._acceptance_floor: the
+        """The per-request floor, mirroring scan_units._acceptance_floor: the
         slider shifts it by (slider - anchor), clamped to the absolute range."""
         base = self.labels[self._index[label_id]][2]
         shifted = base + (self.confidence_threshold - _UI_DEFAULT_THRESHOLD)

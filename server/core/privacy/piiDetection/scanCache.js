@@ -82,8 +82,11 @@ function cacheGet(key) {
 
 /**
  * @param {string} key
+ * @param {PiiScanResult} result
  */
 function cacheSet(key, result) {
+    // Even an explicitly tolerated coverage gap should get a fresh scan.
+    if (result.degraded || result.degradedCategories?.length) return;
     if (cache.size >= CACHE_MAX) {
         const oldest = cache.keys().next().value;
         cache.delete(oldest);

@@ -101,7 +101,8 @@ async def detect_pii(req: PiiRequest) -> PiiResponse:
             "pii.scan tier_mode=%s regions=%s ms=%.1f chars=%d entities=%d "
             "degraded=%s reason=%s cache=%s sem_wait_ms=%s lock_wait_ms=%s "
             "chunks=%s groups=%s passes=%s skipped=%s workers=%s predict_ms=%s "
-            "predict_ms_max=%s by_category=%s near_miss=%s "
+            "predict_ms_max=%s prepare_ms=%s passes_wall_ms=%s "
+            "by_category=%s near_miss=%s "
             "custom_labels=%d custom_entities=%d custom_chunks=%s custom_by_id=%s",
             result.get("tier_mode") or "on",
             ",".join(sorted(_regions)) if _regions else "*",
@@ -133,6 +134,8 @@ async def detect_pii(req: PiiRequest) -> PiiResponse:
             _stats.get("workers", "-"),
             _stats.get("predict_ms", "-"),
             _stats.get("predict_ms_max", "-"),
+            _stats.get("prepare_ms", "-"),
+            _stats.get("passes_wall_ms", "-"),
             dict(sorted(_by_cat.items())) or "{}",
             # "<Category>:<reason>" -> count. A shape that matched but died on
             # its checksum/anchor — the only trace a near-miss leaves (under

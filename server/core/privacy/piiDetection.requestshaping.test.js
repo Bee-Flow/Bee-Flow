@@ -311,3 +311,27 @@ test('degradation reasons are classified so the advice can differ', () => {
     assert.strictEqual(pii.classifyDegradation('guard_circuit_open'), 'unavailable');
     assert.strictEqual(pii.classifyDegradation(null), 'unavailable');
 });
+
+test('a missing chunk in one window prevents caching the full text in either order', () => {
+    const partial = { entities: [], degraded: false, degradedCategories: ['Person'], engineFingerprint: null };
+    const good = { entities: [], degraded: false, engineFingerprint: 'engine-1' };
+    const cache = require('./piiDetection/scanCache');
+    for (const pair of [[partial, good], [good, partial]]) {
+        const merged = pii.mergeWindowResults('abc', pair.map((result, start) => ({ start, result })), 3);
+        assert.strictEqual(merged.degraded, false);
+        assert.deepStrictEqual(merged.degradedCategories, ['Person']);
+        assert.strictEqual(merged.engineFingerprint, null);
+        cache.cacheSet('partial-window', merged);
+        assert.strictEqual(cache.cacheGet('partial-window'), null);
+    }
+});
+
+test('all windows must identify the same engine for the ledger', () => {
+    const merge = (a, b) => pii.mergeWindowResults('abc', [a, b].map((engineFingerprint, start) => ({
+        start, result: { entities: [], degraded: false, engineFingerprint },
+    })), 3);
+    assert.strictEqual(merge('a', 'a').engineFingerprint, 'a');
+    assert.strictEqual(merge('a', 'b').engineFingerprint, null);
+    assert.strictEqual(merge(null, 'a').engineFingerprint, null);
+    assert.strictEqual(merge('a', null).engineFingerprint, null);
+});

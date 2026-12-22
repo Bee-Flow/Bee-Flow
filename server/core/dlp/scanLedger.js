@@ -153,7 +153,6 @@ async function detectWithLedger(text, { categories, threshold, scope, detect } =
     /** @type {LedgerEntity[]} */
     const entities = [];
     let degraded = false;
-    /** @type {string | null} */
     /** @type {string | null | undefined} */
     let degradedReason = null;
 
@@ -185,6 +184,9 @@ async function detectWithLedger(text, { categories, threshold, scope, detect } =
         if (!result || result.degraded) {
             degraded = true;
             degradedReason = degradedReason || (result ? result.degradedReason : 'guard_not_installed');
+            // A failed pass can coexist with valid findings. A permissive
+            // policy still masks or blocks those, but the segment must retry.
+            if (result?.hasPii) push(result.entities || [], seg);
             return null;
         }
         const list = result.hasPii ? (result.entities || []) : [];

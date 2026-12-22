@@ -165,3 +165,20 @@ test('detectPii normalises an absent list to null, not []', async () => {
     const r = await detectPii('Beste Mark, nog een test met wat tekst', ['Email']);
     assert.strictEqual(r.degradedCategories, null);
 });
+
+test('a tolerated gap in one chunk is never reused as a complete scan', async () => {
+    const text = msg('failed last chunk')[0].content;
+    nextResponse = {
+        entities: [], degraded: false, degraded_categories: ['Person'], engine_fingerprint: 'engine-1',
+    };
+    const first = await detectPii(text, ['Person']);
+    assert.strictEqual(first.degraded, false, 'keep the explicit partial-failure override');
+    assert.strictEqual(first.engineFingerprint, null, 'the ledger cannot store a partial result');
+    const beforeRetry = requests.length;
+    nextResponse = { entities: [], degraded: false, engine_fingerprint: 'engine-1' };
+    const second = await detectPii(text, ['Person']);
+    assert.strictEqual(requests.length, beforeRetry + 1);
+    assert.strictEqual(second.engineFingerprint, 'engine-1');
+    await detectPii(text, ['Person']);
+    assert.strictEqual(requests.length, beforeRetry + 1, 'a successful retry can be reused');
+});

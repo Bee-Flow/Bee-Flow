@@ -69,7 +69,7 @@ _CACHED_ENVELOPE_FIELDS = (
     "tier_mode",
     "engine_fingerprint",
     "near_miss_counts",
-    "scan_stats",
+    # Timing and pass counts describe one execution. A hit runs no passes.
 )
 _ENTITY_LISTS = ("entities", "custom_entities")
 
@@ -344,7 +344,7 @@ class _CacheAware(_PiiState):
                     hit = _from_cache_entry(json.loads(cached), text)
                     # Disposition for the pii.scan line only — never written
                     # back to Redis, so cached payloads stay disposition-free.
-                    hit.setdefault("scan_stats", {})["cache"] = "hit"
+                    hit["scan_stats"] = {"cache": "hit"}
                     return hit
             except Exception as exc:  # noqa: BLE001 - the cache is optional; a failure only costs a miss
                 logger.debug("[PiiService] cache lookup failed: %s", exc)
@@ -365,10 +365,10 @@ class _CacheAware(_PiiState):
             _sem_wait_ms = (_time.perf_counter() - _sem_t0) * 1000
             result = await asyncio.to_thread(self.detect_request, req)
 
-        # Never cache a degraded (regex-only) result — otherwise the
-        # incomplete entity set would be served for 10 min after the model
-        # recovers, silently under-redacting (BFSF-269).
-        if cache_key is not None and redis is not None and not result.get("degraded"):
+        # A policy may accept partial results for the current request.
+        # Retry missing categories on the next scan even in that mode.
+        complete = not result.get("degraded") and not result.get("degraded_categories")
+        if cache_key is not None and redis is not None and complete:
             try:
                 await redis.set(
                     cache_key,

@@ -72,6 +72,8 @@ The most commonly set ones:
 | `GUARD_PII_CACHE_TTL_SECONDS` | `600` | Lifetime of a cached `/pii` result; `0` = no caching. Entries hold offsets, labels and scores, never span text |
 | `GUARD_PII_CACHE_KEY_SECRET` | random per process | HMAC key for the cache keys; set the same value on every replica to share entries |
 | `GUARD_PII_MAX_CONCURRENCY` | `2` | Concurrent `/pii` requests admitted |
+| `GUARD_PII_PREDICT_WORKERS` | `0` | Maximum parallel passes within a scan. Zero derives the count from the CPU quota, up to four. |
+| `GUARD_PII_DEGRADE_ON_PARTIAL_GROUP_FAILURE` | `true` | Report a scan as incomplete when a model pass misses a chunk for an active category. Disabling this can allow undetected data through. |
 | `GUARD_PII_REGIONS` | `*` | Active country patterns for the regex tier |
 | `GUARD_PII_REGEX_TIER` | `on` | Regex tier on/off |
 | `GUARD_PII_GATE` | `strict` | Leaves out forward passes that cannot contribute. `strict`: same entities as `off`. `wide`: also skips the identifier-number groups on text without a digit (measured 38% fewer passes on running prose, `strict` 12%); a number written out in words is then not found. `off`: every pass runs |
@@ -79,6 +81,48 @@ The most commonly set ones:
 | `GUARD_DISCLOSURE_MODEL_DIR` | `/opt/disclosure-encoder` | Where the optional disclosure encoder is baked |
 | `GUARD_DISCLOSURE_ENABLED` | `true` | Whether `/disclosure` may answer at all |
 | `GUARD_DISCLOSURE_FLOOR` / `_MARGIN` | `0.45` / `0.06` | Verdict thresholds (see `services/disclosure/similarity.py`) |
+
+### How scans share workers
+
+With the default tokenizer isolation, persistent model workers prepare the
+text, measure custom labels and run predictions. Each worker owns its tokenizer.
+Warm-up happens before readiness. On single-worker setups this can increase
+startup time because the usual two request slots both prepare a tokenizer.
+When the service admits concurrent requests, scans that span multiple
+chunks leave up to two workers free while retaining at least two workers
+where available. A four-worker pool can therefore process a short chat
+alongside a longer document. Single-chunk requests can use the full pool.
+The service combines results in the original order. Setting
+`GUARD_PII_INFERENCE_LOCK=global` keeps the existing serialized mode.
+
+The existing `pii.scan` log reports admission delay (`sem_wait_ms`), time
+preparing chunks and labels (`prepare_ms`) and elapsed time for the passes
+(`passes_wall_ms`). The latter two include the wait for available workers.
+On a cache hit those timings are absent because no model work ran.
+
+A failed pass or missing batch row leaves its categories incomplete for that
+part of the message. Successful chunks still return their findings. A policy
+that tolerates partial failures can allow the current request to continue.
+The next request retries incomplete scans. When all model passes fail,
+the result stays degraded regardless of the partial failure setting.
+
+### Measure chat latency during a document scan
+
+From `guard-service/`, in an environment with the local model and tokenizer
+already installed, run:
+
+```sh
+python -m scripts.bench_chat --samples 30 --rounds 4
+```
+
+The script uses two synthetic Dutch inputs and disables the result cache
+and model downloads for its own process. It times model loading, the first
+two concurrent requests, repeated short chats and a short chat submitted
+when the document enters its first prediction. The JSON reports milliseconds
+for both requests and whether the chat finished first. An incomplete scan,
+a missing model pass or an incorrectly located address invalidates the run.
+For comparisons, keep the model, CPU quota, worker count and background load
+constant. These timings exclude the network and answer generation.
 
 ### The AI-disclosure classifier is OPT-IN and absent by default
 

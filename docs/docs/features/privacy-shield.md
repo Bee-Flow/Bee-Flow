@@ -123,14 +123,18 @@ Choose **Ask** to let the sender review a finding, **Hide it** for automatic mas
 
 ## If detection is unavailable
 
-If the guard cannot be reached, or its model has not finished loading, the
-scan result is marked *degraded*. For chat messages the default policy is
-**fail closed**: the message is blocked rather than sent unscanned. This is
-deliberate: in a privacy product, silently forwarding unscanned content is
-worse than a visible error. Self-hosters should allow for model load time on
-startup and run more than one replica if a restart must not interrupt service.
+If the guard is unreachable or its model is still loading, Bee Flow marks the
+scan as *degraded*. The default **fail closed** policy holds back a message
+when a required check cannot finish. Self-hosters should allow for model
+load time on startup and run more than one replica if a restart must not
+interrupt service.
 
-Not every surface behaves the same way when the guard is down:
+Longer messages are checked in parts. A short chat can run between parts
+of a longer scan. By default, a failure in one part marks the affected
+categories as incomplete, even if other parts succeeded. Bee Flow retries
+the incomplete check the next time it sees that text.
+
+The effect of an outage depends on where the content is used.
 
 | Surface | When detection is unavailable |
 |---------|-------------------------------|

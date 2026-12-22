@@ -93,7 +93,7 @@ class NoSpanTextInTheCacheTests(_CacheCase):
         miss = self.detect()
         hit = self.detect()
         self.assertEqual(miss["scan_stats"]["cache"], "miss")
-        self.assertEqual(hit["scan_stats"]["cache"], "hit")
+        self.assertEqual(hit["scan_stats"], {"cache": "hit"})
         self.assertEqual(_stable(hit), _stable(miss))
         for ent in hit["entities"] + hit["custom_entities"]:
             self.assertEqual(
@@ -128,11 +128,13 @@ class NoSpanTextInTheCacheTests(_CacheCase):
             ],
             "degraded": False,
             "degraded_reason": None,
+            "scan_stats": {"prepare_ms": 6000, "passes": 5},
             "debug_input": TEXT,  # an envelope field nobody has added yet
         }
         entry = _to_cache_entry(result)
         self.assertNotIn("Mark", json.dumps(entry))
         self.assertNotIn("debug_input", entry)
+        self.assertNotIn("scan_stats", entry)
         rebuilt = _from_cache_entry(entry, TEXT)
         self.assertEqual(rebuilt["entities"][0]["text"], "Mark")
 

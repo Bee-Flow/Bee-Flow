@@ -27,6 +27,7 @@ meant when all of this was one file. What lives where:
     model_loading.py  loading the model and warming it
     custom_labels.py  a request's organisation-defined labels (never global)
     detection.py      the two-tier pass producing unresolved candidates
+    scan_units.py     pass planning, span acceptance and coverage verdicts
     overlaps.py       resolving candidates into the response envelope
     fingerprint.py    identity of the configuration that produced a result
     cache.py          the cached async entry point and the inference gate
