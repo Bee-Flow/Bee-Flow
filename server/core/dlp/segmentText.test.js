@@ -26,6 +26,21 @@ function build(/** @type {number} */ n, seed = 'a') {
     return s.slice(0, n);
 }
 
+test('a surrogate pair at a cut or at the left overlap stays whole and inside the budget', () => {
+    for (const edge of [MAX - OVERLAP, MAX - 2 * OVERLAP]) {
+        const text = 'p'.repeat(edge - 1) + '🌿' + 'x'.repeat(2 * MAX);
+        const segments = segmentText(text, opts);
+        assert.strictEqual(segments.map(s => text.slice(s.start, s.end)).join(''), text);
+        for (const segment of segments) {
+            assert.doesNotMatch(segment.scanText, /\p{Surrogate}/u);
+            assert.ok(segment.scanText.length <= MAX);
+            assert.doesNotMatch(text.slice(segment.start, segment.end), /\p{Surrogate}/u);
+            if (segment.start) assert.ok(segment.start - segment.scanStart >= OVERLAP);
+        }
+    }
+    assert.deepStrictEqual(segmentText('🌱', { maxChars: 1, overlapChars: 0 }).map(s => s.scanText), ['🌱']);
+});
+
 test('segments reassemble to the original text exactly', () => {
     const text = build(60_000);
     const segs = segmentText(text, opts);

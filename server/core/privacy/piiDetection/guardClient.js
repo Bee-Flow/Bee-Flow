@@ -5,6 +5,7 @@
  */
 
 const { PII_CATEGORIES } = require('./categories');
+const { translateGuardSpans, translateProbeSpans } = require('./guardOffsets.mts');
 const { acquireSlot, releaseSlot, MAX_INFLIGHT } = require('./requestShaping');
 
 // Simple HTTP helper — no extra dependency beyond Node built-ins
@@ -264,6 +265,7 @@ async function detectPiiViaCpuModel(text, enabledCategories, confidenceThreshold
             label:       e.category,
         }));
     }
+    translateGuardSpans(text, out);
     return out;
 }
 
@@ -279,7 +281,9 @@ async function detectPiiViaCpuModel(text, enabledCategories, confidenceThreshold
 async function probeViaGuard(endpoint, texts, labelSet, priority = 'bulk') {
     await acquireSlot(priority);
     try {
-        return await httpPost(`${endpoint.url}/pii/probe`, { texts, label_set: labelSet }, endpoint.apiKey);
+        const body = await httpPost(`${endpoint.url}/pii/probe`, { texts, label_set: labelSet }, endpoint.apiKey);
+        if (Array.isArray(body?.candidates)) translateProbeSpans(texts, body.candidates);
+        return body;
     } finally {
         releaseSlot(priority);
     }

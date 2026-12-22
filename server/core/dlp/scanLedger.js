@@ -34,7 +34,8 @@ const { bestEffort } = require('../../utils/bestEffort');
 
 // Bump to invalidate every row: covers the marshalling AND the segmentation
 // rule, neither of which is otherwise visible in the key. The one-line rollback.
-const LEDGER_KEY_VERSION = 1;
+// v2 stores UTF-16 ranges for both built-in and custom guard detections.
+const LEDGER_KEY_VERSION = 2;
 
 const DISABLED = String(process.env.PII_LEDGER_DISABLED || '').toLowerCase() === 'true';
 const MAX_REQUEST_CHARS = Math.max(1000, Number(process.env.PII_GUARD_WINDOW_CHARS || 8000));
@@ -84,8 +85,8 @@ function scanKey({ text, categories, threshold, engineFingerprint, scope }) {
     // from an explicit list of all ids — keep them distinguishable.
     const cats = categories === null || categories === undefined
         ? '\u0000all'
-        : [...categories].sort().join(',');
-    const thr = typeof threshold === 'number' && Number.isFinite(threshold) ? threshold.toFixed(4) : '\u0000default';
+        : JSON.stringify([...categories].sort());
+    const thr = typeof threshold === 'number' && Number.isFinite(threshold) ? String(threshold) : '\u0000default';
     const geometry = `${MAX_REQUEST_CHARS}:${WINDOW_OVERLAP_CHARS}`;
     const material = [
         String(LEDGER_KEY_VERSION), scope || 'g', engineFingerprint,

@@ -9,6 +9,7 @@ const { resolveSpanOverlaps } = require('../../dlp/spanOverlap');
 const { MAX_REQUEST_CHARS, WINDOW_OVERLAP_CHARS, MAX_WINDOWS } = require('./requestShaping');
 const { cacheKey, cacheGet, cacheSet, _cloneScanResult } = require('./scanCache');
 const { detectPiiViaCpuModel } = require('./guardClient');
+const { windowBoundary } = require('./guardOffsets.mts');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 
@@ -22,10 +23,10 @@ function windowText(text) {
     const windows = [];
     let start = 0;
     while (start < text.length && windows.length < MAX_WINDOWS) {
-        const end = Math.min(start + MAX_REQUEST_CHARS, text.length);
+        const end = windowBoundary(text, Math.min(start + MAX_REQUEST_CHARS, text.length));
         windows.push([start, text.slice(start, end)]);
         if (end >= text.length) break;
-        start = end - WINDOW_OVERLAP_CHARS;
+        start = windowBoundary(text, end - WINDOW_OVERLAP_CHARS);
     }
     return windows;
 }
