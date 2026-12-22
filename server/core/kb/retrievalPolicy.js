@@ -135,12 +135,23 @@ function preprocessQuery(query) {
     return cleaned.length >= 5 ? cleaned : query.trim();
 }
 
+const followUpPrefixes = ['and', 'what about', 'how about', 'en', 'hoe zit het met', 'und', 'et', 'y', 'e', 'а', 'и', 'وماذا', 'و'];
+const followUpSuffixes = ['呢', 'では', 'はどう', '은요', '는요'];
+
+/** @param {string} query */
+function isFollowUp(query) {
+    const text = query.trim().toLowerCase();
+    const body = text.endsWith('?') || text.endsWith('？') ? text.slice(0, -1) : text;
+    return followUpSuffixes.some(suffix => body.endsWith(suffix)) ||
+        followUpPrefixes.some(prefix => text === prefix ||
+            (text.startsWith(prefix) && text.charAt(prefix.length).trim() === ''));
+}
+
 // Only a vector is reused. Previous text, files, answers and citations never
 // leave their original turn. A new subject replaces the previous vector.
 /** @param {string} query @param {string} current @param {string | null} previous */
 function contextualVector(query, current, previous) {
-    if (!previous || terms(query).length > 8 ||
-        !/^(?:and|what about|how about|en|hoe zit het met|und|et|y|e|а|и|وماذا|و)(?:\s|$)|(?:呢|では|はどう|은요|는요)[?？]?$/iu.test(query.trim())) return current;
+    if (!previous || !isFollowUp(query) || terms(query).length > 8) return current;
     const before = JSON.parse(previous);
     const now = JSON.parse(current);
     if (before.length !== now.length) return current;

@@ -26,10 +26,24 @@ require.cache[stubPath] = {
 const { rerankLlamaCpp, isEnabled, _internals } = require('./llamaCppRerank');
 
 const ENABLED = { llamacpp_rerank_enabled: true, llamacpp_rerank_url: 'http://stub:8080', llamacpp_rerank_model: 'bge-reranker-v2-m3' };
-const realFetch = global.fetch;
+const endpoints = require('../http/configuredEndpointFetch');
+const realFetch = endpoints.fetchConfiguredEndpoint;
 // Every test starts with the router reachable: a 'throw' case trips the back-off.
-function stubFetch(handler) { _internals.resetBackoff(); global.fetch = handler; }
-function restoreFetch() { global.fetch = realFetch; }
+function stubFetch(handler) { _internals.resetBackoff(); endpoints.fetchConfiguredEndpoint = handler; }
+function restoreFetch() { endpoints.fetchConfiguredEndpoint = realFetch; }
+
+test('a configured router cannot send passages to a blocked metadata endpoint', async t => {
+    CONFIG = { ...ENABLED, llamacpp_rerank_url: 'http://metadata.google.internal' };
+    const direct = t.mock.method(global, 'fetch', async () => { throw new Error('unexpected direct request'); });
+    const guarded = t.mock.method(endpoints, 'fetchConfiguredEndpoint');
+    _internals.resetBackoff();
+    try {
+        assert.deepStrictEqual(await rerankLlamaCpp('question', ['passage']), []);
+        assert.strictEqual(direct.mock.callCount(), 0);
+        assert.strictEqual(guarded.mock.callCount(), 1);
+        await assert.rejects(guarded.mock.calls[0].result, { code: 'EMETADATAADDRESS' });
+    } finally { _internals.resetBackoff(); }
+});
 
 test('raw logits become 0..1 scores, ordered best first', async () => {
     CONFIG = { ...ENABLED };

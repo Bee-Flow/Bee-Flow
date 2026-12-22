@@ -19,6 +19,7 @@ const assert = require('node:assert');
 const { makeSwaps } = require('../../testUtils/swaps');
 
 const db = require('../../db');
+test.after(() => db.disconnectRedis());
 // With MASTER_ENCRYPTION_KEY set (scripts/run-tests.mjs sets it; a bare
 // `node --test` does not) configStore re-encrypts legacy plaintext secrets at
 // module load: a background initDB whose CREATE TABLE config goes through
@@ -119,13 +120,14 @@ swap(cpuCrossEncoder, 'rerankCpu', async (q, docs, k) => { TRACE.push({ via: 'cp
 swap(azureServiceCosts, 'computeEmbeddingCost', (t) => { TRACE.push({ via: 'cost', t }); return 0; });
 swap(azureServiceUsageStore, 'logAzureServiceUsage', async (u) => { TRACE.push({ via: 'usage', u }); });
 
-const realFetch = global.fetch;
+const endpoints = require('../http/configuredEndpointFetch');
+const realFetch = endpoints.fetchConfiguredEndpoint;
 let FETCH = null;
-global.fetch = async (url, init) => {
+endpoints.fetchConfiguredEndpoint = async (url, init) => {
     TRACE.push({ via: 'fetch', url, headers: init.headers, body: JSON.parse(init.body) });
     return FETCH(url);
 };
-test.after(() => { global.fetch = realFetch; delete global._azureRerankerPath; });
+test.after(() => { endpoints.fetchConfiguredEndpoint = realFetch; delete global._azureRerankerPath; });
 
 const kb = require('./localKBIngest');
 

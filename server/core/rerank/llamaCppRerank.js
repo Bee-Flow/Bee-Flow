@@ -25,6 +25,7 @@ const { settingValue } = require('../../config/serverSettings/current.mts');
 const configStore = require('../../stores/configStore');
 const log = require('../../telemetry/log');
 const { envInt } = require('../../utils/envNumber.mts');
+const endpoints = require('../http/configuredEndpointFetch');
 
 // The server runs in Docker; llama.cpp is a host process.
 const DEFAULT_URL = 'http://host.docker.internal:8080';
@@ -106,7 +107,7 @@ async function rerankLlamaCpp(query, documents, topN, signal) {
     if (!enabled || coolingDown(base)) return [];
 
     try {
-        const res = await fetch(`${base}/v1/rerank`, {
+        const res = await endpoints.fetchConfiguredEndpoint(`${base}/v1/rerank`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

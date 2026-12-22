@@ -70,6 +70,12 @@ test('sentence punctuation never disables a metadata constraint or becomes part 
 test('follow-ups use a compatible previous topic only, never for a standalone question', () => {
     assert.equal(contextualVector('En in 2026?', '[0,1]', '[1,0]'), '[0.55,0.45]');
     assert.equal(contextualVector('来年呢？', '[0,1]', '[1,0]'), '[0.55,0.45]');
+    for (const q of ['WHAT ABOUT\t2026?', 'وماذا عن العام القادم؟', '来年では?', '내년은요']) {
+        assert.equal(contextualVector(q, '[0,1]', '[1,0]'), '[0.55,0.45]');
+    }
+    for (const q of ['Energy policy', 'Android', '来年呢？別の話', 'x'.repeat(100000)]) {
+        assert.equal(contextualVector(q, '[0,1]', '[1,0]'), '[0,1]');
+    }
     assert.equal(contextualVector('And in 2026?', '[0,1]', '[1]'), '[0,1]');
     assert.equal(contextualVector('New topic', '[0,1]', '[1,0]'), '[0,1]');
     assert.equal(contextualVector('And in 2026?', '[0,1]', null), '[0,1]');
