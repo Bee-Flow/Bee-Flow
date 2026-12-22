@@ -36,7 +36,9 @@ const { appendImageReviews } = require('../../../core/media/imageReview.mts');
 const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
 const { startComponentReview, componentReviewNote } = require('../../../usecases/ai/appStudioBuilder/componentReview.mts');
 const { noteTestRun } = require('../../../usecases/ai/appStudioBuilder/testReport.mts');
-const { structureRepairNote, visualRepairNote } = require('../../../appStudio/builderTools/visualPreview.mts');
+const { repairCheck, finishRepair } = require('../../../usecases/ai/appStudioBuilder/testRepair.mts');
+const { exhaustedCheck } = require('../../../usecases/ai/appStudioBuilder/previewFeedback.mts');
+const { recheckChangedPreviews, structureRepairNote, visualRepairNote } = require('../../../appStudio/builderTools/visualPreview.mts');
 const { buildRepairNote } = require('../../../usecases/ai/appStudioBuilder/buildRepair.mts');
 const { overDataBudget } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 const log = require('../../../telemetry/log');
@@ -149,10 +151,15 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
     // repeated-refusal message next to the card.
     if (turn.reviewQuestions || turn.heldChange) return 'end';
     if (ls.repeatedStop) {
+        // A team's private loop does not stream its explanation to the
+        // person. Carry only the category, never arguments or raw errors.
+        turn.repeatedRefusal = ['app_add_components', 'app_code_screen'].includes(ls.repeatedStop.name) ? 'placement'
+            : ['app_upsert_test', 'app_save_test'].includes(ls.repeatedStop.name) ? 'tests' : 'other';
         // In the person's language, and kept in the saved reply (turnLine.mts).
         await sendTurnLine(ctx.send, ctx.proseParts, ctx.locale, repeatedStopLine(ls.repeatedStop));
         return 'end';
     }
+    if (exhaustedCheck(ctx.draftWrap)) return 'end';
     flushVisionImages(ctx.messages, ls);
     // Wave 5: a plan was proposed: end the turn and let the route emit the
     // plan + await approval (no validation feedback on a plan turn).
@@ -163,6 +170,11 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
     return turn.lastFinalized && !reviewPending ? 'end' : 'next';
 }
 
+/** @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn */
+function reviewStopped(turn) {
+    return turn.heldChange || turn.persistBroken || turn.clientGone;
+}
+
 /**
  * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
  * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx} ctx
@@ -170,7 +182,9 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
  * @param {{content: string, thinking: ReturnType<typeof thinkingToReplay>}} [reply]
  */
 async function requestReview(turn, ctx, ls, reply) {
-    if (turn.iter + 1 >= ctx.iterationBudget || turn.heldChange || turn.persistBroken) return false;
+    if (reviewStopped(turn)) return false;
+    if (ctx.toolNameSet.has('app_code_render')) await recheckChangedPreviews(ctx.draftWrap);
+    if (turn.iter + 1 >= ctx.iterationBudget || exhaustedCheck(ctx.draftWrap)) return false;
     const repair = structureRepairNote(ctx.draftWrap) || buildRepairNote(ctx.draftWrap);
     if (!turn.builtThisTurn && !repair) return false;
     const review = repair ? null : componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
@@ -203,6 +217,9 @@ async function runBuildLoop(turn, ctx) {
         if (await stopAtDataBudget(turn, iter, ctx, ls)) break;
         if (await runRound(turn, iter, ctx, ls) === 'end') break;
     }
+    const check = repairCheck(turn, ctx);
+    if (check) await runRoundTools(turn, [check], ctx, ls);
+    finishRepair(turn, ctx);
 }
 
 module.exports = { runBuildLoop, MAX_TOKENS_PER_ROUND, TOOL_REFUSAL_STREAK_MAX };

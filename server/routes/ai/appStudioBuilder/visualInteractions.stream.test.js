@@ -1,19 +1,14 @@
 'use strict';
 
+// This suite uses isolated stores and a scripted renderer.
+delete process.env.REDIS_URL;
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    state, first, call, say, request, unchanged, accepted, event, seen, _setRenderer,
+    state, first, call, say, request, unchanged, accepted, event, seen, _setRenderer, preview, check,
 } = require('../../../testUtils/visualBuilder');
 
-function preview(interaction) {
-    return {
-        ok: true, png: Buffer.from('preview'), dataUrl: 'data:image/png;base64,AA==', width: 800, height: 600,
-        code: { drawn: { ok: true }, text: 'Count: 4', calls: [], interaction },
-    };
-}
-
-const check = (id, journey, viewport = 'desktop') => call(id, 'app_code_render', { component: 'Badge', journey, viewport });
 const click = { click: 'Add' };
 const reset = { click: 'Reset' };
 const wrong = [click, { waitFor: { text: 'Count: 3' } }];
@@ -26,6 +21,7 @@ test('a later Reset check cannot hide a failed assertion, and the assistant can 
     const events = await request(first(), check('expect', wrong), check('other', [click, reset]), say('Ready.'),
         check('retry', corrected), say('Verified.'));
     accepted(events, state().original);
+    assert.ok(seen[2]?.text.includes('[STUDIO INTERACTION]'), 'the model sees the problem before trying to finish');
     assert.ok(seen[4]?.text.includes('[STUDIO INTERACTION]'));
     assert.match(seen[4].text, /Step 2 did not see/);
     assert.match(seen[4].text, /Props stay fixed after an event/);
@@ -45,6 +41,10 @@ test('a clean mount or a passing desktop preview cannot erase an outstanding mob
     assert.equal(status.clearReply, false);
     assert.ok(!event(events, 'message').some(m => /All done|Stopped/.test(m.content)));
     assert.match(status.reason, /interaction|interactie/i);
+    assert.match(status.reason, /(?:Step|Stap) 2/i);
+    assert.match(status.reason, /mobile|mobiel/i);
+    assert.match(status.reason, /expected result|verwachte resultaat/i);
+    assert.doesNotMatch(status.reason, /Count: 3|Badge|app_code_render/);
     assert.equal(seen.length, 6);
 });
 
@@ -56,6 +56,18 @@ test('a rejected probe can be corrected before any check actually runs', async (
     assert.ok(seen[3]?.text.includes('[STUDIO INTERACTION]'));
 });
 
+test('a later failure on the same journey reports the first step still broken instead of a repaired one', async () => {
+    let attempts = 0;
+    _setRenderer(async () => preview(++attempts === 1 ? stopped : { index: 2, target: 'Clear' }));
+    const events = await request(first(), check('step2', wrong, 'mobile'),
+        check('step3', [...corrected, { click: 'Clear' }], 'mobile'), say('Stopped.'), say('Cannot finish.'));
+    await unchanged(events);
+    const note = JSON.parse(seen[3].text).at(-1).content;
+    assert.match(note, /Step 3 could not use/);
+    assert.doesNotMatch(note, /Step 2 did not see/);
+    assert.match(event(events, 'proposal_status')[0].reason, /(?:Step|Stap) 3/);
+});
+
 test('a real failure cannot be replaced by an unavailable renderer', async () => {
     let count = 0;
     _setRenderer(async () => ++count === 1 ? preview(stopped) : { ok: false, code: 'no_renderer' });
@@ -63,6 +75,7 @@ test('a real failure cannot be replaced by an unavailable renderer', async () =>
     await unchanged(events);
     assert.equal(event(events, 'proposal_status')[0].clearReply, false);
     assert.ok(!event(events, 'message').some(m => m.content === 'Done.'));
+    assert.ok(event(events, 'message').some(m => /open this preview|voorbeeld niet openen/i.test(m.content)));
 });
 
 test('a refused update keeps the attachment notice both in the editor and after reopening', async () => {
@@ -101,4 +114,20 @@ test('a completed journey distinguishes an intermediate label from the final scr
     assert.match(tool.content, /Count: 4/);
     assert.match(tool.content, /last step/);
     assert.ok(!event(events, 'tool_call').some(e => e.result?.includes('base64,')));
+});
+
+test('a refused preview is explained once in chat without discarding a working draft', async () => {
+    const { MAX_RENDERS_PER_TURN } = require('../../../appStudio/screenRenderer.mts');
+    let draws = 0;
+    _setRenderer(async () => { draws++; return preview(null); });
+    const attempts = Array.from({ length: MAX_RENDERS_PER_TURN + 2 }, (_, index) => check('look-' + index, [{ click: 'Button ' + index }]));
+    const events = await request(first(), ...attempts, say('Ready.'));
+    accepted(events, state().original);
+    assert.equal(draws, MAX_RENDERS_PER_TURN);
+    assert.ok(!seen.at(-1).tools.includes('app_screenshot'));
+    assert.ok(!seen.at(-1).tools.includes('app_code_render'));
+    assert.ok(seen.at(-1).tools.includes('app_finalize'));
+    const notices = event(events, 'message').filter(m => /preview limit|maximumaantal voorbeelden/i.test(m.content));
+    assert.equal(notices.length, 1);
+    assert.doesNotMatch(notices[0].content, /app_code|Badge/);
 });

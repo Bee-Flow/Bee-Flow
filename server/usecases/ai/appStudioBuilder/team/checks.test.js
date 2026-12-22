@@ -71,6 +71,24 @@ test('each failure carries the part it is in: a binding its screen, a data step 
     assert.equal(found[3].text, 'The test "saves an order" failed at vars.total', 'a failed test is told by its name and path, never by the value it read');
 });
 
+test('real test diagnostics identify their targets by testId, not by an action field or the display name', async () => {
+    const { diagnostics } = require('../../../../appStudio/appTests/roundReport.mts');
+    const tests = [
+        { id: 'a', kind: 'action', target: { actionId: 'act_save' } },
+        { id: 'b', kind: 'screen', target: { screenId: 'scr_orders' } },
+        { id: 'c', kind: 'component', target: { component: 'Chart' } },
+    ];
+    const reports = tests.map(test => ({ ...test, name: 'Check CRM', revision: 1, status: 'failed',
+        failures: [{ path: 'result', op: 'is', expected: 'private value', actual: 'private result' }] }));
+    const out = await runChecks({ draft: { def: def(), dataModel: null }, builderRun: false, apply: apply({
+        app_dry_run: { ok: true, bindings: [], actions: [] }, app_list_tests: { ok: true, tests },
+        app_run_tests: { ok: false, verdict: 'failed', ...diagnostics(reports, true) },
+    }) });
+    const found = out.findings.filter(f => f.check === 'tests');
+    assert.deepEqual(found.map(f => f.claim), ['action:act_save', 'screen:scr_orders', 'code:*']);
+    assert.doesNotMatch(JSON.stringify(found), /private/);
+});
+
 test('the tests are the owner\'s: a builder\'s run skips them; a check that cannot run or ran nothing is skipped with its reason', async () => {
     const draft = { def: def(), dataModel: null };
     const called = [];

@@ -62,7 +62,7 @@
  *   done              { appId, finalized, reviewQuestions? } — `reviewQuestions` (array|null) is present
  *       only when the request carried a `workMode`; `awaitingPlan`/`continuation` as before.
  *   error             { message, code }         — code ∈ subscription_limit |
- *       rate_limited | model_unavailable | transient_upstream | model_rejected |
+ *       rate_limited | model_busy | model_unavailable | transient_upstream | model_rejected |
  *       model_truncated | model_empty_reply | budget_exhausted | validation_failed |
  *       save_conflict | internal (Wave 6c error taxonomy). model_rejected = the
  *       provider refused the request itself (a 4xx other than 408/429): resending
@@ -244,7 +244,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
     /** @type {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx['sendError']} */
     const sendError = (code, userMessage) => {
         turnFailed = true;
-        send('error', { message: visualDraft(draftWrap) && code !== 'context_full' ? interrupted : userMessage, code });
+        send('error', { message: visualDraft(draftWrap) && !['context_full', 'model_busy'].includes(code) ? interrupted : userMessage, code });
         log.error(`[AppStudioBuilder] code=${code} appId=${draftWrap.appId || '-'} session=${draftWrap.builderSessionId || '-'} model=${modelId || '-'}`);
     };
 

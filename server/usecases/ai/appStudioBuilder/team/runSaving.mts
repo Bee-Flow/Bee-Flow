@@ -128,16 +128,20 @@ export async function settle(run: TeamRun, row: AgentRow, result: LoopResult, op
     logLoopUsage(run, row, result);
     const agentId = opts.agentId ?? row.id;
     // An agent that did not build all it was given never reads "done", whatever lands after (./agentWork.mts).
-    const doneState = (): AgentRowState => (run.unfinished.has(row.id) ? 'failed' : 'done');
+    const doneState = (): AgentRowState => (run.unfinished.has(row.id) ||
+        [...run.failedFixes.keys()].some(id => run.rowOf(id) === row) ? 'failed' : 'done');
     const fail = (state: AgentRowState, error: Msg | null): boolean => {
-        // A fix that did not land leaves the part as the agent first built it: the row stays done.
-        if (opts.fix && state !== 'stopped') run.left.push(msg('left_fix_failed', { agent: agentName(row), reason: error ?? '' }));
-        run.emit(row, opts.fix ? { state: doneState(), activity: null } : { state, error, activity: null });
+        // The original work remains saved. Keep one current issue per
+        // assignment, including when a later repair replaces an earlier one.
+        if (opts.fix && state !== 'stopped') run.failedFixes.set(agentId, msg('left_fix_failed', { agent: agentName(row), reason: error ?? '' }));
+        run.emit(row, { state, error, activity: null });
         return false;
     };
     const done = (parts = 0): boolean => {
         run.finished.add(agentId);
-        run.emit(row, { state: opts.more ? 'working' : doneState(), activity: null, parts: row.parts + parts });
+        run.failedFixes.delete(agentId);
+        const state = opts.more ? 'working' : doneState();
+        run.emit(row, { state, error: state === 'done' ? null : row.error, activity: null, parts: row.parts + parts });
         return true;
     };
     if (result.end !== 'finished') return fail(result.end === 'stopped' ? 'stopped' : 'failed', result.error);

@@ -68,6 +68,7 @@ export class TeamRun {
     readonly rows = new Map<string, AgentRow>();
     readonly requests: TeamRequest[] = [];
     readonly left: LeftItem[] = [];
+    readonly failedFixes = new Map<string, Msg>();
     readonly budget: RunBudget;
     readonly partDeps: PartDeps;
     readonly apply: ApplyCall;
@@ -228,6 +229,7 @@ export class TeamRun {
         const loopKey = `${row.id}#${this.loops += 1}`;
         const modelId = opts.modelId ?? this.input.model.modelId;
         return (event, data) => {
+            if (event === 'model_queue') return this.emit(row, { waitingForModel: data.waiting === true });
             if (event === 'usage') {
                 this.noteUsage(loopKey, data, modelId, row);
                 // Only expose the team's aggregate estimate, never internal per-loop prices.

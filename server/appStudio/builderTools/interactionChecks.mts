@@ -1,7 +1,7 @@
 /** A successful preview of another action, placement or viewport cannot settle
  * an earlier failed check. Keep these records only in the pending proposal. */
 import { frameAppData } from '../builderPrompt/appDataFrame.mts';
-import { MAX_COMPONENT_STEPS } from '../testJourney.mts';
+import { MAX_COMPONENT_STEPS, VIEWPORTS } from '../testJourney.mts';
 import { isObject } from '../code/codeComponents.mts';
 import type { VisualDraft, FailedProbe } from '../code/visualDraft.mts';
 
@@ -27,36 +27,78 @@ function stepKind(step: Obj) {
 function pathThrough(args: Obj, step: number) {
     return stepsOf(args).slice(0, step).map((value, i) => {
         const op = stepKind(value);
-        return (i === step - 1) ? op : [op, value[op]];
+        if (i === step - 1) return op;
+        if (op === 'fill') return [op, value.fill, value.value];
+        if (isObject(value.waitFor)) return [op, value.waitFor.node, value.waitFor.text];
+        return [op, value[op]];
     });
 }
 
-function sameCheck(failed: FailedProbe, args: Obj, reply: Obj, scope: string) {
-    if (failed.scope !== scope && !(failed.invalid && !failed.component)) return false;
-    if (reply.unavailable) return failed.invalid;
-    return !!reply.drawn && failed.path === JSON.stringify(pathThrough(args, failed.step));
+function scopeOf(args: Obj) {
+    const viewport = VIEWPORTS.includes(string(args.viewport)) ? string(args.viewport) : 'desktop';
+    return JSON.stringify([string(args.component), string(args.nodeId), viewport]);
 }
 
-export function noteInteraction(draft: VisualDraft, args: Obj, reply: Obj) {
-    const component = string(args.component);
-    const viewport = string(args.viewport) || 'desktop';
-    const scope = JSON.stringify([component, string(args.nodeId), viewport]);
+export function retriesProbe(failed: FailedProbe, args: Obj) {
+    if (failed.invalid && (!failed.component || (failed.invalidPlacement && failed.component === args.component))) return true;
+    if (failed.scope !== scopeOf(args)) return false;
+    return failed.path === JSON.stringify(pathThrough(args, failed.step));
+}
+
+// Keep only bounded, validated inputs for an exact private recheck after
+// a new green build. The transcript never stores fixtures or bundle keys.
+const rechecks = new WeakMap<FailedProbe, { bundle: string; args: Obj }>();
+
+function rememberInput(probe: FailedProbe, args: Obj, def: Obj) {
+    if (!probe.step || probe.invalid || !isObject(def.code) || typeof def.code.bundle !== 'string') return;
+    const { component, nodeId, viewport, journey, values, mocks } = args;
+    const input = { component, nodeId, viewport, journey, values, mocks };
+    if (JSON.stringify(input).length > 24_000) return;
+    rechecks.set(probe, { bundle: def.code.bundle, args: structuredClone(input) });
+}
+
+export function changedProbe(probe: FailedProbe, def: Obj) {
+    const saved = rechecks.get(probe);
+    if (!saved || !isObject(def.code) || typeof def.code.bundle !== 'string' || saved.bundle === def.code.bundle) return;
+    rechecks.delete(probe);
+    return saved.args;
+}
+
+// A retry that reached a later step already passed its matching prefix.
+// The longer path still blocks saving until it passes in full. Keep unrelated
+// checks, including those on another device or with different earlier inputs.
+function replaceShorterPaths(draft: VisualDraft, args: Obj, step: number) {
+    for (const [key, failed] of draft.probes) {
+        if (failed.step > 0 && failed.step < step && retriesProbe(failed, args)) draft.probes.delete(key);
+    }
+}
+
+export function noteInteraction(draft: VisualDraft, args: Obj, reply: Obj, def: Obj) {
+    // A cached result, denial or unavailable browser supplies no fresh evidence.
+    if (reply.previewRepeated || reply.unavailable || reply.previewReserved || reply.previewSpent) return;
     if (!checkFailed(reply)) {
         for (const [key, failed] of draft.probes) {
-            if (sameCheck(failed, args, reply, scope)) draft.probes.delete(key);
+            if (reply.drawn && retriesProbe(failed, args)) draft.probes.delete(key);
         }
         return;
     }
+    const component = reply.invalidComponent ? '' : string(args.component);
+    const viewport = string(args.viewport) || 'desktop';
+    const scope = scopeOf(args);
     const step = typeof reply.failedStep === 'number' ? reply.failedStep : 0;
+    if (step > 1) replaceShorterPaths(draft, args, step);
     const path = JSON.stringify(pathThrough(args, step));
     const invalid = !!reply.error;
     const key = JSON.stringify([scope, path, invalid]);
     const detail = JSON.stringify({
         component, viewport, nodeId: string(args.nodeId), step,
-        attempted: stepsOf(args), problem: string(reply.error || reply.content).slice(0, 600),
-        visibleText: string(reply.text).slice(0, 350),
+        problem: string(reply.error || reply.content).slice(0, 600),
+        visibleText: string(reply.text).slice(0, 350), attempted: stepsOf(args),
     }).slice(0, 2200);
-    draft.probes.set(key, { component, scope, step, path, invalid, detail });
+    const failed = { component, scope, step, path, invalid, detail, invalidPlacement: !!reply.invalidPlacement,
+        mobile: viewport === 'mobile', waiting: !!stepsOf(args)[step - 1]?.waitFor };
+    rememberInput(failed, args, def);
+    draft.probes.set(key, failed);
 }
 
 export function interactionRepairNote(draft: VisualDraft) {

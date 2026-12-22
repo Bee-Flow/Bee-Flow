@@ -1,4 +1,5 @@
 import type { TeamAgentRow, TeamRunView } from '@/hooks/appBuilderStream/team';
+import type { ModelUsage } from '@/hooks/appBuilderStream/contextUsage';
 import useTranslation from '@/hooks/useTranslation';
 
 /** Count assigned agents, not estimated time. Retries reuse their original
@@ -8,6 +9,8 @@ export function TeamProgress({ run }: { run: TeamRunView }) {
     const parts = run.agents.filter(agent => agent.kind !== 'coordinator');
     if (!parts.length || run.awaiting) return null;
     const complete = parts.filter(agent => agent.state === 'done').length;
+    // Older runs marked all parts done even if the final checks failed.
+    if (run.result && complete === parts.length && run.checks.some(c => c.status === 'failed')) return null;
     return (
         <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -25,6 +28,14 @@ export function TeamProgress({ run }: { run: TeamRunView }) {
     );
 }
 
+export function PartialCache({ stats }: { stats: ModelUsage }) {
+    const { t } = useTranslation();
+    if (!stats.observedRounds || stats.observedRounds === stats.rounds) return null;
+    return <p>{t('studio_conversation.partial_cache', 'Reuse was measured for {known} of {total} requests.', {
+        known: stats.observedRounds, total: stats.rounds,
+    })}</p>;
+}
+
 export function AgentUsage({ agent }: { agent: TeamAgentRow }) {
     const { t, resolvedLocale } = useTranslation();
     const stats = agent.modelUsage;
@@ -37,6 +48,7 @@ export function AgentUsage({ agent }: { agent: TeamAgentRow }) {
                     tokens, cached: stats.cachedTokens.toLocaleString(resolvedLocale),
                 })
                 : t('studio_conversation.agent_unmeasured', '{tokens} tokens used · reuse not reported', { tokens })}
+            <PartialCache stats={stats} />
         </div>
     );
 }

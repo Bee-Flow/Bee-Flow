@@ -12,6 +12,8 @@
  */
 
 const { fitRequest } = require('./contextWindow.mts');
+const { previewRequest } = require('./previewFeedback.mts');
+const { modelBusy, teamSchedule } = require('./modelCapacity.mts');
 const { pendingRepair } = require('../../../appStudio/code/projectRepair.mts');
 const { planForModel } = require('./contextPlan.mts');
 const { sayTurnLine } = require('./turnLine.mts');
@@ -85,6 +87,7 @@ const log = require('../../../telemetry/log');
  *   applyCall?: typeof import('../../../appStudio/builderTools').applyToolCall,
  *   dataView?: string|null,
  *   agentKind?: import('./team/teamPlan.mts').AgentKind,
+ *   screenWork?: import('./team/screenProgress.mts').ScreenWork,
  *   contextPlan?: import('./contextPlan.mts').ContextPlan,
  *   openedTool?: string,
  * }} BuildCtx
@@ -130,7 +133,7 @@ async function prepareRequest(iter, ctx, ls) {
     ls.cacheHints ??= studioCacheHints(ctx);
     ls.requestAnchor ??= ctx.messages.length - 1;
     ctx.contextPlan ??= await planForModel({ modelId, orgId: ctx.draftWrap.orgId, agentKind: ctx.agentKind });
-    const input = fitRequest({ plan: ctx.contextPlan, messages: ctx.messages, tools: ctx.tools,
+    const input = fitRequest({ plan: ctx.contextPlan, ...previewRequest(ctx, iter),
         requested: roundCap(ctx, ls), anchor: ls.requestAnchor, opened: ctx.openedTool, repairing: !!pendingRepair(ctx.draftWrap) });
     ls.contextWindow = input.info;
     send('context_window', { ...input.info, iter });
@@ -151,7 +154,7 @@ async function prepareRequest(iter, ctx, ls) {
  * @returns {Promise<RoundResponse|null>}
  */
 async function requestRound(iter, ctx, ls) {
-    const { send, sendError, adapter, cfg, modelId, tier, profile, userId, clientAbort } = ctx;
+    const { send, adapter, cfg, modelId, tier, profile, userId, clientAbort } = ctx;
     const input = await prepareRequest(iter, ctx, ls);
     if (!input) return null;
     const { messages, tools, maxTokens } = input;
@@ -178,6 +181,9 @@ async function requestRound(iter, ctx, ls) {
         }, {
             send: modelOutput(ctx),
             signal: clientAbort.signal,
+            requireCompleteResponse: !!ctx.agentKind,
+            scheduleAttempt: ctx.agentKind ? teamSchedule(clientAbort.signal, cfg.providerType || modelId,
+                waiting => send('model_queue', { waiting })) : undefined,
             // The card being typed: read the streamed arguments so far and say
             // what they already describe.
             onToolArgsDelta: (/** @type {{ name?: string, partial?: unknown }} */ { name, partial }) => {
@@ -195,21 +201,37 @@ async function requestRound(iter, ctx, ls) {
             },
         });
     } catch (chatErr) {
-        // A 4xx other than 408/429 is the provider refusing the request itself
-        // (a chat template rejecting the shape, an unknown model): "send it
-        // again" would loop the user into the same refusal.
-        log.error('[AppStudioBuilder] chat failed after retries:', /** @type {Error} */ (chatErr).message);
-        const status = providerErrorStatus(chatErr) || (typeof chatErr?.status === 'number' ? chatErr.status : null);
-        const permanent = status !== null && status >= 400 && status < 500 && !isTransientChatError(chatErr);
-        if (permanent) {
-            sendError('model_rejected', `The AI model rejected the request (HTTP ${status}): ${providerErrorExcerpt(/** @type {Error} */ (chatErr).message)} — your draft is saved. Resending will not help; check the model or tier settings.`);
-        } else {
-            // Unknown or network-shaped failures keep the transient wording:
-            // "send again" is the right advice for those.
-            sendError('transient_upstream', 'The AI provider had a temporary problem. Your draft is saved — please send your message again.');
-        }
+        return reportRoundError(ctx, chatErr);
+    }
+}
+
+/** @param {BuildCtx} ctx
+ * @param {unknown} chatErr
+ * @returns {Promise<null>}
+ */
+async function reportRoundError(ctx, chatErr) {
+    const { sendError } = ctx;
+    // A 4xx other than 408/429 is the provider refusing the request itself
+    // (a chat template rejecting the shape, an unknown model): "send it
+    // again" would loop the user into the same refusal.
+    if (modelBusy(chatErr)) {
+        log.warn('[AppStudioBuilder] model request limited after retries (429)');
+        sendError('model_busy', await sayTurnLine(ctx.locale, { key: 'studio_conversation.model_busy' }));
         return null;
     }
+    const response = /** @type {Parameters<typeof providerErrorStatus>[0]} */ (chatErr ?? {});
+    const code = response.status ?? response.statusCode;
+    const status = typeof code === 'number' ? code : providerErrorStatus(response);
+    log.error('[AppStudioBuilder] chat failed after retries:', status ?? 'unknown status');
+    const permanent = status !== null && status >= 400 && status < 500 && !isTransientChatError(chatErr);
+    if (permanent) {
+        sendError('model_rejected', `The AI model rejected the request (HTTP ${status}): ${providerErrorExcerpt(response.message || '')} — your draft is saved. Resending will not help; check the model or tier settings.`);
+    } else {
+        // Unknown or network-shaped failures keep the transient wording:
+        // "send again" is the right advice for those.
+        sendError('transient_upstream', 'The AI provider had a temporary problem. Your draft is saved — please send your message again.');
+    }
+    return null;
 }
 
 /**

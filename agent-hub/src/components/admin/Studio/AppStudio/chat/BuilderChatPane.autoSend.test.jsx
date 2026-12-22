@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,6 +24,8 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
 
 import { authFetch } from '@/utils/helpers';
 import scopedStorage from '@/utils/scopedStorage';
+import { PreparingDraft } from '../editor/BlankAppStart';
+import { BuildCueContext } from '../editor/BuildCueContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
 import { canAutoSendApp } from './BuilderChatPane';
@@ -152,6 +154,93 @@ describe('BuilderChatPane — work modes, ideas and questions', () => {
         expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode, planMode });
     });
 
+    it('shows the latest desktop screen on the blank canvas before completion and clears it on failure', async () => {
+        const { stream, release } = gatedStream([
+            sse('image', { viewport: 'desktop', data: 'AAAA' }),
+            sse('image', { viewport: 'desktop', data: 'BBBB' }),
+            sse('image', { viewport: 'mobile', data: 'CCCC' }),
+            sse('image', { data: 'DDDD', caption: 'Cropped detail' }),
+            sse('image', { viewport: 'desktop', data: '!!!' }),
+        ], [sse('error', { code: 'model_unavailable' })]);
+        mockAuthFetchStreams({ ok: true, status: 200, body: stream });
+        const publishBuildCue = vi.fn();
+        renderPane({ chrome: { publishBuildCue } });
+        const current = () => publishBuildCue.mock.lastCall?.[0];
+        await sendMessage('Make the shop');
+        await waitFor(() => expect(current()?.previews?.mobile).toBe('data:image/png;base64,CCCC'));
+        const preview = () => <BuildCueContext.Provider value={current()}><PreparingDraft /></BuildCueContext.Provider>;
+        const canvas = render(preview());
+        const view = within(canvas.container);
+        expect(view.getByRole('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB');
+        expect(view.queryByText('Preparing your draft')).toBeNull();
+        release();
+        await waitFor(() => expect(current()?.running).toBe(false));
+        expect(current().previews).toBeUndefined();
+        canvas.rerender(preview());
+        expect(view.queryByRole('img')).toBeNull();
+    });
+
+    it('keeps the previous checklist and screenshot out of a new request’s progress', async () => {
+        const { stream, release } = gatedStream([
+            sse('phase', { index: 1, total: 2, label: 'Reviewing the menu' }),
+            sse('tool_call', { name: 'app_get_draft', ok: true }),
+        ], [sse('done', { appId: 'app-1' })]);
+        mockAuthFetchStreams(sseResponse([
+            sse('plan', { todos: [{ text: 'Old customer report', done: false }] }),
+            sse('image', { viewport: 'desktop', data: 'AAAA' }),
+            sse('done', { appId: 'app-1', finalized: false }),
+        ]), { ok: true, status: 200, body: stream });
+        const publishBuildCue = vi.fn();
+        renderPane({ chrome: { publishBuildCue } });
+        await sendMessage('Make the report');
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+        await sendMessage('Review the menu');
+        const status = await screen.findByTestId('builder-progress');
+        await waitFor(() => expect(status).toHaveTextContent('Reviewing the menu'));
+        expect(status).not.toHaveTextContent('Old customer report');
+        expect(publishBuildCue.mock.lastCall[0].previews).toBeUndefined();
+        expect(publishBuildCue.mock.lastCall[0].todos).toEqual([]);
+        release();
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+    });
+
+    it('keeps the active plan and preview across automatic continuation of the same request', async () => {
+        const { stream, release } = gatedStream([
+            sse('phase', { index: 2, total: 2, label: 'Checking' }),
+        ], [sse('done', { appId: 'app-1', finalized: true })]);
+        const todos = [{ text: 'Customer overview', done: false }];
+        mockAuthFetchStreams(sseResponse([
+            sse('plan', { todos }),
+            sse('image', { viewport: 'desktop', data: 'AAAA' }),
+            sse('done', { appId: 'app-1', continuation: { token: 'next', nextPhase: 2 } }),
+        ]), { ok: true, status: 200, body: stream });
+        const publishBuildCue = vi.fn();
+        renderPane({ chrome: { publishBuildCue } });
+        await sendMessage('Build a customer app');
+        const current = () => publishBuildCue.mock.lastCall?.[0];
+        await waitFor(() => expect(current()?.phaseInfo?.index).toBe(2));
+        expect(current().todos).toEqual(todos);
+        expect(current().previews.desktop).toBe('data:image/png;base64,AAAA');
+        release();
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+    });
+
+    it('pairs the current plan item with the live action and removes it when finished', async () => {
+        const { stream, release } = gatedStream([
+            sse('plan', { todos: [{ text: 'Prepare records', done: true }, { text: 'Customer overview', done: false }, { text: 'Add filters', done: false }] }),
+            sse('tool_call', { name: 'app_screenshot', ok: true, summary: 'private details' }),
+        ], [sse('done', { appId: 'app-1', finalized: true })]);
+        mockAuthFetchStreams({ ok: true, status: 200, body: stream });
+        renderPane();
+        await sendMessage('Build a customer app');
+        const status = await screen.findByTestId('builder-progress');
+        await waitFor(() => expect(status).toHaveTextContent('Checking how the screen looks…'));
+        expect(status).toHaveTextContent('Customer overview');
+        expect(status).not.toHaveTextContent(/Prepare records|Add filters|private details|app_screenshot/);
+        release();
+        await waitFor(() => expect(screen.queryByTestId('builder-progress')).toBeNull());
+    });
+
     it('sends safe task and draft labels to the canvas without losing the target or failure outcome', async () => {
         const { stream, release } = gatedStream([
             sse('plan', { todos: [{ text: 'Write src/Orders.tsx', done: false }] }),
@@ -168,6 +257,9 @@ describe('BuilderChatPane — work modes, ideas and questions', () => {
         expect(current().lastCall.detail).toBeNull();
         expect(current().todos).toEqual([{ text: 'Step 1', done: false }]);
         expect(current().toolDraft.items[0].label).toBeNull();
+        const progress = screen.getByTestId('builder-progress');
+        expect(progress).toHaveTextContent('Arranging the screen layout…');
+        expect(progress).not.toHaveTextContent(/Orders|Hidden|secret|tsx/);
         release();
         await waitFor(() => expect(current()?.outcome).toMatchObject({ failed: true, saved: false }));
         expect(screen.getByRole('alert')).toHaveTextContent('The assistant is unavailable');

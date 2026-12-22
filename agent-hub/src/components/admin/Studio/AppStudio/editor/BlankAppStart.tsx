@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useOptionalAppEditor } from '../state/AppEditorContext';
+import { useBuildCue } from './BuildCueContext';
 import StarterLayouts from './StarterLayouts';
 import { useEditorChrome } from './EditorChromeContext';
 import { componentTypeLabel } from './componentTypeText';
@@ -57,6 +60,22 @@ export default function BlankAppStart({ onCompose, allowDrop = true }: { onCompo
  * canvas and the live status in the conversation carry actual progress. */
 export function PreparingDraft() {
     const { t } = useTranslation();
+    const cue = useBuildCue();
+    const device = useOptionalAppEditor()?.previewDevice;
+    const shots = cue?.running ? cue.previews : undefined;
+    const preferred = device === 'phone' ? 'mobile' : device === 'tablet' ? 'tablet' : 'desktop';
+    const src = shots?.[preferred] ?? shots?.desktop ?? shots?.tablet ?? shots?.mobile;
+    const [failed, setFailed] = useState<string>();
+    if (src && src !== failed) return (
+        <figure className="m-0 flex w-full min-w-0 flex-col items-center gap-2">
+            <figcaption className="text-xs text-[var(--text-secondary)]">
+                {t('studio_conversation.draft_snapshot', 'Draft preview · Updates as the assistant builds')}
+            </figcaption>
+            <img src={src} draggable={false} onError={() => setFailed(src)}
+                alt={t('studio_apps_edit.chat.screenshot_alt', 'Screenshot of the app')}
+                className="h-auto max-w-full rounded-lg border border-[var(--border-default)]" />
+        </figure>
+    );
     return (
         <div className="flex w-full max-w-[410px] flex-col items-center gap-2 py-4 text-center">
             <AppSketch />

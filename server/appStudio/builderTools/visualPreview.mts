@@ -14,8 +14,9 @@ import { visualDeclarations } from '../code/visualProject.mts';
 import { visualDraft, type VisualDraft, type VisualRender } from '../code/visualDraft.mts';
 import { defaultStore } from '../appTests/runTests.mts';
 import { editableDraftControls, failedDraftResults, failedSavedChecks, verifyVisualTests } from './visualChecks.mts';
-import { interactionRepairNote } from './interactionChecks.mts';
-import { takeTurnRender } from '../screenRenderer.mts';
+import { changedProbe, interactionRepairNote, noteInteraction } from './interactionChecks.mts';
+import { renderComponent } from '../code/codeTools.mts';
+import { claimPreview, previewsLeft } from './previewBudget.mts';
 import type { BuilderDraft } from '../builderTools.js';
 
 type Obj = Record<string, unknown>;
@@ -30,7 +31,7 @@ const revisionOf = (def: Obj) => hashDefinition([def.code, def.codeComponents, c
 
 /** Record a deliberate app_code_render so an identical candidate is not drawn twice. */
 export function notePreview(draft: VisualDraft, def: Obj, args: Obj, reply: Obj) {
-    if (typeof args?.component !== 'string') return;
+    if (typeof args?.component !== 'string' || reply.previewReserved || reply.previewSpent || reply.previewRepeated) return;
     const name = args.component;
     if (reply.drawn === true) draft.renders.set(name, { revision: revisionOf(def) });
     else if (reply.unavailable && !draft.renders.get(name)?.diagnostic) {
@@ -56,7 +57,7 @@ function samples(decl: Obj) {
 }
 
 async function draw(wrap: BuilderDraft, name: string, decl: Obj, revision: string): Promise<VisualRender> {
-    if (takeTurnRender(wrap)) return { revision, unavailable: true };
+    if (claimPreview(wrap)) return { revision, unavailable: true };
     const app = { id: String(wrap.appId), userId: wrap.userId, organizationId: wrap.orgId };
     const shot = await renderCodeComponent({ app, def: wrap.def, component: name, values: samples(decl), mocks: {} });
     if (!shot.ok) return shot.code === 'unavailable' && !shot.renderFailed
@@ -141,6 +142,23 @@ function checkInstructions(draft: VisualDraft) {
         + frameAppData('app_run_tests', JSON.stringify(results)));
     if (notes.length && !interactions) draft.repairs++;
     return notes.length ? notes.join('\n') : null;
+}
+
+/** The assistant can fix the code and then try to finish without verifying
+ * the repair. Replay the exact failed journey on the new bundle, at most
+ * once per candidate. Never change a label, expectation, role or fixture. */
+export async function recheckChangedPreviews(wrap: BuilderDraft) {
+    const draft = visualDraft(wrap);
+    if (!draft?.probes.size || draft.stopped || draft.errors.size || wrap.buildRole === 'builder' || draft.version !== wrap.version) return;
+    for (const [key, probe] of [...draft.probes]) {
+        if (draft.probes.get(key) !== probe || !previewsLeft(wrap)) continue;
+        const args = changedProbe(probe, wrap.def);
+        if (!args) continue;
+        const result = await renderComponent(wrap, args);
+        if (result.error || result.unavailable || result.previewRepeated) continue;
+        noteInteraction(draft, args, result, wrap.def);
+        notePreview(draft, wrap.def, args, result);
+    }
 }
 
 /** Give the model one repair prompt per broken revision, at most two per turn.

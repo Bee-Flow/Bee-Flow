@@ -230,7 +230,7 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
     );
     const fixAll = useCallback(() => startTurn('Fix the validation errors in this app so it passes checks, without removing working features.', undefined, smallAsk), [startTurn, smallAsk]);
     const currentPhase = phases.length ? phases[phases.length - 1] as BuildPhaseInfo : null;
-    const { waitingForFirstToken } = useBuildCue({
+    const { waitingForFirstToken, activeTask } = useBuildCue({
         running, messages, turn, engine, toolDraft: toolDraft as ToolDraft | null, todos, currentPhase, reveal, doneInfoRef, definitionRef, chromeRef,
         awaitingInput: !!(pendingPlan || stream.waitingTeamPlan || reviewQuestions?.length),
         validationErrors: !!lastValidation?.errors?.length,
@@ -259,7 +259,7 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
                         <div ref={listBodyRef} className="flex w-full min-w-0 flex-col gap-4">
                             <BuilderTranscript
                                 messages={messages} running={running} busy={busy} pendingPlan={pendingPlan}
-                                progress={{ currentPhase, continuation, waitingForFirstToken, toolDraft: toolDraft?.name }}
+                                progress={{ currentPhase, continuation, waitingForFirstToken, activeTask, toolDraft: toolDraft?.name }}
                                 initialBrief={initialBrief}
                                 actions={shownChange && !running ? {
                                     change: shownChange, onSelect: selectChangedNode,

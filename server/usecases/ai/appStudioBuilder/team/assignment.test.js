@@ -9,11 +9,27 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { assignmentGaps, planGaps, unplacedCode, hasGaps } = require('./assignment.mts');
 const { noteGaps } = require('./runClosing.mts');
+const { noteDryRun, screenFeedback, deferredRead } = require('./screenProgress.mts');
 
 const text = { id: 'cmp_t', type: 'text', props: { text: 'x' } };
 const codeNode = (component) => ({ id: `cmp_${component}`, type: 'code_component', props: { component } });
 const def = (screens, codeComponents = {}) => ({ screens, codeComponents });
 const agent = (screens, extra = {}) => ({ id: 'build_a', kind: 'build', title: 'A', brief: '', after: [], screens, ...extra });
+
+test('a protected table is never retried and an empty-screen hint includes only the assigned target', () => {
+    const work = { ids: ['scr_own'], dryRunDenied: 0 };
+    const draft = def([
+        { id: 'scr_other', sections: [{ id: 'sec_other', children: [] }] },
+        { id: 'scr_own', sections: [{ id: 'sec_own', children: [] }] },
+    ]);
+    assert.ok(noteDryRun(work, 'app_dry_run', false, 'no_grade'));
+    assert.equal(deferredRead(work, 'app_dry_run').code, 'check_deferred');
+    assert.equal(deferredRead(work, 'app_add_components'), null);
+    const note = screenFeedback(work, draft).join('\n');
+    assert.match(note, /Stop repeating it/);
+    assert.match(note, /"screenId":"scr_own","parentId":"sec_own"/);
+    assert.doesNotMatch(note, /scr_other|sec_other|Correct the arguments/);
+});
 
 test('a planned screen that is gone, or whose sections hold no component, is a gap; a screen with a component or a code screen is built', () => {
     const d = def([

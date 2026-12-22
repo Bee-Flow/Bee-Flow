@@ -39,6 +39,19 @@ const rowOf = (title: string): HTMLElement => {
 };
 
 describe('TeamRunCard', () => {
+    it('shows failed tests once without an all-green progress bar on an older saved run', () => {
+        const issue = { key: 'studio_team.left_fix_failed', vars: { agent: 'Tests', reason: { key: 'studio_team.why_rounds' } } };
+        const run = build([
+            ['team_agent', { id: 'tests', kind: 'tests', title: 'Tests', state: 'done' }],
+            ['team_summary', { agents: 1, finished: 1, failed: 0, finalized: true,
+                checks: [{ id: 'tests', status: 'failed', count: 3 }], left: [issue, issue] }],
+        ]);
+        render(<TeamRunCard run={run} running={false} />);
+        expect(screen.getByRole('alert')).toHaveTextContent('Some tests failed.');
+        expect(within(screen.getByTestId('team-left')).getAllByRole('listitem')).toHaveLength(1);
+        expect(screen.queryByText('1 of 1 finished')).toBeNull();
+    });
+
     it('uses the translated verb for a team step and never shows a refused edit as complete', () => {
         const run = (ok: boolean) => build([...AT_WORK, ['team_agent', {
             id: 'build_orders', state: 'working', steps: 4, activity: 'Legacy English label',
@@ -53,6 +66,31 @@ describe('TeamRunCard', () => {
         rerender(<TeamRunCard run={run(false)} running />);
         expect(within(rowOf('Bestellingen')).getByText('Not applied')).toBeTruthy();
         expect(screen.queryByText('Added components')).toBeNull();
+    });
+
+    it('shows a live capacity wait only on the affected row and clears it when the task resumes', () => {
+        const event = { id: 'build_orders', kind: 'build', title: 'Bestellingen', state: 'working', steps: 3 };
+        const waiting = build([...AT_WORK, ['team_agent', { ...event, waitingForModel: true }]]);
+        const { rerender } = render(<TeamRunCard run={waiting} running />);
+        expect(rowOf('Bestellingen')).toHaveTextContent('This part will resume automatically.');
+        expect(rowOf('Voorraad')).not.toHaveTextContent('Waiting for the AI service');
+        const ready = build([...AT_WORK, ['team_agent', { ...event, waitingForModel: true }],
+            ['team_agent', { ...event, waitingForModel: false, activity: 'Add components' }]]);
+        rerender(<TeamRunCard run={ready} running />);
+        expect(rowOf('Bestellingen')).not.toHaveTextContent('Waiting for the AI service');
+        expect(rowOf('Bestellingen')).toHaveTextContent('Add components');
+    });
+
+    it.each([
+        ['why_model_busy', 'the AI service was limiting requests'],
+        ['why_context_full', 'too large for one AI request'],
+        ['why_placement', 'place the content on the screen'],
+    ])('explains %s on the affected screen row', (reason, words) => {
+        const run = build([...AT_WORK, ['team_agent', {
+            id: 'build_orders', kind: 'build', title: 'Bestellingen', state: 'failed', error: { key: 'studio_team.' + reason },
+        }]]);
+        render(<TeamRunCard run={run} running={false} />);
+        expect(rowOf('Bestellingen')).toHaveTextContent(words);
     });
 
     it('shows the coordinator\'s plan and a row per agent: what it builds, what it waits for, what it is doing and its state', async () => {
@@ -100,12 +138,13 @@ describe('TeamRunCard', () => {
         expect(within(rowOf('Bestellingen')).getByText('Steps: 6')).toBeTruthy();
 
         const checks = within(screen.getByTestId('team-checks'));
+        expect(checks.getByText('App structure')).toBeTruthy();
         expect(checks.getByText('Passed')).toBeTruthy();
         expect(checks.getByText('Problems: 2')).toBeTruthy();
         expect(checks.getByText('The owner runs this')).toBeTruthy();
         // The screens the plan gave the agents: a check of its own, and one sentence per empty screen.
         expect(checks.getByText('Planned screens')).toBeTruthy();
-        expect(checks.getByText('Problems: 1')).toBeTruthy();
+        expect(checks.getByText('1 empty or missing')).toBeTruthy();
 
         const result = screen.getByTestId('team-result').textContent || '';
         expect(result).toContain('1 of 3 agents finished');

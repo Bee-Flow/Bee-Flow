@@ -55,17 +55,7 @@ async function applyDryRun(draftWrap, args) {
 
 // ── Visual verification (app_screenshot) ─────────────────────────────
 
-// Each render is a real headless-browser round trip; a turn iterating on
-// styling could otherwise spam them and starve the shared browser.
-//
-// Raised 3 → 8. Three was a diagnosis budget, not a build budget: the honest
-// loop is LOOK → change → LOOK AGAIN, which costs two renders per fix, so
-// three bought one confirmed fix and half of a second one. A real session ran
-// out mid-diagnosis twice, concluded from the un-rechecked half that the
-// platform could not do live form binding (it can), and rebuilt a whole app on
-// that. Eight is four before/after pairs — enough to diagnose one screen and
-// confirm the fix, twice over — and still a hard bound on retry storms, since
-// a FAILED render consumes the budget too.
+// Screen captures, isolated renders and automatic checks share one budget.
 const MAX_SCREENSHOTS_PER_TURN = require('../screenRenderer.mts').MAX_RENDERS_PER_TURN; // shared with app_code_render
 
 // Mirrors services/appStudioRender.js VIEWPORTS. Only the named presets are
@@ -76,7 +66,7 @@ const SCREENSHOT_VIEWPORTS = new Set(['desktop', 'tablet', 'mobile']);
 /**
  * app_screenshot — render one screen of the draft in the shared headless
  * browser (services/appStudioRender) and hand back a PNG of what it actually
- * looks like, with its real data.
+ * looks like. React screens use an isolated preview without live data.
  *
  * The result's `content` stays a plain STRING for the model (OpenAI/Mistral
  * reject non-string tool-message content); the image travels on the
@@ -92,14 +82,12 @@ const SCREENSHOT_VIEWPORTS = new Set(['desktop', 'tablet', 'mobile']);
  * a failed screenshot must not derail the build loop.
  */
 async function applyAppScreenshot(draftWrap, args) {
-    // Screenshots read the PERSISTED app's data; a draft that has never been
-    // saved has nothing meaningful to show yet — and the guard keeps the
-    // browser edge unreachable until a real build exists.
     if (!draftWrap.appId) {
         return { content: 'No screenshot yet: the draft has not been saved. Build something first — after the first mutation the app persists and screenshots work.' };
     }
     const door = require('../screenRenderer.mts');
-    if ((draftWrap._screenshotsThisTurn || 0) >= MAX_SCREENSHOTS_PER_TURN) return { content: door.TURN_RENDERS_SPENT };
+    const { claimPreview, previousPreview, previewsLeft } = require('./previewBudget.mts');
+    if (!previewsLeft(draftWrap)) return { content: door.TURN_RENDERS_SPENT, previewSpent: true };
 
     // The one door to the render service (screenRenderer.mts); null when it is not in this build.
     const renderAppScreenshot = door.screenRenderer();
@@ -107,11 +95,14 @@ async function applyAppScreenshot(draftWrap, args) {
         return { content: 'Screenshots are not available in this deployment (no render service) — rely on app_dry_run and continue building.' };
     }
 
-    const screenId = typeof args?.screenId === 'string' && args.screenId ? args.screenId : null;
+    const requested = typeof args?.screenId === 'string' && args.screenId ? args.screenId : null;
+    // Use the same Home that finalize would open. Do not edit the draft or
+    // silently substitute another page for an explicitly requested screen.
+    const { screenshotTarget } = require('./screenshotView.mts');
+    const target = screenshotTarget(draftWrap.def, requested);
+    if (target.reason) return { content: target.reason, previewEmpty: true };
+    const { screenId } = target;
     const asRole = typeof args?.asRole === 'string' && args.asRole ? args.asRole : null;
-    // The renderer has always supported three viewports; only the tool schema
-    // never exposed one, so a builder could not check a layout at phone width —
-    // precisely where a 12-column row wraps badly.
     const viewport = SCREENSHOT_VIEWPORTS.has(args?.viewport) ? args.viewport : 'desktop';
     // chrome, state, appearance, hostTheme, nodeId (screenshotView.mts); none = the plain screen.
     const { screenshotViewArgs, describeScreenshotView } = require('./screenshotView.mts');
@@ -126,22 +117,35 @@ async function applyAppScreenshot(draftWrap, args) {
         app = await studioAppStore.getStudioApp(draftWrap.appId);
     } catch (_) { app = null; }
 
-    draftWrap._screenshotsThisTurn = (draftWrap._screenshotsThisTurn || 0) + 1;
+    let cache;
     /** @type {import('../../services/appStudioRender.types').ScreenshotResult} */
     let shot;
     try {
-        // With code in apps turned off, the screenshot shows what a viewer gets: no React block drawn.
+        const { readModelOf, readerOf } = require('./builderTurnRights.mts');
         const { definitionForViewer } = require('../codePolicy.mts');
+        const definition = await definitionForViewer(target.def, (app && app.organizationId) || draftWrap.orgId || null);
+        const preview = await require('../code/codeRender.mts').screenCodePayload(app?.id, definition, screenId);
+        if (preview?.reason) return { content: `No screenshot: ${preview.reason}` };
+        if (preview?.code) {
+            cache = previousPreview(draftWrap, ['screen', app?.id, definition, screenId || definition.homeScreenId, asRole, viewport, view]);
+            if (cache?.repeat) return cache.repeat;
+        }
+        const blocked = claimPreview(draftWrap);
+        if (blocked) return blocked;
         shot = /** @type {import('../../services/appStudioRender.types').ScreenshotResult} */ (await renderAppScreenshot({
-            app,
-            definition: await definitionForViewer(draftWrap.def, (app && app.organizationId) || draftWrap.orgId || null),
-            model: draftWrap.dataModel ?? null,
+            definition,
+            // Images and frame logs can reach a vision model. Give React no live rows or files.
+            ...(preview?.code
+                ? { code: preview.code, app: null, viewerId: null, model: asRole ? { roles: draftWrap.dataModel?.roles ?? [] } : null }
+                : { app, viewerId: readerOf(draftWrap), model: readModelOf(draftWrap) }),
             screenId,
             asRole,
             viewport,
             ...(view ? { view } : {}),
-            viewerId: require('./builderTurnRights.mts').readerOf(draftWrap),
         }));
+        if (preview?.code && shot?.ok && (typeof shot.code !== 'object' || shot.code?.drawn?.ok !== true)) {
+            return { content: 'No screenshot: the screen did not finish drawing. Check the component with app_code_render before taking another screenshot.' };
+        }
     } catch (e) {
         // The service contract is "never throws" — this is belt-and-braces.
         shot = { ok: false, reason: /** @type {Error} */ (e).message };
@@ -157,27 +161,33 @@ async function applyAppScreenshot(draftWrap, args) {
     const rendered = screenId ? (draftWrap.def.screens || []).find((s) => s && s.id === screenId) : null;
     const label = rendered ? `"${rendered.name || rendered.id}"` : 'the home screen';
     const parts = [`Screenshot captured of ${label}${asRole ? ` as role "${asRole}"` : ''} at ${viewport} width (${shot.width}×${shot.height})${viewText ? `, ${viewText}` : ''}.`];
+    if (shot.code && typeof shot.code === 'object') parts.push('This React preview omits live data. Empty records are expected.');
     if (shot.cropNote) parts.push(`Note: ${shot.cropNote}.`);
-    if (draftWrap.modelSupportsVision) {
-        parts.push('The image follows — actually LOOK at it: rows whose spans wrapped past 12 columns, regions rendered empty because a binding returned no rows, charts with no bars, clipped or overlapping text, cramped spacing. Fix what is wrong before finalizing; then judge it as a designer (one focal point, a visible type scale, depth where it matters, this app rather than a template).');
-    } else {
-        parts.push('NOTE: your current model cannot see images, so the screenshot was shown to the user in the chat instead. Act on the diagnostics below, or ask the user what they see.');
-    }
-    if (shot.mountError) parts.push(`Mount error: ${shot.mountError}`);
-    const pageErrors = Array.isArray(shot.pageErrors) ? shot.pageErrors : [];
-    const consoleErrors = Array.isArray(shot.consoleErrors) ? shot.consoleErrors : [];
-    if (pageErrors.length) parts.push(`Runtime errors (${pageErrors.length}):\n- ${pageErrors.join('\n- ')}`);
-    if (consoleErrors.length) parts.push(`Console errors (${consoleErrors.length}):\n- ${consoleErrors.join('\n- ')}`);
-    // What the React blocks' own code wrote to the console: framed as app data.
-    const frameConsole = require('../code/frameConsole.mts').frameConsoleText(shot.frameLog);
-    if (frameConsole) parts.push(frameConsole);
-    if (!shot.mountError && !pageErrors.length && !consoleErrors.length && !frameConsole) parts.push('No render errors detected.');
-
+    parts.push(draftWrap.modelSupportsVision
+        ? 'The image follows. LOOK at it for clipping, empty regions and overflow. Fix visible defects within scope.'
+        : 'Your model cannot see images. The screenshot was shown to the user in chat. Check the diagnostics below.');
+    const clean = screenshotDiagnostics(shot, parts);
+    const content = parts.join('\n\n');
+    if (clean) cache?.remember({ content: 'This screen has already been shown in chat.' });
     return {
-        content: parts.join('\n\n'),
+        content,
         _screenshotDataUrl: shot.dataUrl,
+        _screenshotViewport: args?.nodeId ? undefined : viewport,
         _screenshotCaption: `Screenshot · ${rendered ? (rendered.name || rendered.id) : 'Home'}${asRole ? ` · as ${asRole}` : ''}${viewport !== 'desktop' ? ` · ${viewport}` : ''}${viewText ? ` · ${viewText}` : ''}`,
     };
+}
+
+function screenshotDiagnostics(shot, parts) {
+    if (shot.mountError) parts.push(`Mount error: ${shot.mountError}`);
+    const pages = Array.isArray(shot.pageErrors) ? shot.pageErrors : [];
+    const errors = Array.isArray(shot.consoleErrors) ? shot.consoleErrors : [];
+    if (pages.length) parts.push(`Runtime errors (${pages.length}):\n- ${pages.join('\n- ')}`);
+    if (errors.length) parts.push(`Console errors (${errors.length}):\n- ${errors.join('\n- ')}`);
+    const logs = require('../code/frameConsole.mts').frameConsoleText(shot.frameLog);
+    if (logs) parts.push(logs);
+    const clean = !shot.mountError && !pages.length && !errors.length && !logs;
+    if (clean) parts.push('No render errors detected.');
+    return clean;
 }
 
 // ── Read-only tools ──────────────────────────────────────────────────

@@ -6,6 +6,7 @@
  */
 
 import { createRequire } from 'node:module';
+import type { BuilderTurn } from './turnClosing.js';
 
 const nodeRequire = createRequire(import.meta.url);
 type Translate = (locale: string, key: string, vars?: Record<string, unknown>) => Promise<string>;
@@ -62,4 +63,22 @@ export function repeatedStopLine(stop: RepeatedStop): TurnLine {
     const { labelForTool } = nodeRequire('./toolCallEvents') as { labelForTool(name: string): string };
     const vars = { tool: labelForTool(stop.name), reason: stop.error, count: stop.streak };
     return { key: stop.streak ? 'studio_builder_lines.repeated_streak' : 'studio_builder_lines.repeated_same', vars };
+}
+
+/** Only report a preview that was actually refused. Using the last available
+ * preview successfully is not a failure. Never relay raw browser diagnostics. */
+export async function reportPreviewBlock(
+    turn: Pick<BuilderTurn, 'previewNotice'>,
+    ctx: { send: Send; locale?: string | null; proseParts?: string[] },
+    name: string, result: unknown,
+) {
+    if (name !== 'app_screenshot' && name !== 'app_code_render') return;
+    if (!result || typeof result !== 'object') return;
+    const r = result as Record<string, unknown>;
+    if (r.error || r._screenshotDataUrl || r.previewRepeated || r.previewEmpty) return;
+    const { TURN_RENDERS_SPENT } = nodeRequire('../../../appStudio/screenRenderer.mts') as typeof import('../../../appStudio/screenRenderer.mts');
+    const reason = r.content === TURN_RENDERS_SPENT ? 'limit' : r.previewReserved ? 'reserved' : 'unavailable';
+    if (turn.previewNotice === reason || turn.previewNotice === 'limit') return;
+    turn.previewNotice = reason;
+    await sendTurnLine(ctx.send, ctx.proseParts, ctx.locale, { key: 'studio_visual_turn.preview_' + reason });
 }

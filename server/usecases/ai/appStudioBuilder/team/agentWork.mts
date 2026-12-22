@@ -156,6 +156,9 @@ function leaveUnfinished(run: TeamRun, agent: PlannedAgent, row: AgentRow, gaps:
     }
     run.unfinished.add(row.id);
     const what = [...gaps.screens.map((g) => g.name), ...gaps.code].join(', ');
-    run.emit(row, { state: spec.more ? 'working' : 'failed', error: msg('why_incomplete', { what }), activity: null });
+    // A failed completion attempt already has a cause from settle(). The
+    // planned-screen check reports the missing screens separately.
+    const error = row.error ?? msg('why_incomplete', { what });
+    run.emit(row, { state: spec.more ? 'working' : 'failed', error, activity: null });
     return true;
 }

@@ -8,6 +8,7 @@
  * Pure: no database, no I/O.
  */
 
+import { frameAppData } from '../../../../appStudio/builderPrompt/appDataFrame.mts';
 import { claimLabel } from './ownership.mts';
 import type { Claim } from './ownership.mts';
 import type { AgentKind, PlannedAgent, TeamPlan } from './teamPlan.mts';
@@ -88,15 +89,21 @@ function base(agent: PlannedAgent, plan: TeamPlan, claims: readonly Claim[], def
 export function agentNote(agent: PlannedAgent, plan: TeamPlan, claims: readonly Claim[], def: unknown): string {
     return [
         ...base(agent, plan, claims, def),
-        agent.kind === 'data' ? null : 'Your work is saved in one go when your part is finished: the other agents do not see it before, and you do not see theirs. A report about a part that is not yours is for its owner: leave it.',
+        agent.kind === 'data' || agent.kind === 'tests' ? null : 'Your work is saved in one go when your part is finished: the other agents do not see it before, and you do not see theirs. A report about a part that is not yours is for its owner: leave it.',
         CLOSING,
         'When your part is complete, stop calling tools and reply with ONE short paragraph: what you built, and the ids of the screens and actions other parts may refer to.',
     ].filter((line) => line !== null).join('\n');
 }
 
+function findingLine(f: Finding): string {
+    if (f.check !== 'tests') return `- [${f.check}] ${f.text}`;
+    return frameAppData('app_run_tests', JSON.stringify({ target: f.claim, problem: f.text, expect: f.expect }));
+}
+
 function points(findings: readonly Finding[], requests: readonly TeamRequest[]): string[] {
     const out: string[] = [];
-    if (findings.length) out.push('THE CHECKS OF THE WHOLE APP FOUND THIS IN YOUR PART:', ...findings.map((f) => `- [${f.check}] ${f.text}`));
+    if (findings.length) out.push('THE CHECKS OF THE WHOLE APP FOUND THIS IN YOUR PART:', ...findings.map(findingLine));
+    if (findings.some(f => f.check === 'tests')) out.push('Repair the affected behavior in your part. Keep the existing assertions. The team reruns the tests after your edit.');
     if (requests.length) out.push('OTHER AGENTS ASKED THIS ABOUT YOUR PART:', ...requests.map((r) => `- ${r.need}${r.part ? ` (${r.part})` : ''}`));
     return out;
 }
@@ -117,7 +124,7 @@ export function fixNote(agent: PlannedAgent, plan: TeamPlan, claims: readonly Cl
 export function gapLines(gaps: Gaps): string[] {
     const lines = gaps.screens.map((g) => (g.gap === 'missing'
         ? `- The screen "${g.name}"${g.screenId ? ` (${g.screenId})` : ''} does not exist. Only the coordinator adds a screen: call app_ask_coordinator to have it made, and say so in your reply.`
-        : `- The screen "${g.name}"${g.screenId ? ` (${g.screenId})` : ''} has no components. Add its sections and components with app_add_components (its empty section is there already), and the actions they use.`));
+        : `- The screen "${g.name}"${g.screenId ? ` (${g.screenId})` : ''} has no components. Use the existing section id or create a section with app_add_section. Pass the section id as parentId to app_add_components, then add the actions the components use.`));
     if (gaps.code.length) lines.push(`- Your part places a code component, and none of your screens holds one. Placed on no screen yet: ${gaps.code.join(', ')}. Place the one your screens need with app_add_components (type "code_component").`);
     return lines;
 }
@@ -141,7 +148,7 @@ export function coordinatorFixNote(work: { findings: readonly Finding[]; request
         TEAM_NOTE_PREFIX,
         `You are the COORDINATOR. The agents of this run have built and saved their parts. This is round ${work.round} of the checks of the whole app.`,
         'The parts of the agents are theirs: a failure in one of them goes back to its agent, not to you. Yours are the app\'s own settings, the list of screens, and what no agent was given.',
-        ...(work.findings.length ? ['THE CHECKS FOUND THIS IN YOUR PART:', ...work.findings.map((f) => `- [${f.check}] ${f.text}`)] : []),
+        ...(work.findings.length ? ['THE CHECKS FOUND THIS IN YOUR PART:', ...work.findings.map(findingLine)] : []),
         ...(asked.length ? ['THE AGENTS ASKED THIS OF YOU:', ...asked] : []),
         'Handle what you can with your tools (a setting of the app, the navigation, a new screen and what is on it). What you cannot do yourself (the data model, code, tests): leave it; the person is told.',
         CLOSING,

@@ -100,8 +100,10 @@ const ACTION_NOTE = [
     'Use a formula for simple math. For allocation, parsing or multi-row decisions write a code step in an app_set_action sequence yourself. Include purpose (one short sentence in the app language), inputs (named bindings), code (function main(inputs, ctx) returning JSON) and resultVar. A records input is bounded (50 by default, 200 max). Never present partial sums as totals.',
     'For AI features in the app, read app_inspect_catalog {components:["topic:ai_actions"]} for a worked event and how to choose between document extraction, knowledge search, structured proposals and conversation.',
     'Keep writes, AI and approvals in separate Bee Flow steps. Explain effects and failure paths in everyday words. Never ask the user to draw a flow or write code.',
-    'Design the built-in menu via app_set_shell. For a specific menu colour set appearance.background to its exact #RRGGBB, e.g. {style:"workspace",appearance:{background:"#253950",mobile:"bottom",showSearch:true}}. tone:"dark" is navy. Theme primary changes accents, not the sidebar. Preserve the page theme unless requested. Use app_set_nav_groups, app_reorder_screens or app_update_screen {menuLabel,icon,description,showInNav}. Keep access and unrelated settings.',
+    'For built-in menu styling use app_set_shell. For a specific menu colour set appearance.background to its exact #RRGGBB, e.g. {style:"workspace",appearance:{background:"#253950",mobile:"bottom",showSearch:true}}. tone:"dark" is navy. Theme primary changes accents, not the sidebar. Preserve the page theme unless requested. Use app_set_nav_groups, app_reorder_screens or app_update_screen {menuLabel,icon,description,showInNav}. Keep access and unrelated settings.',
 ].join(' ');
+
+const CUSTOM_MENU = 'For a requested custom React or TypeScript menu change in Edit mode, build it in TSX in this turn. For one screen switch real sections with local state. For multiple screens reuse a responsive nav with named targets and useStudio navigation. The preview records navigate calls without loading other screens. Check the call, then verify the destination separately. Preserve roles and routes. Only after every destination has working navigation use app_set_shell {style:"none"} to avoid two menus. Test clicks and mobile layout.';
 
 const ON_NOTE = [
     'Code components are ON for this app: you CAN write custom code here, and you never tell the user that this builder cannot.',
@@ -115,6 +117,7 @@ const ON_NOTE = [
     'In a sealed frame use type="button" with onClick. A native form submit is blocked. Create actions before wiring. await emit("save",{id,amount}) calls the mapped action with formula roots value.id and value.amount. Use real Bee Flow record steps and refresh the table. Check ok, show pending and failure. For large data use the useQuery hook from @beeflow/app with declared queries, paging and filters. Use a user-triggered ai_generate or ai_extract step for AI, with a review state before writes. Do not fetch, implement auth or store private data in the frame.',
     'Give events the visible control label for the Logic tab. Wire each declared event by name using app_bind_action {nodeId,event,actionId}. Connect local actions FIRST. Bind an outbound or AI action separately at the end so approval can wait without blocking other actions. To display an AI answer use events:{suggest:{returns:true}} and a SEQUENCE with resultShape:{type:"string"}, ai_generate (resultVar:"answer"), then a return step with formula vars.answer.text. Show reply.result from await emit("suggest",{message}) on success.',
     'Write the conversation, labels, feedback and explanations in the user’s language. Derive groups and categories from actual data, including future values. Never hard-code sample categories. Calculate totals across all matching rows with measures or aggregate queries whenever a data page can be incomplete. Clearly label sample or page-only results.',
+    CUSTOM_MENU,
     STRUCTURE_GUIDE,
     'Send source with files in app_code_component. For changes, use app_code_list {folder,search}, read first and send all edits to a file in ONE app_code_edit with its current version. Never reuse a previous version. On failure use the returned repairId to read and edit the rejected file or resubmit the whole change. Preserve data-bf-part and data-bf-use, semantic JSX and stable row keys. Change only what was asked. For an inline part, use app_add_components { parentId: "<section id>", components: [{ type: "code_component", props: { component: "<Name>" } }] }. Choose a signed-in screen for internal controls. Preserve public access. For visitor-facing work use supported public controls.',
     'Preserve app_code_read.keepExactAccessibleNames and existing results. Run app_run_tests after edits. For every new code component, keep a component test: first app_code_render with up to 8 steps, e.g. journey:[{click:"unique button label"},{waitFor:{text:"expected visible result"}}]. Props stay fixed. An emitted event cannot change a test prop. Check {path:"calls",op:"contains",value:"emit:save"} for an event, or use mocks.vars to initialize writable variables for an interactive test. Mock event results with mocks:{events:{eventName:"sample answer"}}. Use objects, not JSON strings.',
@@ -125,6 +128,25 @@ const ON_NOTE = [
     'Reply in the language they write in. In 1–3 sentences say what changed, what you verified and what they can try. No code, file names, IDs, internal steps or build terms. Never claim an unverified outcome.',
 ].join(' ');
 
+/** Code, placement, navigation and verification are separate responsibilities
+ * in a team. Never ask a code writer to call the solo builder's screen tools. */
+export function teamCodeNote(state: CodeTurnState, role: string): string | null {
+    if (role !== 'coordinator' && role !== 'code') return null;
+    if (!state.on) return `${CODE_NOTE_PREFIX}\nCode components are OFF for this app (${state.off}). Do not assign code work. Explain the limitation if custom code was requested.`;
+    if (role === 'coordinator') return [
+        CODE_NOTE_PREFIX,
+        'For a requested React or TypeScript interface, assign a code part in app_plan_team. Specify exact component names, props and events in the contract. Mark each part that places them usesCode:true. Assign tests to the tests part.',
+        'For a custom menu plan accessible mobile and desktop navigation for every destination. Only the coordinator controls app_set_shell. Keep navigation available until the replacement works.',
+    ].join('\n');
+    return [
+        CODE_NOTE_PREFIX,
+        'Create the assigned React component with app_code_component {name,source,files}. Supply the complete TSX default export. Reuse an existing declaration by reading its version and applying app_code_edit. Read app_code_types for the exact props and @beeflow/app API.',
+        STRUCTURE_GUIDE,
+        'Use local React state for local choices. For real data use declared bindings, queries and events. Keep accessible labels and mobile navigation usable. No direct network requests, credentials, private rows or embedded test data.',
+        'Check build.status. Fix the first diagnostic using the returned repairId and version when present. Preserve existing behavior and tests. Screen placement, actions, navigation settings and tests belong to other parts. Report the exact component name, props, events and build result.',
+    ].join('\n');
+}
+
 /** The note for this turn: what the builder may do with code components, and how to say it. */
 export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = false, compact = false): string {
     if (builderTurn) return [
@@ -134,7 +156,7 @@ export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = fal
         'For a change to an action, read app_get_action and patch the relevant step with app_update_step. Explain the effect without editing if the person just asks what it does.',
     ].join('\n');
     if (state.on && compact) return [
-        CODE_NOTE_PREFIX,
+        CODE_NOTE_PREFIX, CUSTOM_MENU,
         'Code components are ON. Choose native controls or sandboxed React and TypeScript as needed. Never ask the person to choose a framework or configure a build.',
         'Before your first code component read app_inspect_catalog {components:["topic:code_components"]}. Inspect the screen, read the current files and types. Use app_code_component or edit the current version. After a failed build, read and edit with its repairId. Preserve behavior and accessible names.',
         'Use local state for local choices, app variables across screens and real bindings for records. Connect events to approved actions. No network, secrets or invented data. Run the tests and verify the result.',

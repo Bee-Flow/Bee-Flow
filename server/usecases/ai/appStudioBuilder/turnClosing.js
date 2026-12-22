@@ -23,7 +23,7 @@ const { summariseApp } = require('../../../appStudio/builderPrompt');
 const { HISTORY_EVICT_BLOCK } = require('./turnMessages');
 const { draftEvent } = require('./draftEvent.mts');
 const { bestEffort } = require('../../../utils/bestEffort');
-const { renderTestReport } = require('./testReport.mts');
+const { renderTestReport, unresolvedTests } = require('./testReport.mts');
 const { assistantEntry } = require('./turnRecord.mts');
 const { sendTurnLine } = require('./turnLine.mts');
 const { isBuilderTurn } = require('../../../appStudio/builderTools/builderTurnRights.mts');
@@ -42,6 +42,7 @@ const { allowsBuild } = require('./workMode.mts');
  *   mutatingToolCalls: number,
  *   validationErrorCount: number,
  *   modelEndedTurn: boolean,
+ *   testRepairRequested?: boolean,
  *   builtThisTurn: boolean,
  *   proposedPlan: { planId?: string, plan?: unknown }|null,
  *   reviewQuestions: Array<{ id: string, prompt: string, options: string[], header?: string }>|null,
@@ -49,6 +50,8 @@ const { allowsBuild } = require('./workMode.mts');
  *   contextWindow?: import('./turnRecord.mts').TurnMeasurements['contextWindow'],
  *   modelUsage?: import('./studioUsage.mts').ModelUsage,
  *   canCorrect?: true,
+ *   previewNotice?: 'limit' | 'unavailable' | 'reserved',
+ *   repeatedRefusal?: 'placement' | 'tests' | 'other',
  *   buildFailure?: import('./buildRepair.mts').BuildFailure,
  *   testRun?: import('./testReport.mts').TurnTestRun|null,
  *   lastPhaseIndex: number|null,
@@ -131,6 +134,11 @@ async function runAutoFinalizeNet(turn, opts) {
     const budgetOut = turn.iter >= iterationBudget;
     const builtAndEnded = turn.modelEndedTurn && turn.builtThisTurn && !approvedPlanForTurn;
     const netAllowed = !turn.reviewQuestions && !turn.heldChange;
+    const pending = unresolvedTests(turn);
+    if (pending && netAllowed && !approvedPlanForTurn && !turn.proposedPlan && !turn.persistBroken && !turn.lastFinalized) {
+        if (budgetOut) await sendTurnLine(send, proseParts, locale, pending);
+        return { continuation: null, budgetExhausted: budgetOut };
+    }
     if (netAllowed && !turn.lastFinalized && !turn.persistBroken && !turn.proposedPlan && draftWrap.appId && (budgetOut || builtAndEnded)) {
         const finalCheck = validateAppDefinition(draftWrap.def, {
             dataModel: draftWrap.dataModel,
@@ -157,7 +165,7 @@ async function runAutoFinalizeNet(turn, opts) {
                 // Say WHY, truthfully: on a turn the model closed itself
                 // nothing ran out, so the budget wording would be a lie
                 // printed right under the model's own closing sentence.
-                await sendTurnLine(send, proseParts, locale, { key: budgetOut ? 'studio_builder_lines.saved_budget' : 'studio_builder_lines.saved' });
+                if (!opts.compactAnswer) await sendTurnLine(send, proseParts, locale, { key: budgetOut ? 'studio_builder_lines.saved_budget' : 'studio_builder_lines.saved' });
             }
         } else if (budgetOut) {
             // Budget exhausted, the draft still has validation errors, and

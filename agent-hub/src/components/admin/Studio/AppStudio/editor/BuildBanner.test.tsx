@@ -64,7 +64,7 @@ describe('BuildBanner — the chapter', () => {
         });
         const view = mount(stub<Parameters<typeof mount>[0]>(cue), { following: false, onFollow, screen: { name: 'src/Hidden.tsx' } });
         const status = screen.getByRole('status');
-        expect(status).toHaveTextContent('Updating the app…');
+        expect(status).toHaveTextContent('Adjusting how the app works…');
         expect(status).toHaveTextContent('1 of 2 done');
         expect(status).not.toContainElement(screen.getByRole('timer'));
         expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');

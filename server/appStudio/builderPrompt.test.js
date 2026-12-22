@@ -188,8 +188,7 @@ test('the full prompt describes native styling and both prompts allow custom Rea
     // The three layers and the design review of a screenshot.
     assert.match(full, /For native layouts the LOOK has three layers/);
     assert.match(full, /judge the shot as a designer: one clear focal point, a visible type scale/);
-    assert.match(full, /make one bolder move/);
-    assert.match(full, /All of it comes out of the same 8/);
+    assert.match(full, /a look specific to this app/);
     assert.match(full, /STRUCTURE FIRST: a redesign changes the structure before the paint/);
     assert.ok(!full.includes('STRUCTURE, NOT CSS'));
     // The small band can build custom screens while the native stylesheet and extension knobs stay out.
@@ -234,13 +233,13 @@ test('the screenshot budget in the prompt matches the tool that enforces it', ()
  * and reasoned onward from an image of the pre-fix app — so the prompt has to
  * teach the LOOP, not just the allowance.
  */
-test('the screenshot step teaches before/after pairs, not just a number', () => {
+test('the screenshot step checks fixes within a shared budget and prioritises failed interactions', () => {
     const full = buildSystemPrompt({ toolset: 'full', catalogText: 'CATALOG' });
-    assert.match(full, /BEFORE\/AFTER PAIRS/, 'the pairing is the instruction');
-    assert.match(full, /shoot it AGAIN and confirm/, 'the after-shot is explicit');
-    assert.match(full, /A fix you never looked at is a guess/, 'the reason is stated');
-    assert.match(full, /Never re-shoot a screen you have not changed/, 'and the waste is named');
-    assert.match(full, /budget to SPEND, not a quota to hoard/, 'the framing is permissive, not rationing');
+    assert.match(full, /shared with app_code_render and automatic component test previews/);
+    assert.match(full, /repair it and repeat that path first/);
+    assert.match(full, /Check a visible fix with a new image of the changed screen/);
+    assert.match(full, /Never re-shoot a screen you have not changed/);
+    assert.doesNotMatch(full, /budget to SPEND|make one bolder move/);
 });
 
 // ── renderDraftState ────────────────────────────────────────────────

@@ -16,19 +16,31 @@ const DATA_CHANGES = new Set([
     'app_upsert_source', 'app_remove_source', 'app_remove_measure', 'app_set_mailbox_import', 'app_set_record_trigger',
     'app_set_recipe', 'app_set_trigger', 'app_remove_trigger', 'app_set_calendar', 'app_business_rules',
 ]);
-const MENU = new Set(['app_reorder_screens', 'app_set_shell', 'app_set_nav_groups']);
-const CHECKS = new Set(['app_run_tests', 'app_dry_run', 'app_screenshot', 'app_code_render']);
-const PLAN = new Set(['app_plan_team', 'app_set_plan', 'app_ask_questions', 'app_propose_plan']);
+
+const STAGES: [string[], (t: TranslateFn) => string][] = [
+    [['app_screenshot'], t => t('studio_conversation.preview_screen', 'Checking how the screen looks…')],
+    [['app_code_render'], t => t('studio_conversation.preview_controls', 'Trying out the controls…')],
+    [['app_code_build'], t => t('studio_conversation.check_build', 'Checking that the app can start…')],
+    [['app_code_screen', 'app_add_screen', 'app_update_screen'], t => t('studio_conversation.edit_screen', 'Setting up the screen…')],
+    [['app_add_components', 'app_add_section', 'app_update_section', 'app_move_section'], t => t('studio_conversation.edit_layout', 'Arranging the screen layout…')],
+    [['app_code_component', 'app_update_component'], t => t('studio_conversation.edit_part', 'Updating part of the screen…')],
+    [['app_code_write', 'app_code_edit'], t => t('studio_conversation.edit_behavior', 'Adjusting how the app works…')],
+    [['app_query_data'], t => t('studio_conversation.read_data', 'Looking up data for the app…')],
+    [['app_seed_records', 'app_update_records'], t => t('studio_conversation.edit_rows', 'Updating records…')],
+    [['app_upsert_test', 'app_save_test'], t => t('studio_conversation.prepare_test', 'Preparing a check for the app…')],
+    [['app_reorder_screens', 'app_set_shell', 'app_set_nav_groups'], t => t('studio_conversation.edit_menu', 'Updating the menu…')],
+    [['app_run_tests', 'app_dry_run'], t => t('studio_conversation.check', 'Checking how the app works…')],
+    [['app_plan_team', 'app_set_plan', 'app_ask_questions', 'app_propose_plan'], t => t('studio_conversation.plan', 'Preparing a plan…')],
+];
 
 /** No model text or synthetic completion percentage. Use the actual stage of the current turn. */
 export function progressLabel(name: string | null | undefined, t: TranslateFn) {
     if (!name) return t('studio_conversation.review', 'Reviewing your request…');
-    if (MENU.has(name)) return t('studio_conversation.edit_menu', 'Updating the menu…');
-    if (CHECKS.has(name)) return t('studio_conversation.check', 'Checking how the app works…');
-    if (PLAN.has(name)) return t('studio_conversation.plan', 'Preparing a plan…');
+    const stage = STAGES.find(([tools]) => tools.includes(name));
+    if (stage) return stage[1](t);
     if (DATA_CHANGES.has(name)) return t('studio_conversation.data', 'Updating your data…');
     if (name === 'app_finalize') return t('studio_conversation.finish', 'Finishing up…');
-    if (name === 'app_code_list' || name === 'app_code_read') return t('studio_conversation.inspect', 'Reviewing the app…');
+    if (name === 'app_code_list' || name === 'app_code_read' || name === 'app_code_types') return t('studio_conversation.inspect', 'Reviewing the app…');
     if (name.startsWith('app_code_')) return t('studio_conversation.canvas_updating', 'Updating the app…');
     if (name.startsWith('app_get_') || name.startsWith('app_inspect_') || name.startsWith('app_list_')) {
         return t('studio_conversation.inspect', 'Reviewing the app…');

@@ -1,5 +1,15 @@
 {
   "translations": {
+    "studio_visual_turn.preview_limit": "Ik heb het maximumaantal voorbeelden voor dit verzoek bereikt. Ik kan afronden met de uitgevoerde controles. Als een interactie nog niet werkt, sla ik de wijziging niet op.",
+    "studio_visual_turn.preview_reserved": "Ik houd de laatste controle vrij om de mislukte stap opnieuw te testen voordat ik opsla.",
+    "studio_visual_turn.preview_unavailable": "Ik kon dit voorbeeld niet openen. Ik heb dus niet kunnen controleren hoe het eruitziet.",
+    "studio_visual_turn.interaction_step": "Stap {step} van de interactietest lukte niet omdat ik het verwachte bedieningselement niet kon gebruiken. Je opgeslagen ontwerp is ongewijzigd.",
+    "studio_visual_turn.interaction_step_mobile": "Stap {step} van de interactietest op mobiel lukte niet omdat ik het verwachte bedieningselement niet kon gebruiken. Je opgeslagen ontwerp is ongewijzigd.",
+    "studio_visual_turn.interaction_wait": "Stap {step} van de interactietest liet niet het verwachte resultaat zien. Je opgeslagen ontwerp is ongewijzigd.",
+    "studio_visual_turn.interaction_wait_mobile": "Stap {step} van de interactietest op mobiel liet niet het verwachte resultaat zien. Je opgeslagen ontwerp is ongewijzigd.",
+    "studio_visual_turn.failed_check": "Een interactietest is mislukt. Je opgeslagen ontwerp is ongewijzigd. Vraag me de interactie te herstellen en opnieuw te testen.",
+    "studio_visual_turn.incomplete_check": "Ik kon niet alle interactietests uitvoeren. Je opgeslagen ontwerp is ongewijzigd. Vraag me de controles opnieuw te proberen.",
+    "studio_visual_turn.turn_limit": "Ik heb de limiet voor dit verzoek bereikt voordat ik klaar was. Je opgeslagen ontwerp is ongewijzigd. Probeer één wijziging per keer te vragen.",
     "studio_visual_turn.render": "Ik kon een onderdeel niet openen in Voorbeeld. Je opgeslagen ontwerp is ongewijzigd. Ik kan proberen het te herstellen.",
     "studio_visual_turn.unavailable": "Je ontwerp is opgeslagen. Ik kon niet alle wijzigingen automatisch controleren. Open Voorbeeld om ze te testen voordat je publiceert.",
     "studio_visual_turn.interrupted": "Ik ben gestopt voordat de wijzigingen klaar waren. Je opgeslagen ontwerp is ongewijzigd. Je kunt het opnieuw proberen.",

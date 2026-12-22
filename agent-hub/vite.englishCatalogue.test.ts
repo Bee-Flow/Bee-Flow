@@ -12,7 +12,7 @@ describe('production English fallback', () => {
         expect(output).toBeDefined();
         const rows = (text: string) => text.split('\n').filter(line => line.startsWith('    "'));
         expect(rows(output!).length).toBeLessThan(rows(source).length);
-        for (const ns of ['learn', 'automations', 'compliance', 'cms_site']) {
+        for (const ns of ['learn', 'automations', 'compliance', 'cms_site', 'admin', 'studio_apps_edit']) {
             const path = `./en/${ns}.generated.mjs`;
             const chunk = readFileSync(`${import.meta.dirname}/src/i18n/${path}`, 'utf8');
             expect(output).toContain(`import ${ns} from '${path}'`);

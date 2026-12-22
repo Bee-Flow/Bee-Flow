@@ -343,7 +343,7 @@ const TOOL_SCHEMAS_PART_2 = [
         type: 'function',
         function: {
             name: 'app_screenshot',
-            description: 'SEE the screen you just built: renders one screen of the current draft in a real headless browser — with its REAL data, read through the app\'s access rules — and returns a screenshot plus render diagnostics. Use it to catch what validation cannot: a row whose spans wrapped past 12 columns, a region rendered empty because a binding returned nothing, a chart with no bars, clipped or cramped content. If your model has vision the image is attached for you to inspect; either way the user sees it in the chat. Expensive (a real browser render) and capped per turn — take one after a batch of edits, not after every change.',
+            description: 'SEE the screen you just built: renders one screen of the current draft in a real headless browser and returns a screenshot plus render diagnostics. Full-page React previews omit live data and files. Use app_code_render with sample values to check populated layouts. Use it to catch what validation cannot: a row whose spans wrapped past 12 columns, a region rendered empty because a binding returned nothing, a chart with no bars, clipped or cramped content. If your model has vision the image is attached for you to inspect; either way the user sees it in the chat. Expensive (a real browser render) and capped per turn — take one after a batch of edits, not after every change.',
             parameters: {
                 type: 'object',
                 properties: {

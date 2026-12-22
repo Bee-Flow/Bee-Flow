@@ -155,7 +155,7 @@ describe('BuilderChatPane', () => {
         expect(ctxRef.current.recentlyAddedIds.has('cmp_newbtn')).toBe(true);
 
         // Only a live summary and actual issues, regardless of the number of hidden calls.
-        expect(screen.getByTestId('builder-progress')).toHaveTextContent('Working on your request…');
+        expect(screen.getByTestId('builder-progress')).toHaveTextContent('Arranging the screen layout…');
         expect(screen.queryByText('Added components')).toBeNull();
         expect(screen.getByText('The AI is fixing 2 issues…')).toBeInTheDocument();
         expect(screen.getByText('Button missing label')).toBeInTheDocument();
@@ -515,12 +515,14 @@ describe('BuilderChatPane', () => {
         expect(undoTurn).toHaveBeenCalledTimes(1);
     });
 
-    it('maps a retryable error code to friendly copy + a Try again button that re-runs the turn', async () => {
-        const user = userEvent.setup();
+    it.each([
+        ['transient_upstream', /brief hiccup/i],
+        ['model_busy', /AI service is limiting requests/i],
+    ])('explains %s and offers a Try again button that re-runs the turn', async (code, explanation) => {
         mockAuthFetchStreams(
             sseResponse([
                 sse('builder_session', { sessionId: 'bs-e1', appId: 'app-1' }),
-                sse('error', { message: 'raw provider text', code: 'transient_upstream' }),
+                sse('error', { message: 'raw provider text', code }),
             ]),
             sseResponse([sse('done', { appId: 'app-1', finalized: true })]),
         );
@@ -530,11 +532,12 @@ describe('BuilderChatPane', () => {
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
 
         // Friendly copy replaces the raw server message for a known code.
-        expect(screen.getByRole('alert')).toHaveTextContent(/brief hiccup/i);
+        expect(screen.getByRole('alert')).toHaveTextContent(explanation);
+        if (code === 'model_busy') expect(screen.getByRole('alert')).not.toHaveTextContent(/saved|too quickly/i);
         expect(screen.queryByText('raw provider text')).not.toBeInTheDocument();
 
         // "Try again" re-runs the last turn verbatim (a second stream fires).
-        await user.click(screen.getByText('Try again'));
+        await userEvent.setup().click(screen.getByText('Try again'));
         await waitFor(() => expect(streamCalls().length).toBe(2));
         expect(JSON.parse(streamCalls()[1][1].body).message).toBe('Build a thing');
     });

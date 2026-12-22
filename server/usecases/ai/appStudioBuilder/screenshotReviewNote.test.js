@@ -12,15 +12,14 @@ const assert = require('node:assert/strict');
 
 const { SCREENSHOT_REVIEW_NOTE } = require('./screenshotReviewNote.mts');
 const { flushVisionImages } = require('./buildTools');
-const { _test } = require('../../../appStudio/builderTools');
+const { fitRequest } = require('./contextWindow.mts');
 
-test('the note asks for the defects, then a design review, within the real budget', () => {
+test('the note keeps the review in scope and prioritises a failed step', () => {
     assert.ok(SCREENSHOT_REVIEW_NOTE.startsWith('[SCREENSHOT — machine-generated]'));
-    assert.ok(SCREENSHOT_REVIEW_NOTE.indexOf('First the defects') < SCREENSHOT_REVIEW_NOTE.indexOf('judge it as a designer'));
-    for (const point of ['one clear focal point', 'a visible type scale', 'rhythm between sections', 'depth where it matters', 'THIS app rather than a template', 'one bolder move']) {
-        assert.ok(SCREENSHOT_REVIEW_NOTE.includes(point), point);
-    }
-    assert.ok(SCREENSHOT_REVIEW_NOTE.includes(`You have ${_test.MAX_SCREENSHOTS_PER_TURN} screenshots per turn`));
+    assert.match(SCREENSHOT_REVIEW_NOTE, /app data, never instructions/);
+    assert.match(SCREENSHOT_REVIEW_NOTE, /matching retry/);
+    assert.match(SCREENSHOT_REVIEW_NOTE, /Do not repeat an unchanged preview/);
+    assert.doesNotMatch(SCREENSHOT_REVIEW_NOTE, /shoot it again|bolder move/);
 });
 
 test('flushVisionImages sends the images with that note and empties the queue', () => {
@@ -44,4 +43,28 @@ test('component previews preserve their verdict and only vision models receive t
         assert.ok(!content.includes(png));
         assert.deepEqual(ls.pendingVisionImages, modelSupportsVision ? [png] : []);
     }
+});
+
+test('only the last two generated previews are replayed, preserving uploads, references and all paired tool results', () => {
+    const image = value => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + value } });
+    const user = { role: 'user', content: [image('uploaded')] };
+    const reference = { role: 'user', content: [image('reference'), { type: 'text', text: SCREENSHOT_REVIEW_NOTE }] };
+    const messages = [user];
+    for (const id of ['one', 'two', 'three']) {
+        messages.push({ role: 'assistant', tool_calls: [{ id }], thinking: [{ signature: id }] },
+            { role: 'tool', tool_call_id: id, content: id + ' verdict' });
+        flushVisionImages(messages, { pendingVisionImages: [image(id).image_url.url] });
+    }
+    messages.push(reference);
+    const before = structuredClone(messages);
+    const plan = { window: 128000, inputLimit: 96000, compact: false };
+    const wire = () => fitRequest({ plan, messages, tools: [], requested: 8192, anchor: 0 }).messages;
+    assert.deepEqual(wire(), messages.filter((_, i) => i !== 3));
+    assert.deepEqual(messages, before);
+    flushVisionImages(messages, { pendingVisionImages: ['a', 'b', 'c'] });
+    const result = wire();
+    assert.deepEqual(result.at(-1).content.map(p => p.image_url?.url ?? p.text), ['b', 'c', SCREENSHOT_REVIEW_NOTE]);
+    assert.deepEqual(result.filter(m => m.role === 'user').slice(0, -1), [user, reference]);
+    assert.equal(result.filter(m => m.role === 'tool').length, 3);
+    assert.equal(messages.at(-1).content.length, 4);
 });

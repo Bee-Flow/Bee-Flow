@@ -76,6 +76,7 @@ export interface BuilderDataModelTable {
 export type BuilderEvent =
     | { type: 'builder_session'; sessionId: string; appId: string | null }
     | { type: 'model_selected'; modelId: string; tier: string | null }
+    | { type: 'model_queue'; waiting: boolean }
     | { type: 'round_start'; iter: number; modelId: string | null; effort: string | null; local: boolean }
     | { type: 'prompt_progress'; iter: number; total: number; processed: number }
     | { type: 'tool_draft'; iter: number; name: string; items: OpenRecord[] }

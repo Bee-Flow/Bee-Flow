@@ -66,7 +66,7 @@ function stage(cue: BuildCueValue, t: TranslateFn) {
 
 function latestAction(cue: BuildCueValue, t: TranslateFn) {
     const call = cue.lastCall;
-    if (call?.name?.startsWith('app_code_')) return t('studio_conversation.canvas_updating', 'Updating the app…');
+    if (call?.name?.startsWith('app_code_')) return progressLabel(call.name, t);
     const title = plainLine(call?.title);
     const detail = plainLine(call?.detail);
     if (title) return detail ? title + ' · ' + detail : title;

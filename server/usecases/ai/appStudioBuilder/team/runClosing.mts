@@ -39,6 +39,7 @@ function openWork(run: TeamRun, findings: readonly Finding[]): Map<string, Work>
     const of = (id: string) => work.get(id) ?? work.set(id, { findings: [], requests: [] }).get(id) as Work;
     const canAct = (id: string): boolean => id === COORDINATOR || run.finished.has(id);
     for (const f of findings) {
+        if (f.unavailable) continue;
         const owner = run.ownership.ownerOf(f.claim) ?? COORDINATOR;
         if (canAct(owner)) of(owner).findings.push(f);
     }
@@ -145,9 +146,10 @@ export function noteGaps(run: TeamRun, def: unknown): void {
 
 export function summarize(run: TeamRun, finalized: boolean): TeamSummary {
     const agents = [...run.rows.values()].filter((r) => r.id !== COORDINATOR);
-    const left = [...run.left];
+    const left = [...run.left, ...run.failedFixes.values()];
+    const failedRows = new Set([...run.failedFixes.keys()].map(id => run.rowOf(id)?.id));
     // An agent that did not build all it was given: the sentences per screen say what is missing.
-    for (const r of agents.filter((a) => (a.state === 'failed' || a.state === 'skipped') && !run.unfinished.has(a.id))) left.push(msg('left_agent_failed', { agent: agentName(r), reason: r.error ?? '' }));
+    for (const r of agents.filter((a) => (a.state === 'failed' || a.state === 'skipped') && !run.unfinished.has(a.id) && !failedRows.has(a.id))) left.push(msg('left_agent_failed', { agent: agentName(r), reason: r.error ?? '' }));
     // The planned screens have a sentence each (noteGaps); the other findings are listed here.
     const rest = run.findings.filter((f) => f.check !== 'planned_screens');
     if (rest.length) left.push(msg('left_checks', { count: rest.length, first: rest.slice(0, FIRST_FAILURES).map((f) => f.text).join(' | ').slice(0, 900) }));

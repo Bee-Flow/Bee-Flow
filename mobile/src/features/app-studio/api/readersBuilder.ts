@@ -72,6 +72,7 @@ function readPlan(raw: unknown): Payload<'plan'> {
 export const BUILDER_EVENT_READERS: EventReaders = {
     builder_session: shapeOf({ sessionId: field.str(''), appId: field.strOrNull }),
     model_selected: shapeOf({ modelId: field.str(''), tier: field.strOrNull }),
+    model_queue: shapeOf({ waiting: field.bool(false) }),
     round_start: shapeOf({
         iter: field.num(0),
         modelId: field.strOrNull,

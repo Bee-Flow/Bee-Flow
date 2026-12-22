@@ -1,9 +1,10 @@
 /**
  * The window belongs to the actual model (including local deployments).
  * Organisation policy applies to every caller, including a team's workers.
- * Only model, role and server policy change the reusable instructions.
+ * The reusable instructions depend on model, role, policy and the kind of build.
  */
 import { createRequire } from 'node:module';
+import { APP_DATA_RULE } from '../../../appStudio/builderPrompt/appDataFrame.mts';
 import type { AgentKind } from './team/teamPlan.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -15,6 +16,8 @@ export type ContextPlan = {
     window: number;
     inputLimit: number;
     compact: boolean;
+    codeBuild?: boolean;
+    testRepair?: boolean;
     agentKind?: AgentKind;
 };
 
@@ -38,20 +41,66 @@ const ROLE_GUIDANCE: Record<AgentKind, string> = {
     data: 'Read the existing data model, references and access rules. Work on assigned tables, fields, relationships and measures. Preserve real records and linked sources. Share exact identifiers and report new constraints to the coordinator.',
     build: 'Work inside assigned screens. Use each screen’s own section ids. If a native screen has none, add a section to that screen before inserting controls. Never borrow a section id from another screen. Keep selection, keyboard focus, readable labels, sensible empty states and responsive layouts. Use the existing components and connect only approved actions. Request shared dependencies from the coordinator.',
     code: 'Build only the assigned managed modules. Inspect their types and current version before editing. Reuse shared components, keep stable accessible names and report the resulting build status and exact public interface to the coordinator.',
-    tests: 'Read the saved behavior and existing tests. Check one meaningful user journey at a time with deterministic fixtures. Exercise a failure boundary. Preserve assertions, expected results, ownership and confirmations. Report reproducible failures with their target and evidence.',
+    tests: 'Read app_list_tests with compact:true. Save one meaningful test first and check the response before writing similar tests. For app_upsert_test put expect inside spec only. Use actual node ids for screen journeys, accessible labels for component journeys. Never weaken assertions. The team checks the saved tests and returns app failures to their owners.',
 };
+
+export function testRepairPlan(plan: ContextPlan, request: { workMode?: string; effectiveMessage: string }) {
+    if (plan.agentKind || (request.workMode && request.workMode !== 'build')) return plan;
+    const text = request.effectiveMessage;
+    const tests = /\b(?:tests?|testen|testcases?|testfouten|testresultaten)\b/i.test(text);
+    const repair = /\b(?:fix(?:en|ing)?|repair|resolve|herstel(?:len)?|repareer|repareren|oplossen|los|verhelp(?:en)?)\b/i.test(text);
+    return tests && repair ? { ...plan, testRepair: true } : plan;
+}
+
+const TEST_REPAIR = [
+    'Repair the failing behavior in the existing app. Start with app_list_tests {status:"issues",compact:true} and app_run_tests {status:"issues",compact:true}. Use the selected test ids, targets, failure codes and paths. If no issues are listed, check the saved tests before choosing what to run.',
+    'Read the affected action, node or component, then make the smallest correction. Keep all assertions, expected results and access checks. Never change a test to fit broken behavior. For changed expectations ask for approval. Report missing permissions or unavailable test infrastructure and stop.',
+    'After the edit rerun the same tests with app_run_tests {only:[...ids],compact:true}. Do not repeat unchanged reads or a failed run without a change. Only report verified results. An empty selection or a successful save is not a pass.',
+];
+
+// A team already has a detailed assignment, ownership rules and a
+// role-specific menu. Do not send the solo workflow or its example calls.
+const TEAM_BUILD = [
+    'Build useful content on every assigned screen before polishing one. Use the actual ids in your assignment and draft. A plan, an empty section or a title alone does not deliver the requested feature.',
+    'For a native layout, use an existing section on that screen. If missing, call app_add_section with screenId and read sectionId from its result. Pass this id as parentId to app_add_components. Batch related controls, use tempId to read their ids and inspect only the specific component types you need.',
+    'For an assigned React page, use app_code_screen with the assigned screenId and an existing declared component when available. Ask the coordinator for missing declarations. Never create a second page to replace the assigned one.',
+    'Use app_get_data_model for actual field keys. The team checks data and tests after the parts land. Never repeat a refused inspection. Continue with the screens you can build and report any unverified behavior.',
+];
+
+// Keep the full catalogue for native apps, planning, data and collaboration.
+// A code-first turn still has access to every authorised tool through the guide.
+export function codeBuildPlan(plan: ContextPlan, request: {
+    workMode?: string; effectiveMessage: string; draftWrap: { def: { screens?: unknown } };
+}, codeAllowed: boolean): ContextPlan {
+    if (!codeAllowed || plan.agentKind || (request.workMode && request.workMode !== 'build')) return plan;
+    const screens = request.draftWrap.def.screens;
+    const codeApp = Array.isArray(screens) && screens.length > 0 && screens.every(s => s?.kind === 'code');
+    const requestText = request.effectiveMessage;
+    const requested = /\b(?:react(?:js)?(?!\s+to\b)|typescript|tsx)\b/i.test(requestText)
+        && !/\b(?:no|without|avoid|geen|zonder|do not use|don't use)\s+(?:react(?:js)?|typescript|tsx)\b/i.test(requestText);
+    return codeApp || requested ? { ...plan, codeBuild: true } : plan;
+}
+
+const CODE_WORK = [
+    'Use the CODE COMPONENTS note for managed React and TypeScript. Keep the existing app and its access rules. Preserve user CSS, tests, protected fields, actions and unrelated files. No live credentials, private rows or external calls in code or test fixtures.',
+    'Start from the given draft. For an empty Home use its screenId in app_code_screen. Creating a component alone does not display it. Check build.status before placement. Do not batch dependent calls. Read each failure before trying a different input.',
+    'Test a short, meaningful journey on the real component using sample values. A preview has no live navigation. Check navigate calls and test each destination separately. After a failed step, repair and repeat that path first. Only the matching interaction can verify a fix.',
+    'Previews and automatic component tests share a limited browser budget. Do not repeat unchanged reads, images or tests. Finish promptly with app_finalize and a short summary once verified. If blocked, describe the unresolved problem without claiming a save.',
+];
 
 export function systemForPlan(plan: ContextPlan, toolset: 'core' | 'full'): string {
     const role = plan.agentKind;
-    if (role && role !== 'coordinator' && role !== 'build') {
-        return [...BASIC, ROLE_GUIDANCE[role], DETAILS].join('\n');
-    }
+    if (plan.testRepair && !role) return [...BASIC, APP_DATA_RULE, ...TEST_REPAIR, DETAILS].join('\n');
+    if (plan.codeBuild && !role) return [...BASIC, APP_DATA_RULE, ...CODE_WORK,
+        toolset === 'full' && 'Use app_screenshot only after placement. Check the requested devices and stop when verified.', DETAILS].filter(Boolean).join('\n');
+    if (role) return [...BASIC, APP_DATA_RULE, ROLE_GUIDANCE[role], ...(role === 'build' ? TEAM_BUILD : []),
+        'Use the team assignment and its contract. Only use tools on your menu. Do not repeat unchanged reads or a rejected call. Finish with a short, accurate report of the result.', DETAILS].join('\n');
     const prompt = plan.compact
         ? BASIC.join('\n')
         : buildSystemPrompt({
             toolset, catalogMode: 'filtered', ownerContext: 'note',
         });
-    return [prompt, role && ROLE_GUIDANCE[role], DETAILS].filter(Boolean).join('\n\n');
+    return [prompt, DETAILS].join('\n\n');
 }
 
 type Focus = {

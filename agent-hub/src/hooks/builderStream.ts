@@ -91,6 +91,7 @@ export interface BuilderValidation {
  * firstEventAt — set ONCE — which ends the "Thinking…" wait in the chat column.
  */
 export interface BuilderTurn {
+    hasChecklistUpdate?: boolean;
     sentAt: number;
     tier: string | null;
     sessionAt: number | null;
@@ -225,6 +226,7 @@ export interface BuilderStreamData {
 
     // pictures in the transcript
     caption?: string;
+    viewport?: string;
     mimeType?: string;
     data?: unknown;
 

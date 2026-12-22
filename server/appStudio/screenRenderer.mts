@@ -36,7 +36,7 @@ export function screenProbe(): ScreenProbe | null {
 
 /** Shared by screenshots, component renders and automatic checks of saved component tests. */
 export const MAX_RENDERS_PER_TURN = 8;
-export const TURN_RENDERS_SPENT = `That is all ${MAX_RENDERS_PER_TURN} screenshots for this turn — the budget refills on the next one, so nothing is lost. Keep building: make the edits you already know you need, and open the next turn by shooting the screen you changed to confirm it.`;
+export const TURN_RENDERS_SPENT = `That is all ${MAX_RENDERS_PER_TURN} screenshots for this turn. The budget refills on the next one. Stop requesting previews. Finalize only verified work. An unresolved interaction blocks saving, so never claim it was saved.`;
 
 /**
  * Take one render of this turn's budget (kept on the turn's draft wrap). Null when taken; else the

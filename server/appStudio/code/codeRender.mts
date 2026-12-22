@@ -20,7 +20,8 @@ import { cleanDesign } from '../../shared/appDefinition/visualDesign.mts';
 import { readProjectBundle } from './projectArtifacts.mts';
 import { placementOf } from './componentImpact.mts';
 import { visibleWords } from './componentValues.mts';
-import { upsertCodeScreen } from './codeScreen.mts';
+import { isCodeScreen, upsertCodeScreen } from './codeScreen.mts';
+import { singleCodeNode } from '../../shared/appDefinition/codeOps.mjs';
 import { fitsWidth, widthOf, type ComponentWidth } from '../../shared/appCode/componentWidth.mts';
 import { screenRenderer } from '../screenRenderer.mts';
 import type { InteractionFailure, ProbeStep } from '../../services/appStudioProbe.mts';
@@ -94,7 +95,7 @@ export function renderDefinition(def: Obj, component: string, values: Obj, nodeI
 }
 
 /** The bundle of the pinned build as text, or why there is none. */
-async function bundleOf(app: RenderApp, def: Obj, store: CodeStore): Promise<{ ref: string; text: string } | CodeRenderFail> {
+async function bundleOf(app: Pick<RenderApp, 'id'>, def: Obj, store: CodeStore): Promise<{ ref: string; text: string } | CodeRenderFail> {
     const pin = isObject(def.code) ? def.code : {};
     const noBuild = (reason: string): CodeRenderFail => ({ ok: false, code: 'no_build', reason });
     if (typeof pin.build !== 'string' || typeof pin.bundle !== 'string') return noBuild('The code of this app has no green build yet: build it with app_code_build first.');
@@ -104,6 +105,22 @@ async function bundleOf(app: RenderApp, def: Obj, store: CodeStore): Promise<{ r
     const bytes = await readProjectBundle(store, app.id, build, pin.bundle);
     if (!bytes) return noBuild('The bundle is missing or does not match the pinned build. Build the project again.');
     return { ref: pin.bundle, text: bytes.toString('utf8') };
+}
+
+/** Full-screen previews run offline too. Only use the viewer-filtered definition
+ * and the verified build of the app the builder opened, never a tool argument. */
+export async function screenCodePayload(appId: string | undefined, def: Obj, screenId: string | null, store?: CodeStore) {
+    const screens = Array.isArray(def.screens) ? def.screens.filter(isObject) : [];
+    const screen = screens.find(s => s.id === (screenId || def.homeScreenId)) ?? (screenId ? null : screens[0]);
+    // A single draw signal covers one full-page component, never a mixed screen.
+    const node = singleCodeNode(screen);
+    if (!node && !isCodeScreen(screen)) return null;
+    if (!node || !isObject(node.props) || node.props.enabled === false) return { reason: 'The screen has no active component.' };
+    if (isObject(def.code) && def.code.off) return { reason: 'Code components are disabled for this app.' };
+    if (!appId) return { reason: 'The app is unavailable for preview.' };
+    const bundle = await bundleOf({ id: appId }, def, store ?? defaultStore());
+    if ('ok' in bundle) return { reason: bundle.reason };
+    return { code: { appId, artifacts: { [bundle.ref]: bundle.text } } };
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
@@ -184,11 +201,14 @@ function widthReport(layout: ComponentWidth | undefined) {
     return [`Horizontal overflow: ${layout.content}px of content in ${layout.available}px. Wrap controls, shrink grid tracks or put wide tables in their own scroll area. Retest the same viewport.`];
 }
 
-function interactionReport(failed: InteractionFailure | undefined, journey: ProbeStep[]) {
+function interactionReport(failed: InteractionFailure | undefined, journey: ProbeStep[], calls: string[]) {
     if (!failed) return [];
     const step = journey[failed.index];
     const label = `Step ${failed.index + 1}`;
     if (step && 'waitFor' in step) {
+        const nav = calls.find(c => c.startsWith('navigate:'));
+        if (nav) return [`${label} did not see "${failed.target}". This isolated check recorded ${nav} without opening the destination. Check the source menu's visible state here. For a navigation test assert the exact call in calls, then verify the destination separately with app_code_render.`];
+        if (step.waitFor.node === failed.target) return [`${label} did not find the visible control "${failed.target}". Use its unique accessible name. For a heading or message use waitFor.text. Retry the whole interaction.`];
         return [`${label} did not see "${failed.target}". Earlier steps ran. Check the visible text before any reset. Props stay fixed after an event in this preview. For immediate feedback update local state. Retry the whole interaction.`];
     }
     return [`${label} could not use "${failed.target}". Check that the label is visible, unique and enabled. The rest of the steps did not run.`];
@@ -213,7 +233,7 @@ export function renderReport(name: string, shot: CodeRenderOk, journey: ProbeSte
     const calls = shot.calls.map((c) => `${c.op}:${c.name}`);
     const parts = [
         `${name} drawn on its own (${shot.width}x${shot.height}), with the given values and the fake broker; nothing was read or sent.`,
-        ...interactionReport(shot.interaction, journey),
+        ...interactionReport(shot.interaction, journey, calls),
         ...journeyReport(shot, journey),
         `Calls it made: ${calls.length ? calls.slice(0, 20).join(', ') : 'none'}.`,
         ...(shot.controls ? [`Control labels in this state (use exact names): ${JSON.stringify(shot.controls)}`] : []),

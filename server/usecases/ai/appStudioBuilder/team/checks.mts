@@ -35,6 +35,9 @@ export interface Finding {
     /** The part the finding is in. */
     claim: Claim;
     text: string;
+    unavailable?: boolean;
+    /** For the owner's private repair note only. Never copy observed values. */
+    expect?: { op: string; value: boolean | number };
 }
 
 export interface CheckResult {
@@ -144,17 +147,40 @@ async function codeBuild(input: ChecksInput): Promise<{ result: CheckResult; fin
     return { result: { id: 'code_build', status: 'failed', count: findings.length }, findings };
 }
 
+/** The runner's diagnostic carries a testId. The target lives on the test,
+ * not the diagnostic. Route by id, never by a non-unique display name. */
+function testClaim(failure: Obj, targets: Map<string, Obj>): Claim {
+    if (failure.code === 'needs_mock' || failure.code === 'stale') return TESTS_CLAIM;
+    const target = typeof failure.testId === 'string' ? targets.get(failure.testId) : undefined;
+    const action = target?.actionId ?? failure.actionId;
+    if (typeof action === 'string' && action) return ACTION_PREFIX + action;
+    if (typeof target?.screenId === 'string' && target.screenId) return SCREEN_PREFIX + target.screenId;
+    if (typeof target?.component === 'string' && target.component) return CODE_CLAIM;
+    return TESTS_CLAIM;
+}
+
+function actionExpectation(f: Obj) {
+    if (f.kind !== 'action' || typeof f.op !== 'string' || !['is', 'gt', 'gte', 'lt', 'lte'].includes(f.op)) return;
+    const value = f.expected;
+    if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return { op: f.op, value };
+}
+
 async function tests(input: ChecksInput): Promise<{ result: CheckResult; findings: Finding[] }> {
     if (input.builderRun) return { result: { id: 'tests', status: 'skipped', count: 0, reason: 'owner' }, findings: [] };
-    const listed = await input.apply('app_list_tests', {}, input.draft);
-    const saved = isObj(listed) ? list(listed.tests).length : 0;
-    if (!saved) return { result: { id: 'tests', status: 'skipped', count: 0, reason: isObj(listed) && listed.error ? 'error' : 'none' }, findings: [] };
+    const listed = await input.apply('app_list_tests', { compact: true }, input.draft);
+    const saved = isObj(listed) ? list(listed.tests) : [];
+    if (!saved.length) return { result: { id: 'tests', status: 'skipped', count: 0, reason: isObj(listed) && listed.error ? 'error' : 'none' }, findings: [] };
     const out = await input.apply('app_run_tests', {}, input.draft);
     if (!isObj(out) || typeof out.error === 'string' || typeof out.verdict !== 'string') return { result: { id: 'tests', status: 'skipped', count: 0, reason: 'error' }, findings: [] };
     const failed = list(out.failures);
+    const targets = new Map<string, Obj>();
+    for (const test of [...saved, ...list(out.tests)]) {
+        if (typeof test.id === 'string' && test.id && isObj(test.target)) targets.set(test.id, test.target);
+    }
     // A failure names its test and the path that failed, never the value the run read (stored app text).
     const findings = failed.slice(0, 10).map((f): Finding => ({
-        check: 'tests', claim: typeof f.actionId === 'string' && f.actionId ? ACTION_PREFIX + f.actionId : TESTS_CLAIM,
+        check: 'tests', claim: testClaim(f, targets), expect: actionExpectation(f),
+        ...(f.status === 'infra' ? { unavailable: true } : {}),
         text: oneLine(`The test "${String(f.test ?? '')}" failed${f.path ? ` at ${String(f.path)}` : ''}${f.code ? ` (${String(f.code)})` : ''}`, 300),
     }));
     // A round in which no test ran proves nothing: skipped, never passed.

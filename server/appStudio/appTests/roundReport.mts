@@ -11,13 +11,13 @@ import type { Obj, TestReport, TestStatus } from './testTypes.mts';
 
 const MAX_FAILURES = 50;
 
-export function summarise(tests: TestReport[]): Record<string, number> {
+export function summarise(tests: Pick<TestReport, 'status'>[]): Record<string, number> {
     const n = (s: TestStatus): number => tests.filter((t) => t.status === s).length;
     return { total: tests.length, passed: n('passed'), failed: n('failed'), error: n('error'), infra: n('infra'), notRun: n('not_run') };
 }
 
 /** The worst status of a round; passed when there is nothing to run. */
-export function verdictOf(tests: TestReport[]): TestStatus {
+export function verdictOf(tests: Pick<TestReport, 'status'>[]): TestStatus {
     return tests.reduce<TestStatus>((worst, t) => (statusRank(t.status) > statusRank(worst) ? t.status : worst), 'passed');
 }
 
