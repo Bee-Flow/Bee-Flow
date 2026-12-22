@@ -56,6 +56,23 @@ const { USER_SHIELD_DEFAULTS } = require('./userShieldDefaults');
 
 function reset() { store.clear(); }
 
+test('personal detection can be off while EU routing and upload search restrictions stay on', async () => {
+    reset();
+    store.set('user_privacy_shield_u-prefs', {
+        enabled: true, piiDetectionEnabled: false, piiDetectionCategories: ['Email'],
+        euModeEnabled: true, disableSearchOnUpload: true, showRawPayload: true,
+    });
+    const shield = await resolveShieldFor({ userId: 'u-prefs', orgId: null });
+    assert.equal(shield.enabled, true);
+    assert.equal(shield.euModeEnabled, true);
+    assert.equal(shield.disableSearchOnUpload, true);
+    assert.equal(shield.showRawPayload, false);
+    assert.equal(shield.privacyScanEnabled, false);
+    assert.equal(shield.privacy_scan_knowledge_bases, false);
+    assert.deepEqual(require('./customTypes/plan').selectedPiiCategories(shield), []);
+    assert.equal(require('./piiDetection/inputProtection').hasInputProtection({}, shield), false);
+});
+
 test('BFSF-289: no stored row → secure defaults, not null', async () => {
     reset();
     const shield = await resolveUserShield('u-new');

@@ -37,7 +37,7 @@ const { cacheKey, cacheGet, cacheSet } = require('./scanCache');
 const { classifyDegradation } = require('./degradation');
 const { windowCountFor } = require('./windowing');
 const { detectPii } = require('./detect');
-const { inputPolicy, lastUserText, degradedOutsideScope } = require('./inputPolicy.mts');
+const { inputPolicy, shieldForDetection, lastUserText, degradedOutsideScope } = require('./inputPolicy.mts');
 
 /** @typedef {NonNullable<Awaited<ReturnType<typeof detectPii>>>} DetectResult */
 /** @typedef {Record<string, string> | null | Promise<Record<string, string> | null>} TokenSeed */
@@ -265,6 +265,7 @@ async function validateInputForPii(/** @type {Array<{ role?: string, content?: s
     const report = options.report && typeof options.report === 'object' ? options.report : null;
     const aiConfig = options.aiConfig ?? await getAIConfig();
 
+    orgShieldConfig = shieldForDetection(orgShieldConfig);
     const policy = inputPolicy(aiConfig, agentPiiEnabled, orgShieldConfig, overridePiiAction);
     if (!policy.enabled) {
         _report(report, 'disabled');

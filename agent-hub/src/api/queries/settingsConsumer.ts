@@ -8,7 +8,7 @@ import { API_BASE, authFetch } from '../../utils/helpers';
 import { errorMessage } from '../../utils/caughtError';
 import { request, RefusedError } from '../mutate';
 
-const consumerKeys = {
+export const consumerKeys = {
     betaFeatures: ['settings', 'consumer-beta-features'] as const,
     userSettings: ['settings', 'consumer-user-settings'] as const,
     shield: ['settings', 'consumer-shield'] as const,
@@ -82,9 +82,7 @@ export function useConsumerShieldConfig<C>() {
             try {
                 const res = await authFetch(`${API_BASE}/api/org-privacy-shield/user/me`);
                 if (res.ok) return await res.json();
-            } catch (e) {
-                console.error('[ConsumerPrivacy] fetch error:', e);
-            }
+            } catch { /* The settings page offers a retry without exposing request details. */ }
             return null;
         },
         ...READ,
@@ -99,9 +97,7 @@ export function useConsumerGuardStatus<G>() {
             try {
                 const res = await authFetch(`${API_BASE}/api/org-privacy-shield/user/guard-status`);
                 if (res.ok) return await res.json();
-            } catch (e) {
-                console.error('[ConsumerPrivacy] guard-status error:', e);
-            }
+            } catch { /* A missing status is unknown. */ }
             return null;
         },
         ...READ,

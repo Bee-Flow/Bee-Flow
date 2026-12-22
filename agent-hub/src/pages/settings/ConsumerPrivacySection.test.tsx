@@ -29,7 +29,7 @@ const IMPLICIT_DEFAULTS = {
     implicitDefault: true,
 };
 
-/** Route the two GETs the panel fires on mount, and the PUT of Save. */
+/** The settings read, optional health probe and the PUT of Save. */
 function mockApi({ config = IMPLICIT_DEFAULTS, guard = { configured: true, reachable: true }, save = () => jsonRes({ ok: true }) } = {}) {
     asMock(authFetch).mockImplementation(async (url: string, opts = {}) => {
         if (opts.method === 'PUT') return save();
@@ -109,13 +109,14 @@ describe('ConsumerPrivacySection', () => {
         render(<ConsumerPrivacySection />);
 
         await screen.findByText('Personal-data check unavailable');
-        expect(screen.getByText(/not set up on this server/i)).toBeInTheDocument();
+        expect(screen.getByText(/holds back the message/i)).toBeInTheDocument();
     });
 
     it('warns when the guard is configured but unreachable', async () => {
-        mockApi({ guard: { configured: true, reachable: false } });
+        mockApi({ config: { ...IMPLICIT_DEFAULTS, piiFailureMode: 'fail_open' }, guard: { configured: true, reachable: false } });
         render(<ConsumerPrivacySection />);
         await screen.findByText('Personal-data check unavailable');
+        expect(screen.getByText(/even when the check is incomplete/i)).toBeInTheDocument();
     });
 
     it('stays quiet when the guard is healthy', async () => {
@@ -135,5 +136,34 @@ describe('ConsumerPrivacySection', () => {
 
         await screen.findByText('Enable Privacy Shield');
         expect(screen.queryByText('Personal-data check unavailable')).not.toBeInTheDocument();
+        expect(asMock(authFetch).mock.calls.map(([url]) => url)).toEqual(['/api/org-privacy-shield/user/me']);
+    });
+
+    it('only probes after detection is enabled, and explains an empty personal selection', async () => {
+        mockApi({ config: { ...IMPLICIT_DEFAULTS, piiDetectionEnabled: false } });
+        const user = userEvent.setup();
+        render(<ConsumerPrivacySection />);
+        const toggle = await screen.findByRole('switch', { name: 'Look for personal data' });
+        expect(authFetch).toHaveBeenCalledTimes(1);
+        await user.click(toggle);
+        await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+        expect(screen.getByText(/no categories selected checks all categories/i)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'All' }));
+        expect(screen.queryByText(/no categories selected checks all categories/i)).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Clear' }));
+        expect(screen.getByText(/no categories selected checks all categories/i)).toBeInTheDocument();
+    });
+
+    it('a failed settings read cannot be overwritten with a default and can be retried', async () => {
+        asMock(authFetch).mockResolvedValueOnce(jsonRes({}, 503));
+        mockApi({ config: { ...IMPLICIT_DEFAULTS, enabled: false } });
+        const user = userEvent.setup();
+        render(<ConsumerPrivacySection />);
+        expect(await screen.findByRole('alert')).toHaveTextContent(/could not be loaded/i);
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(authFetch).toHaveBeenCalledTimes(1);
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
+        expect(await screen.findByRole('switch', { name: 'Enable Privacy Shield' })).not.toBeChecked();
+        expect(authFetch).toHaveBeenCalledTimes(2);
     });
 });

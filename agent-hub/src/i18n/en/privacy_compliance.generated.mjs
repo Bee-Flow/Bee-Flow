@@ -7,6 +7,13 @@
 
 export default {
     "privacy_compliance.policy_scope": "This policy applies to chats and agents in this organisation. Personal and platform rules may still apply when it is off.",
+    "privacy_compliance.signup_off": "Privacy Shield will be hidden for this organisation. A server administrator can enable it later.",
+    "privacy_compliance.personal_read_error": "Your privacy settings could not be loaded. Try again before making changes.",
+    "privacy_compliance.personal_categories": "For personal accounts, saving with no categories selected checks all categories. Use the detection switch to stop personal checks.",
+    "privacy_compliance.personal_failure": "This choice applies when the detector is missing or cannot complete a check.",
+    "privacy_compliance.personal_stop": "Bee Flow holds back the message if it cannot complete the required check.",
+    "privacy_compliance.personal_continue": "Your setting allows a message to reach the AI model even when the check is incomplete.",
+    "privacy_compliance.personal_about": "Your personal settings control model routing and how Bee Flow checks messages on the server. Organisation and platform rules may also apply.",
     "privacy_compliance.policy_saved_action": "Placeholders are saved for this organisation and still apply. If you switch to blocking, your current plan will prevent you from choosing placeholders again.",
     "privacy_compliance.saved_action_hint": "The saved setting still replaces personal data. Your current plan limits which settings you can select.",
     "privacy_compliance.detector_hint": "The detection service is unavailable. The failure policy determines whether messages can continue. Local rules can still run.",

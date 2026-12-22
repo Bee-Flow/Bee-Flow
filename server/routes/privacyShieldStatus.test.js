@@ -235,6 +235,18 @@ test('nothing configured reads as off — a healthy guard alone is no claim', as
     assert.equal(fx.calls.probe, 0);
 });
 
+test('a personal routing preference does not trigger a health probe or override a platform rule', async () => {
+    fx.userShield = { ...USER_SHIELD, privacyScanEnabled: false, piiFailureMode: 'fail_open' };
+    const off = await dispatch(SIGNED_IN);
+    assert.equal(off.body.enabled, false);
+    assert.equal(fx.calls.probe, 0);
+    fx.aiConfig = { piiDetectionEnabled: true, piiDetectionAction: 'block', piiFailureMode: 'fail_closed' };
+    const platform = await dispatch(SIGNED_IN);
+    assert.equal(platform.body.source, 'platform');
+    assert.equal(platform.body.action, 'block');
+    assert.equal(platform.body.failMode, 'fail_closed');
+});
+
 test('an org member whose org shield is off gets no implicit personal shield', async () => {
     fx.orgId = 'org-acme-42';
     fx.orgShield = null;

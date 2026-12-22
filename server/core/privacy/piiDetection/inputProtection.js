@@ -1,5 +1,5 @@
 // @typecheck strict
-const { inputPolicy } = require('./inputPolicy.mts');
+const { inputPolicy, shieldForDetection } = require('./inputPolicy.mts');
 const { ALL_PII_CATEGORY_IDS, LEGACY_CATEGORY_ALIASES } = require('./categories');
 const { selectedPiiCategories } = require('../customTypes/plan');
 
@@ -13,6 +13,7 @@ const { selectedPiiCategories } = require('../customTypes/plan');
  * @param {ShieldPolicy | null | undefined} shield
  */
 function inputCategories(ai, shield) {
+    shield = shieldForDetection(shield);
     if (shield) return selectedPiiCategories(shield) ?? ALL_PII_CATEGORY_IDS;
     if (!Array.isArray(ai?.piiDetectionCategories) || !ai.piiDetectionCategories.length) return ALL_PII_CATEGORY_IDS;
     const aliases = /** @type {Record<string, string>} */ (LEGACY_CATEGORY_ALIASES);
@@ -29,7 +30,7 @@ function inputCategories(ai, shield) {
  * @param {ShieldPolicy | null | undefined} shield
  */
 function hasInputProtection(ai, shield) {
-    const active = shield?.enabled ? shield : null;
+    const active = shield?.enabled ? shieldForDetection(shield) : null;
     const policy = inputPolicy(ai || {}, false, active, null);
     const protects = active?.dlpEnabled ? active.dlpMode !== 'auto_allow' : policy.action !== 'allow';
     return !!(policy.enabled && protects && inputCategories(ai, active).length);

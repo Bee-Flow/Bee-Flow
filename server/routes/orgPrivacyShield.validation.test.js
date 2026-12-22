@@ -332,6 +332,17 @@ test('the mobile app\'s echo of the secure default saves', async () => {
     assert.ok(!('implicitDefault' in rows[USER_KEY]));
 });
 
+test('only an explicit false turns personal detection off, keeping the other preferences', async () => {
+    const body = personalBody({ euModeEnabled: true });
+    delete body.piiDetectionEnabled;
+    await dispatch({ method: 'PUT', url: '/user/me', body });
+    assert.equal(rows[USER_KEY].piiDetectionEnabled, true);
+    await dispatch({ method: 'PUT', url: '/user/me', body: { ...body, piiDetectionEnabled: false } });
+    assert.equal(rows[USER_KEY].enabled, true);
+    assert.equal(rows[USER_KEY].euModeEnabled, true);
+    assert.equal(rows[USER_KEY].piiDetectionEnabled, false);
+});
+
 test('a personal save that leaves out `enabled` is refused, not read as "shield off"', async () => {
     const body = personalBody();
     delete body.enabled;

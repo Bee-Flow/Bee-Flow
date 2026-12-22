@@ -111,7 +111,8 @@ async function resolveMemoryContext({ agent, agentId, userId, userMessage, valid
                     ? await require('../privacy/orgShield').resolveShieldFor({ orgId: agent.organization_id, userId })
                     : resolvedShield;
                 const { memoryScanPolicy, tokenizeMemoryContext } = require('../memory/scrubMemoryContext');
-                const scan = memoryScanPolicy(shield, shield?.enabled ? null : globalConfig ?? await require('../aiAgent').getAIConfig());
+                const { shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
+                const scan = memoryScanPolicy(shield, shieldForDetection(shield)?.enabled ? null : globalConfig ?? await require('../aiAgent').getAIConfig());
                 if (scan) {
                     const safe = await tokenizeMemoryContext(memoryContext, scan, { conversationId, userId, knownEntities: identity.knownEntities });
                     memoryContext = safe.text;

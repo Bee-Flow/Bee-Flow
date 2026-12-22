@@ -1,7 +1,21 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readInputSettings, hasInputProtection } = require('./inputProtection');
+const { readInputSettings, hasInputProtection, inputCategories } = require('./inputProtection');
+const { inputPolicy } = require('./inputPolicy.mts');
+
+test('turning off personal detection cannot change an active platform policy', () => {
+    const prefs = {
+        enabled: true, privacyScanEnabled: false, piiFailureMode: 'fail_open', piiDetectionAction: 'tokenize',
+        explicitPiiCategories: true, piiDetectionCategories: [],
+    };
+    const platform = { piiDetectionEnabled: true, piiDetectionCategories: ['Email'], piiDetectionAction: 'block', piiFailureMode: 'fail_closed' };
+    assert.equal(hasInputProtection({}, prefs), false);
+    assert.equal(hasInputProtection(platform, prefs), true);
+    assert.deepEqual(inputCategories(platform, prefs), ['Email']);
+    assert.deepEqual(inputPolicy(platform, false, prefs, null), inputPolicy(platform, false, null, null));
+    assert.equal(inputPolicy({}, true, prefs, null).enabled, true);
+});
 
 test('only read the AI policy row and never copy provider settings into the input gate', async () => {
     const config = await readInputSettings({

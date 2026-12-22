@@ -6,6 +6,7 @@ const { compileUserPattern, replaceUserPattern } = require('../text/userPattern'
 const guardrailEventStore = require('../../stores/guardrailEventStore');
 const { sanitizeMessagesUnicode, sanitizeUnicode } = require('../../utils/unicodeSanitizer');
 const { hasInputProtection } = require('../privacy/piiDetection/inputProtection');
+const { shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
 const { runInputPiiGate } = require('./inputPiiGate');
 const { validateInputForPii } = require('../privacy/piiDetection');
 const { startPrivacyScanPhase, messageText } = require('./phaseEvents');
@@ -69,7 +70,8 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
         ? orgShield.webSearchGuardPiiCategories : null;
 
     // ── PII Detection ─────────────────────────────────────────────────
-    const orgPiiEnabled = !!orgShield?.enabled;
+    const scanShield = shieldForDetection(orgShield);
+    const orgPiiEnabled = !!scanShield?.enabled;
     // When the org has the interactive DLP gate enabled, skip the auto-tokenising
     // path here — the downstream dlpRunner call in the turn preflight will do the
     // scan and apply the user's chosen action (ask/redact/block). Running both
@@ -78,13 +80,13 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
     const scan = !dlpWillHandle && hasInputProtection(globalConfig, orgShield);
     if (dlpWillHandle) piiReport.status = 'deferred_to_dlp';
     else if (!scan) {
-        const action = orgShield?.piiDetectionAction || globalConfig?.piiDetectionAction;
+        const action = scanShield?.piiDetectionAction || globalConfig?.piiDetectionAction;
         piiReport.status = (orgPiiEnabled || globalConfig?.piiDetectionEnabled) && action === 'allow' ? 'allowed_by_policy' : 'disabled';
     }
     /** @type {import('./inputPiiGate').PiiGateOut} */
     let pii = { moderationViolation: null, processedUserMessage, userPrivacyMeta: null, assistantTokenisationInfo: null };
     if (scan) {
-        pii = await runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode: globalConfig?.piiFailureMode || null, aiConfig: globalConfig }, PII_GATE_DEPS);
+        pii = await runInputPiiGate({ messages, orgShield: scanShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode: globalConfig?.piiFailureMode || null, aiConfig: globalConfig }, PII_GATE_DEPS);
     }
     processedUserMessage = pii.processedUserMessage;
 

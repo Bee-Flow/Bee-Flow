@@ -1,6 +1,13 @@
 {
   "translations": {
     "privacy_compliance.policy_scope": "Dit beleid geldt voor chats en agenten in deze organisatie. Persoonlijke regels en platformregels kunnen ook gelden als dit beleid uitstaat.",
+    "privacy_compliance.signup_off": "Privacy Shield blijft verborgen voor deze organisatie. Een serverbeheerder kan het later aanzetten.",
+    "privacy_compliance.personal_read_error": "Je privacyinstellingen konden niet worden geladen. Probeer het opnieuw voordat je iets wijzigt.",
+    "privacy_compliance.personal_categories": "Als je bij een persoonlijk account geen categorieën kiest, worden alle categorieën gecontroleerd. Zet de controle op persoonsgegevens uit om je persoonlijke controles te stoppen.",
+    "privacy_compliance.personal_failure": "Deze keuze geldt als de detector ontbreekt of de controle niet kan afronden.",
+    "privacy_compliance.personal_stop": "Bee Flow houdt het bericht tegen als de vereiste controle niet kan worden afgerond.",
+    "privacy_compliance.personal_continue": "Met je huidige instelling kan het bericht ook bij een onvolledige controle naar het AI-model gaan.",
+    "privacy_compliance.personal_about": "Je persoonlijke instellingen bepalen naar welke modellen je berichten gaan en hoe Bee Flow ze op de server controleert. Ook regels van de organisatie of het platform kunnen gelden.",
     "privacy_compliance.policy_saved_action": "Deze organisatie blijft de opgeslagen keuze voor plaatsaanduidingen gebruiken. Als je overstapt op blokkeren, kun je binnen je huidige abonnement niet terug naar plaatsaanduidingen.",
     "privacy_compliance.saved_action_hint": "De opgeslagen instelling blijft persoonsgegevens vervangen. Je huidige abonnement beperkt welke instellingen je kunt kiezen.",
     "privacy_compliance.detector_hint": "De detectieservice is niet beschikbaar. Het ingestelde storingsbeleid bepaalt of berichten doorgaan. Lokale regels kunnen nog steeds werken.",

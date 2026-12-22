@@ -10,6 +10,12 @@ Organisation administrators open **Admin → Privacy & Compliance → Privacy Sh
 
 [Compliance](../admin/audit-and-compliance.md) evaluates the configuration and recent activity separately. It can run independently of this product.
 
+### Personal accounts
+
+Open **Settings → Account → Privacy Shield**. **Look for personal data** controls personal detection separately from EU routing and search restrictions on uploads. On personal accounts, saving with no categories selected means Bee Flow checks every built-in category. Turn off the detection switch to stop personal scans. Platform rules still apply. In the organisation editor, saving an empty category list explicitly disables that selection.
+
+Bee Flow checks messages on the server before forwarding them to a model. A failed settings read offers a retry and prevents saving guessed values. If a required detector is missing or unavailable, the default personal policy holds the message back. A user who selects **Send anyway** accepts that unchecked data can reach the model.
+
 ## Detected categories
 
 Bee Flow detects **21 categories** of sensitive data. Detection runs against

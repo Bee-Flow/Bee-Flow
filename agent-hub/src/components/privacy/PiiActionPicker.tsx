@@ -26,14 +26,14 @@ function PiiActionPicker({ value, onChange, tokenizeLabel, tokenizeHelp, blockLa
     const options = [
         {
             id: 'tokenize',
-            label: tokenizeLabel || 'Tokenize & round-trip',
-            desc: tokenizeHelp || 'Replace sensitive values with placeholders like [email_1] before the AI sees them. The real values are never sent to the model; BeeFlow swaps them back in the response. The user sees a small lock badge under their message.',
+            label: tokenizeLabel || t('pii.action_tokenize', 'Replace with placeholders'),
+            desc: tokenizeHelp || t('pii.action_tokenize_help', 'Bee Flow replaces detected values with labels such as [email_1] before sending the message to the AI. It restores those labels in the reply.'),
             Icon: Repeat,
         },
         {
             id: 'block',
-            label: blockLabel || 'Block the message',
-            desc: blockHelp || 'Reject the message before it leaves the organisation. The user is asked to rephrase without sensitive data.',
+            label: blockLabel || t('pii.action_block', 'Do not send the message'),
+            desc: blockHelp || t('pii.action_block_help', 'Bee Flow checks the message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.'),
             Icon: Ban,
         },
     ];
@@ -44,6 +44,8 @@ function PiiActionPicker({ value, onChange, tokenizeLabel, tokenizeHelp, blockLa
             <div className="flex gap-2 flex-wrap">
                 {options.map(opt => (
                     <button
+                        type="button"
+                        aria-pressed={value === opt.id}
                         key={opt.id}
                         onClick={() => onChange(opt.id)}
                         className="flex-1 min-w-[180px] px-3 py-2.5 rounded-lg text-left transition-all"

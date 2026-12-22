@@ -1,13 +1,14 @@
 import { Shield, Globe, Search, Save, Check, ScanEye, Eye } from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import PiiActionPicker from '../../components/privacy/PiiActionPicker';
 import PiiCategoryGrid from '../../components/privacy/PiiCategoryGrid';
 import PiiSensitivityPicker from '../../components/privacy/PiiSensitivityPicker';
 import Toggle from '../../components/shared/Toggle';
 import { piiCategoriesLocalized } from '../../config/piiCategories';
 import { TranslateParams, useTranslation } from '../../hooks/useTranslation';
-import { useConsumerShieldConfig, useConsumerGuardStatus } from '../../api/queries/settingsConsumer';
-import { ApiError } from '../../api/mutate';
+import { consumerKeys, useConsumerShieldConfig, useConsumerGuardStatus } from '../../api/queries/settingsConsumer';
+import { shieldStatusKeys } from '@/api/queries/shieldStatus';
 import { apiRequest } from '@/api/typedRequest';
 
 /** The user's own Privacy Shield config (GET /api/org-privacy-shield/user/me). */
@@ -32,7 +33,7 @@ interface GuardStatus {
 /**
  * Consumer Privacy Shield section.
  * User-level privacy controls for consumer accounts (no org). Mirrors the
- * organisation Privacyschild panel but scoped to a single user:
+ * organisation Privacy Shield panel but scoped to a single user:
  *   - EU Data Residency
  *   - Disable Search on File Upload
  *   - PII Detection (categories, confidence threshold, action)
@@ -63,44 +64,44 @@ const ConsumerPrivacySection = () => {
     // zero hits.
     const PII_CATEGORIES = useMemo(() => piiCategoriesLocalized(t), [t]);
     const shieldQuery = useConsumerShieldConfig<Partial<ConsumerShieldConfig>>();
+    const queryClient = useQueryClient();
     const loading = shieldQuery.isPending;
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     // A refused or failed save used to leave the button as it was, which read
     // as "saved"; now the failure is said next to the button.
     const [saveError, setSaveError] = useState(false);
-    // Whether the values shown are the secure defaults in force rather than a
-    // saved choice (BFSF-289) — the panel labels them so "on" isn't mistaken
-    // for something the user configured.
-    const [savedExplicitly, setSavedExplicitly] = useState(false);
-    const implicitDefault = !savedExplicitly && !!shieldQuery.data?.implicitDefault;
-    // null = still probing. Tells the user whether PII detection can actually
-    // run; without it "shield on, guard not installed" looked identical to
-    // "shield on and working" while detection silently failed open.
-    const guardStatus = useConsumerGuardStatus<GuardStatus>().data ?? null;
-    // The stored config with the person's edits on top.
     const [edits, setEdits] = useState<Partial<ConsumerShieldConfig>>({});
-    const { implicitDefault: _implicit, ...stored } = shieldQuery.data ?? {};
+    const { implicitDefault = false, ...stored } = shieldQuery.data ?? {};
     const config: ConsumerShieldConfig = { ...DEFAULT_CONFIG, ...stored, ...edits };
+    const detecting = !!shieldQuery.data && config.enabled && config.piiDetectionEnabled;
+    useEffect(() => {
+        if (!saved) return;
+        const timer = setTimeout(() => setSaved(false), 3000);
+        return () => clearTimeout(timer);
+    }, [saved]);
 
     const handleSave = async () => {
         setSaving(true);
         setSaved(false);
         setSaveError(false);
         try {
-            const res = await apiRequest('PUT /api/org-privacy-shield/user/me', { init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) } }).catch((err: unknown) => {
-                if (err instanceof ApiError) return null;
-                throw err;
-            });
+            const res = await apiRequest('PUT /api/org-privacy-shield/user/me', { init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) } });
             if (res) {
+                // A stale save must not populate a different session's cache.
+                if (queryClient.getQueryData(consumerKeys.shield) === shieldQuery.data) {
+                    await queryClient.cancelQueries({ queryKey: consumerKeys.shield });
+                    queryClient.setQueryData<Partial<ConsumerShieldConfig> | null>(
+                        consumerKeys.shield, previous => previous === shieldQuery.data ? config : undefined,
+                    );
+                }
+                void queryClient.invalidateQueries({ queryKey: shieldStatusKeys.all });
+                setEdits({});
                 setSaved(true);
-                setSavedExplicitly(true); // now an explicit, stored choice
-                setTimeout(() => setSaved(false), 3000);
             } else {
                 setSaveError(true);
             }
-        } catch (e) {
-            console.error('[ConsumerPrivacy] save error:', e);
+        } catch {
             setSaveError(true);
         } finally {
             setSaving(false);
@@ -108,6 +109,9 @@ const ConsumerPrivacySection = () => {
     };
 
     const update = <K extends keyof ConsumerShieldConfig>(key: K, value: ConsumerShieldConfig[K]) => {
+        if (saving) return;
+        setSaved(false);
+        setSaveError(false);
         setEdits(prev => ({ ...prev, [key]: value }));
     };
 
@@ -118,90 +122,92 @@ const ConsumerPrivacySection = () => {
         </div>
     );
 
+    if (!shieldQuery.data) return (
+        <div className="space-y-3">
+            <p role="alert">{t('privacy_compliance.personal_read_error', 'Your privacy settings could not be loaded. Try again before making changes.')}</p>
+            <button type="button" disabled={shieldQuery.isFetching} className="font-medium text-[var(--accent-primary)]" onClick={() => void shieldQuery.refetch()}>
+                {t('common.refresh', 'Refresh')}
+            </button>
+        </div>
+    );
+
     return (
         <div className="space-y-6 animate-fadeIn">
             {/* Header */}
-            <ConsumerPrivacySectionSection2 t={t} saveError={saveError} handleSave={handleSave} saving={saving} saved={saved} />
+            <ConsumerPrivacyHeader t={t} saveError={saveError} handleSave={handleSave} saving={saving} saved={saved} />
 
-            {/* Guard availability — an enabled shield with no guard service
-                detects nothing, and used to say so nowhere at all. */}
-            {config.enabled && guardStatus && !(guardStatus.configured && guardStatus.reachable) && (
-                <div className="flex items-start gap-3 p-4 rounded-2xl border bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] border-[color-mix(in_srgb,var(--warning)_35%,transparent)]">
-                    <ScanEye className="w-5 h-5 shrink-0 mt-0.5 text-[var(--warning)]" />
-                    <div>
-                        <p className="text-sm font-semibold text-[var(--warning-ink)]">
-                            {t('privacy.guard_status_unavailable', 'Personal-data check unavailable')}
-                        </p>
-                        <p className="text-xs mt-0.5 text-[var(--warning-ink)]">
-                            {t('privacy.guard_status_unavailable_desc', 'The service that scans for personal data is not set up on this server. Your settings are saved, but nothing is being checked. Ask your administrator to switch it on.')}
-                        </p>
-                    </div>
-                </div>
-            )}
+            {detecting && <GuardAvailabilityNotice failureMode={config.piiFailureMode} />}
 
             {/* Master toggle + reveal */}
-            <ConsumerPrivacySectionSection t={t} implicitDefault={implicitDefault} config={config} update={update} />
+            <fieldset disabled={saving} className="min-w-0 space-y-6">
+                <ConsumerPrivacyOptions t={t} implicitDefault={implicitDefault} config={config} update={update} />
 
-            {/* PII configuration — only when both Shield + PII are on */}
-            {config.enabled && config.piiDetectionEnabled && (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-4">
-                    {/* Detection sensitivity — three named levels; the raw
-                        threshold slider lives behind the picker's advanced fold. */}
-                    <div>
-                        <PiiSensitivityPicker
-                            value={config.piiDetectionConfidenceThreshold || 0.7}
-                            onChange={v => update('piiDetectionConfidenceThreshold', v)}
+                {detecting && (
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-4">
+                        {/* Detection sensitivity — three named levels; the raw
+                            threshold slider lives behind the picker's advanced fold. */}
+                        <div>
+                            <PiiSensitivityPicker
+                                value={config.piiDetectionConfidenceThreshold || 0.7}
+                                onChange={v => update('piiDetectionConfidenceThreshold', v)}
+                            />
+                            {config.piiDetectionConfidenceThreshold >= 0.85 && (
+                                <div className="mt-3 flex items-start gap-2 text-[11px] px-3 py-2 rounded-lg border bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] border-[color-mix(in_srgb,var(--warning)_30%,transparent)] text-[var(--warning-ink)]">
+                                    <span>⚠️</span>
+                                    <span className="leading-relaxed">
+                                        {t('settings.consumer_privacy.threshold_warning', 'At this level some personal data can slip through. Email addresses, phone numbers and bank account numbers are still recognised by their exact shape, but names and addresses depend on the detector.')}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Action picker */}
+                        <PiiActionPicker
+                            value={config.piiDetectionAction}
+                            onChange={v => update('piiDetectionAction', v)}
                         />
-                        {config.piiDetectionConfidenceThreshold >= 0.85 && (
-                            <div className="mt-3 flex items-start gap-2 text-[11px] px-3 py-2 rounded-lg border bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] border-[color-mix(in_srgb,var(--warning)_30%,transparent)] text-[var(--warning-ink)]">
-                                <span>⚠️</span>
-                                <span className="leading-relaxed">
-                                    {t('settings.consumer_privacy.threshold_warning', 'At this level some personal data can slip through. Email addresses, phone numbers and bank account numbers are still recognised by their exact shape, but names and addresses depend on the detector.')}
-                                </span>
+
+
+                        {/* Transparency toggle (only when tokenizing) */}
+                        {config.piiDetectionAction === 'tokenize' && (
+                            <div className="p-4 rounded-xl border bg-[var(--bg-tertiary)] border-[var(--border-subtle)]">
+                                <label className="flex items-start gap-3 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!config.showRawPayload}
+                                        onChange={e => update('showRawPayload', e.target.checked)}
+                                        className="mt-0.5 w-4 h-4 rounded border-gray-600 bg-gray-700 text-[var(--accent-primary)] focus:ring-0"
+                                    />
+                                    <span className="flex-1">
+                                        <span className="text-xs font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
+                                            <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                            {t('settings.consumer_privacy.raw_payload_title', 'Show me what was sent to Bee')}
+                                        </span>
+                                        <span className="text-[10px] block mt-1 leading-relaxed text-[var(--text-muted)]">
+                                            {t('settings.consumer_privacy.raw_payload_desc', 'Adds a section to the “How I got this answer” panel showing your original message, the version that went to Bee, and which placeholder stood for which value. Only you can see it, in your own conversation.')}
+                                        </span>
+                                    </span>
+                                </label>
                             </div>
                         )}
+
+                        {/* Categories */}
+                        <PiiCategoryGrid
+                            value={config.piiDetectionCategories}
+                            onChange={v => update('piiDetectionCategories', v)}
+                            categories={PII_CATEGORIES}
+                            label={t('signup.pii_categories', 'Kinds of personal data')}
+                            allLabel={t('common.all', 'All')}
+                            noneLabel={t('common.clear', 'Clear')}
+                        />
+                        {!config.piiDetectionCategories?.length && (
+                            <p className="text-xs text-[var(--text-muted)]">
+                                {t('privacy_compliance.personal_categories', 'For personal accounts, saving with no categories selected checks all categories. Use the detection switch to stop personal checks.')}
+                            </p>
+                        )}
                     </div>
-
-                    {/* Action picker */}
-                    <PiiActionPicker
-                        value={config.piiDetectionAction}
-                        onChange={v => update('piiDetectionAction', v)}
-                    />
-
-                    {/* Failure policy is not exposed in the UI — it stays at its
-                        safe server-side default (fail_closed) via config.piiFailureMode. */}
-
-                    {/* Transparency toggle (only when tokenizing) */}
-                    {config.piiDetectionAction === 'tokenize' && (
-                        <div className="p-4 rounded-xl border bg-[var(--bg-tertiary)] border-[var(--border-subtle)]">
-                            <label className="flex items-start gap-3 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={!!config.showRawPayload}
-                                    onChange={e => update('showRawPayload', e.target.checked)}
-                                    className="mt-0.5 w-4 h-4 rounded border-gray-600 bg-gray-700 text-[var(--accent-primary)] focus:ring-0"
-                                />
-                                <span className="flex-1">
-                                    <span className="text-xs font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
-                                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                        {t('settings.consumer_privacy.raw_payload_title', 'Show me what was sent to Bee')}
-                                    </span>
-                                    <span className="text-[10px] block mt-1 leading-relaxed text-[var(--text-muted)]">
-                                        {t('settings.consumer_privacy.raw_payload_desc', 'Adds a section to the “How I got this answer” panel showing your original message, the version that went to Bee, and which placeholder stood for which value. Only you can see it, in your own conversation.')}
-                                    </span>
-                                </span>
-                            </label>
-                        </div>
-                    )}
-
-                    {/* Categories */}
-                    <PiiCategoryGrid
-                        value={config.piiDetectionCategories}
-                        onChange={v => update('piiDetectionCategories', v)}
-                        categories={PII_CATEGORIES}
-                    />
-                </div>
-            )}
+                )}
+            </fieldset>
 
             {/* Info Card */}
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5">
@@ -210,7 +216,7 @@ const ConsumerPrivacySection = () => {
                     <div>
                         <p className="text-sm font-medium text-[var(--text-primary)] mb-1">{t('settings.consumer_privacy.about_title', 'About Privacy Shield')}</p>
                         <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                            {t('settings.consumer_privacy.about_body', 'Privacy Shield gives you control over what happens to your data. With EU data residency on, every request to an AI model goes through European data centres only. The personal-data check reads your messages on this server and swaps sensitive details for placeholders — or stops the message — before it reaches Bee.')}
+                            {t('privacy_compliance.personal_about', 'Your personal settings control model routing and how Bee Flow checks messages on the server. Organisation and platform rules may also apply.')}
                         </p>
                     </div>
                 </div>
@@ -221,7 +227,28 @@ const ConsumerPrivacySection = () => {
 
 export default ConsumerPrivacySection;
 
-function ConsumerPrivacySectionSection2({ t, saveError, handleSave, saving, saved }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; saveError: boolean; handleSave: () => Promise<void>; saving: boolean; saved: boolean; }) {
+function GuardAvailabilityNotice({ failureMode }: { failureMode: string }) {
+    const { t } = useTranslation();
+    const status = useConsumerGuardStatus<GuardStatus>().data;
+    if (!status || (status.configured && status.reachable)) return null;
+    return (
+        <div className="flex items-start gap-3 p-4 rounded-2xl border bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] border-[color-mix(in_srgb,var(--warning)_35%,transparent)]">
+            <ScanEye className="w-5 h-5 shrink-0 mt-0.5 text-[var(--warning)]" />
+            <div>
+                <p className="text-sm font-semibold text-[var(--warning-ink)]">
+                    {t('privacy.guard_status_unavailable', 'Personal-data check unavailable')}
+                </p>
+                <p className="text-xs mt-0.5 text-[var(--warning-ink)]">
+                    {failureMode === 'fail_open'
+                        ? t('privacy_compliance.personal_continue', 'Your setting allows a message to reach the AI model even when the check is incomplete.')
+                        : t('privacy_compliance.personal_stop', 'Bee Flow holds back the message if it cannot complete the required check.')}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+function ConsumerPrivacyHeader({ t, saveError, handleSave, saving, saved }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; saveError: boolean; handleSave: () => Promise<void>; saving: boolean; saved: boolean; }) {
     return <div className="flex items-center justify-between">
         <div>
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">
@@ -256,7 +283,7 @@ function ConsumerPrivacySectionSection2({ t, saveError, handleSave, saving, save
     </div>;
 }
 
-function ConsumerPrivacySectionSection({ t, implicitDefault, config, update }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; implicitDefault: boolean; config: ConsumerShieldConfig; update: <K extends keyof ConsumerShieldConfig>(key: K, value: ConsumerShieldConfig[K]) => void; }) {
+function ConsumerPrivacyOptions({ t, implicitDefault, config, update }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; implicitDefault: boolean; config: ConsumerShieldConfig; update: <K extends keyof ConsumerShieldConfig>(key: K, value: ConsumerShieldConfig[K]) => void; }) {
     return <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
         <div className="flex items-center justify-between p-5">
             <div className="flex items-center gap-3">

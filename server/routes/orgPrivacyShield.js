@@ -720,7 +720,7 @@ router.put('/user/me', requireAuth, validate({ body: UserShieldBody }), async (r
         enabled: !!enabled,
         euModeEnabled: !!euModeEnabled,
         disableSearchOnUpload: !!disableSearchOnUpload,
-        piiDetectionEnabled: !!piiDetectionEnabled,
+        piiDetectionEnabled: piiDetectionEnabled !== false,
         piiDetectionCategories: Array.isArray(piiDetectionCategories) ? piiDetectionCategories : [],
         piiDetectionConfidenceThreshold: threshold,
         piiDetectionAction: piiDetectionAction && ['block', 'tokenize'].includes(piiDetectionAction) ? piiDetectionAction : 'tokenize',

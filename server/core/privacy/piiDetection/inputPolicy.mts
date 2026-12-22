@@ -13,6 +13,7 @@ export type GateConfig = {
 
 export type ShieldConfig = {
     enabled?: boolean;
+    privacyScanEnabled?: boolean;
     piiDetectionAction?: string;
     piiFailureMode?: string;
     dlpFailureMode?: string;
@@ -30,9 +31,16 @@ export type GateMessage = {
     content?: string | Array<{ type?: string; text?: string }> | null;
 };
 
+// A personal shield can supply routing preferences without a detector.
+// In that case the platform still owns its own scope, action and failure mode.
+export function shieldForDetection<T extends ShieldConfig>(shield?: T | null): T | null {
+    return shield?.privacyScanEnabled === false ? null : shield ?? null;
+}
+
 // The current field wins over the legacy DLP setting. Only an explicit
 // fail_open permits sending unscanned text when protection is required.
 export function inputFailureMode(shield?: ShieldConfig | null, aiConfig?: GateConfig | null) {
+    shield = shieldForDetection(shield);
     const mode = shield?.piiFailureMode || shield?.dlpFailureMode || aiConfig?.piiFailureMode;
     return mode === 'fail_open' ? 'fail_open' : 'fail_closed';
 }
@@ -58,6 +66,7 @@ export function inputFailureMode(shield?: ShieldConfig | null, aiConfig?: GateCo
  * unset, means the feature is simply off while no guard is installed.
  */
 export function inputPolicy(aiConfig: GateConfig, agentPiiEnabled: boolean, shield: ShieldConfig | null, overrideAction: string | null): InputPolicy {
+    shield = shieldForDetection(shield);
     const enabled = !!(aiConfig.piiDetectionEnabled || agentPiiEnabled || !!shield?.enabled);
     const action = overrideAction || shield?.piiDetectionAction || aiConfig.piiDetectionAction || 'block';
     const failureMode = inputFailureMode(shield, aiConfig);

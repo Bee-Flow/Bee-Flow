@@ -7,10 +7,10 @@
 
 export default {
     "pii.action_tokenize": "Replace with placeholders",
-    "pii.action_tokenize_help": "Sensitive details are swapped for labels like [email_1] before the message goes to the AI. The real values are never sent to the AI, and are put back in the answer.",
+    "pii.action_tokenize_help": "Bee Flow replaces detected values with labels such as [email_1] before sending the message to the AI. It restores those labels in the reply.",
     "pii.action_block": "Do not send the message",
-    "pii.action_block_help": "The message is stopped before it reaches the AI, and the person is asked to rewrite it without the personal data.",
-    "pii.action_block_help_personal": "The message is stopped before it leaves your device, and you are asked to rewrite it without the personal data.",
+    "pii.action_block_help": "Bee Flow checks the message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.",
+    "pii.action_block_help_personal": "Bee Flow checks your message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.",
     "pii.api_key_or_secret": "Passwords and access keys",
     "pii.bank_account": "Bank Account Numbers",
     "pii.credit_card": "Credit Card Numbers",

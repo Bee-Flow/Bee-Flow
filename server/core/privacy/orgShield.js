@@ -484,6 +484,31 @@ async function selfCheckOrgShields() {
 }
 
 /**
+ * Personal accounts can keep EU routing and upload search restrictions
+ * without personal detection. Older records default to detection on.
+ * @param {{ piiDetectionEnabled?: boolean, piiDetectionCategories?: string[], piiDetectionConfidenceThreshold?: number,
+ *   piiDetectionAction?: string, piiFailureMode?: string, showRawPayload?: boolean, privacy_scan_knowledge_bases?: boolean }} shield
+ */
+function personalDetection(shield) {
+    const scan = shield.piiDetectionEnabled !== false;
+    const block = shield.piiDetectionAction === 'block';
+    const failureMode = shield.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed';
+    return {
+        explicitPiiCategories: !scan,
+        piiDetectionCategories: scan && Array.isArray(shield.piiDetectionCategories) ? shield.piiDetectionCategories : [],
+        piiDetectionConfidenceThreshold: typeof shield.piiDetectionConfidenceThreshold === 'number' ? shield.piiDetectionConfidenceThreshold : 0.7,
+        piiDetectionAction: block ? 'block' : 'tokenize',
+        piiFailureMode: failureMode,
+        privacyScanEnabled: scan,
+        privacyAction: block ? 'block' : 'redact',
+        privacyScope: 'external',
+        privacyFailureMode: failureMode,
+        privacy_scan_knowledge_bases: scan && shield.privacy_scan_knowledge_bases !== false,
+        showRawPayload: scan && !!shield.showRawPayload,
+    };
+}
+
+/**
  * Resolve a *user-level* privacy shield for consumer accounts (no org).
  * Stored under `user_privacy_shield_${userId}` by the consumer Privacy
  * Shield settings panel. Returns null when the user hasn't enabled it,
@@ -524,21 +549,13 @@ async function resolveUserShield(userId, { allowImplicitDefault = true } = {}) {
         stalenessWarnings: [],
         scope: { userInput: true, agentOutput: true },
         action: 'delete',
-        // PII — the user opted in via the consumer panel; the master
-        // `enabled` flag above propagates through the gate at request time.
-        piiDetectionCategories: Array.isArray(shield.piiDetectionCategories) ? shield.piiDetectionCategories : [],
-        piiDetectionConfidenceThreshold: typeof shield.piiDetectionConfidenceThreshold === 'number' ? shield.piiDetectionConfidenceThreshold : 0.7,
-        piiDetectionAction: ['block', 'tokenize'].includes(shield.piiDetectionAction) ? shield.piiDetectionAction : 'tokenize',
-        piiFailureMode: shield.piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
+        ...personalDetection(shield),
         attachmentLargeInputPolicy: shield.attachmentLargeInputPolicy === 'fail_closed' ? 'fail_closed' : 'fail_open',
-        // Same default as the org shield, same reason (K4).
-        privacy_scan_knowledge_bases: shield.privacy_scan_knowledge_bases !== false,
         // DLP / web-search guard are org-only features
         euModeEnabled: !!shield.euModeEnabled,
         webSearchGuardEnabled: false,
         disableSearchOnUpload: !!shield.disableSearchOnUpload,
         monitorIntegrations: false,
-        showRawPayload: !!shield.showRawPayload,
         webSearchGuardPiiCategories: [],
         // Consumer accounts get no tool-class PII blocking (an org-only
         // feature) — return the empty shape so callers can read it uniformly.
@@ -552,11 +569,6 @@ async function resolveUserShield(userId, { allowImplicitDefault = true } = {}) {
         // "Your own data" is an org feature.
         customDataTypes: [],
         customTypesDigest: '',
-        // Canonical Privacy fields (mirror of org synth path).
-        privacyScanEnabled: !!shield.enabled,
-        privacyAction: shield.piiDetectionAction === 'block' ? 'block' : 'redact',
-        privacyScope: 'external',
-        privacyFailureMode: 'fail_closed',
     };
 }
 

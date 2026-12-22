@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { applyNl } = require('./update-nl-privacy-compliance-2026-12');
 const wording = require('./data/privacy-compliance-2026-12-nl.json');
 const english = {
+    ...require('../i18n/defaults/en/pii'),
     ...require('../i18n/defaults/en/chat_monitoring'),
     ...require('../i18n/defaults/en/compliance'),
     ...require('../i18n/defaults/en/member_settings'),

@@ -18,7 +18,7 @@ const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 const log = require('../../telemetry/log');
 const { isCustomTypeId } = require('../privacy/customTypes/ids');
 const { displayNameFor } = require('../privacy/customTypes/registry');
-const { inputFailureMode } = require('../privacy/piiDetection/inputPolicy.mts');
+const { inputFailureMode, shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
 const { scanMemoryBlock } = require('./memoryBlockScan.mts');
 
 /** @type {Record<string, string>} */
@@ -48,7 +48,7 @@ const CATEGORY_LABELS = {
 /**
  * @typedef {{ category: string, label?: string, text?: string, offset?: number, length?: number, confidenceScore?: number, known?: boolean }} PiiSpan
  * @typedef {{ text: string, category: string, role?: string }} KnownEntity
- * @typedef {{enabled?: boolean, piiFailureMode?: string, dlpEnabled?: boolean, dlpFailureMode?: string,
+ * @typedef {{enabled?: boolean, privacyScanEnabled?: boolean, piiFailureMode?: string, dlpEnabled?: boolean, dlpFailureMode?: string,
  *   explicitPiiCategories?: boolean, piiDetectionCategories?: string[], piiDetectionConfidenceThreshold?: number, piiAllowTerms?: string[], piiAllowPublicOrgs?: boolean}} MemoryOrgShield
  */
 
@@ -58,6 +58,7 @@ const CATEGORY_LABELS = {
  * @returns {MemoryOrgShield | null}
  */
 function memoryScanPolicy(shield, ai) {
+    shield = shieldForDetection(shield);
     if (shield?.enabled) return selectedPiiCategories(shield)?.length === 0 ? null : shield;
     if (!ai?.piiDetectionEnabled || ai.piiDetectionAction === 'allow') return null;
     const { inputCategories } = require('../privacy/piiDetection/inputProtection');

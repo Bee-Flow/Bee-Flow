@@ -250,5 +250,23 @@
       "Wie deze kennisbank mag zien, ziet ook waaruit Bee citeert. Bronnen met persoonsgegevens worden automatisch door Privacy Shield gemarkeerd."
     ],
     "now": "Wie toegang heeft tot deze kennisbank, ziet ook wat Bee eruit citeert. Controleer bronnen op persoonsgegevens voordat je ze deelt."
+  },
+  "pii.action_tokenize_help": {
+    "was": [
+      "Vervang gevoelige waarden door plaatsaanduidingen zoals [email_1] voordat de AI ze ziet. De echte waarden worden nooit naar het model gestuurd; ze worden in het antwoord teruggeplaatst."
+    ],
+    "now": "Bee Flow vervangt gevonden gegevens door labels zoals [email_1] voordat het bericht naar het AI-model gaat. In het antwoord zet Bee Flow de oorspronkelijke waarden terug."
+  },
+  "pii.action_block_help": {
+    "was": [
+      "Weiger het bericht voordat het de organisatie verlaat. De gebruiker wordt gevraagd het te herformuleren zonder gevoelige gegevens."
+    ],
+    "now": "Bee Flow controleert het bericht op de server. Bij een vondst in een gekozen categorie stopt Bee Flow het bericht voordat het naar het AI-model gaat."
+  },
+  "pii.action_block_help_personal": {
+    "was": [
+      "Weiger het bericht voordat het je apparaat verlaat. Je wordt gevraagd het te herformuleren zonder gevoelige gegevens."
+    ],
+    "now": "Bee Flow controleert je bericht op de server. Bij een vondst in een gekozen categorie stopt Bee Flow je bericht voordat het naar het AI-model gaat."
   }
 }

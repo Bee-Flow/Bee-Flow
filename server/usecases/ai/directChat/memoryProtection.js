@@ -34,7 +34,8 @@ async function protectMemoryContext({ memoryContext, userId, conversationId, res
     if (!memoryContext) return { memoryContext, memorySwap };
 
     try {
-        const shield = await resolveShield();
+        const { shieldForDetection } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
+        const shield = shieldForDetection(await resolveShield());
         const orgShield = memoryScanPolicy(shield, shield?.enabled ? null : await readInputSettings(configStore));
         if (!orgShield) return { memoryContext, memorySwap };
 

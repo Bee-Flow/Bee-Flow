@@ -24,7 +24,7 @@
  *   userPrivacyMeta?: { piiTokenizedCount: number, piiCategories: string[] } | { dlpRedactedCount: number, dlpCategories: string[] },
  *   assistantInfo?: PiiTokenisationInfo }} GateOut  userPrivacyMeta: the PII gate's counts, or the DLP preflight's
  */
-const { inputPolicy } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
+const { inputPolicy, shieldForDetection } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
 const configStore = require('../../../stores/configStore');
 const { hasInputProtection, readInputSettings } = require('../../../core/privacy/piiDetection/inputProtection');
 const { needsPriorTokens } = require('../../../core/privacy/maskedTokens.mts');
@@ -148,7 +148,8 @@ function applyPiiTokens(g, piiResult) {
  * @param {Awaited<ReturnType<typeof readInputSettings>>} aiConfig
  */
 async function detectPii(g, existingTokenMap, aiConfig) {
-    const { messages, orgShield, userId, send, chatSignal } = g;
+    const { messages, userId, send, chatSignal } = g;
+    const orgShield = shieldForDetection(g.orgShield);
     const { validateInputForPii } = require('../../../core/privacy/piiDetection');
     // The org Privacy Shield's master `enabled` flag is the only switch
     // needed: detectPii() calls the PII Guard service.
@@ -242,7 +243,7 @@ function handleScanFailure(g, error, failureMode) {
 async function runPiiGate(g) {
     const { convId, orgShield, chatSignal } = g;
     if (orgShield?.enabled && orgShield.dlpEnabled) return {};
-    let failureMode = orgShield?.piiFailureMode || 'fail_closed';
+    let failureMode = shieldForDetection(orgShield)?.piiFailureMode || 'fail_closed';
     try {
         // g.config is the selected provider. Only the server's global AI
         // settings can tell us whether a platform-wide gate is on.

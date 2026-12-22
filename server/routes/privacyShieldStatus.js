@@ -87,7 +87,7 @@ const express = require('express');
 const log = require('../telemetry/log');
 const { fallback } = require('../utils/bestEffort');
 const router = express.Router();
-const { inputFailureMode } = require('../core/privacy/piiDetection/inputPolicy.mts');
+const { inputFailureMode, shieldForDetection } = require('../core/privacy/piiDetection/inputPolicy.mts');
 const { hasInputProtection, readInputSettings } = require('../core/privacy/piiDetection/inputProtection');
 const { validate } = require('../core/http/validate');
 const { z, onUnknownKeys } = require('../utils/zod');
@@ -187,7 +187,7 @@ function isGuardReachable() {
  *   chatMonitoring?: object|null }} p  chatMonitoring: resolveChatMonitoring(orgId || 'default'); independent of the shield: a notice is owed whether or not the shield is on
  */
 function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn, guardReachable, euMode, chatMonitoring = null }) {
-    const shield = orgShield || userShield || null;
+    const shield = shieldForDetection(orgShield || userShield);
     const enabled = hasInputProtection(aiConfig, shield);
 
     /** @type {string | null} */
@@ -295,7 +295,7 @@ module.exports = Object.assign(router, {
 /**
  * The settings the fold reads: the global AI config, an org shield or a user shield.
  * @typedef {{ enabled?: boolean,
- *   piiDetectionEnabled?: boolean,
+ *   piiDetectionEnabled?: boolean, privacyScanEnabled?: boolean,
  *   piiDetectionAction?: string,
  *   piiFailureMode?: string,
  *   dlpEnabled?: boolean,
