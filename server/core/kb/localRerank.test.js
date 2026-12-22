@@ -21,15 +21,16 @@ localRerank.wire({
     loadProviderRerank: () => ({ async providerRerank(a) { providerCalls++; return providerImpl(a); } }),
 });
 
-const realFetch = global.fetch;
+const endpoints = require('../http/configuredEndpointFetch');
+const realFetch = endpoints.fetchConfiguredEndpoint;
 let fetched = [];
 beforeEach(() => {
     CONFIG = { rerank_provider_id: 'p1', rerank_model: 'm', cpu_reranker_enabled: false };
     llamaOn = false; providerCalls = 0; fetched = [];
     providerImpl = async () => [{ index: 1, score: 0.9 }, { index: 0, score: 0.1 }];
-    global.fetch = async (url) => { fetched.push(String(url)); return { ok: false, status: 500, async text() { return ''; } }; };
+    endpoints.fetchConfiguredEndpoint = async (url) => { fetched.push(String(url)); return { ok: false, status: 500, async text() { return ''; } }; };
 });
-test.after(() => { global.fetch = realFetch; });
+test.after(() => { endpoints.fetchConfiguredEndpoint = realFetch; });
 
 test('the provider tier reorders rows and carries the score', async () => {
     const out = await localRerank.rerankCandidates(rows, 'q', 2);
@@ -63,6 +64,21 @@ test('the provider tier goes before Azure when both are configured', async () =>
     CONFIG.secret = 'k';
     await localRerank.rerankCandidates(rows, 'q', 2);
     assert.strictEqual(fetched.length, 0);
+});
+
+test('malformed sidecar results leave the original ranking intact', async () => {
+    CONFIG.rerank_model = '';
+    const saved = process.env.RERANKER_URL;
+    process.env.RERANKER_URL = 'http://reranker';
+    try {
+        for (const data of [null, {}, { results: 'invalid' }]) {
+            endpoints.fetchConfiguredEndpoint = async () => ({ ok: true, json: async () => data });
+            assert.deepStrictEqual(await localRerank.rerankCandidates(rows, 'q', 2), rows);
+        }
+    } finally {
+        if (saved === undefined) delete process.env.RERANKER_URL;
+        else process.env.RERANKER_URL = saved;
+    }
 });
 
 test('a configured provider tier means the CPU tier is not reached', () => {

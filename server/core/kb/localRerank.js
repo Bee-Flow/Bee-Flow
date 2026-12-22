@@ -8,6 +8,7 @@
 const { cpuScoreKind } = require('./retrievalPolicy');
 const { recordSidecarCall } = require('../../telemetry/metrics');
 const { getServiceHeaders } = require('../serviceAuth');
+const endpoints = require('../http/configuredEndpointFetch');
 const log = require('../../telemetry/log');
 
 // Collaborators that sit in the server's large import cycle are handed in by
@@ -117,6 +118,17 @@ async function rerankCandidates(candidates, query, topK) {
     }
 }
 
+/** @param {unknown} data */
+function readRerankResponse(data) {
+    if (!data || typeof data !== 'object' || !('results' in data) || !Array.isArray(data.results)) {
+        return { results: [], latency_ms: null };
+    }
+    return {
+        results: data.results,
+        latency_ms: 'latency_ms' in data && typeof data.latency_ms === 'number' ? data.latency_ms : null,
+    };
+}
+
 async function rankWithinBudget(candidates, query, topK, signal) {
     let results = candidates;
     // ── Phase 2: Reranking — no DB connection held during these API calls ──
@@ -213,14 +225,14 @@ async function rankWithinBudget(candidates, query, topK, signal) {
             for (const path of pathsToTry) {
                 const url = `${rrEndpoint}${path}`;
                 log.info(`[LocalKBSearch] Trying Azure reranker: ${url} (model=${azureRerankerModel}, docs=${results.length})`);
-                const res = await fetch(url, {
+                const res = await endpoints.fetchConfiguredEndpoint(url, {
                     method: 'POST',
                     headers,
                     body: requestBody,
                     signal,
                 });
                 if (res.ok) {
-                    rerankerData = await res.json();
+                    rerankerData = readRerankResponse(await res.json());
                     global._azureRerankerPath = path;  // cache for future calls
                     break;
                 }
@@ -258,15 +270,15 @@ async function rankWithinBudget(candidates, query, topK, signal) {
                 log.warn(`[LocalKBSearch] CPU rerank failed (${/** @type {Error} */ (cpuErr).message}); trying GPU sidecar`);
                 // Fall through by re-running the GPU branch below
                 try {
-                    const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
+                    const rerankerRes = await endpoints.fetchConfiguredEndpoint(`${localRerankerUrl}/rerank`, {
                         method: 'POST',
                         headers: getServiceHeaders(),
                         body: JSON.stringify({ query, documents: results.map(r => r.content), top_n: topK }),
                         signal,
                     });
                     if (rerankerRes.ok) {
-                        const rerankerData = await rerankerRes.json();
-                        if (rerankerData.results && rerankerData.results.length > 0) {
+                        const rerankerData = readRerankResponse(await rerankerRes.json());
+                        if (rerankerData.results.length > 0) {
                             results = applyRerank(results, rerankerData.results, 'sidecar');
                         }
                     }
@@ -281,7 +293,7 @@ async function rankWithinBudget(candidates, query, topK, signal) {
         // ── Local GPU cross-encoder sidecar (only when Azure is NOT configured) ──
         const rerankT0 = Date.now();
         try {
-            const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
+            const rerankerRes = await endpoints.fetchConfiguredEndpoint(`${localRerankerUrl}/rerank`, {
                 method: 'POST',
                 headers: getServiceHeaders(),
                 body: JSON.stringify({
@@ -294,8 +306,8 @@ async function rankWithinBudget(candidates, query, topK, signal) {
 
             if (rerankerRes.ok) {
                 recordSidecarCall({ service: 'rerank', status: 'ok', durationMs: Date.now() - rerankT0 });
-                const rerankerData = await rerankerRes.json();
-                if (rerankerData.results && rerankerData.results.length > 0) {
+                const rerankerData = readRerankResponse(await rerankerRes.json());
+                if (rerankerData.results.length > 0) {
                     results = applyRerank(results, rerankerData.results, 'sidecar');
                     log.info(`[LocalKBSearch] Local GPU reranked ${rerankerData.results.length} results in ${rerankerData.latency_ms || '?'}ms (top=${results[0]?.score})`);
                 }
