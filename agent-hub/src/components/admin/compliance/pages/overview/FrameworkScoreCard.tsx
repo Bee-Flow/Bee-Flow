@@ -1,3 +1,4 @@
+import type { HistoryRow } from '../../shared/miniBarsMath';
 import { ArrowUpRight, CalendarClock, PenLine, ScanSearch } from 'lucide-react';
 import React, { useId } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
@@ -43,7 +44,7 @@ interface FrameworkScoreCardProps {
     score?: { score: number; total: number; pass: number; warn: number; fail?: number; na?: number } | null;
     verification?: { automated: { total: number; pass: number }; attestation: { total: number; pass: number }; hybrid: { total: number; pass: number } } | null;
     soa?: { approved: number; total: number; todo?: number } | null;
-    history?: { captured_at: string; overall_score: number; gdpr_score: number; aia_score: number; iso_score: number }[];
+    history?: HistoryRow[];
     inForceSince?: string | null;
     law?: string | null;
     placeholder?: boolean;

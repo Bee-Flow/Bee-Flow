@@ -125,6 +125,11 @@ const runner = {
 };
 
 const complianceStore = {
+    getScoreHistory: async () => [{
+        captured_at: RUN_AT, scores: { gdpr: 84, nis2: 90, iso27001: 72 },
+        overall_score: 78, gdpr_score: 84, iso_score: 72, pass: 10,
+        coverage: { populations: [{ check_id: 'NIS2-Art21(2)(j)-admin-mfa', sample: ['hidden project'] }] },
+    }],
     getLatestPerCheck: async (orgId) => { calls.latest.push(orgId); return LATEST; },
     getCheckHistory: async (orgId, id, limit, opts) => {
         calls.history.push(opts === undefined ? { orgId, id, limit } : { orgId, id, limit, opts });
@@ -222,6 +227,18 @@ const getJson = async (p, init) => {
 };
 
 // ── GET /checks ────────────────────────────────────────────────────────────
+
+test('score history hides disabled frameworks, their samples and incomparable totals', async () => {
+    ACTIVE_REGS.delete('ISO27001');
+    try {
+        const { status, body } = await getJson('/score-history');
+        assert.equal(status, 200);
+        assert.deepEqual(body, [{
+            captured_at: RUN_AT, scores: { gdpr: 84 }, overall_score: null, gdpr_score: 84,
+            iso_score: null, pass: null, fail: null, warn: null, na: null, coverage: null,
+        }]);
+    } finally { ACTIVE_REGS.add('ISO27001'); }
+});
 
 test('GET /checks: one row per active check, per-source checks fan out, a check with no result is pending', async () => {
     const { status, body } = await getJson('/checks');

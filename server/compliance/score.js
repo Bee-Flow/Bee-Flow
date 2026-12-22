@@ -127,9 +127,44 @@ function customFrameworkScore(rows) {
     return computeScore(mapped);
 }
 
+/**
+ * Keep historical measurements for active frameworks. When a disabled
+ * framework contributed to a snapshot its old weighted total cannot be
+ * recalculated from the rounded scores. Leave that point blank.
+ * @param {Record<string, unknown> & { scores?: Record<string, number | null>, coverage?: {populations?: {check_id: string}[]} | null }} row
+ * @param {Set<string>} active
+ */
+function activeSnapshot(row, active) {
+    /** @type {Record<string, number | null>} */
+    const scores = {};
+    let mixed = false;
+    for (const [id, score] of Object.entries(row.scores || {})) {
+        const reg = frameworks.regulationOf(id);
+        if (reg && active.has(reg)) scores[id] = score;
+        else if (score != null) mixed = true;
+    }
+    /** @type {Record<string, unknown>} */
+    const result = { ...row, scores };
+    for (const [reg, col] of Object.entries(SNAPSHOT_COLUMN)) {
+        if (active.has(reg)) continue;
+        if (row[col] != null) mixed = true;
+        result[col] = null;
+    }
+    if (mixed) {
+        for (const key of ['overall_score', 'pass', 'warn', 'fail', 'na']) result[key] = null;
+    }
+    // Coverage contains sample names. A saved aggregate with out-of-scope
+    // populations cannot represent the viewer's current set of checks.
+    const populations = row.coverage?.populations;
+    if (!Array.isArray(populations) || populations.some(p => !active.has(registry.get(p?.check_id)?.regulation))) {
+        result.coverage = null;
+    }
+    return result;
+}
+
 module.exports = {
     SEVERITY_WEIGHT, REGULATIONS, SNAPSHOT_COLUMN,
-    computeScore, forRegulation, scoresByFramework, scoreNumbers, customFrameworkScore,
+    computeScore, forRegulation, scoresByFramework, scoreNumbers, customFrameworkScore, activeSnapshot,
 };
 
 /**

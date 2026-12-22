@@ -35,7 +35,7 @@ const { requireAuth, requirePermission } = require('../../auth/permissions');
 // ───────────────── Score model ─────────────────
 // Shared with the runner's per-run snapshot — see compliance/score.js.
 
-const { SEVERITY_WEIGHT, computeScore, scoresByFramework } = require('../../compliance/score');
+const { SEVERITY_WEIGHT, computeScore, scoresByFramework, activeSnapshot } = require('../../compliance/score');
 const { fallback } = require('../../utils/bestEffort');
 const { coveredScope } = require('../monitoringOrg.mts');
 
@@ -198,8 +198,10 @@ router.get('/report.pdf', requireAuth, requirePermission('admin_compliance'), as
 router.get('/score-history', requireAuth, requirePermission('admin_compliance'), validate({ query: HistoryQuery }), /** @param {import('express').Request<{}, any, any, { days?: number }>} req */ async (req, res) => {
     const orgId = await resolveOrgId(req);
     const days = req.query.days ?? 90;
+    const { active } = await activeResultsFilter(orgId, { req });
+    if (!active.size) return res.json([]);
     const rows = await complianceStore.getScoreHistory(orgId, days);
-    res.json(rows);
+    res.json(rows.map(row => activeSnapshot(row, active)));
 });
 
 module.exports = router;

@@ -57,8 +57,7 @@ const finite = (v: number | string | null | undefined) => {
 /**
  * The score a history row holds for one framework (or overall when
  * `frameworkId` is empty). `scores[frameworkId]` first, then the legacy column
- * for the three original frameworks, then `overall_score`. Null when the row
- * carries nothing usable.
+ * for the three original frameworks. An absent score is a gap.
  */
 export function valueOf(row: HistoryRow, frameworkId: string | undefined) {
     if (!row || typeof row !== 'object') return null;
@@ -66,9 +65,7 @@ export function valueOf(row: HistoryRow, frameworkId: string | undefined) {
         const fromJson = finite(row.scores?.[frameworkId]);
         if (fromJson !== null) return fromJson;
         const legacy = LEGACY_COLUMN[frameworkId as keyof typeof LEGACY_COLUMN];
-        // A legacy-column framework whose column is empty has no value for
-        // this row: the overall score is not a stand-in for GDPR's.
-        if (legacy) return finite(row[legacy]);
+        return legacy ? finite(row[legacy]) : null;
     }
     return finite(row.overall_score);
 }
