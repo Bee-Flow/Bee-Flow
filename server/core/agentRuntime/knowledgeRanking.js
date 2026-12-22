@@ -20,19 +20,7 @@ const PER_CHUNK_TOKEN_CAP = parseInt(
 const GLOBAL_INJECT_TOKEN_CAP = parseInt(
     settingValue('KB_INJECT_TOKENS') || process.env.EMAIL_KB_INJECT_TOKENS || '4000', 10);
 
-/** Word tokens of a passage for near-duplicate comparison, heading breadcrumb lines stripped. */
-function contentTokenSet(text) {
-    if (!text) return new Set();
-    const body = text.replace(/^#{1,6}\s+.+$/gm, '').trim();
-    return new Set(body.toLowerCase().split(/\s+/).filter(t => t.length > 2));
-}
-
-function jaccardSimilarity(setA, setB) {
-    if (setA.size === 0 && setB.size === 0) return 1;
-    let intersection = 0;
-    for (const t of setA) { if (setB.has(t)) intersection++; }
-    return intersection / (setA.size + setB.size - intersection);
-}
+const { answerLanguage, relevant, uniquePassages } = require('../kb/retrievalPolicy');
 
 /**
  * Whether the scores are CALIBRATED 0-1 (Azure Cohere or the GPU sidecar).
@@ -63,68 +51,16 @@ async function hasCalibratedReranker(configStore) {
  * Filter, sort and dedupe the retrieved results. Resolves to
  * `{ filtered, topResults, hasReranker }`: everything that passed the score
  * floors (sorted), and the passages that will be shown.
+ * @param {Array<{content: string, document_id?: string, score: number, score_kind?: string}>} results
+ * @param {object} configStore
  */
 async function rankKnowledgeResults(results, configStore) {
-    // Score threshold: use config-based detection (same logic as kbSearchTools.js)
-    // When Azure reranker is configured, no threshold — trust the reranker.
-    // When RRF-only, apply a minimal floor.
-    const hasReranker = await hasCalibratedReranker(configStore);
-    const MIN_SCORE = hasReranker ? 0 : 0.01;
-    let filtered = results.filter(r => (r.score || 0) >= MIN_SCORE);
-
-    // Keep individual chunks as separate results (do NOT merge by source —
-    // merging then truncating was hiding most of the content from the model).
-    // Sort by score, take top results for the system prompt.
-    filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
-
-    // ── Minimum relevance floor ──────────────────────────────────
-    // When a reranker is active, scores are calibrated 0-1 → apply the floor.
-    // Without reranker, scores are RRF fusion values (typically 0.01-0.03) →
-    // skip this filter (the MIN_SCORE check above already handles the floor).
-    if (hasReranker) {
-        const MIN_SCORE_THRESHOLD = 0.72;
-        const beforeCount = filtered.length;
-        filtered = filtered.filter(r => (r.score || 0) >= MIN_SCORE_THRESHOLD);
-        if (beforeCount !== filtered.length) {
-            log.info(`[KnowledgeSearch] Relevance filter: ${beforeCount} → ${filtered.length} chunks (threshold: ${MIN_SCORE_THRESHOLD})`);
-        }
-    }
-
-    return { filtered, topResults: dedupeNearDuplicates(filtered), hasReranker };
-}
-
-/**
- * Near-duplicate deduplication. Chunks with overlapping content (from
- * sliding-window overlap or similar table structures) can flood the top-K.
- * Remove chunks whose content is >85% similar (Jaccard on word tokens) to a
- * higher-scoring chunk already in the list.
- */
-function dedupeNearDuplicates(sorted) {
-    const deduped = [];
-    const dedupedTokenSets = [];
-    const SIMILARITY_THRESHOLD = 0.85;
-    const TOP_K_DEFAULT = 3;       // Show at least top 3
-    const TOP_K_MAX = 10;          // Never exceed 10
-    const HIGH_SCORE_THRESHOLD = 0.80; // Include all chunks scoring ≥ 80%
-    for (const result of sorted) {
-        const tokens = contentTokenSet(result.content);
-        let isDuplicate = false;
-        for (const existing of dedupedTokenSets) {
-            if (jaccardSimilarity(tokens, existing) >= SIMILARITY_THRESHOLD) {
-                isDuplicate = true;
-                break;
-            }
-        }
-        if (!isDuplicate) {
-            const score = result.score || 0;
-            // Stop collecting once we've hit the default AND this chunk is below threshold
-            if (deduped.length >= TOP_K_DEFAULT && score < HIGH_SCORE_THRESHOLD) break;
-            deduped.push(result);
-            dedupedTokenSets.push(tokens);
-        }
-        if (deduped.length >= TOP_K_MAX) break;
-    }
-    return deduped;
+    const hasReranker = results.some(r => !r.score_kind)
+        ? await hasCalibratedReranker(configStore)
+        : results.some(r => r.score_kind !== 'rrf');
+    const filtered = results.filter(r => relevant(r, hasReranker ? 0.72 : 0.01));
+    filtered.sort((a, b) => b.score - a.score);
+    return { filtered, topResults: uniquePassages(filtered).slice(0, 10), hasReranker };
 }
 
 /**
@@ -191,6 +127,7 @@ function knowledgePromptBlock({ topResults, labels, includeRefs, isStrictKnowled
         return `\n\n## KNOWLEDGE BASE RESULTS
 The following information was retrieved from your knowledge base. Answer ONLY from this data.
 If the user's question cannot be answered from the information below, you MUST say you don't have that information.
+${answerLanguage}
 ${citationInstruction}${truncationNote}
 
 ${knowledgeText}
@@ -199,6 +136,7 @@ ${knowledgeText}
     return `\n\n## RELEVANT KNOWLEDGE BASE
 The following information from your knowledge base was retrieved based on the user's request.
 Use this information to answer the question.
+${answerLanguage}
 ${citationInstruction}${truncationNote}
 
 ${knowledgeText}
@@ -220,6 +158,6 @@ Do NOT answer any questions from general knowledge.
 `;
 
 module.exports = {
-    contentTokenSet, jaccardSimilarity, hasCalibratedReranker, rankKnowledgeResults,
+    hasCalibratedReranker, rankKnowledgeResults,
     trimPassages, passageSource, knowledgePromptBlock, NO_RESULTS_BLOCK, EMPTY_KB_BLOCK,
 };

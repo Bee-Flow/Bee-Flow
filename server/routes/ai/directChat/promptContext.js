@@ -182,7 +182,7 @@ async function attachedKbContext({ req, userId, message, requestedKbIds, orgIdsF
         if (kbResults.length > 0) {
             const kbText = await kbPassagesText(kbResults);
             // Retrieved against THIS turn's message: volatile.
-            out.volatile += `\n\n[ATTACHED KNOWLEDGE BASES]\nRelevant information from the knowledge bases attached to this chat:\n${kbText}`;
+            out.volatile += `\n\n[ATTACHED KNOWLEDGE BASES]\nRelevant information from the knowledge bases attached to this chat. ${require('../../../core/kb/retrievalPolicy').answerLanguage}\n${kbText}`;
             log.info(`[DirectChat] Injected ${kbResults.length} KB chunks from ${out.usableKbIds.length} attached KBs`);
             await emitKbSources({ send, kbSources }, kbResults);
         }

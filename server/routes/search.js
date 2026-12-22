@@ -248,6 +248,7 @@ router.post('/tools/kb-search', validate({ body: KbSearchBody }), async (req, re
     const out = /** @type {Record<string, any>} */ (await searchLocally(tenant_id, kb_ids, query, { topK: Math.min(top_k || 10, 50) }));
     const chunks = Array.isArray(out?.chunks) ? out.chunks : Array.isArray(out) ? out : [];
     const mapped = chunks.map(c => ({
+        ...Object.fromEntries(['id', 'document_id', 'chunk_id', 'page_start', 'source_id', 'kb_id', 'score_kind'].filter(k => c[k] != null).map(k => [k, c[k]])),
         content: c.content || c.text || '',
         title: c.title || c.heading || null,
         source_uri: c.source_uri || c.sourceUri || null,

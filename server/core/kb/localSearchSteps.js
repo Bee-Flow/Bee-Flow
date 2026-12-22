@@ -7,6 +7,7 @@
  * Every database step takes the connection the caller holds.
  */
 
+const { language, stemmer, terms } = require('./retrievalPolicy');
 const log = require('../../telemetry/log');
 const { candidateDocuments, keepDocument } = require('./documentCandidates.mts');
 const { bestEffort } = require('../../utils/bestEffort');
@@ -23,25 +24,25 @@ const HNSW_EF_SEARCH = 100;
 // NOT filter by the searcher's tenant_id — org-shared KBs are
 // ingested under the KB owner's tenant, so a tenant_id = searcher
 // filter wrongly hides every chunk for anyone but the ingester.
-const VECTOR_SQL = `SELECT id, title, content, source_uri, document_id, chunk_id, page_start,
+const VECTOR_SQL = `SELECT id, title, content, source_uri, document_id, chunk_id, chunk_type, knowledge_base_id, page_start,
                     1 - (embedding <=> $1::vector) AS vec_score
              FROM kb_chunks
-             WHERE knowledge_base_id = ANY($2::text[])
+             WHERE knowledge_base_id = ANY($2::text[]) AND embedding IS NOT NULL
              ORDER BY embedding <=> $1::vector
              LIMIT $3`;
 
-const FTS_SQL = `SELECT id, title, content, source_uri, document_id, chunk_id, chunk_type, page_start,
+const FTS_SQL = `SELECT id, title, content, source_uri, document_id, chunk_id, chunk_type, knowledge_base_id, page_start,
                         GREATEST(
-                            ts_rank_cd(tsv, websearch_to_tsquery('dutch', $1)) * 1.5,
+                            ts_rank_cd(tsv, websearch_to_tsquery($3::regconfig, $1)) * 1.5,
                             ts_rank_cd(tsv, websearch_to_tsquery('simple', $1))
                         ) AS fts_score
                  FROM kb_chunks
                  WHERE knowledge_base_id = ANY($2::text[])
                    AND (
-                       tsv @@ websearch_to_tsquery('dutch', $1)
+                       tsv @@ websearch_to_tsquery($3::regconfig, $1)
                        OR tsv @@ websearch_to_tsquery('simple', $1)
                    )
-                 ORDER BY fts_score DESC
+                 ORDER BY fts_score DESC, id
                  LIMIT 15`;
 
 /**
@@ -50,16 +51,27 @@ const FTS_SQL = `SELECT id, title, content, source_uri, document_id, chunk_id, c
  * @param {string} query
  */
 function ftsQueriesFor(query) {
-    const sanitizedQuery = query
-        .replace(/[\\\"'*^$(){}[\]\\\\]/g, '')
-        .trim();
-    const ftsWords = sanitizedQuery
-        .split(/\s+/)
-        .filter(w => w.length >= 2);
-    const ftsAndQuery = ftsWords.join(' AND ');
-    const ftsOrQuery = ftsWords.join(' OR ');
-    const ftsQueryStr = ftsAndQuery.length > 0 ? ftsAndQuery : sanitizedQuery;
-    return { ftsAndQuery, ftsOrQuery, ftsQueryStr };
+    // Quoted individual terms preserve words such as "or" as literals.
+    // PostgreSQL implicitly ANDs them. The word AND itself is searchable.
+    const words = [...new Set(terms(query.slice(0, 4000)))].slice(0, 48).map(w => '"' + w.replaceAll('"', '') + '"');
+    const ftsAndQuery = words.join(' ');
+    return { ftsAndQuery, ftsOrQuery: words.join(' OR '), ftsQueryStr: ftsAndQuery, config: stemmer(language(query)) };
+}
+
+// Apply explicit metadata constraints inside both searches, before LIMIT.
+// Matching the KB as well as the document prevents cross-base joins.
+/** @returns {[string, unknown[]]} */
+function filtered(sql, params, filters) {
+    if (!filters || !Object.keys(filters).length) return [sql, params];
+    const args = [...params, JSON.stringify(filters)];
+    const f = '$' + args.length + '::jsonb';
+    const where = `AND EXISTS (SELECT 1 FROM documents d WHERE d.id::text = lower(kb_chunks.document_id)
+        AND d.knowledge_base_id::text = kb_chunks.knowledge_base_id
+        AND (${f}->>'type' IS NULL OR d.source_type = ${f}->>'type')
+        AND (${f}->>'version' IS NULL OR d.metadata->>'version' = ${f}->>'version')
+        AND (${f}->>'date' IS NULL OR coalesce(d.metadata->>'occurredAt', d.metadata->>'meetingDate',
+            d.metadata->>'date', d.created_at::text) LIKE (${f}->>'date') || '%'))`;
+    return [sql.replace('ORDER BY', where + ' ORDER BY'), args];
 }
 
 /**
@@ -77,49 +89,39 @@ function ftsQueriesFor(query) {
  * @param {PoolClient} client
  * @param {[string, string[], number]} params  the query vector, the knowledge base ids and the limit
  */
-function vectorSearch(client, params) {
-    const begun = client.query(`BEGIN; SET LOCAL hnsw.ef_search = ${HNSW_EF_SEARCH}`);
-    const found = client.query(VECTOR_SQL, params);
+function vectorSearch(client, params, filters) {
+    const begun = client.query(`BEGIN; SET LOCAL hnsw.ef_search = ${HNSW_EF_SEARCH}; SET LOCAL hnsw.iterative_scan = strict_order`);
+    const [sql, args] = filtered(VECTOR_SQL, params, filters);
+    const found = client.query(sql, args);
     const ended = client.query('COMMIT');
     begun.catch((e) => bestEffort('core/kb/localSearchSteps:vectorSearch#begin', e));
     ended.catch((e) => bestEffort('core/kb/localSearchSteps:vectorSearch#commit', e));
     return found.catch((err) => { log.warn(`[LocalKBSearch] Vector search failed: ${err.message}`); return { rows: [] }; });
 }
 
-/**
- * Vector search and FTS on the same connection. Check documents only
- * after the FTS fallback so its candidates are covered too.
- *
- * System-managed KBs write chunks under tenant_id='system'; org-managed KBs
- * write under the caller's tenant_id. Access is already gated by `kbIds`
- * upstream — the agent runtime only forwards KB ids the user is permitted to
- * query — so accepting either tenant marker is safe and lets a single search
- * span both org-owned and system-provisioned KBs.
- * @param {PoolClient} client
- */
-async function queryCandidates(client, { kbIds, topK, vectorStr, pgvector, fts }) {
-    const { ftsAndQuery, ftsOrQuery, ftsQueryStr } = fts;
-    const vectorSearchPromise = (pgvector && vectorStr)
-        ? vectorSearch(client, [vectorStr, kbIds, topK * 2])
-        : Promise.resolve({ rows: [] });
-
-    // Try AND-join first; if it returns 0 results, fall back to OR-join
-    const ftsSearchPromise = (ftsQueryStr.length > 0)
-        ? client.query(FTS_SQL, [ftsQueryStr, kbIds])
-            .catch(e => { log.warn('[LocalKBSearch] FTS query failed:', e.message); return { rows: [] }; })
-        : Promise.resolve({ rows: [] });
-
-    let [vectorResults, ftsResults] = await Promise.all([vectorSearchPromise, ftsSearchPromise]);
-
-    // FTS AND-join fallback: if AND returned 0 results but OR might find some, retry
-    if (ftsResults.rows.length === 0 && ftsOrQuery !== ftsAndQuery && ftsOrQuery.length > 0) {
-        log.info(`[LocalKBSearch] FTS AND returned 0, falling back to OR`);
-        try {
-            ftsResults = await client.query(FTS_SQL, [ftsOrQuery, kbIds]);
-        } catch (e) {
-            log.warn('[LocalKBSearch] FTS OR fallback failed:', /** @type {Error} */ (e).message);
-        }
+/** @param {Record<string, string> | null} [filters] */
+async function lexicalSearch(client, kbIds, fts, filters = null) {
+    const { ftsAndQuery, ftsOrQuery, ftsQueryStr, config = 'simple' } = fts;
+    if (!ftsQueryStr) return { rows: [], mode: 'none' };
+    const run = text => client.query(...filtered(FTS_SQL, [text, kbIds, config], filters));
+    try {
+        const first = await run(ftsQueryStr);
+        if (first.rows.length || !ftsOrQuery || ftsOrQuery === ftsAndQuery) return { rows: first.rows, mode: 'AND' };
+        const fallback = await run(ftsOrQuery);
+        return { rows: fallback.rows, mode: 'OR' };
+    } catch (e) {
+        log.warn('[LocalKBSearch] Full-text lookup failed', e.message);
+        return { rows: [], mode: 'error' };
     }
+}
+
+// A lexical query started while the vector was being embedded owns its
+// own short-lived connection. Never wait for a second lease while holding one.
+async function queryCandidates(client, { kbIds, topK, vectorStr, pgvector, fts, lexical = null, filters = null }) {
+    const vectorResults = pgvector && vectorStr
+        ? await vectorSearch(client, [vectorStr, kbIds, topK * 2], filters)
+        : { rows: [] };
+    const ftsResults = lexical ? await lexical : await lexicalSearch(client, kbIds, fts, filters);
     const validDocIds = await candidateDocuments(
         async (sql, params) => (await client.query(sql, params)).rows, kbIds, [...vectorResults.rows, ...ftsResults.rows]
     ).catch(e => {
@@ -192,6 +194,8 @@ function fuseCandidates(cleanVecRows, cleanFtsRows, { query, topK }) {
                 title: row.title || '',
                 source_uri: row.source_uri || '',
                 score: adjustedScore,
+                score_kind: 'rrf',
+                ...(row.knowledge_base_id ? { kb_id: row.knowledge_base_id } : {}),
                 document_id: row.document_id,
                 chunk_id: row.chunk_id,
                 // Null for everything ingested before the chunker stamped
@@ -215,13 +219,14 @@ async function expandContextWindow(client, results, filterOrphans) {
     try {
         const existingIds = new Set(results.map(r => r.id));
         const adjacentRows = await client.query(
-            `SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id
+            `SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id, c.page_start, c.knowledge_base_id
              FROM kb_chunks c
              INNER JOIN (
                  SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[])
              ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id
                 AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1
              WHERE c.id != ALL($1::bigint[])
+             ORDER BY c.id
              LIMIT 10`,
             [results.map(r => r.id)]
         );
@@ -238,6 +243,9 @@ async function expandContextWindow(client, results, filterOrphans) {
                     title: adj.title || '',
                     source_uri: adj.source_uri || '',
                     score: 0, // will be scored by reranker
+                    score_kind: 'rrf',
+                    ...(adj.knowledge_base_id ? { kb_id: adj.knowledge_base_id } : {}),
+                    page_start: adj.page_start ?? null,
                     document_id: adj.document_id,
                     chunk_id: adj.chunk_id,
                 });
@@ -252,4 +260,4 @@ async function expandContextWindow(client, results, filterOrphans) {
     }
 }
 
-module.exports = { MIN_VEC_SCORE, ftsQueriesFor, queryCandidates, makeOrphanFilter, fuseCandidates, expandContextWindow };
+module.exports = { lexicalSearch, MIN_VEC_SCORE, ftsQueriesFor, queryCandidates, makeOrphanFilter, fuseCandidates, expandContextWindow };

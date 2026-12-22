@@ -49,6 +49,7 @@
  * by that service's own model, and the configured one is never used for them.
  */
 
+const { contextualText } = require('./retrievalPolicy');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -139,11 +140,11 @@ async function fillNextColumn(deps, dim, target = null) {
     let done = 0;
     for (;;) {
         const rows = await deps.getAll(
-            'SELECT id, content FROM kb_chunks WHERE embedding_next IS NULL AND id > $1 ORDER BY id LIMIT $2',
+            'SELECT id, content, retrieval_context FROM kb_chunks WHERE embedding_next IS NULL AND id > $1 ORDER BY id LIMIT $2',
             [lastId, BATCH],
         );
         if (!rows || rows.length === 0) return done;
-        const texts = rows.map((r) => r.content || '');
+        const texts = rows.map((r) => contextualText(r.content || '', r.retrieval_context));
         const vectors = await embedExactly(deps, texts, dim);
         try { void deps.trackCost(texts, target); } catch (err) { bestEffort('core/kb/embeddingMigration:fillNextColumn', err); /* cost logging never blocks the migration */ }
         await deps.run(
@@ -231,6 +232,7 @@ async function migrate(deps, { reason }) {
             const nextDim = await columnDim(deps, 'embedding_next');
             if (nextDim != null && nextDim !== targetDim) await deps.exec('ALTER TABLE kb_chunks DROP COLUMN embedding_next');
             if (nextDim !== targetDim) await deps.exec(`ALTER TABLE kb_chunks ADD COLUMN embedding_next VECTOR(${targetDim})`);
+            await deps.exec('ALTER TABLE kb_chunks ADD COLUMN IF NOT EXISTS retrieval_context TEXT');
             const done = await fillNextColumn(deps, targetDim, { providerType: target.providerType, modelId: target.modelId });
             await swapColumns(deps);
             log.info(`[KBEmbedMigration] re-embedded ${done} chunk(s) with ${target.modelId}`);
@@ -319,4 +321,4 @@ function ensureKbEmbeddingsCurrent({ reason = 'check', deps } = {}) {
     return running;
 }
 
-module.exports = { ensureKbEmbeddingsCurrent, storesNativeVectorsOf, setSourceSync, FINGERPRINT_KEY, _test: { migrate, fingerprintOf } };
+module.exports = { ensureKbEmbeddingsCurrent, storesNativeVectorsOf, setSourceSync, FINGERPRINT_KEY, _test: { migrate, fingerprintOf, fillNextColumn } };

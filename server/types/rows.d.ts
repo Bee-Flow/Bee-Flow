@@ -2243,6 +2243,7 @@ declare namespace DbRow {
         knowledge_base_id: string;
         lang: string | null;
         page_start: number | null;
+        retrieval_context: string | null;
         source_uri: string | null;
         tenant_id: string;
         title: string | null;

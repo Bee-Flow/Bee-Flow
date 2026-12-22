@@ -12,7 +12,7 @@ KB ingestion + retrieval can run in either of two backends. Both expose the same
 
 | Backend | Storage | Pipeline | Best for |
 |---|---|---|---|
-| **Local (in-process)** — default | Postgres `kb_chunks` table with pgvector | Chunk + embed via global provider (or CPU fallback) + pgvector + BM25 (FTS) + RRF + reranker | Self-hosted setups, no GPU box |
+| **Local (in-process)** — default | Postgres `kb_chunks` table with pgvector | Chunk + embed via global provider (or CPU fallback) + pgvector + PostgreSQL full-text search + RRF + reranker | Self-hosted setups, no GPU box |
 | **Remote search-service** | External Postgres / Qdrant on the search-service host | Same pipeline, run by a search service at `SEARCH_SERVICE_URL` | Tenants served by a hosted search service |
 
 Pick under **Admin → AI configuration → Search & retrieval → Knowledge-base provider** (Auto / Local / Remote). See [Limits & Self-host](../admin/limits-and-self-host.md) for switching, vector-dim reconciliation, and re-ingest semantics.
@@ -71,17 +71,32 @@ Uploads in Studio are capped at 20 files at a time, 20 MB each; files over the l
 
 ## How a search runs
 
-There is **no search mode to choose** — not per instance, not per knowledge base, not per query. Every search is the same pipeline, and the only thing your configuration changes is which reranker it can reach.
+Local search uses the same retrieval engine for Studio test questions, attached chat knowledge, agents, notebooks and the built-in search service. The calling channel still decides how many passages fit and whether it asks a model to search. An independently hosted remote search service controls its own retrieval behavior.
 
-1. **Vector and keyword retrieval run in parallel**, always. The vector leg is a pgvector cosine scan; the keyword leg is a Postgres full-text query, tried as an AND-join first and retried as an OR-join when AND finds nothing. Neither leg is optional: a failure in one is logged and returns no rows, and the other still answers. The vector leg is simply absent if pgvector is unavailable or the query could not be embedded.
-2. **The two result sets are fused with RRF** (Reciprocal Rank Fusion) into one ranking, with a table-of-contents demotion and a heading boost applied on top.
-3. **The top candidates go through the reranker chain**, in a fixed order of preference: a local llama.cpp reranker (when switched on) → a rerank model of a configured provider (such as IONOS) → Azure Cohere reranker → in-process CPU cross-encoder → an external reranker you run (`RERANKER_URL`). Each falls through to the next on failure, and if none is reachable the RRF ordering is used as-is.
+1. **Index the document.** Bee Flow splits text along sections, protects table rows and keeps headings. It uses the first line of the screened document as short context when a passage lacks that line. This context helps search while the displayed passage and page stay tied to the original text. Refresh or reindex existing sources to populate the new context and word index.
+2. **Search in the appropriate language.** A supplied language tag takes precedence. Otherwise Bee Flow uses script and word clues where available. Unicode word segmentation and the simple index work even without a language-specific stemmer. A multilingual embedding model is necessary for semantic searches across languages. Coverage varies by model and language.
+3. **Choose the search depth.** Short questions use a smaller candidate pool. Two questions or two distinct years can trigger two searches. For short follow-ups in local direct and agent chat, a recent query vector may contribute context. This is scoped to the asker, conversation, selected bases, filters and embedding configuration. No previous message text is sent for this step.
+4. **Combine evidence.** Keyword search starts alongside query embedding. It tries all terms together before matching individual terms. PostgreSQL chooses an exact scan or the vector index. Iterative HNSW scans on supported pgvector versions help when a filter removes many matches. Reciprocal rank fusion combines the two lists. A matching section can bring in neighboring passages from the same document. For linked table rows, a bounded relation lookup can add related records from the authorized bases.
+5. **Rank the passages.** The server tries llama.cpp, a configured provider, Azure, the CPU cross-encoder or a sidecar according to availability. Interactive searches bound the wait for embedding and reranking separately. If ranking times out, the original fusion scores keep their own scale. Numeric differences and distinct section headings survive duplicate removal.
 
-So keyword retrieval and reranking are not features you switch on. The CPU cross-encoder is on unless an admin sets `cpu_reranker_enabled = false`; everything else about the ordering is automatic. The remote search-service backend runs the same pipeline — vector + full-text → merge → dedupe → rerank.
+### Narrow a local search
 
-Search is preceded by a **greeting guard**, not by a query rewrite: a turn that is *only* a greeting or small talk ("hi", "goedemorgen", "thanks", "how are you") skips the knowledge lookup altogether and the agent answers naturally — including in strict-knowledge mode, where the "no results" prompt would be confusing for a simple "hi". Anything else is searched as the person wrote it; the query is not cleaned or reworded.
+Combine a topic with an optional filter, for example `renewal type:meeting date:2026-03` or `travel version:2.1`. The type matches the stored source type. The version matches the document's version metadata. A date accepts a year, month or day and uses the event date, meeting date, document date or creation date in that order. Filters apply to both search paths before the result limit. Filtered searches omit linked rows from other documents.
 
-The pattern is deliberately broad in both English and Dutch. A false negative costs one unnecessary search; a false positive would hide a real question.
+### Check quality
+
+Run `node --test core/kb/multilingualRetrieval.test.js` from the server directory to measure keyword retrieval on 200 synthetic queries. It also checks isolation and empty results. Run `node scripts/kb-model-benchmark.mjs` with both CPU models already cached to compare multilingual E5 and BGE on ten cross-language examples offline. The script reports top-ranked matches, retention after filtering and warm reranking time.
+
+These checks measure retrieval. For answer quality, use representative questions with expected passages, required facts and cases that should produce no answer. Review the cited passages for support, compare correct refusals and measure time to first text separately from total time. Use only approved test data.
+
+For reviewed answer sets, pipe JSON Lines into `node scripts/kb-evaluate.mjs` from the server directory. Use opaque passage IDs and one record per question. An empty `relevant` list marks an unanswerable question. A reviewer labels correctness, supported claims, refusal and unauthorized disclosure.
+
+```json
+{"language":"en","relevant":["p1"],"retrieved":["p1"],"correct":true,"refused":false,"supportedClaims":1,"claims":1,"unauthorized":false,"retrievalMs":90,"firstTextMs":420,"totalMs":970}
+{"language":"en","relevant":[],"retrieved":[],"correct":true,"refused":true,"supportedClaims":0,"claims":0,"unauthorized":false,"retrievalMs":40,"firstTextMs":52,"totalMs":52}
+```
+
+The report groups quality and 95th-percentile latency by language. The overall gate requires both kinds of questions, at least 95% recall at ten, 95% answer accuracy, 98% supported claims, 95% correct refusals and zero unauthorized disclosures. Timing is reported separately so deployments can set targets for their own hardware.
 
 ## Citations
 

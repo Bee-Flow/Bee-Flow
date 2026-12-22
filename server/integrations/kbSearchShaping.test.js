@@ -32,14 +32,14 @@ test('scoredResults: the score cut, the ids and the numbering', () => {
     ]);
 });
 
-test('dedupeNearDuplicates keeps the first of near-identical bodies', () => {
+test('dedupeNearDuplicates keeps distinct section headings', () => {
     const body = 'the travel policy allows economy class flights for every trip under six hours';
     const results = scoredResults([
         { chunk_id: 1, score: 1, content: `# Travel\n${body}` },
         { chunk_id: 2, score: 1, content: `## Other heading\n${body}` },
         { chunk_id: 3, score: 1, content: 'a completely different passage about expense claims and receipts' },
     ], 0);
-    assert.deepEqual(dedupeNearDuplicates(results).map((r) => r.chunk_id), [1, 3]);
+    assert.deepEqual(dedupeNearDuplicates(results).map((r) => r.chunk_id), [1, 2, 3]);
 });
 
 test('stripRepeatedHeadings drops a heading an earlier chunk of the document carried, and caps', () => {

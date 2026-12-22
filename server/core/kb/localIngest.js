@@ -6,6 +6,7 @@
 
 const { getClient } = require('../../db');
 const log = require('../../telemetry/log');
+const { terms, stemmer, language, documentContext, contextualText } = require('./retrievalPolicy');
 const { chunkText, estimateTokens } = require('./chunking');
 const { ensureKBChunksTable, isPgvectorAvailable } = require('./kbChunksSchema');
 const { trackEmbeddingTokens, trackEmbeddingCost } = require('./embeddingCost');
@@ -66,7 +67,9 @@ async function ingestLocally(tenantId, kbId, docId, content, options = {}) {
     log.info(`[LocalKBIngest] Chunked into ${chunks.length} pieces`);
 
     // 2. Embed via dispatcher (configured provider → Azure legacy → CPU)
-    const chunkTexts = chunks.map(c => c.text);
+    const intro = documentContext(content);
+    const docLang = language(content, lang);
+    const chunkTexts = chunks.map(c => contextualText(c.text, intro));
     let embeddings = [];
     let embedDim = 1536; // fallback if pgvector is disabled — irrelevant in that case
     let embedSource = 'none';
@@ -155,22 +158,26 @@ async function ingestLocally(tenantId, kbId, docId, content, options = {}) {
                 // exactly that: most of what is already ingested has no page.
                 const pageStart = Number.isInteger(chunk.page_start) ? chunk.page_start : null;
 
-                if (hasVectors && embeddings[i]) {
-                    const vectorStr = `[${embeddings[i].join(',')}]`;
-                    values.push(`($${paramIdx}, $${paramIdx+1}, $${paramIdx+2}, $${paramIdx+3}, $${paramIdx+4}, $${paramIdx+5}, $${paramIdx+6}, setweight(to_tsvector('dutch', $${paramIdx+6}), 'A') || setweight(to_tsvector('simple', $${paramIdx+6}), 'B'), $${paramIdx+7}::vector, $${paramIdx+8}, $${paramIdx+9}, $${paramIdx+10})`);
-                    params.push(tenantId, kbId, docId, chunk.chunk_id, lang, title, chunk.text, vectorStr, sourceUri, chunkType, pageStart);
-                    paramIdx += 11;
-                } else {
-                    values.push(`($${paramIdx}, $${paramIdx+1}, $${paramIdx+2}, $${paramIdx+3}, $${paramIdx+4}, $${paramIdx+5}, $${paramIdx+6}, setweight(to_tsvector('dutch', $${paramIdx+6}), 'A') || setweight(to_tsvector('simple', $${paramIdx+6}), 'B'), ${embeddingColumn ? 'NULL, ' : ''}$${paramIdx+7}, $${paramIdx+8}, $${paramIdx+9})`);
-                    params.push(tenantId, kbId, docId, chunk.chunk_id, lang, title, chunk.text, sourceUri, chunkType, pageStart);
-                    paramIdx += 10;
-                }
+                const detected = language(chunk.text, lang);
+                const code = detected === 'und' ? docLang : detected;
+                const vector = hasVectors && embeddings[i] ? '[' + embeddings[i].join(',') + ']' : null;
+                const col = offset => '$' + (paramIdx + offset);
+                const lexical = terms(chunkTexts[i]).join(' ');
+                const index = `setweight(to_tsvector('simple', ${col(7)}), 'A') ||
+                    setweight(to_tsvector(${col(8)}::regconfig, ${col(6)}), 'B') ||
+                    setweight(to_tsvector('simple', ${col(5)}::text), 'C')`;
+                values.push(`(${[0,1,2,3,4,5,6].map(col).join(', ')}, ${index},
+                    ${embeddingColumn ? col(13) + '::vector, ' : ''}${[9,10,11,12].map(col).join(', ')})`);
+                params.push(tenantId, kbId, docId, chunk.chunk_id, code, title || '', chunk.text,
+                    lexical, stemmer(code), sourceUri, chunkType, pageStart, intro);
+                if (embeddingColumn) params.push(vector);
+                paramIdx = params.length + 1;
             }
 
             await client.query(
                 `INSERT INTO kb_chunks (
                     tenant_id, knowledge_base_id, document_id,
-                    chunk_id, lang, title, content, tsv, ${embeddingColumn}source_uri, chunk_type, page_start
+                    chunk_id, lang, title, content, tsv, ${embeddingColumn}source_uri, chunk_type, page_start, retrieval_context
                 ) VALUES ${values.join(', ')}`,
                 params
             );

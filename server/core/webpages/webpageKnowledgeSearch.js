@@ -5,8 +5,8 @@
  * the same query-preprocessing heuristics.
  */
 
-const configStore = require('../../stores/configStore');
 const { getServiceHeaders } = require('../serviceAuth');
+const { relevant, preprocessQuery, answerLanguage } = require('../kb/retrievalPolicy');
 const log = require('../../telemetry/log');
 const { fenceChunks, DATA_NOT_INSTRUCTIONS } = require('../kb/sourceFencing');
 const { logSearch } = require('../kb/queryLog/hook.mts');
@@ -17,29 +17,9 @@ const SEARCH_SERVICE_URL = process.env.SEARCH_SERVICE_URL || 'https://services.b
  * @typedef {{ content?: string, source_uri?: string, title?: string, score?: number, rerank_score?: number }} WebpageKbChunk
  */
 
-/** @param {string} query */
-function preprocessQuery(query) {
-    let cleaned = query
-        .replace(/^(hey|hi|hello|hoi|hallo|beste)\s*[,!.]?\s*/i, '')
-        .replace(/^(can you|could you|would you|please|kun je|kunt u|wil je|zou je)\s*/i, '')
-        .replace(/^(tell me about|explain|describe|what is|what are|how do|how does|wat is|wat zijn|hoe werkt|hoe kan)\s*/i, '')
-        .replace(/^(i want to know about|i need info on|ik wil weten over|ik zoek informatie over)\s*/i, '')
-        .replace(/\?+$/g, '')
-        .trim();
-    if (cleaned.length < 5) cleaned = query;
-    return cleaned;
-}
-
 async function getAzureSearchParams() {
     const { resolveKbProvider } = require('../kb/resolveProvider');
-    const kbProvider = await resolveKbProvider();
-    if (kbProvider !== 'local') return {};
-    return {
-        use_azure: true,
-        azure_endpoint: await configStore.getConfig('azure_openai_embedding_endpoint') || '',
-        azure_key: await configStore.getSecret('azure_openai_embedding_key') || '',
-        azure_model: await configStore.getConfig('azure_openai_embedding_model') || 'text-embedding-3-small',
-    };
+    return { use_azure: (await resolveKbProvider()) === 'local' };
 }
 
 /**
@@ -58,7 +38,7 @@ async function getAzureSearchParams() {
 function buildWebpageContextPrompt(chunks) {
     const kbText = fenceChunks(chunks, { maxChars: Infinity });
     return `\n\n[WEBPAGE KNOWLEDGE BASE — RETRIEVED SOURCE PASSAGES]
-${DATA_NOT_INSTRUCTIONS} Ground your design decisions, copy, and structure in this content.
+${DATA_NOT_INSTRUCTIONS} ${answerLanguage} Ground your design decisions, copy, and structure in this content.
 
 ${kbText}`;
 }
@@ -91,7 +71,7 @@ async function searchWebpageKB({ userId, kbIds, query, options = {}, log: queryL
         if (azureParams.use_azure) {
             const { searchLocally } = require('../kb/localKBIngest');
             const localResults = await searchLocally(userId, kbIds, searchQuery, { topK });
-            chunks = localResults.map(c => ({ ...c, rerank_score: c.score }));
+            chunks = localResults.filter(c => relevant(c, 0)).map(c => ({ ...c, rerank_score: c.score }));
         } else {
             const searchRes = await fetch(`${SEARCH_SERVICE_URL}/tools/kb-search`, {
                 method: 'POST',
@@ -108,7 +88,7 @@ async function searchWebpageKB({ userId, kbIds, query, options = {}, log: queryL
             if (searchRes.ok) {
                 const data = /** @type {{ chunks?: WebpageKbChunk[], results?: WebpageKbChunk[] }} */ (await searchRes.json());
                 chunks = (data.chunks || data.results || [])
-                    .filter(c => (c.score || c.rerank_score || 0) >= minScore);
+                    .filter(c => relevant(c, minScore));
             } else {
                 log.warn(`[WebpageKBSearch] Search-service error: ${searchRes.status}`);
             }

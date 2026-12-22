@@ -47,7 +47,7 @@ const CPU_EMBED_CACHE_DIR = process.env.HF_HOME
 let _pipelinePromise = null;
 let _loadFailed = false;
 
-async function getPipeline() {
+async function getPipeline(localOnly = false) {
     if (_loadFailed) return null;
     if (_pipelinePromise) return _pipelinePromise;
 
@@ -64,7 +64,7 @@ async function getPipeline() {
             } catch (err) { fallback('core/embed/cpuEmbed:getPipeline', err); /* older versions: ignore */ }
 
             const extractor = await withTimeout(
-                pipeline('feature-extraction', CPU_EMBED_MODEL_ID, { dtype: 'q8' }),
+                pipeline('feature-extraction', CPU_EMBED_MODEL_ID, { dtype: 'q8', local_files_only: localOnly }),
                 CPU_EMBED_LOAD_TIMEOUT_MS,
                 'cpu-embed-load',
             );
@@ -115,7 +115,7 @@ function withTimeout(promise, ms, label) {
  * can fall back gracefully.
  *
  * @param {string[]} texts
- * @param {{ kind?: 'query'|'passage', warmup?: boolean }} [options] `kind`
+ * @param {{ kind?: 'query'|'passage', warmup?: boolean, localOnly?: boolean, deadline?: number }} [options] `kind`
  *   controls the multilingual-e5 prefix. Default 'passage' (storage); use
  *   'query' for the search-time embedding. `warmup`: a boot warmup, not a
  *   request, so it does not count as use of the model (core/llm/cpuPipelineUsage.js).
@@ -133,11 +133,13 @@ async function cpuEmbed(texts, options = {}) {
 
 /**
  * @param {string[]} texts
- * @param {{ kind?: 'query'|'passage', warmup?: boolean }} options
+ * @param {{ kind?: 'query'|'passage', warmup?: boolean, localOnly?: boolean, deadline?: number }} options
  * @returns {Promise<number[][]>}
  */
 async function embedTexts(texts, options) {
-    const extractor = await getPipeline();
+    const expired = () => options.deadline != null && Date.now() >= options.deadline;
+    if (expired()) return [];
+    const extractor = await getPipeline(options.localOnly);
     if (!extractor) return [];
 
     const prefix = options.kind === 'query' ? 'query: ' : 'passage: ';
@@ -148,13 +150,16 @@ async function embedTexts(texts, options) {
         const batch = prepared.slice(i, i + CPU_EMBED_BATCH_SIZE);
         try {
             const startedAt = Date.now();
+            // A search may have returned lexical results while waiting for
+            // model loading or an ingestion batch. Drop stale work in queue.
             const tensors = await runSerialized(() =>
-                withTimeout(
+                expired() ? null : withTimeout(
                     extractor(batch, { pooling: 'mean', normalize: true }),
                     CPU_EMBED_TIMEOUT_MS,
                     'cpu-embed'
                 )
             );
+            if (!tensors) return [];
             // tensors is a Tensor whose `.tolist()` yields [batch][dim]
             const list = typeof tensors.tolist === 'function' ? tensors.tolist() : tensors;
             for (const vec of list) out.push(Array.from(vec));
