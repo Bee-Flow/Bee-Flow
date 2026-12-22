@@ -80,6 +80,7 @@ export default function CustomTierCard({
                 <CustomTierSettings
                     tier={tier}
                     stampedEfforts={stampedEfforts}
+                    speedOptions={selectedModel?.serviceTiers}
                     modelMax={modelMaxOutput(chatModels, tier.modelId)}
                     reasoningCapable={reasoningCapable}
                     updateCustomTier={updateCustomTier}

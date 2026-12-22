@@ -231,6 +231,10 @@ router.put('/:orgId', requireAuth, platformConfigGate, validate({ body: ConfigBo
     if (section === 'chatModels') {
         // Merged over what is stored: this key also holds the tiers this
         // panel does not show (standard, swarm), and a save must not drop them.
+        const { supportsTierSpeeds, speedError } = require('../core/llm/tierSpeed.mts');
+        if (!await supportsTierSpeeds(Object.values(req.body.chatModelTiers), () => require('../core/aiAgent'))) {
+            return res.status(400).json(speedError);
+        }
         const stored = (await configStore.getConfig('chat_model_tiers')) || {};
         const tiers = { ...stored, ...req.body.chatModelTiers };
         for (const [name, label] of Object.entries(PANEL_TIERS)) {

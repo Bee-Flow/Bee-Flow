@@ -217,7 +217,7 @@ function createTurnState({
         regexConfig: /** @type {InputGates['regexConfig']} */ (UNSET),
 
         // ── The tool-calling rounds ───────────────────────────────────
-        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
+        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, serviceTier?: string, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
         // The rounds of this turn that looked something up on the web: a search or a page read (core/webSearch/searchBrake.mts).

@@ -232,7 +232,7 @@ function defaultChatForcedTool(): ChatForcedTool {
 /** The options of a forced-tool call on a role model: its tier's reasoning, a capped output. */
 export function forcedOptions(run: ResearchRun, model: RoleModel, maxTokens: number): Record<string, unknown> {
     const cap = model.options?.maxTokens && model.options.maxTokens > 0 ? Math.min(maxTokens, model.options.maxTokens) : maxTokens;
-    return { signal: run.signal, maxTokens: cap, temperature: 0.2, reasoningEffort: model.options?.reasoningEffort };
+    return { signal: run.signal, maxTokens: cap, temperature: 0.2, serviceTier: model.options?.serviceTier, reasoningEffort: model.options?.reasoningEffort };
 }
 
 export async function planResearch(turn: ResearchTurn, run: ResearchRun, tools: ResearchToolSet, deps: { chatForcedTool?: ChatForcedTool } = {}): Promise<ResearchPlan> {

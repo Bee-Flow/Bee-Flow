@@ -29,7 +29,7 @@ const { bestEffort } = require('../../../utils/bestEffort');
  * @typedef {import('../../providers/usageNormalizer').RawUsage} RawUsage
  * @typedef {{ applyTokenMapToMessages: typeof import('../../dlp/applyTokenMapToOutbound').applyTokenMapToMessages, usageStore: typeof import('../../../stores/usageStore'), tierDefaults: () => typeof import('../../llm/modelResolver').TIER_DEFAULTS }} SetupDeps
  * @typedef {{ type?: string, name?: string, function?: { name?: string }, [key: string]: unknown }} AdapterTool
- * @typedef {{ maxTokens: number, temperature: number, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string, orgId?: string }} AdapterOptions
+ * @typedef {{ maxTokens: number, temperature: number, serviceTier?: string, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string, orgId?: string }} AdapterOptions
  * @typedef {{ partId?: string, text?: string, redacted?: boolean, signature?: string, redactedData?: string }} ThinkingEventData
  * @typedef {{ onEvent: OnEvent, _thinkingParts?: ThinkingPart[], _getThinkingPart: (partId: string) => ThinkingPart }} ThinkingCtx
  */
@@ -105,6 +105,7 @@ function generationOptions({ agent, modelToUse, messageMetadata, tierSettings },
 
     return {
         maxTokens: _effectiveMaxTokens,
+        ...(tierSettings.modelId === modelToUse && tierSettings.serviceTier ? { serviceTier: tierSettings.serviceTier } : {}),
         temperature: tierSettings.temperature !== undefined ? tierSettings.temperature : tierDefaults.temperature,
         budgetTokens: tierSettings.budgetTokens || undefined,
         // messageMetadata.reasoningEffort is the per-turn user choice from the composer.

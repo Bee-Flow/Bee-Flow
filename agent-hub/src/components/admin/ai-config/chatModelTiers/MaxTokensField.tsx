@@ -3,6 +3,7 @@
 // number to the model's own ceiling (server/core/llm/outputBudget.mts). The
 // selected model's ceiling, when the server knows it, is shown and bounds the
 // input.
+import { useId } from 'react';
 import { Field } from '@/components/shared/SettingsList';
 import { TextField } from '@/ui/fields';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -40,13 +41,15 @@ interface MaxTokensFieldProps {
 
 export default function MaxTokensField({ value, defaultValue, modelMax, onChange }: MaxTokensFieldProps) {
     const { t } = useTranslation();
+    const id = useId();
     const shown = value === undefined ? defaultValue : value;
     const hint = modelMax
         ? t('output_limit.max_hint_known', 'Empty = model maximum ({max} for this model). Default: {n}.', { max: modelMax.toLocaleString(), n: defaultValue.toLocaleString() })
         : t('output_limit.max_hint', 'Empty = model maximum. Default: {n}.', { n: defaultValue.toLocaleString() });
     return (
-        <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')} hint={hint}>
+        <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')} htmlFor={id} hint={hint}>
             <TextField
+                id={id}
                 type="number"
                 value={shown === MODEL_MAX_TOKENS ? '' : shown}
                 placeholder={t('output_limit.max_placeholder', 'Model maximum')}

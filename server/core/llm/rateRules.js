@@ -121,8 +121,8 @@ function getRegionalUplift(model) {
 
 /**
  * The billing tier a provider reported, as one of standard | batch | flex |
- * priority. Anthropic reports `standard`/`priority`/`batch`, OpenAI
- * `default`/`flex`/`priority`/`auto`, Vertex a traffic type
+ * priority | ultrafast. Anthropic reports `standard`/`priority`/`batch`, OpenAI
+ * `default`/`flex`/`priority`/`fast`/`ultrafast`/`auto`, Vertex a traffic type
  * (`ON_DEMAND`, `ON_DEMAND_PRIORITY`, `ON_DEMAND_FLEX`, ...). A value we do not
  * recognise (OpenAI `scale`, Vertex `PROVISIONED_THROUGHPUT`: committed capacity
  * that is not billed per token) is priced as standard and flagged, so the row
@@ -133,7 +133,8 @@ const TIER_ALIASES = Object.freeze({
     on_demand: 'standard', not_available: 'standard', unspecified: 'standard', traffic_type_unspecified: 'standard',
     batch: 'batch', batches: 'batch',
     flex: 'flex', on_demand_flex: 'flex',
-    priority: 'priority', on_demand_priority: 'priority',
+    priority: 'priority', fast: 'priority', on_demand_priority: 'priority',
+    ultrafast: 'ultrafast',
 });
 
 /**
@@ -156,7 +157,7 @@ function _billingGeo(raw) {
 
 // Tier multipliers when the source does not carry the tier's own rate. Batch and
 // flex are half price at every provider that offers them (documented, uniform);
-// the priority premium differs per provider and model and has no safe default,
+// premium tier rates differ per provider and model and have no safe default,
 // so it stays at 1 and the call is flagged "estimated".
 const DEFAULT_TIER_MULTIPLIER = Object.freeze({ batch: 0.5, flex: 0.5 });
 

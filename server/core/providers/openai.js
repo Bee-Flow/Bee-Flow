@@ -23,7 +23,8 @@ const BaseProvider = require('./base');
 const { stripInternalFields, coerceWireContent, wellFormed, wellFormedContent, normalizeToolArguments } = require("../../utils/messageUtils");
 const { inlineInternalImages } = require('../documents/imageInline');
 const { toResponsesPart, toCompletionsContent, chainedTail } = require('./openaiContent');
-const { describeOpenAIModel, OPENAI_BASE_URL, OPENAI_EU_BASE_URL, isEuResidencyUrl } = require('./openaiModels');
+const { describeOpenAIModel } = require('./openaiModels');
+const { openAIBaseUrl, isEuResidencyUrl, applyServiceTier, listModelsWithServiceTiers } = require('./openaiServiceTiers.mts');
 const {
     clampEffort,
     buildReasoningParams,
@@ -75,8 +76,7 @@ class OpenAIProvider extends BaseProvider {
         // openai-node v5+ uses the platform's native fetch (undici on Node 18+),
         // which terminates SSE streams cleanly — no node-fetch v2
         // ERR_STREAM_PREMATURE_CLOSE workaround needed.
-        let baseURL = options.baseUrl || OPENAI_BASE_URL;
-        if (options.euResidency && !isEuResidencyUrl(baseURL)) baseURL = OPENAI_EU_BASE_URL;
+        const baseURL = openAIBaseUrl(options.baseUrl, options.euResidency);
         if (isEuResidencyUrl(baseURL)) {
             log.info(`[${this.name}] EU regional processing — inference stays in the EU`);
         }
@@ -374,6 +374,7 @@ class OpenAIProvider extends BaseProvider {
         this._applyResponsesToolParams(params, options, effort);
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
+        applyServiceTier(params, model, options, this.name, 'responses');
         applyHostedTools(params, persistent, video);
         applyStudioCacheBreakpoint(params, options, 'responses');
         return params;
@@ -423,6 +424,7 @@ class OpenAIProvider extends BaseProvider {
 
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
+        applyServiceTier(params, model, options, this.name, 'completions');
         applyStudioCacheBreakpoint(params, options, 'completions');
         return params;
     }
@@ -459,7 +461,7 @@ class OpenAIProvider extends BaseProvider {
      */
     async chat(apiKey, baseUrl, model, messages, options = {}) {
         const route = studioPrefixRoute(model, baseUrl, options.euResidency);
-        options = studioCacheOptions(options, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
+        options = studioCacheOptions({ ...options, baseUrl }, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
@@ -556,7 +558,7 @@ class OpenAIProvider extends BaseProvider {
      */
     async stream(apiKey, baseUrl, model, messages, options = {}, onEvent) {
         const route = studioPrefixRoute(model, baseUrl, options.euResidency);
-        options = studioCacheOptions(options, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
+        options = studioCacheOptions({ ...options, baseUrl }, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
@@ -586,11 +588,13 @@ class OpenAIProvider extends BaseProvider {
         /** @type {Record<string, any> | null} */
         let streamUsage = null;
         let streamFinishReason = null;
+        let serviceTier;
 
         for await (const chunk of stream) {
+            serviceTier = chunk.service_tier ?? serviceTier;
             // Capture usage from final chunk
             if (chunk.usage) {
-                streamUsage = this._normalizeUsage(chunk.usage, { service_tier: chunk.service_tier });
+                streamUsage = this._normalizeUsage(chunk.usage, { service_tier: serviceTier });
                 this._logUsage(streamUsage, 'Completions');
             }
             const delta = chunk.choices?.[0]?.delta;
@@ -677,18 +681,11 @@ class OpenAIProvider extends BaseProvider {
         finishResponsesStream(state);
     }
 
-    /**
-     * List models via SDK.
-     */
-    async listModels(apiKey, baseUrl) {
+    /** List models via SDK. */
+    async listModels(apiKey, baseUrl, options = {}) {
         try {
-            const client = this.createClient(apiKey, { baseUrl });
-            const response = await client.models.list();
-            const models = [];
-            for await (const model of response) {
-                models.push({ id: model.id, name: model.id });
-            }
-            return models;
+            const effectiveUrl = openAIBaseUrl(baseUrl, options.euResidency);
+            return await listModelsWithServiceTiers(await this.createClient(apiKey, { baseUrl: effectiveUrl }).models.list(), effectiveUrl);
         } catch (e) {
             log.error(`[${this.name}] SDK listModels failed:`, e.message);
             return [];
@@ -732,11 +729,13 @@ module.exports = OpenAIProvider;
  *   verbosity?: string,
  *   reasoningEffort?: string,
  *   reasoningSummary?: string,
+ *   serviceTier?: string,
  *   extraBody?: Record<string, unknown>,
  * }} OpenAIOptions
  * @typedef {{
  *   model: string,
  *   store: boolean,
+ *   service_tier?: string,
  *   previous_response_id?: string,
  *   input?: object[],
  *   max_output_tokens?: number,
@@ -754,6 +753,7 @@ module.exports = OpenAIProvider;
  * @typedef {{
  *   model: string,
  *   messages: WireMessage[],
+ *   service_tier?: string,
  *   max_completion_tokens?: number,
  *   temperature?: number,
  *   tools?: OpenAIToolDef[],

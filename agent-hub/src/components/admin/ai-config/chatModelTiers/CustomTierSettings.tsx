@@ -4,7 +4,8 @@ import { CUSTOM_TIER_DEFAULTS, TASK_TYPES } from './constants';
 import { clampToEfforts, getModelMeta, isClaudeAdaptiveOnly, isClaudeReasoning, isGpt5, isGpt5Pro, openAIEffortOptions, stampedEffortOptions } from './modelMeta';
 import TierThinkingFields from './TierThinkingFields';
 import MaxTokensField from './MaxTokensField';
-import type { CustomTier } from './tierTypes';
+import SpeedField from './SpeedField';
+import type { CustomTier, ServiceTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
 import { FieldGrid, Field } from '@/components/shared/SettingsList';
 import { Select, TextField } from '@/ui/fields';
@@ -15,6 +16,7 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 interface CustomTierSettingsProps {
     tier: CustomTier;
     stampedEfforts: string[] | null;
+    speedOptions?: ServiceTier[];
     /** The selected model's output ceiling, when the server knows it. */
     modelMax: number | null;
     reasoningCapable: (id: string) => boolean;
@@ -115,7 +117,7 @@ function TaskTypeChips({ tier, toggleCustomTaskType }: Pick<CustomTierSettingsPr
     );
 }
 
-export default function CustomTierSettings({ tier, stampedEfforts, modelMax, reasoningCapable, updateCustomTier, toggleCustomTaskType }: CustomTierSettingsProps) {
+export default function CustomTierSettings({ tier, stampedEfforts, speedOptions, modelMax, reasoningCapable, updateCustomTier, toggleCustomTaskType }: CustomTierSettingsProps) {
     const { t } = useTranslation();
     const adaptiveOnly = isClaudeAdaptiveOnly(tier.modelId);
     return (
@@ -138,6 +140,11 @@ export default function CustomTierSettings({ tier, stampedEfforts, modelMax, rea
                     />
                 </Field>
                 {reasoningCapable(tier.modelId) && <CustomReasoningFields tier={tier} stampedEfforts={stampedEfforts} updateCustomTier={updateCustomTier} />}
+                <SpeedField
+                    options={speedOptions}
+                    value={tier.serviceTier}
+                    onChange={value => updateCustomTier(tier.id, { serviceTier: value })}
+                />
                 {/* Claude thinking mode + budget (Sonnet/Opus 4.6 only: the adaptive-only family has no manual budget). */}
                 {isClaudeReasoning(tier.modelId) && !adaptiveOnly && (
                     <TierThinkingFields

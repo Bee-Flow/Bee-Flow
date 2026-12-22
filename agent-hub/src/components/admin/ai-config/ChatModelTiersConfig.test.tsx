@@ -10,6 +10,7 @@ vi.mock('../shared/SearchableModelSelect', () => ({
 }));
 
 import ChatModelTiersConfig from './ChatModelTiersConfig';
+import type { CatalogModel } from './chatModelTiers/tierTypes';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const fetchMock = vi.fn();
@@ -122,5 +123,139 @@ describe('ChatModelTiersConfig: one draft, one save bar', () => {
         await user.click(screen.getByRole('button', { name: 'Discard' }));
         expect(within(automations).getAllByTestId('picker')[0].textContent).toBe('— Use the step\'s own tier —');
         expect(screen.queryByText('Unsaved changes')).toBeNull();
+    });
+});
+
+describe('ChatModelTiersConfig: speed', () => {
+    const model: CatalogModel = { id: 'gpt-5.6', providerName: 'OpenAI', serviceTiers: ['default', 'fast'] };
+    const euModel: CatalogModel = { id: 'eu-chat', providerName: 'EU Hosted', serviceTiers: ['default', 'ultrafast'] };
+    const section = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!);
+
+    it('saves speed independently and restores the saved selection on discard', async () => {
+        fetchMock.mockImplementation(async (url: string) => json(url.endsWith('/chat-models')
+            ? { fast: { modelId: model.id, reasoningEffort: 'high' } }
+            : {}));
+        const user = userEvent.setup();
+        render(<ChatModelTiersConfig allModels={[model, LOCAL]} />);
+        const tiers = section('Chat Model Tiers');
+        const picker = tiers.getAllByTestId('picker')[0];
+        await user.click(tiers.getByRole('button', { name: 'Settings for Fast' }));
+        const speed = await tiers.findByRole('combobox', { name: 'Speed' });
+        expect(speed).toHaveValue('');
+        expect(speed).toHaveAccessibleDescription('Higher speeds may cost more or use more of your allowance.');
+        expect(within(speed).getAllByRole('option').map(option => option.textContent)).toEqual(['Provider default', 'Standard', 'Fast']);
+
+        await user.selectOptions(speed, 'fast');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+        expect(posts().at(-1)).toEqual(['chat-models', { fast: { modelId: model.id, reasoningEffort: 'high', serviceTier: 'fast' } }]);
+
+        await user.click(picker);
+        expect(tiers.queryByRole('combobox', { name: 'Speed' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+        expect(tiers.getByRole('combobox', { name: 'Speed' })).toHaveValue('fast');
+
+        await user.click(picker);
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(posts().at(-1)).toEqual(['chat-models', { fast: { modelId: LOCAL.id, reasoningEffort: 'high' } }]));
+    });
+
+    it('opens supported EU settings by keyboard and preserves an unset speed', async () => {
+        fetchMock.mockImplementation(async (url: string) => json(url.endsWith('/chat-models-eu')
+            ? { fast: { modelId: euModel.id, serviceTier: 'ultrafast' }, thinking: { modelId: LOCAL.id } }
+            : {}));
+        const user = userEvent.setup();
+        render(<ChatModelTiersConfig allModels={[euModel, LOCAL]} />);
+        const eu = section('EU Chat Model Tiers');
+        const settings = await eu.findByRole('button', { name: 'Settings for Fast' });
+        expect(eu.getAllByRole('button', { name: /^Settings for / })).toEqual([settings]);
+        settings.focus();
+        await user.keyboard('{Enter}');
+        expect(settings).toHaveAttribute('aria-expanded', 'true');
+        await user.tab();
+        const speed = eu.getByRole('combobox', { name: 'Speed' });
+        expect(speed).toHaveFocus();
+        expect(speed).toHaveValue('ultrafast');
+        expect(within(speed).queryByRole('option', { name: 'Fast' })).toBeNull();
+        await user.selectOptions(speed, '');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(posts().at(-1)).toEqual(['chat-models-eu', {
+            fast: { modelId: euModel.id }, thinking: { modelId: LOCAL.id },
+        }]));
+    });
+
+    it('can reset unavailable saved speeds without replacing any models', async () => {
+        const standard = { modelId: model.id, serviceTier: 'ultrafast' };
+        const eu = { modelId: LOCAL.id, serviceTier: 'fast' };
+        const custom = { id: 'custom:work', label: 'Work', modelId: model.id, euModelId: LOCAL.id };
+        const responses = {
+            'chat-models': { fast: standard },
+            'chat-models-eu': { fast: eu },
+            'custom-chat-models': { tiers: [{ ...custom, euServiceTier: 'fast' }] },
+        };
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) => json(init?.method === 'POST'
+            ? JSON.parse(String(init.body))
+            : responses[url.split('/').at(-1) as keyof typeof responses] ?? {}));
+
+        const user = userEvent.setup();
+        render(<ChatModelTiersConfig allModels={[model, LOCAL]} />);
+        const cases = [
+            ['Chat Model Tiers', 'Fast', 'Ultrafast', 'ultrafast'],
+            ['EU Chat Model Tiers', 'Fast', 'Fast', 'fast'],
+            ['Custom Tiers: EU override', 'Work', 'Fast', 'fast'],
+        ];
+        for (const [heading, tier, speedName, serviceTier] of cases) {
+            await screen.findByRole('heading', { name: heading });
+            const settings = section(heading);
+            await user.click(await settings.findByRole('button', { name: `Settings for ${tier}` }));
+            const speed = await settings.findByRole('combobox', { name: 'Speed' });
+            expect(speed).toHaveValue(serviceTier);
+            expect(within(speed).getByRole('option', { name: `${speedName} (unavailable)` })).toBeDisabled();
+            await user.selectOptions(speed, '');
+        }
+
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+        expect(Object.fromEntries(posts())).toEqual({
+            'chat-models': { fast: { modelId: model.id } },
+            'chat-models-eu': { fast: { modelId: LOCAL.id } },
+            'custom-chat-models': { tiers: [custom] },
+        });
+    });
+
+    it('keeps custom speeds separate when saving and switching the EU model', async () => {
+        const tier = { id: 'custom:work', label: 'Work', modelId: model.id, euModelId: euModel.id, serviceTier: 'fast' };
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+            if (!url.endsWith('/custom-chat-models')) return json({});
+            return json(init?.method === 'POST' ? JSON.parse(String(init.body)) : { tiers: [tier] });
+        });
+        const user = userEvent.setup();
+        render(<ChatModelTiersConfig allModels={[model, euModel, LOCAL]} />);
+        await screen.findByRole('heading', { name: 'Custom Tiers: EU override' });
+        const custom = section('Custom Tiers');
+        const eu = section('Custom Tiers: EU override');
+        await user.click(custom.getByRole('button', { name: 'Settings for Work' }));
+        await user.click(eu.getByRole('button', { name: 'Settings for Work' }));
+        expect(custom.getByRole('combobox', { name: 'Speed' })).toHaveValue('fast');
+        const euSpeed = eu.getByRole('combobox', { name: 'Speed' });
+        expect(euSpeed).toHaveValue('');
+        await user.selectOptions(euSpeed, 'ultrafast');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+        expect(posts().at(-1)).toEqual(['custom-chat-models', { tiers: [{ ...tier, euServiceTier: 'ultrafast' }] }]);
+
+        await user.click(eu.getByTestId('picker'));
+        expect(eu.queryByRole('combobox', { name: 'Speed' })).toBeNull();
+        expect(custom.getByRole('combobox', { name: 'Speed' })).toHaveValue('fast');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(posts().at(-1)).toEqual(['custom-chat-models', { tiers: [{ ...tier, euModelId: LOCAL.id }] }]));
+
+        await user.click(custom.getByTestId('picker'));
+        expect(custom.queryByRole('combobox', { name: 'Speed' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        const { serviceTier: _serviceTier, ...withoutSpeed } = tier;
+        await waitFor(() => expect(posts().at(-1)).toEqual(['custom-chat-models', {
+            tiers: [{ ...withoutSpeed, modelId: LOCAL.id, euModelId: LOCAL.id }],
+        }]));
     });
 });

@@ -51,7 +51,7 @@ function writerChatOptions(turn: ResearchTurn, model: RoleModel): Record<string,
     const o = turnTierChatOptions(turn, model.tier, model.modelId);
     return {
         ...turn.chatOptions,
-        maxTokens: o.maxTokens, temperature: o.temperature, reasoningEffort: o.reasoningEffort,
+        maxTokens: o.maxTokens, temperature: o.temperature, serviceTier: o.serviceTier, reasoningEffort: o.reasoningEffort,
         reasoningSummary: o.reasoningSummary, budgetTokens: o.budgetTokens,
     };
 }
