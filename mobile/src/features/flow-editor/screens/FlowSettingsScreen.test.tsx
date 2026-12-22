@@ -11,6 +11,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
 
+import { fetchEntitlements } from '@/core/access/api';
 import { api } from '@/core/api/client';
 import { renderScreen } from '@/shared/testing/renderWithProviders';
 
@@ -162,6 +163,11 @@ it('deletes after checking what uses the automation, then leaves every screen of
 });
 
 it('shows the AI Act declaration to someone who may see compliance, and leads to the ladder', async () => {
+    const caps = { core: ['compliance_hub_gdpr'], beta: [], integration: [] };
+    jest.mocked(fetchEntitlements).mockResolvedValueOnce({
+        mode: 'cloud', tier: 'enterprise', superAdmin: false, degraded: false,
+        ceiling: caps, effective: caps, reasons: {}, registry: [],
+    });
     signIn({ id: 'u1', displayName: 'Ada' }, { permissions: ['admin_compliance'], groups: [], organizations: [], allowedAgentTypes: [] });
     const base = (api.get as jest.Mock).getMockImplementation() as (path: string) => Promise<unknown>;
     (api.get as jest.Mock).mockImplementation(async (path: string) =>
@@ -173,6 +179,14 @@ it('shows the AI Act declaration to someone who may see compliance, and leads to
     expect(await screen.findByText('Minimal risk')).toBeTruthy();
     expect(screen.getByText('no AI steps · internal only')).toBeTruthy();
     expect(screen.getByTestId('flow-compliance-assess')).toBeTruthy();
+});
+
+it('skips the assessment request when the permission exists without an active product', async () => {
+    signIn({ id: 'u1', displayName: 'Ada' }, { permissions: ['admin_compliance'], groups: [], organizations: [], allowedAgentTypes: [] });
+    await mount();
+    await screen.findByTestId('settings-export');
+    expect(screen.queryByTestId('flow-compliance-assess')).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith('/api/compliance/ai-act/assessments/automation/a1');
 });
 
 it('keeps the Compliance block away from someone who may not see compliance', async () => {
