@@ -258,9 +258,10 @@ COPY --chmod=a+rX,go-w . .
 # compliance/lib/sbomLocator.js probes one stable path; it is only ever read.
 RUN mkdir -p /app/sbom /app/data /components && chown node:node /app/data /components
 
-# These utilities/modules have no application call sites. Removing their
-# entry points and privilege bits bounds the remaining OS advisory reviews.
+# Remove unused utilities and the glibc converters affected by GLIBC-SA-2026-0036.
+# This image uses UTF-8 and does not provide the yi_US locale.
 RUN rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp /usr/bin/lslogins \
+    && rm -f /usr/lib/*/gconv/CP1255.so /usr/lib/*/gconv/CP1258.so \
     && find /usr -type f -path '*/Archive/Tar*' -delete \
     && find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec chmod a-s {} +
 

@@ -65,7 +65,10 @@ elif [[ "$service" == classify || "$service" == guard ]]; then
         if [ "$SERVICE" = guard ]; then
             test ! -e /usr/bin/lslogins
             ! command -v lslogins >/dev/null 2>&1 || exit 1
-            python -c "import importlib.util, pathlib, torch, onnxruntime, gliner
+            if command -v transformers >/dev/null 2>&1; then echo "Unexpected Transformers CLI" >&2; exit 1; fi
+            python -c "import importlib.util, pathlib, torch, onnxruntime, gliner, transformers
+if importlib.util.find_spec(\"transformers.cli\") is not None:
+    raise SystemExit(\"Unexpected Transformers CLI package in Guard\")
 if importlib.util.find_spec(\"_sqlite3\") is not None:
     raise SystemExit(\"Unexpected SQLite extension in Guard\")
 if \"libsqlite3.so\" in pathlib.Path(\"/proc/self/maps\").read_text():
@@ -118,6 +121,24 @@ elif [[ "$service" == connector ]]; then
         # harp-start.sh runs the connector as the node user through su-exec.
         command -v su-exec >/dev/null
         id -u node >/dev/null
+    '
+fi
+
+# GLIBC-SA-2026-0036 concerns conversions into CP1255 and CP1258. Check
+# the actual converter lookup as well as the files, with a working UTF-8
+# conversion as a positive control. A missing iconv must fail the check.
+if [[ "$service" == server || "$service" == guard ]]; then
+    docker run --rm --network none --read-only --cap-drop ALL --entrypoint /bin/sh "$image" -ec '
+        locales="$(locale -a)"
+        if printf "%s\n" "$locales" | grep -iq "^yi_US"; then echo "Unexpected yi_US locale" >&2; exit 1; fi
+        test "$(printf test | iconv -f UTF-8 -t UTF-8)" = test
+        for charset in CP1255 CP1258; do
+            for file in /usr/lib/*/gconv/"$charset".so; do test ! -e "$file"; done
+            if iconv -f UTF-8 -t "$charset" </dev/null 2>/dev/null; then
+                echo "Unexpected glibc converter for $charset" >&2
+                exit 1
+            fi
+        done
     '
 fi
 echo "Container runtime prerequisites verified: $service"
