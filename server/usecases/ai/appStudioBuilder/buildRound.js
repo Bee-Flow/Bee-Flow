@@ -12,6 +12,7 @@
  */
 
 const { fitRequest } = require('./contextWindow.mts');
+const { pendingRepair } = require('../../../appStudio/code/projectRepair.mts');
 const { planForModel } = require('./contextPlan.mts');
 const { sayTurnLine } = require('./turnLine.mts');
 const { studioCacheHints } = require('./studioCache.mts');
@@ -130,7 +131,7 @@ async function prepareRequest(iter, ctx, ls) {
     ls.requestAnchor ??= ctx.messages.length - 1;
     ctx.contextPlan ??= await planForModel({ modelId, orgId: ctx.draftWrap.orgId, agentKind: ctx.agentKind });
     const input = fitRequest({ plan: ctx.contextPlan, messages: ctx.messages, tools: ctx.tools,
-        requested: roundCap(ctx, ls), anchor: ls.requestAnchor, opened: ctx.openedTool });
+        requested: roundCap(ctx, ls), anchor: ls.requestAnchor, opened: ctx.openedTool, repairing: !!pendingRepair(ctx.draftWrap) });
     ls.contextWindow = input.info;
     send('context_window', { ...input.info, iter });
     if (!input.ok) {

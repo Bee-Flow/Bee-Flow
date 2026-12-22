@@ -4,10 +4,11 @@
 module.exports = {
     name: 'app_code_edit',
     since: 4,
-    description: "Read with app_code_read first. Pass path, version and edits using original line numbers. Keep existing data-bf-part values. Rebuilds atomically and returns build status and diagnostics.",
+    description: "Read with app_code_read first. Pass path, version and edits using original line numbers. Keep existing data-bf-part values. A repairId edits one rejected file and rebuilds the whole proposal with its original related files. Otherwise include related changes in files.",
     schema: {
         "type": "object",
         "properties": {
+            "repairId": require('../projectModuleSchema.mts').repairIdSchema,
             "files": require('../projectModuleSchema.mts').projectFilesSchema,
             "path": {
                 "type": "string",

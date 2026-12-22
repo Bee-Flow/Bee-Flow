@@ -6,8 +6,31 @@
  */
 
 import path from 'node:path';
+import { parse, tokTypes } from '@babel/parser';
 import { importRefusal, importSpecifiers, type Specifier } from './importSpecs.mts';
 import type { TypeDiagnostic } from './typecheck.mts';
+
+type Refusal = { s: Specifier; why: string };
+type Token = { start: number; end: number; type: unknown };
+
+/** A label like <p>Import from "CSV"</p> is not an import. Only reconsider
+ * scanner refusals inside a parser-confirmed JSX text token. Expressions,
+ * actual imports and every refusal in a file that cannot parse stay gated. */
+function outsideLabels(file: string, text: string, refused: Refusal[]) {
+    if (!refused.length || !file.endsWith('.tsx')) return refused;
+    let tokens: Token[];
+    try {
+        tokens = parse(text, { sourceType: 'module', plugins: ['typescript', 'jsx'], attachComment: false, tokens: true }).tokens ?? [];
+    } catch {
+        return refused;
+    }
+    let i = 0;
+    return refused.filter(({ s }) => {
+        while (i < tokens.length && tokens[i].end <= s.offset) i++;
+        const token = tokens[i];
+        return !token || token.start > s.offset || token.type !== tokTypes.jsxText;
+    });
+}
 
 /**
  * The import of every file that names neither a file of the code (a relative path that stays inside
@@ -15,10 +38,12 @@ import type { TypeDiagnostic } from './typecheck.mts';
  * runs on such code, so no answer depends on what exists outside the code.
  */
 export function refusedImports(files: Record<string, string>, modules: readonly string[]): TypeDiagnostic[] {
-    return Object.entries(files).flatMap(([file, text]) => importSpecifiers(text)
-        .map((s) => ({ s, why: importRefusal(file, s.spec, modules) }))
-        .filter((x): x is { s: Specifier; why: string } => x.why !== null)
-        .map(({ s, why }) => ({ file, line: s.line, col: s.col, code: 'BF1002', source: 'prescan', message: why })));
+    return Object.entries(files).flatMap(([file, text]) => {
+        const refused = importSpecifiers(text).map(s => ({ s, why: importRefusal(file, s.spec, modules) }))
+            .filter((x): x is Refusal => x.why !== null);
+        return outsideLabels(file, text, refused)
+            .map(({ s, why }) => ({ file, line: s.line, col: s.col, code: 'BF1002', source: 'prescan', message: why }));
+    });
 }
 
 /** The sentence of an import that app code cannot make, whether the scanner or the compiler found it. */

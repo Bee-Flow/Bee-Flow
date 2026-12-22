@@ -61,7 +61,12 @@ export function Card<T extends Title>({value}: {value:T}) {
 };
 
 let kit;
-before(async () => { kit = await pgliteCodeStore(); });
+before(async () => {
+    kit = await pgliteCodeStore();
+    await kit.query(`INSERT INTO studio_apps (id, user_id)
+        VALUES ('app_exact_entry', 'u_owner'), ('app_jsx_import', 'u_owner'), ('app_module_await', 'u_owner'),
+            ('app_jsx_label', 'u_owner')`);
+});
 after(async () => kit.close());
 
 const build = (appId, opts) => buildAppCode({ appId, def: definition, orgId: 'org_a', userId: 'u_owner', store: kit.store, ...opts });
@@ -88,6 +93,88 @@ async function artifact(appId, outcome) {
 }
 
 const render = (component) => renderToStaticMarkup(React.createElement(component));
+
+test('the component props check uses the declared entry when a sibling has the same stem', async () => {
+    const app = 'app_exact_entry';
+    await kit.writeAll(app, {
+        'Home.ts': 'export default function Sibling() { return null; }',
+        'Home.tsx': 'export default function Home({ missing }: { missing: string }) { return <p>{missing}</p>; }',
+    });
+    const failed = await build(app);
+    assert.equal(failed.status, 'failed');
+    assert.ok(failed.diagnostics.some((d) => d.file === 'Home.tsx' && /default export.*missing/.test(d.message)), JSON.stringify(failed.diagnostics));
+
+    await kit.writeAll(app, {
+        'Home.ts': 'export default function Sibling({ missing }: { missing: string }) { return missing; }',
+        'Home.tsx': 'export default function Home() { return <p>Declared entry</p>; }',
+    });
+    const { Home } = await artifact(app, await build(app));
+    assert.equal(render(Home), '<p>Declared entry</p>');
+});
+
+test('the bundle selects the same JSX and JS substitutions as TypeScript', async () => {
+    const app = 'app_jsx_import';
+    await kit.writeAll(app, {
+        'Home.tsx': `import jsx from './data.jsx';
+import js from './data.js';
+import plain from './plain.jsx';
+import literal from './literal.jsx';
+import folder from './folder.jsx';
+const result: 'tsx:ts:plain:literal:folder' = \`\${jsx}:\${js}:\${plain}:\${literal}:\${folder}\`;
+export default function Home() { return <p>{result}</p>; }`,
+        'data.ts': 'export default "ts";',
+        'data.tsx': 'export default "tsx";',
+        'plain.ts': 'export default "plain";',
+        'literal.jsx.ts': 'export default "literal";',
+        'folder.jsx/index.ts': 'export default "folder";',
+    });
+    const { Home, manifest } = await artifact(app, await build(app));
+    assert.equal(render(Home), '<p>tsx:ts:plain:literal:folder</p>');
+    assert.deepEqual(manifest.imports['Home.tsx'], ['data.ts', 'data.tsx', 'folder.jsx/index.ts', 'literal.jsx.ts', 'plain.ts', 'react/jsx-runtime']);
+});
+
+test('reachable module-level await reports its project location while unused modules and async handlers build', async () => {
+    const app = 'app_module_await';
+    await kit.writeAll(app, {
+        'Home.tsx': `import type { Label } from './data';
+const label: Label = 'Ready';
+export default function Home() {
+    return <button onClick={async () => {
+        for await (const value of [1]) await Promise.resolve(value);
+    }}>{label}</button>;
+}`,
+        'data.ts': 'export const value =\n    await Promise.resolve(1);\nexport type Label = string;',
+        'loop.ts': 'export {};\nif (true) {\n    for await (const value of [1]) void value;\n}',
+    });
+    const { Home, manifest } = await artifact(app, await build(app));
+    assert.match(render(Home), /Ready/);
+    assert.ok(!manifest.transformed.includes('data.ts'));
+    assert.ok(!manifest.transformed.includes('loop.ts'));
+
+    for (const [file, line, col] of [['data.ts', 2, 5], ['loop.ts', 3, 5]]) {
+        await kit.writeAll(app, {
+            'Home.tsx': `import './${file}'; export default function Home() { return null; }`,
+        });
+        const result = await build(app);
+        assert.equal(result.status, 'failed');
+        assert.deepEqual(result.diagnostics, [{
+            file, line, col, code: 'BF2001', source: 'bundle',
+            message: 'Top-level await is unsupported in app code. Move it into an async function or handler.',
+        }]);
+    }
+});
+
+test('import-like text in a JSX label is content while real imports remain checked', async () => {
+    const app = 'app_jsx_label';
+    const source = 'export default function Home() { return <p>Import from "CSV" or from "Excel"</p>; }';
+    await kit.writeAll(app, { 'Home.tsx': source });
+    const { Home } = await artifact(app, await build(app));
+    assert.match(render(Home), /Import from .*CSV.* or from .*Excel/);
+    await kit.writeAll(app, { 'Home.tsx': source + '\nimport "not-an-app-module";' });
+    const failed = await build(app);
+    assert.equal(failed.status, 'failed');
+    assert.ok(failed.diagnostics.some(d => d.code === 'BF1002' && d.line === 2), JSON.stringify(failed.diagnostics));
+});
 
 test('the actual Vite and strict TS7 project bundles React, JSON, CSS, local assets, reviewed packages and eager and lazy globs', async () => {
     await kit.writeAll('app_a', files);

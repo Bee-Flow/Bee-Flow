@@ -309,6 +309,17 @@ test('the import scanner reads what the compiler would resolve, and nothing in a
     assert.deepEqual(importSpecifiers(source).map((x) => x.spec), ['./a', 'b', './c', './d', 'e', 'f', 'g']);
 });
 
+test('only parser-confirmed JSX text is exempt from import-like label refusals', () => {
+    const { refusedImports } = require('./importGate.mts');
+    const check = (source) => refusedImports({ 'view.tsx': source }, ['react']);
+    const label = '<p>Import from "CSV"\r\nfrom "Excel"</p>';
+    assert.deepEqual(check('const label = ' + label), []);
+    const refused = check('const label = ' + label + ';\nconst load = <p>{import("unavailable")}</p>;\nexport * from "other";');
+    assert.deepEqual(refused.map(d => [d.code, d.line]), [['BF1002', 3], ['BF1002', 4]]);
+    assert.equal(check('const broken = <p>Import from "CSV"').length, 1);
+    assert.equal(check('/** @jsxImportSource elsewhere */\nconst label = ' + label).length, 1);
+});
+
 test('an import the scanner does not see gets the scanner\'s answer from the compiler too, whatever exists', async () => {
     const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-tc-around-'));
     try {

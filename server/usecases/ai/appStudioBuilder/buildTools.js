@@ -318,7 +318,7 @@ async function runToolCall(turn, tc, ctx, ls) {
     if (name === 'app_finalize') await reportFinalize(turn, ok, toolResult, ctx, args?.summary);
     if (!ok) ls.escalateNextRound = true;
     trackRefusals(name, ok, toolResult, ls);
-    if (ls.repeatedStop) stopVisualTurn(draftWrap);
+    if (ls.repeatedStop) stopVisualTurn(draftWrap, turn, ls.repeatedStop.name);
 
     messages.push({
         role: 'tool',

@@ -4,7 +4,7 @@
 module.exports = {
     name: 'app_code_build',
     since: 4,
-    description: "Build the code of this app now and pin the build in the app (every change through the other app_code_* tools already does). The answer has build.status and the first diagnostics.",
+    description: "Rebuild the active project. Every source change already builds automatically. A green rebuild does not apply or repair a rejected proposal. Use its repairId with app_code_read and app_code_edit.",
     schema: {
         "type": "object",
         "properties": {}

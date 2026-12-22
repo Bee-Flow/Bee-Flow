@@ -36,7 +36,7 @@ module.exports = {
             },
             "source": {
                 "type": "string",
-                "description": "On CREATE: the full React TSX entry. Export default function Name(props: NameProps). The name determines the generated props type. One call declares, writes and builds. A failed build saves nothing. Resubmit the corrected source and files together. Keep editable content in native JSX. Existing files are never replaced."
+                "description": "On CREATE: the full React TSX entry. Export default function Name(props: NameProps). The name determines the generated props type. One call declares, writes and builds. A failed build saves nothing. Use its repairId for targeted edits or resubmit the corrected source and files together. Keep editable content in native JSX. Existing files are never replaced."
             },
             "props": {
                 "type": "object",

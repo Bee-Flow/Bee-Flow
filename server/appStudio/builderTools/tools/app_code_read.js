@@ -4,10 +4,11 @@
 module.exports = {
     name: 'app_code_read',
     since: 4,
-    description: "Read one file of the code tree, numbered by line (at most 400 lines per call; from and to pick a range). The answer carries the file version: pass it to app_code_edit or app_code_write to change exactly what you read.",
+    description: "Read one file with numbered lines (at most 400 per call, use from and to for a range). Pass the returned version to app_code_edit or app_code_write. With repairId, the version is valid only for app_code_edit with the same repairId and path.",
     schema: {
         "type": "object",
         "properties": {
+            "repairId": require('../projectModuleSchema.mts').repairIdSchema,
             "path": {
                 "type": "string",
                 "description": "The path, such as components/OrderTimeline/index.tsx."

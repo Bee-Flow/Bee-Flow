@@ -4,17 +4,19 @@ import { knownSource, visualSources, type Sources } from '../../shared/appDefini
 import { inputsMatch, validSource } from '../../shared/appDefinition/visualInputs.mts';
 import { readVisualBundle, visualParts } from '../../shared/appDefinition/visualBundle.mts';
 import { appliedDesign, designProblems, type VisualPart } from '../../shared/appDefinition/visualDesign.mts';
-import { treeHashOf, type CodeFile, type CodeStore, type FileOrigin } from '../../stores/studioAppCode/codeStore.mts';
+import { treeHashOf, type CodeFile, type CodeStore, type FileOrigin, type TreeEntry } from '../../stores/studioAppCode/codeStore.mts';
 import { buildAppCode, pinOf } from './buildWorker.mts';
-import { buildReport, codeBytesBudget, codeFileProblem, defaultCodeStore, pinnedTree, pruneAppCode, type BuildReport, type CodeCtx } from './codeTree.mts';
+import { buildReport, codeBytesBudget, defaultCodeStore, pinnedTree, pruneAppCode, type BuildReport, type CodeCtx } from './codeTree.mts';
+import { codeFileRefusal } from './projectFiles.mts';
 import { canonCodeComponents, codeComponentNodes, isComponentName, isObject } from './codeComponents.mts';
 import { moduleProblem } from './projectStructure.mts';
 import { stampVisualSource } from './visualSource.mts';
 
 type Obj = Record<string, unknown>;
 export type ProjectEdit = { path: string; text: string | null; version?: number };
-type Proposal = { ok: true; build: BuildReport; files: CodeFile[]; pin: Obj }
-    | { ok: false; error: string; build?: BuildReport; structure?: boolean };
+export type RejectedFile = TreeEntry & { version: number; changed: boolean };
+type Proposal = { ok: true; build: BuildReport; files: CodeFile[]; writtenFiles: string[]; pin: Obj }
+    | { ok: false; error: string; build?: BuildReport; structure?: boolean; rejected?: RejectedFile[]; rejectedPath?: string; moveRequired?: boolean };
 const objectOf = (v: unknown): Obj => isObject(v) ? v : {};
 const STALE = 'The project changed while you were editing. Read the current version and reapply the change. Nothing was replaced.';
 
@@ -55,19 +57,26 @@ function invalidEdits(parts: VisualPart[], decl: Obj, local: unknown, sources: S
 
 /** Never silently discard a visual edit when an assistant changes the markup. */
 export async function designRefusal(def: Obj, appId: string, store: CodeStore, bundle?: string, dataModel?: unknown): Promise<string | null> {
+    return (await designProblem(def, appId, store, bundle, dataModel))?.error ?? null;
+}
+
+type DesignProblem = { error: string; entry?: string };
+
+async function designProblem(def: Obj, appId: string, store: CodeStore, bundle?: string, dataModel?: unknown): Promise<DesignProblem | null> {
     const declarations = visualDeclarations(def);
     if (!declarations.length) return null;
     const blob = bundle && await store.getBlob(appId, bundle);
-    if (!blob) return 'The editable design is missing. Build this app again.';
+    if (!blob) return { error: 'The editable design is missing. Build this app again.' };
     const { catalog } = readVisualBundle(blob.toString('utf8'));
     const placements = instanceDesigns(def);
     for (const [name, decl] of declarations) {
         const parts = visualParts(catalog, name);
-        if (!visualParts(catalog, name, false).length) return `${name} needs at least one editable JSX element. Use native JSX for the visible content.`;
+        const entry = typeof decl.entry === 'string' ? decl.entry : undefined;
+        if (!visualParts(catalog, name, false).length) return { entry, error: `${name} needs at least one editable JSX element. Use native JSX for the visible content.` };
         const sources = visualSources(decl, dataModel);
         for (const instance of [undefined, ...(placements.get(name) || [])]) {
             const bad = invalidEdits(parts, decl, instance, sources);
-            if (bad.length) return `${name} would lose edits to ${bad.slice(0, 5).join(', ').slice(0, 380)}. Keep the existing data-bf-part ids, bindings and actions.`;
+            if (bad.length) return { entry, error: `${name} would lose edits to ${bad.slice(0, 5).join(', ').slice(0, 380)}. Keep the existing data-bf-part ids, bindings and actions.` };
         }
     }
     return null;
@@ -75,9 +84,12 @@ export async function designRefusal(def: Obj, appId: string, store: CodeStore, b
 
 function editProblem(edit: ProjectEdit, file: CodeFile | undefined) {
     const { path, text, version } = edit;
-    if (version !== undefined && version !== (file?.fileVersion ?? 0)) return STALE;
-    if (text === null) return file ? null : `No file ${path}.`;
-    return codeFileProblem(path, text);
+    if (version !== undefined && version !== (file?.fileVersion ?? 0)) return { error: STALE };
+    if (text === null) return file ? null : { error: `No file ${path}.` };
+    const refusal = codeFileRefusal(path, text);
+    if (!refusal) return null;
+    const moveRequired = ['path', 'extension', 'spaces', 'reserved'].includes(refusal.reason);
+    return { error: refusal.error, moveRequired };
 }
 
 function pendingEdits(files: CodeFile[], edits: ProjectEdit[]) {
@@ -88,9 +100,9 @@ function pendingEdits(files: CodeFile[], edits: ProjectEdit[]) {
     for (const edit of edits) {
         const { path, text } = edit;
         const file = current.get(path);
-        if (seen.has(path)) return `Only change ${path} once per proposal.`;
+        if (seen.has(path)) return { error: `Only change ${path} once per proposal.`, rejectedPath: path };
         const problem = editProblem(edit, file);
-        if (problem) return problem;
+        if (problem) return { ...problem, rejectedPath: path };
         seen.add(path);
         total -= file?.size ?? 0;
         const source = text === null ? null : stampVisualSource(path, text);
@@ -98,7 +110,9 @@ function pendingEdits(files: CodeFile[], edits: ProjectEdit[]) {
         out.push({ path, text: source });
     }
     const limit = codeBytesBudget();
-    return limit && total > limit ? `The project would exceed its ${limit} byte budget.` : out;
+    if (!limit || total <= limit) return out;
+    const growth = out.find(e => e.text && Buffer.byteLength(e.text, 'utf8') > (current.get(e.path)?.size ?? 0));
+    return { error: `The project would exceed its ${limit} byte budget.`, rejectedPath: growth?.path };
 }
 
 async function structureProblem(ctx: CodeCtx, store: CodeStore, files: CodeFile[], changes: ProjectEdit[]) {
@@ -108,7 +122,7 @@ async function structureProblem(ctx: CodeCtx, store: CodeStore, files: CodeFile[
         const hash = current.get(path);
         const before = hash ? async () => (await store.getBlob(ctx.appId, hash))?.toString('utf8') : undefined;
         const error = await moduleProblem(path, text, before);
-        if (error) return error;
+        if (error) return { error, rejectedPath: path, moveRequired: !hash && !path.includes('/') };
     }
     return null;
 }
@@ -145,6 +159,27 @@ export async function createVisualComponent(ctx: CodeCtx, name: string, label: s
     return out.ok ? { ...out, name, declaration, path } : out;
 }
 
+/** Keep only the submitted, versioned files, using their hashes after
+ * Studio has stamped the JSX. Never put deletions into a repair batch. */
+function rejectedFiles(edits: ProjectEdit[], entries: TreeEntry[], current: Map<string, CodeFile>) {
+    const hashes = new Map(entries.map(f => [f.path, f.sha256]));
+    const files: RejectedFile[] = [];
+    for (const { path, text, version } of edits) {
+        const sha256 = hashes.get(path);
+        if (!sha256 || text === null || version === undefined) return;
+        files.push({ path, sha256, version, changed: current.get(path)?.sha256 !== sha256 });
+    }
+    return files;
+}
+
+/** A batch can include an unchanged entry alongside the actual edit.
+ * Associate the refusal with a changed file, preferring a diagnostic. */
+function refusedPath(files: RejectedFile[] | undefined, build: BuildReport, entry?: string) {
+    const changed = files?.filter(f => f.changed) ?? [];
+    if (entry && changed.some(f => f.path === entry)) return entry;
+    return (changed.find(f => build.diagnostics.some(d => d.file === f.path)) ?? changed[0])?.path;
+}
+
 /** The caller adopts the returned pin in its single normal editor change. */
 export async function proposeProject(ctx: CodeCtx, edits: ProjectEdit[], origin: FileOrigin): Promise<Proposal> {
     const store = ctx.store ?? defaultCodeStore();
@@ -153,29 +188,35 @@ export async function proposeProject(ctx: CodeCtx, edits: ProjectEdit[], origin:
     const previous = pinnedTree(ctx.def);
     if (previous && base !== previous) return { ok: false, error: STALE };
     const changes = pendingEdits(before, edits);
-    if (typeof changes === 'string') return { ok: false, error: changes };
+    if (!Array.isArray(changes)) return { ok: false, ...changes };
     if (origin === 'ai') {
-        const error = await structureProblem(ctx, store, before, changes);
-        if (error) return { ok: false, error, structure: true };
+        const problem = await structureProblem(ctx, store, before, changes);
+        if (problem) return { ok: false, ...problem, structure: true };
     }
     const { treeHash, entries } = await stage(ctx, store, before, changes);
     const out = await buildAppCode({ ...ctx, store, tree: treeHash });
     const build = buildReport(out);
     await pruneAppCode(ctx.appId, { builds: [out.buildId], trees: [treeHash], history: true }, store).catch(() => null);
-    if (out.status !== 'ok') return { ok: false, build, error: 'The proposed change did not build. The current version is unchanged.' };
-    const issue = await designRefusal(ctx.def, ctx.appId, store, out.bundle, ctx.dataModel);
-    if (issue) return { ok: false, error: issue, build };
+    const current = new Map(before.map(f => [f.path, f]));
+    const problem: DesignProblem | null = out.status === 'ok'
+        ? await designProblem(ctx.def, ctx.appId, store, out.bundle, ctx.dataModel)
+        : { error: 'The proposed change did not build. The current version is unchanged.' };
+    if (problem) {
+        const rejected = origin === 'ai' ? rejectedFiles(edits, entries, current) : undefined;
+        return { ok: false, build, error: problem.error, rejected, rejectedPath: refusedPath(rejected, build, problem.entry) };
+    }
     if (treeHashOf(await store.listFiles(ctx.appId)) !== base) return { ok: false, error: STALE };
     // Report the versions the editor will see after its normal CAS save. No mutable
     // file is written until the definition and the proposed sources can land together.
-    const current = new Map(before.map(f => [f.path, f]));
     const sizes = new Map(changes.map(f => [f.path, Buffer.byteLength(f.text ?? '')]));
+    const writtenFiles: string[] = [];
     const files = entries.map(({ path, sha256 }) => {
         const old = current.get(path);
         if (old?.sha256 === sha256) return old;
+        writtenFiles.push(path);
         return { path, sha256, fileVersion: (old?.fileVersion ?? 0) + 1, size: sizes.get(path) ?? 0,
             updatedAt: null, updatedBy: ctx.userId, origin };
     });
     const pin = { ...objectOf(ctx.def.code), ...pinOf(out) };
-    return { ok: true, files, build, pin };
+    return { ok: true, files, writtenFiles, build, pin };
 }

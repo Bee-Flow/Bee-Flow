@@ -126,8 +126,15 @@ test('declarations, dynamic modules and globs cannot extend or escape the projec
         assert.throws(() => checkSources(project({ 'unused.ts': text })), (e) => e.diagnostic?.file === 'unused.ts', text);
     }
     assert.throws(() => checkSources(project({ 'globals.d.ts': 'declare const injected: string;' })), (e) => e.diagnostic?.code === 'BF2006');
-    const managed = project({ '__lib/one/index.ts': 'export const x = 1;', '__lib/two/index.ts': 'export const y = 2;' });
-    for (const spec of ['@/Home', '../../Home', '../two']) assert.ok(projectImport(managed, '__lib/one/index.ts', spec).error);
+    const managed = project({
+        '__lib/one/index.ts': 'export const x = 1;',
+        '__lib/two/index.ts': 'export const y = 2;',
+        '__lib/two/Card.tsx': 'export default () => null;',
+    });
+    assert.deepEqual(projectImport(managed, '__lib/one/index.ts', './index.jsx'), { id: '__lib/one/index.ts', external: false });
+    for (const spec of ['@/Home', '../../Home.jsx', '../two', '../two/Card.jsx', '../two/index.jsx', './missing.jsx']) {
+        assert.ok(projectImport(managed, '__lib/one/index.ts', spec).error, spec);
+    }
 });
 
 test('the worker blocks unapproved imports, missing CSS resources, remote URLs, CSS cycles and glob traversal without returning host paths', async () => {

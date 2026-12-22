@@ -98,6 +98,19 @@ test('shed whole turns and tool groups, preserve the current ask, both latest re
     assert.deepEqual(messages, before);
 });
 
+test('a short window still offers the permitted read and edit tools during a rejected build', () => {
+    const small = { window: 8192, inputLimit: 6144, compact: true };
+    const messages = [{ role: 'system', content: systemForPlan(small, 'full') }, ask, ...toolGroup('build', 'build failed')];
+    const req = { plan: small, requested: 8192, messages, tools: TOOL_SCHEMAS, anchor: 1, repairing: true };
+    const retry = fitRequest(req);
+    assert.ok(retry.ok);
+    for (const name of ['app_code_read', 'app_code_edit', 'app_inspect_catalog']) {
+        assert.ok(retry.tools.some(t => nameOfTool(t) === name), name);
+    }
+    const restricted = fitRequest({ ...req, tools: TOOL_SCHEMAS.filter(t => nameOfTool(t) !== 'app_code_edit') });
+    assert.ok(!restricted.tools.some(t => nameOfTool(t) === 'app_code_edit'));
+});
+
 test('a short model window pages real tools and exposes the inspected name on the next call', () => {
     const small = { window: 8192, inputLimit: 6144, compact: true };
     const messages = [{ role: 'system', content: systemForPlan(small, 'full') }, ask];

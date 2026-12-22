@@ -44,6 +44,16 @@ const read = async () => {
 const event = (events, name) => events.filter(e => e.event === name).map(e => e.data);
 /** @param {string} find @param {string} replace */
 const edits = (find, replace, version = file.fileVersion) => ({ path, version, edits: [{ find, replace }] });
+/** @param {string} id */
+function toolResult(id) {
+    const round = seen.at(-1);
+    assert.ok(round, 'no model round');
+    const messages = JSON.parse(round.text);
+    const content = messages.find((/** @type {{ tool_call_id?: string }} */ m) => m.tool_call_id === id)?.content;
+    assert.ok(content, 'no result for ' + id);
+    return JSON.parse(content.replace(/^<app-data [^>]+>\n|\n<\/app-data>$/g, ''));
+}
+
 const first = () => call('first', 'app_code_edit', edits('Initial', 'Interim'));
 const retitle = () => call('title', 'app_update_screen', { screenId: home, name: 'Updated screen' });
 
@@ -138,6 +148,6 @@ after(() => {
 module.exports = {
     state: () => ({ appId, original, api, home, path, file }),
     setClose: (/** @type {() => void} */ fn) => { onClose = fn; },
-    first, retitle, edits, saved, read, request, accepted, unchanged, event,
+    first, retitle, edits, saved, read, request, accepted, unchanged, event, toolResult,
     script, seen, call, say, apps, OWNER, _setRenderer, _setComponentRenderer, defaultStore,
 };

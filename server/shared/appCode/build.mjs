@@ -34,6 +34,14 @@ export function joinTreePath(importer, spec) {
 export function resolveTreeImport(files, importer, spec) {
     const base = joinTreePath(importer, spec);
     if (base === null) return null;
+    // TypeScript prefers TSX for a JSX import, then TS, then the
+    // literal stem (such as data.jsx.ts or data.jsx/index.ts).
+    if (base.endsWith('.jsx')) {
+        const stem = base.slice(0, -4);
+        for (const ext of ['.tsx', '.ts']) {
+            if (Object.hasOwn(files, stem + ext)) return stem + ext;
+        }
+    }
     const name = base.endsWith('.js') ? base.slice(0, -3) : base;
     for (const ext of EXTENSIONS) {
         const candidate = `${name}${ext}`;
