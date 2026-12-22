@@ -102,12 +102,12 @@ router.get('/', requireAuth, validate({ query: ListQuery }), /** @param {VaultLi
     const offset = req.query.offset ?? 0;
     const search = req.query.search ?? '';
 
-    const { entries, total } = await vault.listForUser(userId, {
+    const { entries, total, nextOffset } = await vault.listForUser(userId, {
         search, limit, offset,
         orgId: sessionUser(req).organizationId || undefined,
     });
     audit(req, 'pii_vault.read', { returned: entries.length, total });
-    res.json({ entries, total, limit, offset, maxEntries: vault.MAX_ENTRIES_PER_USER });
+    res.json({ entries, total, limit, offset, nextOffset, maxEntries: vault.MAX_ENTRIES_PER_USER });
 });
 
 /**

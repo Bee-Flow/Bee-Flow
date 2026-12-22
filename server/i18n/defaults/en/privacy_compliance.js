@@ -27,6 +27,8 @@ module.exports = {
     "privacy_compliance.disable_title": "Turn off protection for this organisation?",
     "privacy_compliance.disable_info": "This stops the organisation’s checks and removes Privacy Shield from its menu. A server administrator can turn it back on. Personal and platform rules may still apply.",
     "privacy_compliance.disable_save": "Turn off and save",
+    "privacy_compliance.vault_search_more": "No match in the entries checked so far. Show more to keep searching.",
+    "privacy_compliance.vault_delete_unknown": "The deletion could not be confirmed. Refresh the list to check.",
     "privacy_compliance.platform_check": "Personal data checks on",
     "privacy_compliance.platform_check_down": "Personal data checks unavailable",
     "privacy_compliance.platform_check_warning": "Personal data cannot be checked right now",
