@@ -4,7 +4,7 @@
  * smaller namespaces together to avoid many extra requests on sign-in.
  * Vitest still loads the plain generated dictionary natively.
  */
-const shared = new Set(['learn', 'automations', 'compliance', 'cms_site']);
+const shared = new Set(['learn', 'automations', 'compliance', 'cms_site', 'admin', 'studio_apps_edit']);
 
 export function shareEnglishNamespaces() {
     return {

@@ -106,10 +106,18 @@ function oneOf<T extends string>(value: unknown, allowed: readonly string[], fal
 /** The names an event carries, else the ones the row had (the plan gives them once; later events leave them out). */
 const namesOr = (raw: unknown, before: string[] | undefined): string[] => (Array.isArray(raw) ? names(raw) : before ?? []);
 
+function isAppToolName(name: unknown): name is string {
+    if (typeof name !== 'string' || name.length < 5 || name.length > 94 || !name.startsWith('app_')) return false;
+    const allowed = 'abcdefghijklmnopqrstuvwxyz0123456789_';
+    for (let i = 4; i < name.length; i++) {
+        if (!allowed.includes(name[i])) return false;
+    }
+    return true;
+}
+
 function readActivity(step: unknown, waiting: unknown): Pick<TeamAgentRow, 'activityStep' | 'waitingForModel'> {
     if (waiting === true) return { waitingForModel: true };
-    if (!isObj(step) || typeof step.ok !== 'boolean' || typeof step.name !== 'string'
-        || !/^app_[a-z0-9_]{1,90}$/.test(step.name)) return {};
+    if (!isObj(step) || typeof step.ok !== 'boolean' || !isAppToolName(step.name)) return {};
     return { activityStep: { name: step.name, ok: step.ok } };
 }
 

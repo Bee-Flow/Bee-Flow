@@ -12,6 +12,9 @@
  * Run: node --test routes/ai/appStudioBuilder.test.js
  */
 
+// This suite uses in-memory stores and has no Redis service.
+delete process.env.REDIS_URL;
+
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -523,13 +526,10 @@ test('scripted build: screen + components → drafts, tool_calls, done', async (
     const finalDef = drafts[1].data.definition;
     assert.ok(finalDef.screens.some((s) => s.name === 'Search'), 'screen landed');
     assert.ok(drafts[2].data.definition.screens.some((s) => s.name === 'Search'), 'the finalized definition keeps it');
-    // The net says WHY it saved, truthfully: nothing ran out on this turn, so
-    // the budget wording would be a lie under the model's own closing line.
+    // The finalized draft event confirms the save. The assistant sends one
+    // closing message when the model already supplied a summary.
     const messages = eventsOf(events, 'message').map((e) => e.data.content);
-    assert.strictEqual(messages.length, 2, 'the save confirmation and the final reply');
-    assert.strictEqual(messages.at(-1), 'Built the search screen.');
-    assert.ok(messages.some((c) => /saved as it stands/.test(c)), `the auto-finalize is announced: ${JSON.stringify(messages)}`);
-    assert.ok(!messages.some((c) => /ran out of build turns/.test(c)), 'the budget wording belongs to the budget exit');
+    assert.deepStrictEqual(messages, ['Built the search screen.']);
     assert.deepStrictEqual(eventsOf(events, 'error'), [], 'a clean build streams no error');
 
     // usage events carry the contract field names.
@@ -1510,7 +1510,7 @@ test('a permanent 4xx from the provider is code:model_rejected with the provider
     assert.match(err.data.message, /Resending will not help/);
 });
 
-test('a 429 stays transient_upstream (the retry advice is right for it)', async () => {
+test('a provider 429 reports model capacity after retries', async () => {
     state.adapterCalls = [];
     // Transient → streamWithRetry backs off and retries twice before giving up.
     const thrower = async () => { throw new Error('openai API error 429: slow down'); };
@@ -1518,7 +1518,9 @@ test('a 429 stays transient_upstream (the retry advice is right for it)', async 
     const res = await api('POST', '/stream', { user: 'u-hyg6', body: { message: 'Build', modelTier: 'fast' } });
     const err = eventsOf(parseSSE(res.text), 'error')[0];
     assert.ok(err, 'error event after the retries');
-    assert.strictEqual(err.data.code, 'transient_upstream');
+    assert.strictEqual(err.data.code, 'model_busy');
+    assert.match(err.data.message, /wait a moment and try again/i);
+    assert.doesNotMatch(err.data.message, /openai|slow down/i);
 });
 
 test('streamed tool arguments become tool_draft events (the card being typed), prefill chunks become prompt_progress', async () => {

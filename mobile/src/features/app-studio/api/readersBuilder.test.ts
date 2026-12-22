@@ -40,6 +40,13 @@ describe('builder events lockstep (server/routes/ai/appStudioBuilder)', () => {
 });
 
 describe('readBuilderEvent', () => {
+    it('reads the model queue status without carrying over provider details', () => {
+        expect(readBuilderEvent('model_queue', { waiting: true, modelId: 'private' }))
+            .toEqual({ type: 'model_queue', waiting: true });
+        expect(readBuilderEvent('model_queue', { waiting: false }))
+            .toEqual({ type: 'model_queue', waiting: false });
+    });
+
     it('types a known event and drops unknown fields', () => {
         expect(readBuilderEvent('tool_call', {
             name: 'app_add_screen', label: 'Add screen', ok: true, summary: 'Added Home',
