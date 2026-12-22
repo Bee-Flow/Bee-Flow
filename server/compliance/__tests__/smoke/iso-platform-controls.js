@@ -92,14 +92,23 @@ module.exports = async function isoPlatformControls() {
         { query: /COUNT\(\*\)::int AS c FROM integration_activity_log/, row: { c: integration } },
         { query: /COUNT\(\*\)::int AS c FROM guardrail_events/, row: { c: guardrail } },
         { query: /COUNT\(\*\)::int AS c FROM access_audit_log/, row: { c: auth } },
-        { query: /MIN\(timestamp\).*FROM integration_activity_log/, row: { age: 120 } },
-        { query: /MIN\(timestamp\).*FROM guardrail_events/, row: { age: 200 } },
-        { query: /MIN\(created_at\).*FROM access_audit_log/, row: { age: 90 } },
+        { query: /MIN\(timestamp\).*FROM integration_activity_log/s, row: { age: 120 } },
+        { query: /MIN\(t\.timestamp\).*FROM guardrail_events/s, row: { age: 200 } },
+        { query: /MIN\(created_at\).*FROM access_audit_log/s, row: { age: 90 } },
     ]);
     await t('pass when all three ledgers received events recently', async () => {
         resetState();
         _state.dbOne = liveLedgers(34, 5, 12);
-        assertStatus(await checks.isoLogging.evaluate('x'), 'pass', 'all ledgers live');
+        const res = await checks.isoLogging.evaluate('x');
+        assertStatus(res, 'pass', 'all ledgers live');
+        if (res.evidence.guardrail_log_span_days !== 200) throw new Error('missing guardrail retention evidence');
+    });
+    await t('recent activity still identifies the quiet ledger when history is unavailable', async () => {
+        resetState();
+        _state.dbOne = liveLedgers(34, 5, 0).slice(0, 3);
+        const res = await checks.isoLogging.evaluate('x');
+        assertStatus(res, 'warn', 'authentication quiet, history unavailable');
+        if (!/authentication log/.test(res.details)) throw new Error(`wrong coverage summary: ${res.details}`);
     });
     await t('warn when one ledger is quiet despite history', async () => {
         resetState();

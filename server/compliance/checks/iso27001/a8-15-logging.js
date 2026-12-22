@@ -74,7 +74,15 @@ module.exports = {
         if (!integrationActive) quiet.push('integration activity log');
         if (!guardrailActive) quiet.push('guardrail event log');
         if (!authActive) quiet.push('authentication log');
-        const everLogged = integrationSpan != null || guardrailSpan != null || authSpan != null;
+        // A missing retention read cannot invalidate observed live activity.
+        const history = [integration, guardrail, auth];
+        const everLogged = quiet.length < history.length || history.some(entry => entry.age != null);
+        if (!everLogged && history.some(entry => entry.failed)) {
+            return {
+                status: 'warn', evidence,
+                details: 'No recent activity was recorded. Log history could not be read for every ledger.',
+            };
+        }
         return {
             status: 'warn',
             evidence,
