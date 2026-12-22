@@ -599,24 +599,29 @@ export interface ApiOperations {
     'POST /ai/config/chat-models': Op<NoParams, UndeclaredQuery, {
         fast?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         pro?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         smart?: unknown;
         standard?: unknown;
         swarm?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         thinking?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         writer?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
     }>;
@@ -624,24 +629,29 @@ export interface ApiOperations {
     'POST /ai/config/chat-models-eu': Op<NoParams, UndeclaredQuery, {
         fast?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         pro?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         smart?: unknown;
         standard?: unknown;
         swarm?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         thinking?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
         writer?: {
             modelId?: string;
+            serviceTier?: 'default' | 'fast' | 'ultrafast';
             [key: string]: unknown;
         } | null;
     }>;
