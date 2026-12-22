@@ -18,6 +18,7 @@ if (!ready) {
         apps, OWNER, script, toolResult,
     } = require('../../../testUtils/visualBuilder');
     const { eventsOf } = require('../../../testUtils/builderStreamModel');
+    const { appSource } = require('../../../appStudio/code/code.testkit.mts');
     const provider = require('../../../services/browserProvider');
     const { renderAppScreenshot } = require('../../../services/appStudioRender');
     const captures = [];
@@ -49,12 +50,10 @@ if (!ready) {
         const created = await apps.createStudioApp({ userId: OWNER.id, organizationId: OWNER.organizationId, name: 'Counter', definition });
         const initial = await apps.getStudioApp(created.id);
         const path = 'components/Counter/start.ts';
-        const source = `import { useState } from 'react';
-import { start } from './start';
-export default function Counter() {
+        const source = appSource({ '{ useState }': 'react', '{ start }': './start' }, `export default function Counter() {
     const [count, setCount] = useState(start);
     return <button type="button" onClick={() => setCount(n => n + 1)}>Count {count}</button>;
-}`;
+}`);
         let during, failed;
         script.push(call('create', 'app_code_component', { name: 'Counter', source, files: [{ path: './start.ts', text: 'export const start: number = "1";' }] }),
             say('Done.'), async send => {

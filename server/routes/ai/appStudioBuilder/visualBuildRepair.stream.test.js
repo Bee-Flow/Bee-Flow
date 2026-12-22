@@ -7,10 +7,11 @@ const {
     state, edits, first, call, say, request, unchanged, accepted, read, saved, event, seen, apps, OWNER, toolResult,
 } = require('../../../testUtils/visualBuilder');
 const { defaultCodeStore } = require('../../../appStudio/code/codeTree.mts');
+const { appSource } = require('../../../appStudio/code/code.testkit.mts');
 
 const component = {
     name: 'Report',
-    source: 'import {title} from "./title"; export default function Report(){return <h2>{title}</h2>}',
+    source: appSource({ '{ title }': './title' }, 'export default function Report(){return <h2>{title}</h2>}'),
     files: [{ path: './title.ts', text: 'export const title: number = "Sales";' }],
 };
 const helper = 'components/Report/title.ts';

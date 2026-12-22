@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { buildAppCode, expectedBuildId, pinOf } = require('./buildWorker.mts');
-const { pgliteCodeStore } = require('./code.testkit.mts');
+const { appSource, pgliteCodeStore } = require('./code.testkit.mts');
 const { codeBuildRefusal } = require('./publishGate.mts');
 const { sha256Of } = require('../../stores/studioAppCode/codeStore.mts');
 const { frameModules } = require('./vendorPackage.mts');
@@ -115,13 +115,10 @@ test('the component props check uses the declared entry when a sibling has the s
 test('the bundle selects the same JSX and JS substitutions as TypeScript', async () => {
     const app = 'app_jsx_import';
     await kit.writeAll(app, {
-        'Home.tsx': `import jsx from './data.jsx';
-import js from './data.js';
-import plain from './plain.jsx';
-import literal from './literal.jsx';
-import folder from './folder.jsx';
-const result: 'tsx:ts:plain:literal:folder' = \`\${jsx}:\${js}:\${plain}:\${literal}:\${folder}\`;
-export default function Home() { return <p>{result}</p>; }`,
+        'Home.tsx': appSource({
+            jsx: './data.jsx', js: './data.js', plain: './plain.jsx', literal: './literal.jsx', folder: './folder.jsx',
+        }, `const result: 'tsx:ts:plain:literal:folder' = \`\${jsx}:\${js}:\${plain}:\${literal}:\${folder}\`;
+export default function Home() { return <p>{result}</p>; }`),
         'data.ts': 'export default "ts";',
         'data.tsx': 'export default "tsx";',
         'plain.ts': 'export default "plain";',
@@ -136,13 +133,12 @@ export default function Home() { return <p>{result}</p>; }`,
 test('reachable module-level await reports its project location while unused modules and async handlers build', async () => {
     const app = 'app_module_await';
     await kit.writeAll(app, {
-        'Home.tsx': `import type { Label } from './data';
-const label: Label = 'Ready';
+        'Home.tsx': appSource({ 'type { Label }': './data' }, `const label: Label = 'Ready';
 export default function Home() {
     return <button onClick={async () => {
         for await (const value of [1]) await Promise.resolve(value);
     }}>{label}</button>;
-}`,
+}`),
         'data.ts': 'export const value =\n    await Promise.resolve(1);\nexport type Label = string;',
         'loop.ts': 'export {};\nif (true) {\n    for await (const value of [1]) void value;\n}',
     });

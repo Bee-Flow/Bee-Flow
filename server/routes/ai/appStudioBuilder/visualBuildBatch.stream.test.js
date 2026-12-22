@@ -2,14 +2,17 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { appSource } = require('../../../appStudio/code/code.testkit.mts');
 const {
     state, edits, call, say, request, unchanged, accepted, read, seen, toolResult, retitle,
 } = require('../../../testUtils/visualBuilder');
 
+const captionEntry = file => appSource({ '{ caption }': './caption' }, file.text.replace('Initial', '{caption}'));
+
 test('a regenerated batch may put a helper first if it actually fixes the rejected entry', async () => {
     const { path, file, original } = state();
     const module = 'components/Badge/caption.ts';
-    const entry = 'import { caption } from "./caption";\n' + file.text.replace('Initial', '{caption}');
+    const entry = captionEntry(file);
     const bad = call('bad', 'app_code_write', { path, text: entry, version: file.fileVersion,
         files: [{ path: module, text: 'export const caption: number = "Updated";' }] });
     const fixed = call('fixed', 'app_code_write', { path: module, text: 'export const caption = "Updated";',
@@ -32,7 +35,7 @@ test('listing unchanged bytes in an unrelated batch cannot clear a failed edit',
 test('a successful repair settles every file that changed in the replayed batch', async () => {
     const { file, original } = state();
     const module = 'components/Badge/caption.ts';
-    const entry = 'import { caption } from "./caption";\n' + file.text.replace('Initial', '{caption}');
+    const entry = captionEntry(file);
     const badEntry = call('badEntry', 'app_code_edit', edits('Initial', '{missingLabel}'));
     const badBatch = call('badBatch', 'app_code_write', { path: module, text: 'export const caption: number = "Updated";',
         files: [{ path: './index.tsx', text: entry, version: file.fileVersion }] });
@@ -114,7 +117,7 @@ test('a rejected read cannot patch active lines if the edit drops repairId', asy
 
 function withCaption(id, helper, declare) {
     const { file, path } = state();
-    const text = 'import { caption } from "./caption";\n' + file.text.replace('Initial', '{caption}');
+    const text = captionEntry(file);
     const files = [{ path: helper, text: 'export const caption = "Updated";' }];
     const entry = { path, text, version: file.fileVersion };
     return declare ? call(id, 'app_code_component', { name: 'Badge', files: [entry, ...files] })
