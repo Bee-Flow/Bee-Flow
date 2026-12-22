@@ -116,9 +116,11 @@ describe('BuilderSplit — saving', () => {
         await user.clear(input);
         await user.type(input, 'Renamed');
         await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true));
-        await waitFor(() => expect(calls('PUT', '/agents/agent-1').length).toBeGreaterThanOrEqual(1), { timeout: 4000 });
-        const last = calls('PUT', '/agents/agent-1').at(-1);
-        expect(bodyOf(last)).toMatchObject({ name: 'Renamed', systemPrompt: 'Do the thing.' });
+        // Clearing the field can itself trigger an autosave before typing ends.
+        await waitFor(() => {
+            const last = calls('PUT', '/agents/agent-1').at(-1);
+            expect(bodyOf(last)).toMatchObject({ name: 'Renamed', systemPrompt: 'Do the thing.' });
+        }, { timeout: 4000 });
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false), { timeout: 4000 });
     });
 
