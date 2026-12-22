@@ -1,6 +1,7 @@
 // @typecheck
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
 const { executeNextcloudMailTool } = require('./nextcloudMailTools');
 const { json, run } = require('./nextcloudToolTestHarness');
 const db = require('../db');
@@ -213,17 +214,24 @@ test('undo retries only remaining moves, reconciles a lost response and denies c
     assert.match((await undo(args, ctx)).error, /Unknown/);
 });
 
-test('shared receipts survive a module reload and refuse expired claims', async (t) => {
-    const path = require.resolve('./nextcloudMailUndoReceipt.mts');
-    const { rememberUndo } = require(path);
-    const token = await rememberUndo('scope', ['entry']);
-    delete require.cache[path];
-    const { claimUndo } = require(path);
-    const claim = await claimUndo(token, 'scope');
+test('shared receipts span module instances and refuse expired claims', async (t) => {
+    const writer = require('./nextcloudMailUndoReceipt.mts');
+    const readerUrl = pathToFileURL(require.resolve('./nextcloudMailUndoReceipt.mts'));
+    readerUrl.searchParams.set('worker', 'reader');
+    const reader = /** @type {typeof writer} */ (await import(readerUrl.href));
+    assert.notEqual(reader.claimUndo, writer.claimUndo);
+
+    const token = await writer.rememberUndo('scope', ['entry']);
+    assert.ok(token);
+    const claim = await reader.claimUndo(token, 'scope');
+    assert.ok(claim && 'receipt' in claim);
     assert.deepEqual(claim.receipt.changes, ['entry']);
     await claim.finish();
+
+    const expiring = await writer.rememberUndo('scope', ['entry']);
+    assert.ok(expiring);
     t.mock.method(Date, 'now', () => 10 ** 15);
-    assert.equal(await claimUndo(token, 'scope'), null);
+    assert.equal(await reader.claimUndo(expiring, 'scope'), null);
 });
 
 test('undo of a filtered move from a large inbox needs only the destination', async () => {
