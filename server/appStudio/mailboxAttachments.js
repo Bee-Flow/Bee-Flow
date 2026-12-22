@@ -31,6 +31,7 @@ const crypto = require('crypto');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const storageStore = require('../stores/storageStore');
+const { attachmentObjectName } = require('../stores/lib/studioAttachmentObject.mts');
 const rlsGateway = require('./rlsGateway');
 const queryCompiler = require('./queryCompiler');
 const studioAppQuota = require('./studioAppQuota');
@@ -419,18 +420,15 @@ const MAX_ATTACHMENT_TOTAL_BYTES = envInt('STUDIO_APP_ATTACHMENT_TOTAL_BYTES', 1
  */
 async function assertAttachmentTotalBytes(app, addBytes) {
     const rows = await studioAppDataStore.listAttachments(app.id, app.userId);
-    // Count each BLOB once. Storage is content-addressed by sha256, so two
-    // records attaching the same file occupy one object — summing ledger rows
-    // charged an app for bytes it does not use, and a thread where the customer
-    // quotes their own invoice back could hit the ceiling on a single document.
-    // The ledger itself stays per record: the retention refcount depends on it.
+    // Shared uploads count once. Files prepared in a transaction have their own
+    // storage object, even when their content matches another file.
     const seen = new Set();
     let used = 0;
     for (const a of (Array.isArray(rows) ? rows : [])) {
-        const sha = a && a.sha256;
-        if (sha) {
-            if (seen.has(sha)) continue;
-            seen.add(sha);
+        if (a?.sha256) {
+            const object = attachmentObjectName(a.sha256, a.id);
+            if (seen.has(object)) continue;
+            seen.add(object);
         }
         used += Math.max(0, parseInt(a && a.size, 10) || 0);
     }
@@ -460,7 +458,7 @@ async function getStoredAttachmentBuffer(app, fileId) {
     if (!fileId) return null;
     const att = await studioAppDataStore.getAttachment(fileId, app.id, app.userId);
     if (!att || !att.sha256) return null;
-    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256);
+    const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, att.sha256, att.id);
     const { stream } = await storageStore.streamFile(key);
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);

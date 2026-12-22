@@ -144,7 +144,7 @@ export async function walkInWorld(c: RunCtx, plan: RunPlan, spec: CheckedTest['s
     const t0 = c.deps.run.now();
     const settled = await probes().runWithProbeSettled(() => runInTestWorld(() => runOnce(target, {
         actionId, userId: c.userId, dryRun: true, test: true, scope: spec.scope, mock: spec.mock, chargeUpFront: false,
-        budgetMs, tool: 'app_run_tests', recorder, ...(twin ? { twin } : {}),
+        budgetMs, tool: 'app_run_tests', recorder, ...(twin ? { twin: { ...twin, originalModel: c.target.model } } : {}),
     }, c.deps.run)));
     const world = settled.result;
     // A connection to one of Bee Flow's own endpoints (its object store, the shared browser) is no egress.
@@ -248,6 +248,8 @@ export function ranProblem(c: RunCtx, ran: Ran): Pick<TestReport, 'status' | 'fa
     if (ran.peers.length) {
         return { status: 'error', code: 'outbound_attempted', failures: [], error: `A connection to ${ran.peers.slice(0, 5).join(', ')} happened during the test.` };
     }
+    const unavailable = ran.report.testIssue;
+    if (unavailable) return { status: 'error', code: unavailable.code, failures: [], error: unavailable.error };
     const unmocked = ran.report.steps.filter((s) => s.code === 'needs_mock');
     if (unmocked.length) {
         return {

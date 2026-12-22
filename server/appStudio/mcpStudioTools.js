@@ -4,6 +4,12 @@
 const tests = require('./builderTools/testSchemas.mts');
 
 /** The MCP-only tools, in the same OpenAI shape as TOOL_SCHEMAS. */
+const GIVEN_ROWS = {
+    type: 'object',
+    additionalProperties: { type: 'array', items: { type: 'object' } },
+    description: 'Synthetic given rows keyed by table.',
+};
+
 const STUDIO_TOOLS = [
     {
         name: 'studio_get_guide',
@@ -113,6 +119,21 @@ const STUDIO_TOOLS = [
         parameters: {
             ...tests.upsertTestSchema,
             properties: { ...tests.upsertTestSchema.properties, verify: { type: 'boolean', description: 'Verify the saved revision immediately. Defaults to false.' } },
+        },
+    },
+    {
+        name: 'app_repair_test_data',
+        description: 'Owner only. Preview a replacement of the synthetic given rows of one saved action test. Use app_list_tests for the id and app_get_test for its current revision. Pass the full rows by table, or an empty object to clear them. Set dryRun to false to save. A changed save creates a revision and requires a fresh run and human confirmation. The response includes row counts, changed table ids and the saved revision.',
+        parameters: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+                testId: { type: 'string', description: 'The exact saved action test id.' },
+                expectRevision: { type: 'integer', minimum: 1, description: 'The current saved revision of this test.' },
+                given: GIVEN_ROWS,
+                dryRun: { type: 'boolean', default: true, description: 'Preview by default. Pass false to save.' },
+            },
+            required: ['testId', 'expectRevision', 'given'],
         },
     },
     {

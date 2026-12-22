@@ -22,6 +22,7 @@
 
 import { createRequire } from 'node:module';
 import { isAppAssetRow } from './appAssets.mts';
+import { attachmentObjectName } from '../stores/lib/studioAttachmentObject.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -271,13 +272,13 @@ export async function purgeAttachments(app: App, fileIds: string[], deps: Attach
         const row = byId.get(id);
         // An app asset (appAssets.mts) is no record's file, whatever a row's file column names.
         if (!row || isAppAssetRow(row)) continue;
-        shas.add(row.sha256);
+        shas.add(attachmentObjectName(row.sha256, row.id));
         await deps.deleteAttachment(id, app.id, app.userId);
     }
     if (!shas.size) return;
 
     const after = await deps.listAttachments(app.id, app.userId); // a failure leaves the blob rather than orphans a live row
-    const stillUsed = new Set((after || []).map((a) => a.sha256));
+    const stillUsed = new Set((after || []).map((a) => attachmentObjectName(a.sha256, a.id)));
     for (const sha of shas) {
         if (stillUsed.has(sha)) continue;
         await deps.deleteFile(deps.buildAttachmentKey(app.userId, app.id, sha));

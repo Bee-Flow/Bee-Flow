@@ -96,7 +96,7 @@ function normalizeExportColumns(raw) {
  * "these bytes were scanned"; three consumers key off that flag, and writing
  * it without scanning would make it a lie.
  */
-async function generateFileStep(app, model, step, ctx) {
+async function generateFileStep(app, model, step, ctx, storePrepared = undefined) {
     const scope = buildServerScope(ctx);
     const stepDataSource = require('../stepDataSource');
 
@@ -178,6 +178,10 @@ async function generateFileStep(app, model, step, ctx) {
         });
     }
     const { buffer, contentType } = rendered;
+    if (storePrepared) {
+        if (truncated) return { ok: false, code: 'transaction_file_truncated', error: 'The file would omit rows. Reduce the selection before submitting.' };
+        return storePrepared({ app, step, ctx, buffer, contentType, fileName, extra: { rowCount: rows.length } });
+    }
 
     // Size gate BEFORE any I/O.
     const { DATA_LIMITS } = require('../dataModel');

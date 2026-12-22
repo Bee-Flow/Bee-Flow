@@ -86,6 +86,7 @@ module.exports = {
     "studio_apps_effects.phrase_close_modal": "closes a dialog",
     "studio_apps_effects.phrase_close_modal_name": "closes the “{name}” dialog",
     "studio_apps_effects.phrase_reset_form": "clears the form",
+    "studio_apps_effects.phrase_read_records_page": "reads a page of records",
     "studio_apps_effects.phrase_download_file": "downloads a file",
     "studio_apps_effects.phrase_download_file_name": "downloads {name}",
     "studio_apps_effects.phrase_confirm": "asks for confirmation",

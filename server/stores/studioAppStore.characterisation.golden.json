@@ -1121,7 +1121,7 @@
    },
    {
     "ch": "getAll",
-    "sql": "SELECT sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2",
+    "sql": "SELECT id, sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2",
     "params": [
      "app-1",
      "u1"

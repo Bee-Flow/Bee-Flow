@@ -200,9 +200,10 @@ const { assertAttachmentTotalBytes } = mailboxAttachments;
  * @param {string} ownerId
  * @param {string} appId
  * @param {string} sha256
+ * @param {string} [fileId]
  */
-function attachmentKey(ownerId, appId, sha256) {
-    return storageStore.buildStudioAppAttachmentKey(ownerId, appId, sha256);
+function attachmentKey(ownerId, appId, sha256, fileId) {
+    return storageStore.buildStudioAppAttachmentKey(ownerId, appId, sha256, fileId);
 }
 
 // ── POST /:id/data/attachments ──────────────────────────────────────
@@ -307,7 +308,7 @@ router.get('/:id/data/attachments/:fileId', requireAuth, readLimiter, validate({
     const allowed = await viewerMayReadAttachment(req, app, attachment);
     if (!allowed) return res.status(404).json({ error: 'Attachment not found' });
 
-    const key = attachmentKey(app.userId, app.id, attachment.sha256);
+    const key = attachmentKey(app.userId, app.id, attachment.sha256, attachment.id);
     let obj;
     try {
         obj = await storageStore.streamFile(key);
@@ -384,8 +385,8 @@ router.get('/:id/data/attachments/:fileId/preview', requireAuth, readLimiter, va
     }
 
     const viewKey = format === 'dxf'
-        ? `${attachmentKey(app.userId, app.id, attachment.sha256)}.dxfview-${DXF_VIEW_VERSION}.png`
-        : `${attachmentKey(app.userId, app.id, attachment.sha256)}.cadview-${CAD_VIEW_VERSION}.png`;
+        ? `${attachmentKey(app.userId, app.id, attachment.sha256, attachment.id)}.dxfview-${DXF_VIEW_VERSION}.png`
+        : `${attachmentKey(app.userId, app.id, attachment.sha256, attachment.id)}.cadview-${CAD_VIEW_VERSION}.png`;
 
     const sendPng = (/** @type {Awaited<ReturnType<typeof storageStore.streamFile>>} */ obj) => {
         res.setHeader('Content-Type', 'image/png');
@@ -406,7 +407,7 @@ router.get('/:id/data/attachments/:fileId/preview', requireAuth, readLimiter, va
     // Cache miss — render it now.
     let source;
     try {
-        source = await storageStore.streamFile(attachmentKey(app.userId, app.id, attachment.sha256));
+        source = await storageStore.streamFile(attachmentKey(app.userId, app.id, attachment.sha256, attachment.id));
     } catch (err) {
         if (err?.name === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404) {
             return res.status(404).json({ error: 'Attachment not found' });
@@ -476,12 +477,12 @@ router.delete('/:id/data/attachments/:fileId', requireAuth, uploadLimiter, valid
         });
     }
 
-    const stillUsed = await studioAppDataStore.countAttachmentsBySha(app.id, app.userId, attachment.sha256);
+    const stillUsed = await studioAppDataStore.countAttachmentsBySha(app.id, app.userId, attachment.sha256, attachment.id);
     if (stillUsed === 0 && attachment.sha256 && storageStore.isAvailable()) {
         // Best-effort: the ledger row is already gone, so the bytes no
         // longer count as used space either way — an orphan object is a
         // storage-sweep problem, not a correctness one.
-        try { await storageStore.deleteFile(attachmentKey(app.userId, app.id, attachment.sha256)); } catch (err) { bestEffort('routes/studioAppFiles:anon#3', err); /* swept later */ }
+        try { await storageStore.deleteFile(attachmentKey(app.userId, app.id, attachment.sha256, attachment.id)); } catch (err) { bestEffort('routes/studioAppFiles:anon#3', err); /* swept later */ }
     }
 
     res.json({ success: true });

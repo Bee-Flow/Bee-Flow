@@ -45,8 +45,8 @@ const {
 
 test('accepts every schema version from 1 through the current version', () => {
     assert.equal(specs.SCHEMA_VERSION_BASE, 2);
-    assert.equal(SCHEMA_VERSION_CURRENT, 9);
-    assert.deepEqual(SCHEMA_VERSIONS_ACCEPTED, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.equal(SCHEMA_VERSION_CURRENT, 10);
+    assert.deepEqual(SCHEMA_VERSIONS_ACCEPTED, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
 test('v2 limits are present with the contracted values', () => {

@@ -126,7 +126,7 @@ async function walkTest(session: TwinSession, job: Job, plan: Plan, summary: Cou
     const out = await session.runTest({ given: plan.given, viewer }, async (scene) => {
         if (scene.app.id === plan.target.app.id) throw new Error('Test copy required.');
         const target = { app: scene.app, def: plan.target.def, model: scene.model };
-        const opts = { ...plan.opts, monitor: observe(job, summary), twin: { viewer: scene.viewer } };
+        const opts = { ...plan.opts, monitor: observe(job, summary), twin: { viewer: scene.viewer, originalModel: plan.target.model } };
         const result = await runInTestWorld(() => plan.runOnce(target, opts, plan.deps));
         return { value: result, wrote: true }; // restore on every exit, even with no observed writes
     });
@@ -135,6 +135,7 @@ async function walkTest(session: TwinSession, job: Job, plan: Plan, summary: Cou
     const { report, executed } = out.value.value;
     summary.executed = executed;
     summary.free = report.free;
+    if (report.testIssue) return report.testIssue.code;
     if (report.stopped && report.truncated) return 'run_limit';
     return report.ok ? null : 'step_failed';
 }

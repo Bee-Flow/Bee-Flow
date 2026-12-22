@@ -29,6 +29,8 @@ export type RunReport = {
      * test. Counted by the run itself, so it holds when the report of the steps stopped at its cap.
      */
     wroteRows?: true;
+    /** A test facility was unavailable, even if an action handled the refusal. */
+    testIssue?: { code: string; error?: string };
 };
 export type RunOutcome = RunReport | { error: string; _fixHint?: string; code?: string; retryAfterSecs?: number };
 

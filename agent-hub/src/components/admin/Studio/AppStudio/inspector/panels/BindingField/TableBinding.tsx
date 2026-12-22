@@ -13,12 +13,14 @@ import { relationFilterFields } from '@/components/admin/Studio/AppStudio/bi/rel
  * How many rows the binding reads: a limit, or a single row (`record`). A plain read (a code
  * component's query) has the limit only.
  */
-function RowCount({ binding, onChange, disabled, plainRead }: { binding: BindingDraft; onChange: (next: BindingDraft) => void; disabled: boolean; plainRead: boolean }) {
+function RowCount({ binding, onChange, disabled, plainRead, paged }: Pick<TableBindingProps, 'binding' | 'onChange' | 'disabled' | 'plainRead' | 'paged'>) {
     const { t } = useTranslation();
     const isSingle = binding.kind === 'record';
+    const pageLabel = t('studio_apps_step_page.limit', 'Rows per page (1–200)');
     return (
         <div className="flex items-center gap-2">
-            {plainRead ? null : (
+            {paged ? <span className="text-xs text-[var(--text-secondary)]">{pageLabel}</span> : null}
+            {plainRead || paged ? null : (
                 <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                     <input
                         type="checkbox"
@@ -36,13 +38,15 @@ function RowCount({ binding, onChange, disabled, plainRead }: { binding: Binding
                     className={`${INPUT_CLS} flex-1`}
                     value={binding.limit ?? ''}
                     min={1}
+                    max={paged ? 200 : undefined}
                     onChange={(e) => {
                         const n = Number(e.target.value);
-                        onChange({ ...binding, limit: e.target.value === '' || !Number.isFinite(n) ? undefined : Math.max(1, Math.round(n)) });
+                        const limit = Math.max(1, Math.round(n));
+                        onChange({ ...binding, limit: e.target.value === '' || !Number.isFinite(n) ? undefined : paged ? Math.min(limit, 200) : limit });
                     }}
                     placeholder={t('studio_apps_panels.binding.row_limit_placeholder', 'Row limit (optional)')}
                     disabled={disabled}
-                    aria-label={t('studio_apps_panels.binding.row_limit', 'Row limit')}
+                    aria-label={paged ? pageLabel : t('studio_apps_panels.binding.row_limit', 'Row limit')}
                 />
             ) : null}
         </div>
@@ -62,7 +66,7 @@ function offeredTables<T extends { id: string }>(all: T[], offerTable: ((table: 
     return offerTable ? all.filter((tbl) => offerTable(tbl) || tbl.id === tableId) : all;
 }
 
-export function TableBinding({ binding, onChange, appId, disabled, definition, node, singleValue = false, offerTable, noneFit, plainRead = false }: TableBindingProps) {
+export function TableBinding({ binding, onChange, appId, disabled, definition, node, singleValue = false, offerTable, noneFit, plainRead = false, paged = false }: TableBindingProps) {
     const { t } = useTranslation();
     const { tables: allTables, isLoading } = useAppTables(appId);
     // A code component reads only the tables its shape fits (offerTable); the binding's own table stays listed.
@@ -73,6 +77,7 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
     const notice = tablesNotice(t, { appId, isLoading, offered: tables.length, all: allTables.length, noneFit });
     if (notice) return <p className="text-xs text-[var(--text-secondary)]">{notice}</p>;
 
+    const filters = Array.isArray(binding.filter) ? binding.filter : [];
     const patch = (p: Partial<BindingDraft>) => onChange({ ...binding, ...p });
 
     return (
@@ -80,7 +85,9 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
             <select
                 className={INPUT_CLS}
                 value={tableId}
-                onChange={(e) => patch({ tableId: e.target.value })}
+                onChange={(e) => paged
+                    ? onChange({ kind: 'records', tableId: e.target.value, limit: binding.limit })
+                    : patch({ tableId: e.target.value })}
                 disabled={disabled}
                 aria-label={t('studio_apps_panels.binding.source_table', 'Source table')}
             >
@@ -91,8 +98,8 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
             {tableId ? (
                 <>
                     <FilterRowsEditor
-                        fields={[...fields, ...relationFilterFields(allTables, tableId)]}
-                        filters={Array.isArray(binding.filter) ? binding.filter : []}
+                        fields={paged ? fields : [...fields, ...relationFilterFields(allTables, tableId)]}
+                        filters={filters}
                         onChange={(filter) => patch({ filter: filter.length ? filter : undefined })}
                         allowFormula
                         allowGroups
@@ -102,33 +109,37 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                         node={node}
                     />
 
-                    {!plainRead && Array.isArray(binding.filter) && binding.filter.length > 1 ? (
+                    {!plainRead && filters.length > 1 ? (
                         <MatchMode match={binding.match} onChange={(match) => patch({ match })} disabled={disabled} />
                     ) : null}
-                    <SearchOption
-                        search={binding.search}
-                        fields={fields}
-                        onChange={(search) => patch({ search })}
-                        disabled={disabled}
-                        definition={definition}
-                        node={node}
-                    />
-
-                    <SortLevels
-                        binding={binding}
-                        fields={fields}
-                        disabled={disabled}
-                        maxLevels={plainRead ? 1 : undefined}
-                        onPatch={({ sort, orderBy }) => {
-                            // `orderBy` exists only on a binding that sorts on several columns.
-                            const { orderBy: _dropped, ...rest } = binding;
-                            onChange(orderBy === undefined ? { ...rest, sort } : { ...rest, sort, orderBy });
-                        }}
-                    />
+                    {paged ? null : (
+                        <>
+                            <SearchOption
+                                search={binding.search}
+                                fields={fields}
+                                onChange={(search) => patch({ search })}
+                                disabled={disabled}
+                                definition={definition}
+                                node={node}
+                            />
+                            <SortLevels
+                                binding={binding}
+                                fields={fields}
+                                disabled={disabled}
+                                maxLevels={plainRead ? 1 : undefined}
+                                onPatch={({ sort, orderBy }) => {
+                                    // `orderBy` exists only on a binding that sorts on several columns.
+                                    const { orderBy: _dropped, ...rest } = binding;
+                                    onChange(orderBy === undefined ? { ...rest, sort } : { ...rest, sort, orderBy });
+                                }}
+                            />
+                        </>
+                    )}
 
                     {plainRead ? null : <RelatedFields
                         binding={binding}
                         tables={allTables}
+                        columnsOnly={paged}
                         fields={fields}
                         disabled={disabled}
                         onPatch={(p) => {
@@ -140,7 +151,7 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                         }}
                     />}
 
-                    <RowCount binding={binding} onChange={onChange} disabled={disabled} plainRead={plainRead} />
+                    <RowCount binding={binding} onChange={onChange} disabled={disabled} plainRead={plainRead} paged={paged} />
 
                     {/* A tile bound to a TABLE had no way to name the column,
                         although the runtime applies `pick` to record/records

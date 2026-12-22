@@ -492,9 +492,10 @@ router.post('/:token/data/batch', ipLimiter, tokenLimiter, jsonBody, bodySizeGua
  * @param {string} ownerId
  * @param {string} appId
  * @param {string} sha256
+ * @param {string} [fileId]
  */
-function attachmentKey(ownerId, appId, sha256) {
-    return storageStore.buildStudioAppAttachmentKey(ownerId, appId, sha256);
+function attachmentKey(ownerId, appId, sha256, fileId) {
+    return storageStore.buildStudioAppAttachmentKey(ownerId, appId, sha256, fileId);
 }
 
 /** Uploading is a WRITE into the OWNER's storage envelope: the public role has
@@ -577,7 +578,7 @@ router.get('/:token/data/attachments/:fileId', ipLimiter, tokenLimiter, requireV
         });
     if (!allowed) return res.status(404).json({ error: 'Attachment not found' });
 
-    const key = attachmentKey(found.app.userId, found.app.id, attachment.sha256);
+    const key = attachmentKey(found.app.userId, found.app.id, attachment.sha256, attachment.id);
     let obj;
     try {
         obj = await storageStore.streamFile(key);
@@ -616,9 +617,9 @@ router.delete('/:token/data/attachments/:fileId', ipLimiter, uploadLimiter, requ
         return res.status(409).json({ error: 'This file is in use.', code: 'attachment_linked' });
     }
 
-    const stillUsed = await studioAppDataStore.countAttachmentsBySha(found.app.id, found.app.userId, attachment.sha256);
+    const stillUsed = await studioAppDataStore.countAttachmentsBySha(found.app.id, found.app.userId, attachment.sha256, attachment.id);
     if (stillUsed === 0 && attachment.sha256 && storageStore.isAvailable()) {
-        try { await storageStore.deleteFile(attachmentKey(found.app.userId, found.app.id, attachment.sha256)); } catch (err) { bestEffort('routes/studioAppPublic:anon#6', err); /* swept later */ }
+        try { await storageStore.deleteFile(attachmentKey(found.app.userId, found.app.id, attachment.sha256, attachment.id)); } catch (err) { bestEffort('routes/studioAppPublic:anon#6', err); /* swept later */ }
     }
     return res.json({ success: true });
 });

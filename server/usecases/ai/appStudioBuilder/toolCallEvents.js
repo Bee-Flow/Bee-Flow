@@ -111,7 +111,7 @@ function addedOf(name, args, result, draftWrap) {
         case 'app_link_datatable':
             return result.table && result.table.id ? [{ id: result.table.id, type: 'table', label: result.table.name || result.table.key || null }] : [];
         case 'app_upsert_table':
-            return result.tableId ? [{ id: result.tableId, type: 'table', label: (args && (args.name || args.key)) || result.key || null }] : [];
+            return result.dryRun !== true && result.tableId ? [{ id: result.tableId, type: 'table', label: (args && (args.name || args.key)) || result.key || null }] : [];
         case 'app_set_action':
             return result.actionId ? [{ id: result.actionId, type: 'action', label: (args && args.action && (args.action.name || args.action.kind)) || null }] : [];
         default:
@@ -130,8 +130,9 @@ function addedOf(name, args, result, draftWrap) {
 function toolCallEvent(name, args, result, ok, draftWrap) {
     const previewFailed = name === 'app_code_render' && result && typeof result === 'object'
         && require('../../../appStudio/builderTools/interactionChecks.mts').checkFailed(result);
+    const label = name === 'app_upsert_table' && result?.dryRun === true ? 'Preview table migration' : labelForTool(name);
     /** @type {{ name: string, label: string, ok: boolean, summary: string, added?: AddedItem[], error?: string, hint?: string, arguments?: string, result?: string }} */
-    const payload = { name, label: labelForTool(name), ok: ok && !previewFailed, summary: summariseToolResult(name, args, result) };
+    const payload = { name, label, ok: ok && !previewFailed, summary: summariseToolResult(name, args, result) };
     const added = addedOf(name, args, result, draftWrap);
     if (added.length) payload.added = added;
     if (result && typeof result === 'object') {

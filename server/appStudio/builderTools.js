@@ -126,13 +126,19 @@ function dataToolRebase(name) {
     return Object.hasOwn(BASE_DATA_TOOL_REBASE, name) ? BASE_DATA_TOOL_REBASE[name] : registryToolRebase(name);
 }
 
+/** @param {string} name @param {ToolResult} [result] */
+function isTableMigrationPreview(name, result) {
+    return name === 'app_upsert_table' && result?.dryRun === true;
+}
+
 /**
  * Whether the draft is saved after a successful call of `name` (the route, the confirm card and
- * MCP all ask this).
+ * MCP all ask this). Pass the result after dispatch to distinguish a preview from a write.
  * @param {string} name
+ * @param {ToolResult} [result]
  */
-function savesDraftAfter(name) {
-    return MUTATING_TOOLS.has(name) && !ROWS_ONLY_TOOLS.has(name);
+function savesDraftAfter(name, result) {
+    return MUTATING_TOOLS.has(name) && !ROWS_ONLY_TOOLS.has(name) && !isTableMigrationPreview(name, result);
 }
 
 // ── Dispatcher ───────────────────────────────────────────────────────
@@ -190,7 +196,7 @@ async function applyToolCall(name, args, draftWrap) {
     // The rows of the measure query and of a dataset's preview reach the model through the one
     // helper for app data (warehouse/aiDataPayload.mts); nothing goes out when it cannot run.
     result = await require('./warehouse/aiDataPayload.mts').shapedForModel(name, callArgs, draftWrap, result);
-    if (before) definitionRebase.noteIfChanged(before, draftWrap, name, callArgs, result);
+    if (before && !isTableMigrationPreview(name, result)) definitionRebase.noteIfChanged(before, draftWrap, name, callArgs, result);
     if (repaired && result && typeof result === 'object' && !result.error) {
         result._autoRepaired = repaired;
         result._hints = [`Your resend was identical, so the fix the error named was applied: ${repaired.join('; ')}. It is built now — do NOT resend it; continue with the next step.`, ...(Array.isArray(result._hints) ? result._hints : [])];
@@ -291,6 +297,7 @@ module.exports = {
     DATA_MODEL_TOOLS,
     dataToolRebase,
     savesDraftAfter,
+    isTableMigrationPreview,
     applyToolCall,
     persistDraft,
     // The turn's unsaved calls applied again on a newer definition, for a save that is not persistDraft's (a team run's landing).

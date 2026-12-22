@@ -15,8 +15,11 @@ import { defaultMockOf, messagePreview, mockStepResult, type MockHelpers } from 
 import { ownAction } from './actionCalls.mts';
 import { guardAllows } from './actionExecutor/stepGuard.mts';
 import { isLocalAnalysis } from './analytics/values.mts';
-import { reportOf, type StepReport } from './mcpRunReport.mts';
+import { reportOf, type RunReport, type StepReport } from './mcpRunReport.mts';
+import { wouldSendOf, wouldWriteFor } from './mcpRunPreview.mts';
 import { webSearchOn } from './aiWebSearch.mts';
+import { isFileSubmission } from './transactionFileRules.mts';
+import { nonLocalTable, pageSource } from './recordPage.mts';
 
 export type App = { id: string; userId: string; name?: string | null; organizationId?: string | null; definition?: unknown; definitionVersion?: number | null };
 
@@ -85,7 +88,7 @@ export type RunOnceOptions = {
      * Without it a test never writes: those steps are recorded as `wouldWrite`. In it they run, and
      * are listed in `wouldWrite` all the same, so a check on what an action writes holds in both places.
      */
-    twin?: { viewer: Obj };
+    twin?: { viewer: Obj; originalModel: unknown };
     /** Detached, isolated tests retain counts and codes only, across all iterations. */
     monitor?: {
         beforeStep: () => Promise<void>; start: (e: StepEvent, executed: number) => Promise<void>;
@@ -108,6 +111,7 @@ export type Run = {
     reports: StepReport[]; reportTruncated: boolean; charged: boolean; chargedHere: boolean; wroteRows?: boolean;
     reads: number; mocked: number; current: string; deadline: number; w: WalkState;
     captured?: Capture;
+    testIssue?: RunReport['testIssue'];
 };
 
 /** Who a run acts as: the owner of the target, or in a test twin the test's own viewer. */
@@ -155,56 +159,6 @@ function resolveFor(run: Run, binding: unknown, ctx: Obj, scope: unknown): Promi
             }
         },
     });
-}
-
-const DATA_KINDS = ['record', 'records', 'aggregate'];
-
-/**
- * What a send_email step WOULD address. Resolved with the executor's own resolver
- * (deps.resolveBinding), not resolveFor: the real step (actionExecutor/emailStep.js) does not
- * read record / records / aggregate bindings, so the preview must not either. Pure.
- */
-function wouldSendOf(run: Run, step: Step, ctx: Obj): Obj {
-    const scope = run.deps.buildScope(ctx);
-    const read = (b: unknown): unknown => {
-        if (b === undefined || b === null) return null;
-        try { return run.deps.resolveBinding(b, ctx, scope); } catch { return null; }
-    };
-    if (isObject(step.to) && DATA_KINDS.includes(String(step.to.kind)) && run.w.notes.size < 50) {
-        run.w.notes.add(`${run.current}: send_email does not read a ${String(step.to.kind)} binding on \`to\`, so this step would have no recipient. Bind \`to\` to a field, formula or static value.`);
-    }
-    const to = read(step.to);
-    return {
-        to: Array.isArray(to) ? to.slice(0, 10).map((v) => short(v, 120)) : short(to, 200),
-        subject: short(read(step.subject), 200),
-        mode: step.mode === 'draft' ? 'draft' : 'send',
-    };
-}
-
-/** The values and record id a record write WOULD use (only the parts the step sets). Pure. */
-function wouldWriteOf(run: Run, step: Step, ctx: Obj): Obj {
-    const scope = run.deps.buildScope(ctx);
-    const read = (b: unknown): unknown => { try { return run.deps.resolveBinding(b, ctx, scope); } catch { return null; } };
-    const out: Obj = {};
-    if (isObject(step.values) && Object.keys(step.values).length) {
-        const values: Obj = {};
-        for (const [col, b] of Object.entries(step.values).slice(0, 200)) values[col] = read(b);
-        out.values = values;
-    }
-    if (step.recordId !== undefined) out.recordId = read(step.recordId);
-    return out;
-}
-
-/** wouldWrite of a record write; a filter-mode one also says how many rows it would change (read only). */
-async function wouldWriteFor(run: Run, step: Step, ctx: Obj): Promise<Obj> {
-    const out = wouldWriteOf(run, step, ctx);
-    if (step.filter === undefined || step.filter === null || !run.deps.previewWrite) return out;
-    try {
-        const preview = await run.deps.previewWrite(run.target.app, run.target.model, step, ctx);
-        return { ...out, ...preview };
-    } catch {
-        return out;
-    }
 }
 
 /** A writeTo with replaceWhere: the dry run does not apply it (the AI step runs without its writeTo). */
@@ -267,6 +221,8 @@ export const writesRows = (kind: unknown): boolean => RECORD_WRITES.includes(Str
 async function decideTest(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Decision> {
     const answer = testAnswerOf(step.kind);
     if (answer === 'skip') return decideStep(step, true, f.loop !== null);
+    // A file submission cannot be captured as a successful write, even without a twin.
+    if (isFileSubmission(step)) return { run: true, step };
     if (answer === 'capture' || (writesRows(step.kind) && !run.opts.twin)) return captureStep(run, step, f, ctx);
     // In the twin a write runs, and is listed all the same: `wouldWrite` counts the writes of the run wherever it ran.
     if (writesRows(step.kind)) captureInto((run.captured ??= emptyCapture()).wouldWrite, await writeItem(run, step, f, ctx));
@@ -295,13 +251,19 @@ function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     };
 }
 
-async function executeAnalysis(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
-    // This read is charged to the normal per-call read budget, never to the model.
-    if (f.loop !== null) return { ok: false, code: 'analysis_loop', error: 'Run one analysis over the selection outside the loop.', retryable: false };
+function chargeRead(run: Run): StepResult | null {
     if (run.limits.maxReads && run.reads >= run.limits.maxReads) {
         return { ok: false, code: 'read_limit', error: 'The run reached its read limit.', retryable: false };
     }
     run.reads++;
+    return null;
+}
+
+async function executeAnalysis(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
+    // This read is charged to the normal per-call read budget, never to the model.
+    if (f.loop !== null) return { ok: false, code: 'analysis_loop', error: 'Run one analysis over the selection outside the loop.', retryable: false };
+    const limited = chargeRead(run);
+    if (limited) return limited;
     return run.deps.executeStep(run.target.app, run.target.model, step, { ...ctxFor(run, w), analysisMcp: true });
 }
 
@@ -324,10 +286,23 @@ function admitRun(run: Run, step: Step, userId: string): boolean {
     return take(userId, run.deps.now());
 }
 
+async function readTestPage(run: Run, step: Step, w: WalkState): Promise<StepResult> {
+    if (!run.opts.twin) return { ok: false, code: 'not_in_twin', retryable: false, error: 'Test paged reads in an isolated app test copy.' };
+    const source = pageSource(step.source);
+    if (source && nonLocalTable(run.opts.twin.originalModel, source.tableId)) {
+        return { ok: false, code: 'page_source_in_twin', retryable: false, error: 'Paged reads require a local table in the original app.' };
+    }
+    return chargeRead(run) ?? run.deps.executeStep(run.target.app, run.target.model, step, ctxFor(run, w));
+}
+
 async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
     const { dryRun, userId } = run.opts;
     // A saved test runs only what its `test` answer lets it: an unmocked `mock` step never reaches the executor.
     if (run.opts.test && testAnswerOf(step.kind) !== 'run') return needsMock(f);
+    if (isFileSubmission(step)) {
+        return { ok: false, code: 'transaction_requires_files', retryable: false, error: 'This transaction requires a signed-in app run. Tests cannot create its files or commit its records.' };
+    }
+    if (step.kind === 'read_records_page') return readTestPage(run, step, w);
     // And it writes rows in a test twin only, whatever decided before.
     if (run.opts.test && writesRows(step.kind) && !run.opts.twin) {
         return { ok: false, code: 'not_in_twin', retryable: false, error: `${f.path} (${f.kind}) writes rows: a test writes only in the test copy of the app.` };
@@ -382,6 +357,9 @@ export function hostFor(run: Run): WalkHost {
         ...(opts.monitor ? { beforeStep: opts.monitor.beforeStep } : {}),
         onStepStart: (e) => { run.current = e.path; return opts.monitor?.start(e, run.w.executed); },
         onStepEnd: (e) => {
+            if (opts.test && !run.testIssue && isFacilityRefusal(e.code)) {
+                run.testIssue = { code: e.code, error: e.error };
+            }
             if (opts.monitor) { opts.monitor.end(e); return; }
             if (run.reports.length >= MAX_REPORT_STEPS) { run.reportTruncated = true; return; }
             run.reports.push(reportOf(e));
@@ -397,4 +375,8 @@ export function hostFor(run: Run): WalkHost {
         // A dry run reads top to bottom: the branches of a parallel step run one after another.
         ...(opts.dryRun ? { sequentialBranches: 'dryRun: the branches of this parallel step ran one after another; a real run starts them side by side.' } : {}),
     };
+}
+
+function isFacilityRefusal(code: string | undefined): code is string {
+    return code === 'not_in_twin' || code === 'transaction_requires_files' || code === 'page_source_in_twin';
 }

@@ -116,6 +116,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "retrySafe": true,
         "server": false
     },
+    "read_records_page": {
+        "childSlots": [],
+        "retrySafe": true,
+        "server": true
+    },
     "return": {
         "childSlots": [],
         "retrySafe": true,

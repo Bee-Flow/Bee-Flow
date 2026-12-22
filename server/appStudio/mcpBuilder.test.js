@@ -11,6 +11,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+// The MCP calls here use store fixtures, so no Redis subscriber is needed.
+delete process.env.REDIS_URL;
+
 const mcpBuilder = require('./mcpBuilder');
 const { TOOL_SCHEMAS, MUTATING_TOOLS } = require('./builderTools');
 
@@ -160,6 +163,9 @@ test('the guide appends the MCP-only sections; the in-product prompt does not ca
     assert.match(result.guide, /app_save_test/);
     assert.match(result.guide, /app_run_tests/);
     assert.match(result.guide, /app_upsert_test/);
+    assert.match(result.guide, /app_repair_test_data/);
+    assert.match(result.guide, /read_records_page/);
+    assert.match(result.guide, /prepareFiles/);
     assert.match(result.guide, /app_list_tests/);
     assert.match(result.guide, /app_delete_test \{ testId, expectRevision \}/);
     assert.match(result.guide, /app_get_test_run \{ roundId, testId\? \}/);
@@ -168,13 +174,17 @@ test('the guide appends the MCP-only sections; the in-product prompt does not ca
 
 test('the saved-test tools are advertised as writes with appId required', () => {
     const tools = new Map(mcpBuilder.buildToolList().map((t) => [t.name, t]));
-    for (const name of ['app_save_test', 'app_run_tests']) {
+    for (const name of ['app_save_test', 'app_run_tests', 'app_repair_test_data']) {
         const tool = tools.get(name);
         assert.ok(tool, `${name} is listed`);
         assert.equal(tool.annotations.readOnlyHint, false, `${name} is a write`);
         assert.ok(tool.inputSchema.required.includes('appId'));
     }
     assert.deepEqual(tools.get('app_save_test').inputSchema.required, ['appId', 'actionId', 'name']);
+    const repair = tools.get('app_repair_test_data').inputSchema;
+    assert.deepEqual(repair.required, ['appId', 'testId', 'expectRevision', 'given']);
+    assert.equal(repair.additionalProperties, false);
+    assert.equal(repair.properties.dryRun.default, true);
 });
 
 test('app_save_test and app_run_tests never reach the draft loader without an appId', async () => {
@@ -262,6 +272,41 @@ test('the MCP draft loads linked tables and shows their live row counts', async 
     } finally {
         restore();
     }
+});
+
+test('over MCP a table migration preview keeps the draft version and a real edit saves', async (t) => {
+    const { stub, restore } = stubber();
+    t.after(restore);
+    const { saves } = stubApp(stub);
+    t.mock.method(require('../stores/userStore'), 'getUser', async () => null);
+    const dataStore = require('../stores/studioAppDataStore');
+    const report = { summary: 'Create notes', recomputed: [], converted: [], unsupported: [] };
+    const preview = t.mock.method(dataStore, 'previewDataModelChange', async () => ({ ok: true, currentVersion: 3, report }));
+    const saveModel = t.mock.method(dataStore, 'saveDataModel', async () => ({ ok: true, version: 4 }));
+    t.mock.method(dataStore, 'getRowCounts', async () => ({}));
+    const args = { appId: 'app_1', key: 'notes', fields: [{ key: 'body', type: 'text' }] };
+    const call = (overrides) => mcpBuilder.callTool('app_upsert_table', { ...args, ...overrides }, { userId: 'u_1' });
+
+    const rejected = await call({ dryRun: true, fields: [] });
+    assert.match(rejected.result.error, /fields/);
+    assert.equal(preview.mock.callCount(), 0);
+
+    const { result } = await call({ dryRun: true });
+    assert.equal(result.dryRun, true);
+    assert.equal(result.saved, false);
+    assert.equal(result.migration, report.summary);
+    assert.equal(result.modelVersion, 3);
+    assert.equal(result.version, 1);
+    assert.equal(preview.mock.callCount(), 1);
+    assert.equal(saveModel.mock.callCount(), 0);
+    assert.equal(saves.length, 0);
+
+    const written = await call({ dryRun: false });
+    assert.equal(written.result.error, undefined);
+    assert.equal(written.result.version, 2);
+    assert.equal(written.result.modelVersion, 4);
+    assert.equal(saveModel.mock.callCount(), 1);
+    assert.equal(saves.length, 1);
 });
 
 test('over MCP a call that lets a code event send data out is refused and not saved', async () => {

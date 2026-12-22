@@ -5,9 +5,8 @@
  * install already reads (it would read the word's definitions and drop what it does not know).
  *
  * The words are every entry of the since index (schemaSince.mts) with its version: component
- * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 7
- * have shipped, pinned by their counts and sorted hashes. The release v2026.12.17.2
- * reads version 7. New words belong to version 8.
+ * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 9
+ * have shipped. The release v2026.12.21 reads version 9. New words belong to version 10.
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test appStudio/schemaWords.freeze.test.js
  */
@@ -43,6 +42,7 @@ const RELEASED = Object.freeze({
     4: { count: 12, sha256: '857748c78c83978b4faf5ab2789de6747879df4c09f8988aa7845992a4038b1e' },
     5: { count: 32, sha256: 'ca98af5e1e7a4099fcf3dd51ff3e5aa97737f107af6164a42706a4c74531978a' },
     6: { count: 9, sha256: '2ce5f5913105c8012f95854233d92c04f1ccfb5244e57f72552472fca9b6d68e' },
+    9: { count: 12, sha256: '523b87a4424e61207852a398b767714bb9801addb22bf7056287742bd3f67274' },
 });
 
 /** Released definitions retain all version 7 words. */
@@ -74,7 +74,7 @@ const VERSION_7 = Object.freeze([
 ]);
 
 test('the newest version this server reads is the one being built', () => {
-    assert.equal(SCHEMA_VERSION_CURRENT, 9);
+    assert.equal(SCHEMA_VERSION_CURRENT, 10);
 });
 
 test('a released version keeps its words', () => {

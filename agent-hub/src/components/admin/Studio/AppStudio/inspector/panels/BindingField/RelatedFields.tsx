@@ -7,6 +7,7 @@ import type { BindingDraft } from '../BindingField.types';
 
 interface RelatedFieldsProps {
     binding: BindingDraft;
+    columnsOnly?: boolean;
     tables: AppTable[];
     fields: TableColumn[];
     onPatch: (patch: { expand?: BindingDraft['expand']; fields?: BindingDraft['fields'] }) => void;
@@ -37,9 +38,9 @@ function Tick({ label, checked, onToggle, disabled = false }: TickProps) {
  *     then shows them as `<relation>_record.<field>`;
  *   - which of the table's own columns to load (`fields`), all when none is ticked.
  */
-export function RelatedFields({ binding, tables, fields, onPatch, disabled = false }: RelatedFieldsProps) {
+export function RelatedFields({ binding, tables, fields, onPatch, disabled = false, columnsOnly = false }: RelatedFieldsProps) {
     const { t } = useTranslation();
-    const links = relationLinks(tables, binding.tableId);
+    const links = columnsOnly ? [] : relationLinks(tables, binding.tableId);
     const entries = expandEntries(binding.expand);
     const loaded = Array.isArray(binding.fields) ? binding.fields : [];
     const full = entries.length >= MAX_EXPAND;
@@ -47,9 +48,11 @@ export function RelatedFields({ binding, tables, fields, onPatch, disabled = fal
     const [open, setOpen] = useState(entries.length > 0 || loaded.length > 0);
     return (
         <details className="rounded-md border border-[var(--border-default)] px-2 py-1.5" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-            <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">{t('studio_apps_expand.title', 'Linked records and columns')}</summary>
+            <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">
+                {columnsOnly ? t('studio_apps_step_page.columns', 'Columns to read') : t('studio_apps_expand.title', 'Linked records and columns')}
+            </summary>
             <div className="mt-2 flex flex-col gap-3">
-                {links.length === 0 ? (
+                {columnsOnly ? null : links.length === 0 ? (
                     <p className="text-[11px] text-[var(--text-muted)]">{t('studio_apps_expand.no_relations', 'This table has no field that links to another table of the app.')}</p>
                 ) : links.map(({ field, target }) => {
                     const picked = pickedOf(entries, field.key);

@@ -24,6 +24,6 @@ export function ownFields<T extends FieldSpec>(fields: Record<string, T>): Recor
 export function errorHandlingLines(): string[] {
     return [
         `[SERVER] steps and call_action may carry onError: { steps, stop?: true }: on failure those steps run with error.message/step/code/attempts in scope, then the sequence CONTINUES (stop: true ends it quietly; without onError the failure stops it). [SERVER] steps except ${RETRY_UNSAFE_KINDS.join('/')} may carry retry: { times ≤${LIMITS.MAX_STEP_RETRY_TIMES}, delayMs ≤${LIMITS.MAX_STEP_RETRY_DELAY_MS} (${LIMITS.DEFAULT_STEP_RETRY_DELAY_MS}) }, used only when retrying can help.`,
-        `transaction: ≤${LIMITS.MAX_TRANSACTION_STEPS} create/update/delete_record on the app's own (not linked) tables, saved all or none (an update/delete that finds no record rolls back the rest); child resultVars are readable by later children and after it; children carry no onError/retry.`,
+        `transaction: ≤${LIMITS.MAX_TRANSACTION_STEPS} create/update/delete_record on local app tables, saved all or none. A missing row rolls back the rest. Child resultVars are readable by later children and after it. The children carry no onError/retry. With an idempotencyKey, prepareFiles permits one or two file generators first (save each in a file field). Use groupRows for one or two loops of 1–200 rows, one write each, then a final write. Both modes allow only creates or updates by ID.`,
     ];
 }

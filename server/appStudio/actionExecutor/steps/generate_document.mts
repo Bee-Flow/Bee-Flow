@@ -35,7 +35,7 @@ type RenderInput = {
     marking: object | null; docxStyle: unknown;
     pdfResources?: ReturnType<typeof pdfResourceLoader>;
 };
-type StoreInput = { app: App; step: Obj; ctx: Obj; buffer: Buffer; contentType: string; fileName: string; extra: Obj };
+export type StoreInput = { app: App; step: Obj; ctx: Obj; buffer: Buffer; contentType: string; fileName: string; extra: Obj };
 type Log = { warn: (msg: string) => void };
 
 export type GenerateDocumentDeps = {
@@ -144,7 +144,8 @@ async function renderOrRefuse(input: RenderInput, deps: GenerateDocumentDeps): P
     }
 }
 
-export async function runGenerateDocument(app: App, step: Obj, ctx: Obj, deps: GenerateDocumentDeps = defaultDeps()): Promise<StepSuccess | StepFailure> {
+export async function runGenerateDocument(app: App, step: Obj, ctx: Obj, overrides?: Partial<GenerateDocumentDeps>): Promise<StepSuccess | StepFailure> {
+    const deps = { ...defaultDeps(), ...overrides };
     const base = renderInputOf(step, ctx, deps);
     if (!base) return { ok: false, error: 'The generate_document step needs text in `content`; the binding gave none.', code: 'document_empty' };
     const marking = await markingFor(app, step, ctx, deps);

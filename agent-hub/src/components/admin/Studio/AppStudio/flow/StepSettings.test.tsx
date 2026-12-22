@@ -20,6 +20,8 @@ import type { ComponentProps } from 'react';
  */
 
 const STEP_SPECS_STUB = {
+    read_records_page: { fields: { source: { type: 'binding', required: true }, cursor: { type: 'binding' }, resultVar: { type: 'string' } } },
+    transaction: { fields: { steps: { type: 'steps' }, groupRows: { type: 'boolean', since: 10 }, prepareFiles: { type: 'boolean', since: 10 } } },
     create_record: {
         fields: {
             tableId: { type: 'string', required: true },
@@ -138,6 +140,52 @@ function renderStep(step: ComponentProps<typeof StepSettings>['step'], { appId =
 const optionsOf = (el: HTMLElement) => [...(el as HTMLSelectElement).options].map((o) => o.textContent);
 
 describe('StepSettings — a reference is picked, never typed', () => {
+    it('sets the table and bounded page size without offering single-row or custom ordering', async () => {
+        const source = { kind: 'records', tableId: 'tbl_inv', fields: ['customer'], limit: 100 };
+        const step = { kind: 'read_records_page', source, resultVar: 'page' };
+        const { last } = renderStep(step);
+        const selector = await screen.findByLabelText('Source table');
+        expect(screen.queryByLabelText('Single row')).toBeNull();
+        expect(screen.queryByText(/add sort/i)).toBeNull();
+        expect(screen.getByText('Columns to read')).toBeInTheDocument();
+        const size = screen.getByLabelText('Rows per page (1–200)');
+        expect(screen.getByText('Each page includes only the rows and columns the current user can access.')).toBeVisible();
+        expect(size).toHaveAttribute('max', '200');
+        await userEvent.type(size, '1');
+        expect(last()).toEqual({ ...step, source: { ...source, limit: 200 } });
+        await userEvent.selectOptions(selector, 'tbl_cus');
+        expect(last()).toEqual({ ...step, source: { kind: 'records', tableId: 'tbl_cus', limit: 100 } });
+    });
+
+    it('edits the page cursor as a formula and clears the cursor for the first page', async () => {
+        const step = {
+            kind: 'read_records_page', source: { kind: 'records', tableId: 'tbl_inv' }, resultVar: 'page',
+            cursor: { kind: 'field', name: 'lastCursor' },
+        };
+        const { last } = renderStep(step);
+        const cursor = await screen.findByLabelText('Continue from');
+        expect(cursor).toHaveValue('form["lastCursor"]');
+        const user = userEvent.setup();
+        await user.click(cursor);
+        await user.keyboard('{Control>}a{/Control}');
+        await user.paste('vars.page.nextCursor');
+        expect(last()?.cursor).toEqual({ kind: 'formula', expr: 'vars.page.nextCursor' });
+        await user.clear(cursor);
+        expect(last()?.cursor).toBeUndefined();
+    });
+
+    it.each([
+        ['Prepare files before saving', 'prepareFiles'],
+        ['Save groups of rows together', 'groupRows'],
+    ])('enables %s from the keyboard without changing record steps', async (label, field) => {
+        const step = { kind: 'transaction', steps: [{ kind: 'create_record', tableId: 'tbl_inv', values: {} }] };
+        const { last } = renderStep(step);
+        const toggle = await screen.findByLabelText(label);
+        toggle.focus();
+        await userEvent.keyboard(' ');
+        expect(last()).toEqual({ ...step, [field]: true });
+    });
+
     it('offers the app’s tables by name instead of a table id box', async () => {
         renderStep({ kind: 'create_record', tableId: '', values: {} });
         const control = await screen.findByLabelText('Table');

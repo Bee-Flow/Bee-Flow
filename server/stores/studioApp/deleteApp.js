@@ -8,6 +8,7 @@ const { dep } = require('./deps');
 const { guardOf, inTx } = require('./shared');
 const { mapAppRow } = require('./rowMappers');
 const { storeError } = require('../lib/storeError');
+const { attachmentObjectName } = require('../lib/studioAttachmentObject.mts');
 
 const log = dep('log');
 
@@ -146,13 +147,12 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     try {
         const storageStore = dep('storageStore')();
         const rows = await io.db.getAll(
-            `SELECT sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2`,
+            `SELECT id, sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2`,
             [id, ownerId],
         );
         if (storageStore.isAvailable()) {
-            // Objects are content-addressed, so the same sha can back several
-            // ledger rows — delete each key once.
-            for (const sha of new Set((rows || []).map((r) => r.sha256).filter(Boolean))) {
+            // Delete each shared or transaction-specific object exactly once.
+            for (const sha of new Set((rows || []).map((r) => attachmentObjectName(r.sha256, r.id)).filter(Boolean))) {
                 try {
                     await storageStore.deleteFile(storageStore.buildStudioAppAttachmentKey(ownerId, id, sha));
                 } catch (e) {

@@ -13,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { Readable, Writable } = require('stream');
 const { EICAR } = require('../middleware/uploadGuard');
+const { attachmentObjectName, transactionAttachmentId } = require('../stores/lib/studioAttachmentObject.mts');
 
 function stub(path, exports) {
     const filename = require.resolve(path);
@@ -89,7 +90,7 @@ stub('../stores/studioAppDbStore', {
 stub('../stores/storageStore', {
     isAvailable: () => storage.available,
     // Same key shape as the real builder — the route delegates to this.
-    buildStudioAppAttachmentKey: (ownerId, appId, sha256) => `studio-apps/${ownerId}/${appId}/attachments/${sha256}`,
+    buildStudioAppAttachmentKey: (ownerId, appId, sha256, fileId) => `studio-apps/${ownerId}/${appId}/attachments/${attachmentObjectName(sha256, fileId)}`,
     uploadFile: async (key, buffer, mime, meta) => { storage.uploads.push({ key, size: buffer.length, mime, meta }); storage.objects.set(key, { buffer, mime }); return { key }; },
     deleteFile: async (key) => { storage.deletes.push(key); storage.objects.delete(key); },
     streamFile: async (key) => {
@@ -310,13 +311,14 @@ test('upload: unauthenticated answers 401', async () => {
 
 // ── Stream ──────────────────────────────────────────────────────────
 
-async function seedAttachment(app, { recordId = 'rec_1', fieldKey = 'file', mime = 'image/png', buffer = PNG } = {}) {
+async function seedAttachment(app, { recordId = 'rec_1', fieldKey = 'file', mime = 'image/png', buffer = PNG, isolated = false } = {}) {
     const crypto = require('crypto');
     const sha = crypto.createHash('sha256').update(buffer).digest('hex');
-    const id = `att-${attachments.size + 1}`;
+    const id = isolated ? transactionAttachmentId() : `att-${attachments.size + 1}`;
     const row = { id, appId: app.id, ownerUserId: app.userId, recordId, fieldKey, mimeType: mime, sha256: sha, size: buffer.length, scanned: true, quarantined: false };
     attachments.set(id, row);
-    storage.objects.set(`studio-apps/${app.userId}/${app.id}/attachments/${sha}`, { buffer, mime });
+    const key = require('../stores/storageStore').buildStudioAppAttachmentKey(app.userId, app.id, sha, id);
+    storage.objects.set(key, { buffer, mime });
     return row;
 }
 
@@ -327,6 +329,14 @@ test('stream: the owner gets the bytes with a nosniff header', async () => {
     assert.strictEqual(r.statusCode, 200);
     assert.strictEqual(r.headers['x-content-type-options'], 'nosniff');
     assert.strictEqual(r.headers['content-type'], 'image/png');
+    assert.deepStrictEqual(Buffer.concat(r.chunks), PNG);
+});
+
+test('stream: a committed transaction file is read through its ledger-specific key', async () => {
+    const app = makeApp();
+    const att = await seedAttachment(app, { isolated: true });
+    const r = await dispatch(getReq(`/${app.id}/data/attachments/${att.id}`, { user: OWNER }));
+    assert.strictEqual(r.statusCode, 200);
     assert.deepStrictEqual(Buffer.concat(r.chunks), PNG);
 });
 

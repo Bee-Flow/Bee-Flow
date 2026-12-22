@@ -36,6 +36,8 @@ export const IGNORED_FIELDS = new Set(['refresh.actionId', 'code.language']);
  * the builder knows the thing by.
  */
 export const FIELD_LABELS: Record<string, string[]> = {
+    groupRows: ['studio_apps_step_page.group_rows', 'Save groups of rows together'],
+    prepareFiles: ['studio_apps_step_page.prepare_files', 'Prepare files before saving'],
     automationId: ['studio_apps_edit.step_settings.field_automation', 'Automation'],
     modalId: ['studio_apps_edit.step_settings.field_dialog', 'Dialog'],
     connectorId: ['studio_apps_edit.step_settings.field_connection', 'Connection'],
@@ -73,6 +75,8 @@ export const FIELD_LABELS: Record<string, string[]> = {
 };
 
 export const HINTS: Record<string, string[]> = {
+    groupRows: ['studio_apps_step_page.group_rows_hint', 'Set a submission reference. Add one or two loops of 1–200 rows with one write per row, then a final record to save.'],
+    prepareFiles: ['studio_apps_step_page.prepare_files_hint', 'Set a submission reference. Generate up to two files first, then save them in file fields on the records.'],
     guard: ['studio_apps_server_scope.hint_guard', 'A formula the server works out before this step. When it is not true the step is skipped and the rest goes on. Leave it empty to always run the step.'],
     messageExpr: ['studio_apps_dynamic_text.hint_text_expr', 'Used instead of the text above when it gives a result.'],
     titleExpr: ['studio_apps_dynamic_text.hint_text_expr', 'Used instead of the text above when it gives a result.'],

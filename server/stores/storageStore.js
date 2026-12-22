@@ -19,6 +19,7 @@ const path = require('path');
 const log = require('../telemetry/log');
 const { s3ClientConfig } = require('./storageClientConfig');
 const { createUploadFileFromPath } = require('./storageUploadFromPath');
+const { attachmentObjectName } = require('./lib/studioAttachmentObject.mts');
 const { bestEffort, fallback, ignoreGone } = require('../utils/bestEffort');
 
 const BUCKET = process.env.S3_BUCKET || 'beeflow-media';
@@ -290,16 +291,15 @@ function buildStudioAppKey(ownerId, appId) {
 }
 
 /**
- * Key for one App Studio ATTACHMENT blob (content-addressed by sha256, under
- * the same per-owner prefix as the app's data.db). Single source of truth —
- * used by routes/studioAppFiles.js (upload/stream) and the app-trigger bridge
- * (appStudio/actionExecutor.js) to mint temp download URLs for automations.
- *
- *   studio-apps/{ownerId}/{appId}/attachments/{sha256}
+ * The owner-scoped key of a Studio attachment. Pass its ledger id when reading an existing file.
+ * @param {string} ownerId
+ * @param {string} appId
+ * @param {string} sha256
+ * @param {string} [fileId]
  */
-function buildStudioAppAttachmentKey(ownerId, appId, sha256) {
+function buildStudioAppAttachmentKey(ownerId, appId, sha256, fileId) {
     if (!ownerId || !appId || !sha256) throw new Error('buildStudioAppAttachmentKey requires ownerId, appId and sha256');
-    return `studio-apps/${ownerId}/${appId}/attachments/${sha256}`;
+    return `studio-apps/${ownerId}/${appId}/attachments/${attachmentObjectName(sha256, fileId)}`;
 }
 
 /**

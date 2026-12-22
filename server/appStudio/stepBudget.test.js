@@ -18,3 +18,9 @@ test('a bulk model call stays on the model bucket only', () => {
     assert.deepEqual(names(limitersForStepDef({ kind: 'ai_extract', writeTo: { tableId: 't', replaceWhere: [] } }, LIMITERS)), ['STUDIO_APP_AI_STEP_RPM']);
     assert.deepEqual(names(limitersForStep('send_email', LIMITERS)), ['STUDIO_APP_ACTION_RUN_RPM', 'STUDIO_APP_SEND_EMAIL_RPM', 'STUDIO_APP_SEND_EMAIL_DAILY']);
 });
+
+test('preparing files or grouped writes charges a transaction to the heavy run budget', () => {
+    assert.deepEqual(names(limitersForStepDef({ kind: 'transaction' }, LIMITERS)), []);
+    assert.deepEqual(names(limitersForStepDef({ kind: 'transaction', prepareFiles: true }, LIMITERS)), ['STUDIO_APP_ACTION_RUN_RPM']);
+    assert.deepEqual(names(limitersForStepDef({ kind: 'transaction', groupRows: true }, LIMITERS)), ['STUDIO_APP_ACTION_RUN_RPM']);
+});

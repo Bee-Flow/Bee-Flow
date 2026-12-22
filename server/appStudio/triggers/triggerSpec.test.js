@@ -151,7 +151,7 @@ const RUNS = [
     // A read of the stored public sanctions lists on this server: nothing about the person leaves it.
     'sanctions_screen',
     // Local, bounded reads under the trigger owner's access rules. These steps never write to the source.
-    'forecast', 'predict', 'detect_anomalies', 'optimize',
+    'forecast', 'predict', 'detect_anomalies', 'optimize', 'read_records_page',
     // Text of the app rendered into a PDF or Word file, kept as an attachment of the app: nothing leaves Bee Flow.
     'generate_document',
     // A report mailed to named members of the organisation, each read under their own access, from the owner's mailbox: an owner decision (the switch of report delivery gates it).

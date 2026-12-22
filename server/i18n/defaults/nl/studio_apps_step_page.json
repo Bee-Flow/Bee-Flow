@@ -1,0 +1,19 @@
+{
+  "translations": {
+    "studio_apps_step_page.blurb": "Lees maximaal 200 records per keer en ga verder vanaf het laatste record.",
+    "studio_apps_step_page.columns": "Te lezen kolommen",
+    "studio_apps_step_page.cursor": "Doorgaan vanaf",
+    "studio_apps_step_page.cursor_hint": "Laat dit leeg voor de eerste pagina. Gebruik daarna de vorige waarde van nextCursor.",
+    "studio_apps_step_page.group_rows": "Groepen rijen samen opslaan",
+    "studio_apps_step_page.group_rows_hint": "Stel een inzendingsreferentie in. Voeg een of twee lussen van 1–200 rijen toe met één schrijfactie per rij. Sla als laatste één afsluitend record op.",
+    "studio_apps_step_page.label": "Een pagina met records lezen",
+    "studio_apps_step_page.limit": "Rijen per pagina (1–200)",
+    "studio_apps_step_page.prepare_files": "Bestanden voorbereiden voor het opslaan",
+    "studio_apps_step_page.prepare_files_hint": "Stel een inzendingsreferentie in. Maak eerst maximaal twee bestanden en sla ze daarna op in bestandsvelden van de records.",
+    "studio_apps_step_page.read_access": "Elke pagina bevat alleen de rijen en kolommen die de huidige gebruiker mag zien.",
+    "studio_apps_step_page.result": "Verwerk de records en controleer daarna hasMore voordat je de volgende pagina opvraagt.",
+    "studio_apps_step_page.source": "Kies een app-tabel en eventuele filters. De records staan op volgorde van ID.",
+    "studio_apps_step_page.write_access": "De server controleert de rechten van de huidige gebruiker voordat de records worden opgeslagen."
+  },
+  "sameAsEnglish": []
+}
