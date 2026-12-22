@@ -78,6 +78,9 @@ interface EvidenceRow {
 interface State {
     settings: ReturnType<typeof SETTINGS>;
     checks: CheckRow[];
+    controls: { enabled: boolean; revision: number; draft: Record<string, boolean>; custom: boolean; changedAt: string | null };
+    historyChecks: CheckRow[];
+    historical: { scores: Record<string, number>; captured_at: string } | null;
     dsr: DsrRow[];
     incidents: Incident[];
     dpia: ReturnType<typeof DPIA>;
@@ -171,6 +174,7 @@ const SETTINGS = () => ({
     dpo_phone: '+31 20 555 0142',
     data_residency: 'eu',
     default_retention_days: 365,
+    memory_retention_enabled: false,
     privacy_notice_url: 'https://meridian.example/privacy',
     legal_bases: ['contract', 'legal_obligation', 'legitimate_interests'],
     breach_recipients: ['privacy@meridian.example', 's.rivera@meridian.example'],
@@ -329,7 +333,7 @@ const aia26Row = (subject: { id: string; label: string; risk_reason: string }) =
    only required from 2 December 2026, and the check says so with the number of
    days left, exactly as the server does. */
 const DOC_AUTOMATIONS = [
-    { id: 'auto_polisbrief', label: 'Polisvoorwaarden-brief', ai_step_ids: ['step_draft'] },
+    { id: 'auto_polisbrief', label: 'Policy terms letter', ai_step_ids: ['step_draft'] },
     { id: 'auto_schadebrief', label: 'Schadebesluit-brief', ai_step_ids: ['step_reason'] },
 ];
 
@@ -356,7 +360,23 @@ interface Verdict { status: string; evidence: Record<string, unknown>; details: 
 interface Subject { id: string; label: string; risk_reason?: string; ai_step_ids?: string[]; project?: ProjectSignal }
 interface PerSource { subjects(): Subject[]; row(subject: Subject): Verdict }
 
+const TEAM_CHAT_CHECK = 'GDPR-Art35-project-ai-participation';
+const RETENTION_CHECKS = ['GDPR-Art5-1-e-storage-limitation', 'ISO27001-A.8.10-deletion'];
+const TEAM_CHATS = ['Claims intake', 'Policy questions', 'Renewals', 'Internal handbook', 'Document templates']
+    .map((label, index) => ({ id: `project_chat:demo-${index + 1}`, label }));
+
 const PER_SOURCE: Record<string, PerSource> = {
+    [TEAM_CHAT_CHECK]: {
+        subjects: () => TEAM_CHATS,
+        row: subject => {
+            const failing = TEAM_CHATS.slice(0, 3).some(chat => chat.id === subject.id);
+            return {
+                status: failing ? 'fail' : 'pass',
+                evidence: { ai_mode: 'autonomous' },
+                details: failing ? 'AI can join this team chat without a mention.' : null,
+            };
+        },
+    },
     'GDPR-Art35-dpia-high-risk': { subjects: () => HIGH_RISK_AGENTS, row: art35Row },
     'AIA-Art26-human-oversight': { subjects: () => HIGH_RISK_AGENTS, row: aia26Row },
     'AIA-Art50-content-marking': { subjects: () => DOC_AUTOMATIONS, row: markingRow },
@@ -396,13 +416,19 @@ const rowsForCheck = (d: CheckDef, i: number): CheckRow[] => {
             };
         });
     }
+    const retention = RETENTION_CHECKS.includes(d.check_id);
+    const transfer = d.check_id === 'GDPR-Art44-external-transfers';
     return [{
         ...d,
         scope_id: null,
         scope_type: 'global',
-        status: STATUS_OVERRIDES[d.check_id] || 'pass',
-        details: DETAILS[d.check_id] || null,
-        evidence: { sha256: `demo${String(i).padStart(4, '0')}` },
+        status: retention || transfer ? 'fail' : STATUS_OVERRIDES[d.check_id] || 'pass',
+        details: retention ? 'Last run 98 hours ago at the time of assessment.'
+            : transfer ? 'One operator has no recorded transfer agreement.' : DETAILS[d.check_id] || null,
+        evidence: {
+            sha256: `demo${String(i).padStart(4, '0')}`,
+            ...(retention ? { heartbeat: iso(hours(104)), heartbeat_age_hours: 98 } : {}),
+        },
         run_at,
         run_type,
     }];
@@ -497,6 +523,7 @@ const OVERVIEW = (rows: CheckRow[] = CHECK_ROWS()) => {
         frameworks_detail: frameworkDetail,
         verification_summary_by_framework: frameworkVerification,
         organization_id: ORG,
+        organization_name: 'Meridian Insurance',
         // TRUE, deliberately. ComplianceHub opens the onboarding wizard over
         // the whole hub when this is falsy — a visitor would land on a
         // four-step setup form instead of the thing the page is selling.
@@ -1187,9 +1214,6 @@ const frameworkRow = (f: Framework, state: State) => {
         calendar_count: MILESTONE_COUNTS[f.id] || 0,
         enabled,
         core: !!f.core,
-        // Nothing is locked in the demo: the entitlements the demo host serves
-        // are an enterprise plan, and a lock the visitor cannot explain is
-        // worse than no lock at all.
         locked: null,
         lock: null,
         relevance: state.frameworks.relevance[f.id] || 'unknown',
@@ -1309,7 +1333,7 @@ interface AttentionItem {
     id: string; source: string; code: string; severity: string; status: string; title: string;
     meta: {
         frameworks: { regulation: string; ref: string }[]; severity: string; verification: string; detail: string | null;
-        scope_id?: string | null; run_at?: string | null;
+        scope_id?: string | null; run_at?: string | null; related_check_ids?: string[];
     };
     action: { type: string; label_key: string; target: string; auto_fix_id?: string };
     _at: number;
@@ -1521,8 +1545,20 @@ const REGISTER_FINDINGS: ((state: State) => AttentionItem[])[] = [
 ];
 
 const ATTENTION = (state: State, limit: number = 5) => {
+    const checks = state.checks.filter(r => r.status === 'fail' || r.status === 'warn').map(checkAttentionItem);
+    const chat = checks.filter(row => row.code === TEAM_CHAT_CHECK);
+    if (chat.length > 1) {
+        chat[0].meta.detail = `${chat.length} of ${TEAM_CHATS.length} conversations failed the assessment.`;
+        for (const duplicate of chat.slice(1)) checks.splice(checks.indexOf(duplicate), 1);
+    }
+    const retention = checks.filter(row => RETENTION_CHECKS.includes(row.code));
+    if (retention.length === RETENTION_CHECKS.length) {
+        retention[0].meta.related_check_ids = [...RETENTION_CHECKS];
+        retention[0].meta.frameworks = [...retention[0].meta.frameworks, ...retention[1].meta.frameworks];
+        checks.splice(checks.indexOf(retention[1]), 1);
+    }
     const items = [
-        ...state.checks.filter(r => r.status === 'fail' || r.status === 'warn').map(checkAttentionItem),
+        ...checks,
         ...REGISTER_FINDINGS.flatMap(find => find(state)),
     ];
 
@@ -1910,7 +1946,7 @@ const AI_ACT = (): AiActRow[] => ([
         // Recorded thirteen months ago: expired last month, which is what puts
         // "AI Act self-assessment expired" in the attention list and an
         // overdue clock in the deadlines card.
-        target_kind: 'automation', target_id: 'auto_polisbrief', title: 'Polisvoorwaarden-brief',
+        target_kind: 'automation', target_id: 'auto_polisbrief', title: 'Policy terms letter',
         outcome: 'transparency',
         answers: {
             art5: { answer: 'no', practices: [] },
@@ -2195,6 +2231,9 @@ export function createState() {
     const state: State = {
         settings: SETTINGS(),
         checks: CHECK_ROWS(),
+        controls: { enabled: true, revision: 1, draft: {}, custom: true, changedAt: null },
+        historical: null,
+        historyChecks: [],
         dsr: DSR(),
         incidents: incidentSeed(ORG),
         dpia: DPIA(),
@@ -2278,16 +2317,111 @@ interface Ctx { state: State; params: Record<string, string>; query: URLSearchPa
 /** Route params are strings; the registers' ids are numbers, as the server's SERIAL columns are. */
 const sameId = (a: number | string, b: string) => String(a) === String(b);
 
+const controlsRevision = (state: State) => state.controls.revision.toString(16).padStart(64, '0');
+
+function complianceControls(state: State) {
+    const { enabled, draft, custom } = state.controls;
+    const frameworks = FRAMEWORKS.map(fw => ({
+        id: fw.id, regulation: fw.regulation, savedEnabled: state.frameworks.enabled.includes(fw.id),
+        locked: null,
+    }));
+    return {
+        organizationId: ORG, enabled, canManage: true, canPublishSecurityTxt: true,
+        revision: controlsRevision(state), scopeChangedAt: state.controls.changedAt,
+        frameworks: [...frameworks, { id: 'custom', regulation: 'CUSTOM', savedEnabled: custom, locked: null }].map(fw => ({
+            ...fw, enabled: !fw.locked && (enabled ? fw.savedEnabled : draft[fw.id] ?? fw.savedEnabled),
+            active: !fw.locked && enabled && fw.savedEnabled,
+            ...(Object.hasOwn(draft, fw.id) ? { draftEnabled: draft[fw.id] } : {}),
+        })),
+    };
+}
+
+function demoOverview(state: State) {
+    const active = complianceControls(state).frameworks.filter(row => row.active);
+    const overview = OVERVIEW(state.controls.enabled ? state.checks : []);
+    const scores = Object.fromEntries(active.flatMap(fw => {
+        const rows = rowsForRegulation(state.checks, fw.regulation);
+        return rows.length ? [[fw.id, computeScore(rows)]] : [];
+    }));
+    const historicalFrameworks = Object.fromEntries(Object.entries(state.historical?.scores ?? {})
+        .filter(([id]) => !Object.hasOwn(scores, id))
+        .map(([id, score]) => [id, { score, captured_at: state.historical?.captured_at }]));
+    return {
+        ...overview, settings: state.settings,
+        frameworks_detail: scores,
+        overall: overview.last_run_at ? overview.overall : { ...overview.overall, score: null },
+        historical: overview.last_run_at ? null : state.historical,
+        historical_frameworks: historicalFrameworks,
+        active_regulations: active.map(fw => fw.regulation),
+    };
+}
+
+function updateDemoControls(state: State, body: Ctx['body']) {
+    if (body?.revision !== controlsRevision(state)) return refuse('controls_conflict', 409);
+    if (typeof body.enabled !== 'boolean') return refuse('invalid_request');
+    const before = complianceControls(state);
+    const patch = Object.entries(body.frameworks ?? {});
+    const on = body.enabled;
+    const draft = { ...state.controls.draft };
+    for (const [id, chosen] of patch) {
+        const fw = before.frameworks.find(row => row.id === id);
+        if (!fw || typeof chosen !== 'boolean') return refuse('invalid_request');
+        if (fw.locked) return refuse('feature_disabled', 403);
+        if (fw.savedEnabled === chosen) delete draft[id];
+        else draft[id] = chosen;
+    }
+    applyDemoScope(state, { on, draft, scopeChanged: before.enabled !== on || (on && patch.length > 0) });
+    return complianceControls(state);
+}
+
+function applyDemoScope(state: State, { on, draft, scopeChanged }: { on: boolean; draft: Record<string, boolean>; scopeChanged: boolean }) {
+    const next = new Set(state.frameworks.enabled);
+    let custom = state.controls.custom;
+    if (on) {
+        for (const [id, chosen] of Object.entries(draft)) {
+            if (id === 'custom') custom = chosen;
+            else if (chosen) next.add(id);
+            else next.delete(id);
+            delete draft[id];
+        }
+    }
+    if (scopeChanged) {
+        const assessment = demoOverview(state);
+        if (state.checks.length) state.historyChecks = state.checks;
+        if (assessment.last_run_at) {
+            state.historical = {
+                scores: Object.fromEntries(Object.entries(assessment.frameworks_detail).map(([id, score]) => [id, score.score])),
+                captured_at: assessment.last_run_at,
+            };
+        }
+        state.controls.changedAt = demoDate().toISOString();
+        if (on) state.checks = [];
+    }
+    state.frameworks.enabled = [...next];
+    state.controls = { ...state.controls, enabled: on, revision: state.controls.revision + 1, draft, custom };
+}
+
 export const ROUTES = {
     ...EMPTY_AZURE,
-    'GET /api/compliance/overview': ({ state }: Ctx) => ({ ...OVERVIEW(state.checks), settings: state.settings }),
+    'GET /api/compliance/overview': ({ state }: Ctx) => demoOverview(state),
+    'GET /api/compliance/controls': ({ state }: Ctx) => complianceControls(state),
+    'PUT /api/compliance/controls': ({ state, body }: Ctx) => updateDemoControls(state, body),
     'GET /api/compliance/checks': ({ state, query }: Ctx) => {
+        if (!state.controls.enabled) return [];
         const fw = query.get('framework');
         if (!fw) return state.checks;
         const f = FRAMEWORK_BY_ID.get(fw);
         return f ? rowsForRegulation(state.checks, f.regulation) : [];
     },
-    'GET /api/compliance/score-history': () => SCORE_HISTORY(),
+    'GET /api/compliance/score-history': ({ state }: Ctx) => {
+        if (!state.controls.changedAt) return SCORE_HISTORY();
+        const current = demoOverview(state);
+        const previous = state.historical ? [{ ...state.historical, historical: true }] : [];
+        return current.last_run_at ? [...previous, {
+            captured_at: current.last_run_at, scores: Object.fromEntries(Object.entries(current.frameworks_detail).map(([id, score]) => [id, score.score])),
+            historical: false,
+        }] : previous;
+    },
 
     /* ── The five aggregates the shell reads (PLAN.md §1.2) ───────────── */
 
@@ -2295,7 +2429,7 @@ export const ROUTES = {
     // read, derived from the same state the registers serve. `?keys=` filters
     // it exactly as the server does for the settings-nav badge.
     'GET /api/compliance/counts': ({ state, query }: Ctx) => {
-        const body = COUNTS(state);
+        const body = COUNTS(state.controls.enabled ? state : { ...state, checks: [] });
         const keys = query.get('keys');
         if (!keys) return body;
         const wanted = keys.split(',').map(s => s.trim()).filter(Boolean);
@@ -2304,11 +2438,11 @@ export const ROUTES = {
     'GET /api/compliance/attention': ({ state, query }: Ctx) => {
         const raw = query.get('limit');
         const limit = raw === null ? 5 : Math.min(50, Math.max(0, parseInt(raw, 10) || 0));
-        return ATTENTION(state, limit);
+        return ATTENTION(state.controls.enabled ? state : { ...state, checks: [] }, limit);
     },
     'GET /api/compliance/deadlines': ({ state }: Ctx) => DEADLINES(state),
     'GET /api/compliance/calendar': ({ state, query }: Ctx) => CALENDAR_BODY(state, query.get('all') === '1'),
-    'GET /api/compliance/frameworks': ({ state }: Ctx) => FRAMEWORKS_BODY(state),
+    'GET /api/compliance/frameworks': ({ state }: Ctx) => FRAMEWORKS_BODY(state.controls.enabled ? state : { ...state, checks: [] }),
 
     // Enabling a framework is the one mutation on this page with visible
     // consequences everywhere else: its checks are run and stored, its score
@@ -2347,7 +2481,14 @@ export const ROUTES = {
     },
     'GET /api/compliance/settings': ({ state }: Ctx) => state.settings,
     'PUT /api/compliance/settings': ({ state, body }: Ctx) => {
-        state.settings = { ...state.settings, ...(body || {}) };
+        const { confirm_memory_retention, ...patch } = body || {};
+        const on = patch.memory_retention_enabled ?? state.settings.memory_retention_enabled;
+        const days = Number(patch.default_retention_days ?? state.settings.default_retention_days);
+        if (on && (patch.memory_retention_enabled !== undefined || patch.default_retention_days !== undefined)) {
+            if (!Number.isInteger(days) || days < 60) return refuse('invalid_setting');
+            if ((!state.settings.memory_retention_enabled || days < state.settings.default_retention_days) && confirm_memory_retention !== true) return refuse('invalid_setting');
+        }
+        state.settings = { ...state.settings, ...patch };
         return state.settings;
     },
     'POST /api/compliance/settings/onboarded': ({ state }: Ctx) => {
@@ -2360,6 +2501,8 @@ export const ROUTES = {
     // A scan re-runs against the same fictional configuration, so the result
     // is the same list with fresh timestamps — not new random statuses.
     'POST /api/compliance/checks/run': ({ state }: Ctx) => {
+        if (!complianceControls(state).frameworks.some(row => row.active)) return refuse('framework_disabled', 409);
+        if (!state.checks.length) state.checks = CHECK_ROWS(state.frameworks.enabled);
         // The whole sweep moves forward by the same delta, so the rows keep
         // the order they finished in. Stamping all 54 with one identical
         // `now` would reshuffle "Needs attention", which breaks ties on
@@ -2371,14 +2514,16 @@ export const ROUTES = {
             run_type: 'manual',
         }));
         reseal(state);
-        return { ...OVERVIEW(state.checks), settings: state.settings };
+        return { ...demoOverview(state), score: computeScore(state.checks) };
     },
     'POST /api/compliance/checks/:id/run': ({ state, params }: Ctx) => {
+        if (!state.controls.enabled) return refuse('framework_disabled', 409);
         state.checks = state.checks.map(c => (c.check_id === params.id ? { ...c, run_at: demoDate().toISOString() } : c));
         return ok();
     },
-    'POST /api/compliance/checks/:id/auto-fix': ({ state, params }: Ctx) => {
-        state.checks = state.checks.map(c => (c.check_id === params.id
+    'POST /api/compliance/checks/:id/auto-fix': ({ state, params, body }: Ctx) => {
+        if (!state.controls.enabled) return refuse('framework_disabled', 409);
+        state.checks = state.checks.map(c => (c.check_id === params.id && (!body?.subjectId || c.scope_id === body.subjectId)
             ? { ...c, status: 'pass', details: 'Fixed from this screen.', run_at: demoDate().toISOString() }
             : c));
         return { fixed: true };
@@ -2388,7 +2533,8 @@ export const ROUTES = {
     // one subject's slot, as the server does (getCheckHistory).
     'GET /api/compliance/checks/:id/history': ({ state, params, query }: Ctx) => {
         const scope = query.get('scope_id');
-        const slots = (state.checks || []).filter(c => c.check_id === params.id);
+        const rowsForCheck = [...state.checks, ...state.historyChecks].filter(c => c.check_id === params.id);
+        const slots = [...new Map(rowsForCheck.reverse().map(row => [row.scope_id, row])).values()];
         const trail = (slot: CheckRow | null) => {
             const scope_id = slot?.scope_id ?? null;
             const status = slot?.status || 'pass';

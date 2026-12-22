@@ -319,6 +319,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
             messages, notebookTools, chatOptions, executeNotebookTool, repeatGuard, toolPiiGate,
             adapter, apiKey, apiUrl, modelId, turnSignal, aborted, send,
             notebookId, userId, userOrgForTiers, docShield, orgShieldConfig,
+            resolveShield: () => resolveShieldFor({ orgId: userOrgForTiers, userId }),
         });
 
         const displayContent = restoreForDisplay({ _untok, fullContent, notebookId, docPiiTokenMap, piiTokenMap, send });

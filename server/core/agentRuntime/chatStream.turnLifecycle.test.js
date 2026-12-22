@@ -105,7 +105,10 @@ const STUBS = {
     './modelResolver': { resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) },
     './contextBuilder': { buildSystemPrompt: async () => ({ systemPrompt: 'SYS', volatileSystemPrompt: '' }) },
     './knowledgeSearch': { performKnowledgeSearch: async () => ({}), quickKBSearch: async () => [] },
-    './guardrailsRunner': { runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }) },
+    './guardrailsRunner': {
+        runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }),
+        agentLocalRegexConfig: () => null,
+    },
     './attachmentProcessor': {
         // Faithful to the real one in the way that matters here: it mutates its
         // target in place, turning a string `content` into a block array and

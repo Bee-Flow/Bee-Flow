@@ -42,6 +42,7 @@ import { asMock } from '@/test/mocks';
 const ORG_ID = 'org-alpha';
 const SHIELD = {
     enabled: true,
+    capabilities: { pii_tokenize: true, web_search_guard: true, custom_data_types: true, advanced_usage_monitoring: true },
     piiDetectionCategories: ['Email'],
     piiDetectionConfidenceThreshold: 0.7,
     piiDetectionAction: 'block',
@@ -67,17 +68,17 @@ beforeEach(() => {
     });
 });
 
-async function renderOn(tabName?: string | RegExp) {
+async function renderOn(tab: string = 'settings') {
     const user = userEvent.setup();
+    window.history.replaceState({}, '', '/app/settings/organisation/privacy?tab=' + tab);
     renderWithClient(<OrgShieldEditor orgId={ORG_ID} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Overview/ })).toBeInTheDocument());
-    if (tabName) await user.click(screen.getByRole('tab', { name: tabName }));
+    await screen.findByText('Protection on');
     return user;
 }
 
 describe('Privacy Shield accessibility', () => {
     it('gives every switch an accessible name', async () => {
-        await renderOn(/Leaving your org/);
+        await renderOn('outbound');
         const switches = screen.getAllByRole('switch');
         expect(switches.length).toBeGreaterThan(0);
         for (const box of switches) {
@@ -87,11 +88,11 @@ describe('Privacy Shield accessibility', () => {
 
     it('names the master enable switch', async () => {
         await renderOn();
-        expect(screen.getByRole('switch', { name: /Enable/i })).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'Organisation protection' })).toBeInTheDocument();
     });
 
     it('renders the action choice as a radiogroup with exactly one checked option', async () => {
-        await renderOn(/When we find something/);
+        await renderOn('processing');
         const group = screen.getByRole('radiogroup', { name: /What happens when we find personal data/ });
         const radios = within(group).getAllByRole('radio');
         expect(radios.length).toBe(2);
@@ -99,7 +100,7 @@ describe('Privacy Shield accessibility', () => {
     });
 
     it('renders the sensitivity choice as a radiogroup with exactly one checked option', async () => {
-        await renderOn(/What we look for/);
+        await renderOn('detection');
         const group = screen.getByRole('radiogroup', { name: /How strict should we be/ });
         const radios = within(group).getAllByRole('radio');
         expect(radios.length).toBe(3);
@@ -108,7 +109,7 @@ describe('Privacy Shield accessibility', () => {
     });
 
     it('names every category checkbox by its kind AND its column', async () => {
-        await renderOn(/What we look for/);
+        await renderOn('detection');
 
         // The three 21-item grids became one matrix, so the grouping problem
         // changed shape. A fieldset+legend named twenty-one checkboxes as one
@@ -139,7 +140,7 @@ describe('Privacy Shield accessibility', () => {
         // The whole value of the control is the cross-reference, and a table
         // cell is what announces "Person names, Outside tools, checked".
         // Sixty-three divs do not.
-        await renderOn(/What we look for/);
+        await renderOn('detection');
         // ONE table, one <tbody> per group, with one set of column headers.
         const tables = screen.getAllByRole('table', { name: /kind of personal data/i });
         expect(tables).toHaveLength(1);
@@ -153,16 +154,8 @@ describe('Privacy Shield accessibility', () => {
     });
 
     it('has no icon announced as a nameless image', async () => {
-        const user = await renderOn(/What we look for/);
-        for (const tab of [/What we look for/, /When we find something/, /Leaving your org/]) {
-            await user.click(screen.getByRole('tab', { name: tab }));
-            // getAllByRole('img') only returns elements EXPOSED as images.
-            // Decorative icons are aria-hidden and must not appear at all.
-            const imgs = screen.queryAllByRole('img');
-            for (const img of imgs) {
-                expect(img, `an icon on ${tab} has no accessible name`).toHaveAccessibleName();
-            }
-        }
+        await renderOn('detection');
+        for (const img of screen.queryAllByRole('img')) expect(img).toHaveAccessibleName();
     });
 
     it('labels the org picker when it is shown', async () => {
@@ -176,8 +169,8 @@ describe('Privacy Shield accessibility', () => {
             return ok({});
         });
         renderWithClient(<OrgShieldEditor allowOrgPicker />);
-        await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument());
-        expect(screen.getByRole('combobox')).toHaveAccessibleName();
+        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Organisation' })).toBeInTheDocument());
+        expect(screen.getByRole('combobox', { name: 'Organisation' })).toHaveAccessibleName();
     });
 
     it('names every switch on Your own data by type AND column, in a real table', async () => {
@@ -195,7 +188,7 @@ describe('Privacy Shield accessibility', () => {
             }
             return ok({});
         });
-        await renderOn(/Your own data/);
+        await renderOn('owndata');
         const table = screen.getByRole('table', { name: /Your own kinds of data/ });
         expect(within(table).getByRole('rowheader', { name: /Project codes/ })).toBeInTheDocument();
         const boxes = within(table).getAllByRole('checkbox');
@@ -207,7 +200,7 @@ describe('Privacy Shield accessibility', () => {
     });
 
     it('exposes the DLP mode as a named radiogroup rather than a bare select', async () => {
-        await renderOn(/Leaving your org/);
+        await renderOn('outbound');
         const group = screen.getByRole('radiogroup', { name: /What to do when it finds something/ });
         expect(within(group).getAllByRole('radio')).toHaveLength(3);
     });

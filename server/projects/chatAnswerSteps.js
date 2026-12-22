@@ -146,6 +146,7 @@ async function askModel(ctx, {
     const result = await withTimeout(definitions.length
         ? answerWithTools({
             tools: guardedTools, definitions, runToolLoop: ctx.runToolLoop, shield: ctx.shield, shieldConfig, project, userId, orgId, session,
+            resolveShieldNow: () => ctx.shield.resolve({ orgId, userId }),
             modelId: model.modelId, messages: messagesOut, options, tokenMap: outbound.tokenMap,
             auditBase: { conversation_id: chat.id, model: model.modelId, agent_id: persona?.agentId || null },
         }).then((r) => { made = r.created; edited = r.edited || []; return r.result; })

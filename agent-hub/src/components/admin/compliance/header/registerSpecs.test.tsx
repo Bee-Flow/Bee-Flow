@@ -98,6 +98,17 @@ describe('registerSpecs: portability, own frameworks, machinery', () => {
 describe('registerSpecs: SoA export', () => {
     const ctx = (dl: HeaderCtx['dl']): HeaderCtx => ({ api: '/api/compliance', dl, counts: { soa: { approved: 9, total: 93 } } });
 
+    it('shows both export links while licensed ISO is paused and no menu for a locked licence', () => {
+        const row = { id: 'iso27001', regulation: 'ISO27001', enabled: false, active: false, locked: null };
+        const controls = { organizationId: 'org', revision: 'r', canManage: true, enabled: false, frameworks: [row], scopeChangedAt: null };
+        const paused = { ...ctx(url => url), policy: { controls, failed: false } };
+        expect(soaExportItems(paused, t)).toHaveLength(2);
+        expect(spec('soa', paused).primary).not.toBeNull();
+        const locked = { ...paused, policy: { ...paused.policy, controls: { ...controls, frameworks: [{ ...row, locked: 'not_granted' as const }] } } };
+        expect(soaExportItems(locked, t)).toEqual([]);
+        expect(spec('soa', locked).primary).toBeNull();
+    });
+
     it('lists the two downloads of the Export tab, only those dl let through', () => {
         expect(soaExportItems(ctx((u) => u), t).map(x => [x.id, x.href, x.label])).toEqual([
             ['soa_pdf', '/api/compliance/iso/soa.pdf', 'SoA (PDF)'],

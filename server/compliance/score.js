@@ -24,6 +24,7 @@
 
 const registry = require('./registry');
 const frameworks = require('./frameworks');
+const { includesCheck, regulationsFor } = require('./selection');
 
 /** @type {Record<string, number>} */
 const SEVERITY_WEIGHT = { critical: 3, high: 2, medium: 1, low: 0.5 };
@@ -70,12 +71,10 @@ function computeScore(results) {
  * @param {string} regulation
  */
 function forRegulation(results, regulation) {
-    return results.filter((/** @type {{ check_id: string; regulation: string; }} */ r) => {
+    return results.filter((/** @type {{ check_id: string; regulation: string; measured_regulations?: string[] | null; }} */ r) => {
         const check = registry.get(r.check_id);
-        if (check && Array.isArray(check.frameworks)) {
-            return check.frameworks.some((/** @type {{ regulation: string; }} */ f) => f.regulation === regulation);
-        }
-        return r.regulation === regulation;
+        if (Array.isArray(r.measured_regulations) && !r.measured_regulations.includes(regulation)) return false;
+        return regulationsFor(check || r).has(regulation);
     });
 }
 
@@ -98,6 +97,10 @@ function scoresByFramework(results, active = null) {
         if (active && !active.has(fw.regulation)) continue;
         const rows = forRegulation(results, fw.regulation);
         out[fw.id] = rows.length ? computeScore(rows) : null;
+    }
+    if (active?.has(frameworks.CUSTOM_REGULATION)) {
+        const rows = forRegulation(results, frameworks.CUSTOM_REGULATION);
+        out.custom = rows.length ? computeScore(rows) : null;
     }
     return out;
 }
@@ -131,13 +134,13 @@ function customFrameworkScore(rows) {
  * Keep historical measurements for active frameworks. When a disabled
  * framework contributed to a snapshot its old weighted total cannot be
  * recalculated from the rounded scores. Leave that point blank.
- * @param {Record<string, unknown> & { scores?: Record<string, number | null>, coverage?: {populations?: {check_id: string}[]} | null }} row
+ * @param {Record<string, unknown> & { scores?: Record<string, number | null>, measured_regulations?: string[] | null, coverage?: {populations?: {check_id: string}[]} | null }} row
  * @param {Set<string>} active
  */
 function activeSnapshot(row, active) {
     /** @type {Record<string, number | null>} */
     const scores = {};
-    let mixed = false;
+    let mixed = Array.isArray(row.measured_regulations) && row.measured_regulations.some(reg => !active.has(reg));
     for (const [id, score] of Object.entries(row.scores || {})) {
         const reg = frameworks.regulationOf(id);
         if (reg && active.has(reg)) scores[id] = score;
@@ -156,10 +159,15 @@ function activeSnapshot(row, active) {
     // Coverage contains sample names. A saved aggregate with out-of-scope
     // populations cannot represent the viewer's current set of checks.
     const populations = row.coverage?.populations;
-    if (!Array.isArray(populations) || populations.some(p => !active.has(registry.get(p?.check_id)?.regulation))) {
+    if (mixed || !coverageVisible(populations, active)) {
         result.coverage = null;
     }
     return result;
+}
+
+/** @param {{ check_id: string }[] | undefined} populations @param {Set<string>} licensed */
+function coverageVisible(populations, licensed) {
+    return Array.isArray(populations) && populations.every(p => includesCheck(registry.get(p?.check_id) || {}, licensed));
 }
 
 module.exports = {

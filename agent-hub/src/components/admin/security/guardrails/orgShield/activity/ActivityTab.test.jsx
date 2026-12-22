@@ -140,42 +140,43 @@ beforeEach(() => {
                 is_eu: false, is_local: false, status: 'success',
             }]);
         }
-        if (u.includes('/api/org-privacy-shield/')) return ok(SHIELD);
+        if (u.includes('/api/org-privacy-shield/')) return ok({ ...SHIELD, capabilities: { advanced_usage_monitoring: licensed } });
         return ok({});
     });
 });
+
+const activityButton = () => screen.getByRole('button', { name: 'View activity' });
 
 const showPart = (user, name) => user.click(screen.getByRole('tab', { name }));
 
 const renderEditor = async (props = {}) => {
     renderWithClient(<OrgShieldEditor orgId={ORG_ID} {...props} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Overview/ })).toBeInTheDocument());
+    await screen.findByText(/Protection (on|off)/);
 };
 
 describe('ActivityTab mount safety', () => {
-    it('is offered ONLY with showActivityTab: the admin-hub mount keeps five tabs', async () => {
+    it('offers history only to eligible mounts', async () => {
         await renderEditor();
-        expect(screen.getAllByRole('tab')).toHaveLength(5);
-        expect(screen.queryByRole('tab', { name: /What happened/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'View activity' })).toBeNull();
+        expect(usageCalls()).toHaveLength(0);
     });
 
-    it('shows six tabs on the org-settings mount', async () => {
+    it('offers history to a licensed target organisation', async () => {
         await renderEditor({ showActivityTab: true });
-        expect(screen.getAllByRole('tab')).toHaveLength(6);
-        expect(screen.getByRole('tab', { name: /What happened/ })).toBeEnabled();
+        expect(activityButton()).toBeEnabled();
     });
 
     it('?tab=activity falls back to Overview when the tab is not offered', async () => {
         window.history.replaceState({}, '', `${PATH}?tab=activity`);
         await renderEditor();
-        expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Current policy' })).toBeVisible();
         expect(usageCalls()).toHaveLength(0);
     });
 
     it('?tab=activity opens the tab when it IS offered', async () => {
         window.history.replaceState({}, '', `${PATH}?tab=activity`);
         await renderEditor({ showActivityTab: true });
-        expect(screen.getByRole('tab', { name: /What happened/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: 'Overview' })).toBeVisible();
         await waitFor(() => expect(screen.getByRole('tab', { name: 'Where it went' })).toBeInTheDocument());
     });
 });
@@ -190,10 +191,39 @@ describe('ActivityTab behaviour', () => {
         expect(usageCalls().some(u => u.includes('/recent') || u.includes('/egress'))).toBe(false);
 
         const user = userEvent.setup();
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await waitFor(() => expect(usageCalls().some(u => u.includes('/recent'))).toBe(true));
         // Two consolidated calls per consumer — not the 19 the old tabs fired.
         expect(usageCalls().filter(u => u.includes('overview'))).toHaveLength(4);
+    });
+
+    it('retains the date and filters when returning from the policy overview', async () => {
+        const user = userEvent.setup();
+        await renderEditor({ showActivityTab: true });
+        await user.click(activityButton());
+        await screen.findByRole('tab', { name: 'Where it went' });
+        await user.click(screen.getByRole('radio', { name: '7 days' }));
+        await user.click(screen.getByRole('button', { name: 'Show these' }));
+        expect(screen.getByRole('button', { name: 'Showing these' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(screen.getByRole('button', { name: 'Overview' }));
+        await user.click(activityButton());
+
+        expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked();
+        expect(screen.getByRole('button', { name: 'Showing these' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('shows whole-window location and outcome counts even when the map has no entries', async () => {
+        integOverview = { ...INTEG_OVERVIEW, summary: { ...INTEG_OVERVIEW.summary, pii_events: 13,
+            pii_local_count: 7, pii_external_count: 4, pii_unresolved_count: 2,
+            pii_success_count: 8, pii_blocked_count: 3, pii_error_count: 2, unchecked_count: 14 } };
+        const user = userEvent.setup();
+        await renderEditor({ showActivityTab: true });
+        expect(await screen.findByText('7 on your own server · 4 external · 2 unresolved')).toBeVisible();
+        await user.click(activityButton());
+        await user.click(await screen.findByText('Tool calls across the selected date range'));
+        const counts = screen.getByText('Detected on blocked calls').parentElement;
+        expect(within(counts).getByText('3')).toBeVisible();
+        expect(within(screen.getByText('Unchecked calls', { selector: 'dt' }).parentElement).getByText('14')).toBeVisible();
     });
 
     it('fetches nothing at all on a mount without the activity pane', async () => {
@@ -201,12 +231,13 @@ describe('ActivityTab behaviour', () => {
         expect(usageCalls()).toHaveLength(0);
     });
 
-    it('locked plan: friendly card, upgrade link, zero monitoring fetches', async () => {
+    it('locked plan: shows the reason on Overview and makes no monitoring requests', async () => {
         licensed = false;
-        const user = userEvent.setup();
+        window.history.replaceState({}, '', PATH + '?tab=activity');
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
-        expect(await screen.findByText('See what actually happened')).toBeInTheDocument();
+        expect(await screen.findByText('Activity reporting')).toBeInTheDocument();
+        expect(screen.getAllByText('Not included in this plan').length).toBeGreaterThan(0);
+        expect(screen.queryByRole('button', { name: 'View activity' })).toBeNull();
         expect(usageCalls()).toHaveLength(0);
     });
 
@@ -216,7 +247,7 @@ describe('ActivityTab behaviour', () => {
         emptyDetails = true;
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         expect(await screen.findByText(/Nothing to show yet/)).toBeInTheDocument();
         expect(screen.queryByText('Shield stepped in')).toBeNull();
         expect(screen.queryByText('Where it went')).toBeNull();
@@ -225,7 +256,7 @@ describe('ActivityTab behaviour', () => {
     it('renders the KPIs from the SERVER aggregates while unfiltered', async () => {
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' });
         await showPart(user, 'Figures');
         expect(await screen.findByText('Shield stepped in')).toBeInTheDocument();
@@ -250,7 +281,7 @@ describe('ActivityTab behaviour', () => {
         guardRowId = 7;
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' });
         await showPart(user, /^Log/);
         await screen.findByRole('region', { name: 'Log' });
@@ -270,13 +301,13 @@ describe('ActivityTab behaviour', () => {
     it('a finding shows its rows and says so while it does', async () => {
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
-        expect(await screen.findByText('3 tool calls carried personal data out unchanged')).toBeInTheDocument();
+        await user.click(activityButton());
+        expect(await screen.findByText('Personal data detected in 3 tool calls')).toBeInTheDocument();
 
         const show = screen.getByRole('button', { name: 'Show these' });
         await user.click(show);
         expect(screen.getByRole('button', { name: 'Showing these' })).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('button', { name: /Remove this filter/ }).textContent).toContain('Left with a tool, unchanged');
+        expect(screen.getByRole('button', { name: /Remove this filter/ }).textContent).toContain('Personal data detected in a tool call');
     });
 
     it('a top-person click filters every panel in place, without refetching', async () => {
@@ -286,7 +317,7 @@ describe('ActivityTab behaviour', () => {
         // filter shows as a removable chip.
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' }); await showPart(user, 'Kinds & people');
         await screen.findByText('People');
 
@@ -301,7 +332,7 @@ describe('ActivityTab behaviour', () => {
     it('stacks filters across axes and clears them one at a time', async () => {
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' }); await showPart(user, 'Kinds & people');
         await screen.findByText('People');
 
@@ -324,7 +355,7 @@ describe('ActivityTab behaviour', () => {
         manyRows = 200;
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' }); await showPart(user, 'Kinds & people');
         await screen.findByText('People');
 
@@ -341,23 +372,22 @@ describe('ActivityTab behaviour', () => {
             if (u.includes('/ai/config')) return ok({});
             if (u.includes('/api/usage/guardrails/overview')) return ok(GUARD_OVERVIEW);
             if (u.includes('/api/usage/integrations/overview')) return ok(INTEG_OVERVIEW);
-            if (u.includes('/api/org-privacy-shield/')) return ok({ ...SHIELD, enabled: false });
+            if (u.includes('/api/org-privacy-shield/')) return ok({ ...SHIELD, enabled: false, capabilities: { advanced_usage_monitoring: true } });
             return ok({});
         });
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        const activityTab = screen.getByRole('tab', { name: /What happened/ });
+        const activityTab = activityButton();
         expect(activityTab).toBeEnabled();
-        expect(screen.getByRole('tab', { name: /What we look for/ })).toBeDisabled();
         await user.click(activityTab);
-        expect(await screen.findByText(/You are looking at past activity/)).toBeInTheDocument();
+        expect(await screen.findByText(/Past activity and independently recorded checks remain available/)).toBeInTheDocument();
     });
 
     it('keeps the pathname byte-identical when the Activity tab is clicked', async () => {
         const before = window.location.pathname;
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         expect(window.location.pathname).toBe(before);
         expect(window.location.search).toContain('tab=activity');
     });
@@ -377,7 +407,7 @@ describe('ActivityTab: health is an organisation total only (GDPR Art. 9)', () =
     const openTab = async () => {
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' }); await showPart(user, 'Kinds & people');
         await screen.findByText('People');
         return user;
@@ -449,7 +479,7 @@ describe('ActivityTab: where the data went', () => {
     const openTab = async () => {
         const user = userEvent.setup();
         await renderEditor({ showActivityTab: true });
-        await user.click(screen.getByRole('tab', { name: /What happened/ }));
+        await user.click(activityButton());
         await screen.findByRole('tab', { name: 'Where it went' });
         return user;
     };

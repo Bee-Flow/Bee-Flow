@@ -4,9 +4,9 @@
 
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
-import { complianceAvailable, homeShieldEnabled } from '@/components/licensing/privacyCompliance';
+import { canManageHomeShield, complianceAvailable } from '@/components/licensing/privacyCompliance';
 import { useEntitlements } from '@/components/licensing/EntitlementsContext';
-import { isOrgAdminRole, isPlatformAdmin, isHomeOrgAdmin } from '@/utils/adminAccess';
+import { isOrgAdminRole, isPlatformAdmin } from '@/utils/adminAccess';
 import { ADMIN_TABS, canOpenAdminTab, type AdminTab } from './adminTabs';
 import { useSteadyLicenceTier } from './useSteadyLicenceTier';
 
@@ -61,7 +61,7 @@ export function useAdminTabAccess(user: AdminTabUser | null | undefined): AdminT
         ? complianceAvailable(entitlements)
         : entitlements.loading || entitlements.degraded || !!entitlements.error || entitlements.can(capability);
     const checkTabAccess = (tab: AdminTab | undefined) => {
-        if (tab?.id === 'security' && !isSuperAdmin && !(isHomeOrgAdmin(user) && homeShieldEnabled(entitlements, user))) return false;
+        if (tab?.id === 'security' && !isSuperAdmin && !canManageHomeShield(entitlements, user)) return false;
         return canOpenAdminTab(tab, {
             isCloud, isSelfHosted, tier, serverOverride: !!serverOverride, isSuperAdmin, hasPermission, hasCapability,
         });

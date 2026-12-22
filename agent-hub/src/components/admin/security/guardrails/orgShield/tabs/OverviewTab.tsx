@@ -47,8 +47,8 @@ function ShieldOffNote({ t }: { t: TranslateFn }) {
         <div className="flex items-start gap-3 p-4 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]">
             <ShieldOff className="size-4 shrink-0 mt-0.5 text-[var(--ui-text-muted)]" aria-hidden="true" />
             <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                {t('admin.shield_disabled_note_steps',
-                    'Protection is off for this organisation. Messages go to the AI unchanged, and the other steps stay inactive until you turn it on.')}
+                {t('shield_management.admin_shield_disabled_note_steps',
+                    'New organisation checks and masking will stop. You can turn Privacy Shield back on here. Personal, workflow and platform rules still apply.')}
             </p>
         </div>
     );
@@ -115,5 +115,3 @@ export function OverviewTab(props: OverviewTabProps) {
         </div>
     );
 }
-
-export default OverviewTab;

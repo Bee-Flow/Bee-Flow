@@ -24,7 +24,9 @@ const { contextWindowFor } = require('./contextPolicy');
 const { contextWindowExamples } = require('./contextWindowExamples.mts');
 
 function stubConfig(t, rows) {
-    t.mock.method(configStore, 'getConfig', async (key) => (Object.hasOwn(rows, key) ? rows[key] : null));
+    const read = async (key) => (Object.hasOwn(rows, key) ? rows[key] : null);
+    t.mock.method(configStore, 'getConfig', read);
+    t.mock.method(configStore, 'getConfigFresh', read);
 }
 
 const BIG = 'gemini-3.1-pro-preview';

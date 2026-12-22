@@ -56,8 +56,8 @@ export async function rerunCheck(checkId: string): Promise<void> {
     await api.post(`${COMPLIANCE}/checks/${seg(checkId)}/run`);
 }
 
-export async function autoFixCheck(checkId: string): Promise<void> {
-    await api.post(`${COMPLIANCE}/checks/${seg(checkId)}/auto-fix`, {});
+export async function autoFixCheck(checkId: string, subjectId?: string): Promise<void> {
+    await api.post(`${COMPLIANCE}/checks/${seg(checkId)}/auto-fix`, subjectId ? { subjectId } : {});
 }
 
 /** POST /frameworks/:id/enable | disable — NoBody (`.strict()`), so `{}`. */

@@ -130,58 +130,10 @@ test.after(() => restore());
 test.beforeEach(() => resetStubs());
 
 // ── Fixtures ─────────────────────────────────────────────────────────
+const { toolContext, mkToolCall } = require('./toolExec.testkit');
 function mkCtx(overrides = {}) {
-    const events = [];
-    const state = {
-        activated: [],
-        completed: [],
-        rounds: 3,
-        model: 'model-1',
-        planProposed: false,
-        images: [],
-        swapCalls: 0,
-        completeCalls: [],
-    };
-    const stubStore = { getConfig: (key) => { configHolder.calls.push(key); return configHolder.impl(key); } };
-    const ctx = {
-        streamed: false,
-        userAuth: { token: 'ua' },
-        convId: 'conv-1',
-        resolvedTier: 'fast',
-        userOrgId: 'org-1',
-        userId: 'user-1',
-        n8nOrgId: 'org-n8n',
-        req: { session: { user: { id: 'user-1' } } },
-        regexConfig: null,
-        webSearchGuardPiiCategories: null,
-        webSearchGuardEnabled: false,
-        imageGenSettings: { ig: 1 },
-        nanoBananaSettings: { nb: 1 },
-        attachments: [],
-        sessionSkills: [{ id: 's1' }],
-        timezone: 'Europe/Amsterdam',
-        webpageBuilderReadSlots: {},
-        collectedToolHistory: [],
-        getModelId: () => state.model,
-        getActivatedSessionSkillIds: () => state.activated,
-        setActivatedSessionSkillIds: (ids) => { state.activated = ids; },
-        getCompletedSessionSkillIds: () => state.completed,
-        getRoundsInCurrentStep: () => state.rounds,
-        setRoundsInCurrentStep: (n) => { state.rounds = n; },
-        markWebpagePlanProposed: () => { state.planProposed = true; },
-        onImageGenerated: (d) => state.images.push(d),
-        send: (type, data) => events.push([type, data]),
-        applyLoadTools: (args) => ({ loaded: args }),
-        swapModelForActiveStage: async () => { state.swapCalls++; },
-        handleSessionSkillCompleteResult: (args, res) => state.completeCalls.push([args, res]),
-        getTierToolParams: makeTierToolParamsGetter(stubStore),
-        ...overrides,
-    };
-    return { ctx, events, state };
-}
-
-function mkToolCall(name, args = {}, id = 'tc-1') {
-    return { id, function: { name, arguments: JSON.stringify(args) } };
+    const getConfig = key => { configHolder.calls.push(key); return configHolder.impl(key); };
+    return toolContext(makeTierToolParamsGetter({ getConfig }), overrides);
 }
 
 // ── T1: regex guard blocks agent_search ─────────────────────────────
@@ -990,4 +942,31 @@ test('golden: one tool call, start to finish, as the pre-check round and as the 
     }
     if (process.env.UPDATE_GOLDEN) require('node:fs').writeFileSync(GOLDEN, `${JSON.stringify(actual, null, 1)}\n`);
     assert.deepStrictEqual(actual, JSON.parse(require('node:fs').readFileSync(GOLDEN, 'utf8')));
+});
+
+test('a delayed result and the next tool use the current policy in both switch directions', async () => {
+    toolPiiGate._deps.detectPii = emailDetector();
+    let policy = OWN_SERVER_EMAIL;
+    const { ctx } = mkCtx({ resolveToolPrivacy: async () => ({ orgShield: policy }) });
+    let started;
+    let release;
+    const dispatched = new Promise(resolve => { started = resolve; });
+    const waiting = new Promise(resolve => { release = resolve; });
+    dispatcher.impl = async () => { started(); await waiting; return { passage: SYNTH_EMAIL }; };
+    const pending = executeDirectChatToolCall(mkToolCall('kb_search', { query: 'hello' }), ctx);
+    await dispatched;
+    policy = null;
+    release();
+    assert.ok((await pending).content.includes(SYNTH_EMAIL));
+    policy = OWN_SERVER_EMAIL;
+    const refused = await executeDirectChatToolCall(mkToolCall('notebook_read', { note: SYNTH_EMAIL }), ctx);
+    assert.match(refused.content, /was not called.*policy forbids/);
+});
+
+test('a policy lookup outage holds a direct chat tool before dispatch', async () => {
+    let dispatches = 0;
+    dispatcher.impl = async () => { dispatches++; return {}; };
+    const { ctx } = mkCtx({ resolveToolPrivacy: async () => { throw require('../../../core/privacy/shieldAvailability').unavailableShieldPolicy(); } });
+    await assert.rejects(() => executeDirectChatToolCall(mkToolCall('kb_search', { query: 'hello' }), ctx), { code: 'shield_access_unavailable' });
+    assert.equal(dispatches, 0);
 });

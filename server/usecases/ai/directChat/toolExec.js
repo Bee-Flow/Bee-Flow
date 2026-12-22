@@ -88,6 +88,7 @@ async function executeDirectChatToolCall(toolCall, ctx) {
     const heldBrowser = require('./browseAskTwice.mts').holdBrowser(toolCall, toolName, ctx);
     if (heldBrowser) return heldBrowser;
 
+    if (ctx.resolveToolPrivacy) ctx = { ...ctx, ...await ctx.resolveToolPrivacy() };
     log.info(`[DirectChat] Executing ${streamed ? 'streamed ' : ''}tool: ${toolName}(${Object.keys(toolArgs || {}).join(', ')})`);
     ctx.send('tool_start', { name: toolName, args: toolArgs });
 
@@ -193,10 +194,12 @@ async function _checkToolPiiPolicy(toolName, toolArgs, ctx) {
  * @param {string} content
  */
 async function _stripForModel(content, toolName, ctx) {
-    if (!ctx.orgShield || typeof content !== 'string') return content;
+    if (typeof content !== 'string') return content;
+    const shield = ctx.resolveToolPrivacy ? (await ctx.resolveToolPrivacy()).orgShield : ctx.orgShield;
+    if (!shield) return content;
     const { stripToolResultForModel } = require('../../../core/privacy/toolPiiGate');
     return stripToolResultForModel(content, {
-        toolName, shield: ctx.orgShield,
+        toolName, shield,
         logEvent: _shieldEventLogger(ctx), tag: 'DirectChat ToolResultDlp',
     });
 }

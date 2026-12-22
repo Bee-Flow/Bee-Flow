@@ -341,6 +341,13 @@ describe('AiActLadderModal — actions', () => {
 });
 
 describe('AiActLadderModal — standalone (owns the hook) and the 404 fallback', () => {
+    it('removes marking and attestation actions when the assessment licence is refused', async () => {
+        authFetch.mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden', json: async () => ({ error: 'feature_locked' }) });
+        renderWithClient(<AiActLadderModal open onClose={() => {}} kind="automation" target={quote} now={NOW} />);
+        expect(await screen.findByTestId('ladder-load-error')).toBeVisible();
+        expect(screen.queryByTestId('ladder-enable-marking')).toBeNull();
+        expect(authFetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    });
     it('with no `data` prop it reads the assessment route; a 404 falls back to the definition\'s own signals', async () => {
         authFetch.mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) });
         renderWithClient(<AiActLadderModal open onClose={() => {}} kind="automation" target={quote} now={NOW} />);

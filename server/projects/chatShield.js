@@ -56,6 +56,8 @@ class PrivacyBlocked extends Error {
     }
 }
 
+const { isShieldUnavailable } = require('../core/privacy/shieldAvailability');
+
 /** @typedef {Awaited<ReturnType<typeof import('../core/privacy/orgShield').resolveShieldFor>>} ShieldConfig  the shield that applies to a member */
 
 /**
@@ -215,7 +217,7 @@ function makeChatShield(deps = {}) {
     function toolGate({ shield, orgId, userId, auditBase = {} }) {
         const base = { organization_id: orgId || null, user_id: userId, ...auditBase };
         return require('../core/privacy/toolPiiGate').toolLoopGate({
-            shield: shield || null,
+            shield: shield ?? null,
             tag: 'ProjectChat',
             audit: async (fields) => { audit(base, fields); },
         });
@@ -234,18 +236,20 @@ function makeChatShield(deps = {}) {
      */
     function searchGuard({ shield, orgId, userId, auditBase = {} }) {
         const base = { organization_id: orgId || null, user_id: userId, ...auditBase };
-        const categories = Array.isArray(shield?.webSearchGuardPiiCategories) ? shield.webSearchGuardPiiCategories : [];
         return async (query) => {
-            if (!shield?.enabled || categories.length === 0) return null;
+            const current = typeof shield === 'function' ? await shield() : shield;
+            const categories = current?.webSearchGuardPiiCategories;
+            if (!current?.enabled || !Array.isArray(categories) || categories.length === 0) return null;
             try {
                 const found = await detectPii(query, categories);
                 if (!found?.hasPii) return null;
                 const cats = [...new Set((found.entities || []).map((e) => e.label))].join(', ');
-                const blocking = shield.webSearchGuardEnabled === true;
+                const blocking = current.webSearchGuardEnabled === true;
                 audit(base, { violation_type: 'pii', violation_categories: cats, action_taken: blocking ? 'search_blocked' : 'pii_detected' });
                 if (!blocking) return null;
                 return { modelError: `Web search blocked: the query contains sensitive personal information (${cats}). Search again without it.` };
             } catch (err) {
+                if (isShieldUnavailable(err)) throw err;
                 log.warn('[ProjectChat] Web Search Guard check failed (fail-open)');
                 return null;
             }

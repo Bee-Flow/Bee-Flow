@@ -18,6 +18,7 @@ import DeadlineClock from '@/components/shared/DeadlineClock';
 import type { TimeInput } from '@/components/shared/deadlineMath';
 import { toneDotClass, toneInkClass } from '../shared/toneClasses';
 import { visibleSections } from '../ComplianceRail';
+import type { CheckPolicy } from '../data/checkAvailability';
 import railMeta, { railHint, railRowTitle } from '../railMeta';
 import { GROUPS, sectionById, sectionsInGroup } from '../sections';
 
@@ -138,6 +139,7 @@ interface MobileRailListProps {
     groups: string[];
     counts: unknown;
     frameworks?: { isEnabled?: (id: string) => boolean } | null;
+    policy?: CheckPolicy;
     onSelect: (sectionId: string) => void;
     active: string;
     showHeads?: boolean;
@@ -145,7 +147,7 @@ interface MobileRailListProps {
     testId?: string;
 }
 
-export default function MobileRailList({ groups, counts, frameworks, active, onSelect, showHeads = false, withOverview = false, testId = 'mobile-rail-list' }: MobileRailListProps) {
+export default function MobileRailList({ groups, counts, frameworks, policy, active, onSelect, showHeads = false, withOverview = false, testId = 'mobile-rail-list' }: MobileRailListProps) {
     const { t } = useTranslation();
     const overview = withOverview ? sectionById('overview') : null;
     return (
@@ -158,7 +160,7 @@ export default function MobileRailList({ groups, counts, frameworks, active, onS
             )}
             {groups.map((groupId) => {
                 const group = GROUPS.find(g => g.id === groupId);
-                const rows = visibleSections(sectionsInGroup(groupId), { counts, frameworks });
+                const rows = visibleSections(sectionsInGroup(groupId), { counts, frameworks, policy });
                 if (!rows.length) return null;
                 return (
                     <div key={groupId} className="flex flex-col gap-2">

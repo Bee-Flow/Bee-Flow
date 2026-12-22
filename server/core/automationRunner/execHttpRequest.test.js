@@ -25,7 +25,7 @@ function mock(relPath, exports) {
 }
 
 mock('../../stores/automationStore', { getAutomation: async () => null, recordRunStep: async () => {}, updateRun: async () => false });
-mock('../../stores/configStore', {});
+mock('../../stores/configStore', { getConfigFresh: async () => null });
 mock('../../stores/notificationStore', {});
 mock('../../db', { pool: {} });
 mock('../aiAgent', { getProviderForModel: async () => null });

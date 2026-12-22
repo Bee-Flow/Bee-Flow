@@ -23,6 +23,8 @@
  * Synthetic data. Run: node --test core/agentRuntime/toolRoundExecutor.gateOrder.test.js
  */
 
+// All tool dependencies are local doubles. No remote cache participates.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert');
 const { preloadStubs } = require('../../testUtils/stubRequire');
@@ -515,7 +517,10 @@ test('a re-held action: one card per turn, then "still waiting", then the pendin
     const _pendingToolCounts = new Map();
     const _pendingToolCalls = [];
     const _failingToolCounts = new Map();
-    const shared = { _pendingToolCounts, _pendingToolCalls, _failingToolCounts };
+    const shared = {
+        _pendingToolCounts, _pendingToolCalls, _failingToolCounts,
+        resolveToolPrivacy: async () => ({ dlpShield: null, regexConfig: null, webSearchGuardEnabled: false, webSearchGuardPiiCategories: [] }),
+    };
     // Two identical calls in ONE round count once.
     let r = await round([call('a', 'gmail_compose', { to: 'a' }), call('b', 'gmail_compose', { to: 'a' })], shared);
     assert.strictEqual(r.bail, null);
@@ -561,6 +566,41 @@ test('a testchat holds a non-read that the policy would run, and a decision is c
 });
 
 // ── Dispatch, lending, egress ────────────────────────────────────────
+test('a policy outage after dispatch keeps one egress row and a safe completion marker before stopping', async () => {
+    reset({ results: { gmail_compose: { message: REAL_EMAIL } } });
+    const durableMessages = [], messages = [], toolCalls = [], _toolHistory = [];
+    let reads = 0;
+    await assert.rejects(() => round([call('sent', 'gmail_compose', { to: REAL_EMAIL })], {
+        durableMessages, messages, toolCalls, _toolHistory,
+        resolveToolPrivacy: async () => {
+            if (++reads === 1) return { dlpShield: null, regexConfig: null };
+            throw new Error('test policy read failed');
+        },
+    }), { code: 'shield_access_unavailable' });
+    assert.equal(reads, 2);
+    assert.equal(S.dispatchCtx.length, 1);
+    assert.equal(S.egress.length, 1);
+    assert.equal(S.egress[0].toolName, 'gmail_compose');
+    assert.equal(S.egress[0].error, undefined);
+    assert.equal(_toolHistory.length, 1);
+    assert.equal(durableMessages[0].tool_call_id, 'sent');
+    assert.match(durableMessages[0].content, /completed.*Do not retry/);
+    assert.deepEqual(messages, durableMessages);
+    assert.ok(!JSON.stringify({ messages, toolCalls, _toolHistory, egress: S.egress }).includes(REAL_EMAIL));
+    assert.equal(T.filter(event => event === 'persist').length, 1);
+});
+
+test('a pattern enabled during dispatch is checked before the result is returned', async () => {
+    reset({ regexOut: true, results: { drive_search: { text: REAL_EMAIL } } });
+    let reads = 0;
+    const { ctx } = await round([call('read', 'drive_search', { q: 'billing' })], {
+        resolveToolPrivacy: async () => ({ dlpShield: null, regexConfig: ++reads === 1 ? null : REGEX }),
+    });
+    assert.equal(reads, 2);
+    assert.match(ctx.messages[0].content, /Tool output redacted/);
+    assert.ok(!JSON.stringify(ctx.durableMessages).includes(REAL_EMAIL));
+});
+
 test('a lent connection reaches dispatch and both egress rows carry its attribution', async () => {
     reset({ lend: true });
     await round([call('c-1', 'drive_search', { q: 'x' })]);

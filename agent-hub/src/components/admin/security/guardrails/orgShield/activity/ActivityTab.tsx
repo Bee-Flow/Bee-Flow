@@ -33,6 +33,7 @@ import { ActivityHeader, type RangePreset } from './parts/ActivityHeader';
 import { PAGE } from './parts/ActivityLog';
 import type { Chip } from './parts/FilterBar';
 import { FILTER_KEYS, removeFilter, toggleFilter } from './shieldFilters';
+import { shieldCallCounts } from './shieldCallCounts';
 import { formatDay, formatPeriod, intlLocale } from './shieldDates';
 import { toStreamRows } from './shieldStream';
 import useShieldActivityData from './useShieldActivity';
@@ -52,6 +53,7 @@ interface Props {
     t: TranslateFn;
     shieldEnabled: boolean;
     licensed: boolean;
+    visible?: boolean;
     upgradeUrl?: string | null;
     onGoTo?: (pane: string) => void;
     /** Kinds of personal data tools hold back, of all kinds (from the form). */
@@ -75,7 +77,7 @@ function Notes({ shieldEnabled, error, loading, empty, t }: { shieldEnabled: boo
     return (
         <>
             {!shieldEnabled && (
-                <Banner tone="warning" message={t('admin.shield_activity_off_note', 'The shield is off right now — nothing new is being checked. You are looking at past activity.')} />
+                <Banner tone="warning" message={t('shield_management.admin_shield_activity_off_note', 'Organisation protection is off. Past activity and independently recorded checks remain available.')} />
             )}
             {!!error && (
                 <Banner tone="danger" message={t('admin.shield_activity_error', 'Could not load activity. Reload the page to try again.')} />
@@ -111,7 +113,7 @@ function useChips(filters: Filters, view: ActivityView, catLabel: (id: string) =
     }, [filters, view.stream, catLabel, locale, t]);
 }
 
-export default function ActivityTab({ t, shieldEnabled, licensed, upgradeUrl, onGoTo, toolHoldBack, orgId }: Props) {
+export default function ActivityTab({ t, shieldEnabled, licensed, visible = true, upgradeUrl, onGoTo, toolHoldBack, orgId }: Props) {
     const { resolvedLocale: locale } = useTranslation();
     const [range, setRange] = useState(() => defaultRange('30d'));
     const rangeParams = useMemo(() => deriveRangeParams(range), [range]);
@@ -119,7 +121,7 @@ export default function ActivityTab({ t, shieldEnabled, licensed, upgradeUrl, on
     const [openRow, setOpenRow] = useState<string | null>(null);
     const [shown, setShown] = useState(PAGE);
     const catLabel = useCategoryLabels(t);
-    const data = useShieldActivityData({ enabled: !!licensed, rangeParams, orgId });
+    const data = useShieldActivityData({ enabled: licensed && visible, rangeParams, orgId });
     const placeLabel = useCallback((row: Record<string, unknown>) => surfaceLabel(row, t), [t]);
 
     // The editor passes a fresh object each render; key the memo on its numbers.
@@ -168,14 +170,49 @@ export default function ActivityTab({ t, shieldEnabled, licensed, upgradeUrl, on
             />
             <Notes shieldEnabled={shieldEnabled} error={data.error} loading={data.loading} empty={view.empty} t={t} />
             {ready && (
-                <ActivityBody
-                    view={view} filters={filters} chips={chips} set={set} remove={remove} clearAll={clearAll}
-                    shown={shown} onMore={() => setShown(n => n + PAGE)}
-                    openRow={openRow} onOpenRow={id => setOpenRow(v => (v === id ? null : id))}
-                    mapFilters={mapFilters} integMap={integ.map || {}} onGoTo={onGoTo}
-                    catLabel={catLabel} limit={limit} locale={locale} fmt={fmt} t={t}
-                />
+                <>
+                    <ActivityCounts counts={shieldCallCounts(integ.summary)} fmt={fmt} t={t} />
+                    <ActivityBody
+                        view={view} filters={filters} chips={chips} set={set} remove={remove} clearAll={clearAll}
+                        shown={shown} onMore={() => setShown(n => n + PAGE)}
+                        openRow={openRow} onOpenRow={id => setOpenRow(v => (v === id ? null : id))}
+                        mapFilters={mapFilters} integMap={integ.map || {}} onGoTo={onGoTo}
+                        catLabel={catLabel} limit={limit} locale={locale} fmt={fmt} t={t}
+                    />
+                </>
             )}
         </div>
+    );
+}
+
+function ActivityCounts({ counts, fmt, t }: {
+    counts: ReturnType<typeof shieldCallCounts>;
+    fmt: (n: number) => string;
+    t: TranslateFn;
+}) {
+    const rows = [
+        [t('shield_management.count_local', 'Detected on your own server'), counts.local],
+        [t('shield_management.count_external', 'Detected on calls to external services'), counts.external],
+        [t('shield_management.count_unresolved', 'Detected where the location was unresolved'), counts.unresolved],
+        [t('shield_management.count_blocked', 'Detected on blocked calls'), counts.blocked],
+        [t('shield_management.count_error', 'Detected on calls with errors'), counts.error],
+        [t('shield_management.count_success', 'Detected on successful calls'), counts.success],
+        [t('shield_management.count_unchecked', 'Unchecked calls'), counts.unchecked],
+    ] as const;
+    if (rows.every(([, n]) => n === null)) return null;
+    return (
+        <details className={cx('rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-3', TEXT_SM)}>
+            <summary className="cursor-pointer font-semibold">{t('shield_management.window_counts', 'Tool calls across the selected date range')}</summary>
+            <p className="m-0 mt-2 text-[var(--ui-text-muted)]">
+                {t('shield_management.detection_evidence', 'The record can include findings from inputs, results and blocked calls. These counts do not establish which personal data was disclosed.')}
+            </p>
+            <dl className="mb-0 mt-2 grid gap-1">
+                {rows.map(([label, n]) => n !== null && (
+                    <div className="flex justify-between gap-3" key={label}>
+                        <dt>{label}</dt><dd className="m-0 font-semibold">{fmt(n)}</dd>
+                    </div>
+                ))}
+            </dl>
+        </details>
     );
 }

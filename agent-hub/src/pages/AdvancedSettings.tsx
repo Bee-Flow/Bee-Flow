@@ -13,6 +13,7 @@ import { useViewport } from '../hooks/useViewport';
 import { renderSettingsContent } from './settings/shell/renderSettingsContent';
 import { SettingsAreaPage, SettingsTitleBar } from './settings/shell/SettingsFrame';
 import { findActiveNavItem, getVisibleNavItems } from './settings/shell/settingsShellData';
+import OrgGuardrails from '@/components/admin/security/guardrails/OrgGuardrails';
 import { PhonePrivacyCompliance } from './settings/shell/PhonePrivacyCompliance';
 import { SettingsNavList } from './settings/shell/SettingsNavList';
 import { useComplianceNavigation } from './settings/shell/useComplianceNavigation';
@@ -186,13 +187,13 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
     const renderContent = () => renderSettingsContent({
         user, activeTab, setActiveTab, isMobile, phoneExemptTab, isOrgSubTab, canSeeOrg, canSeeCompliance, canUseLearning,
         isConsumerAccount, isSelfHosted, isPlatformAdmin, projectsOn, entitlementsUnknown,
-        // On a phone the hub owns the way back to the section list (its own top bar).
+        // The shared phone title bar owns Back when both products are present.
         complianceHub: (
             <ComplianceHub
                 activeSection={orgDeepSegs.seg1 || 'overview'}
                 focusCheckId={orgDeepSegs.seg2 || null}
                 onNavigate={handleComplianceNavigate}
-                onBack={isMobile ? (() => setMobileDetail(false)) : null}
+                onBack={isMobile && !shieldOrg ? (() => setMobileDetail(false)) : null}
             />
         ),
         defaultAgentMode, setDefaultAgentMode, defaultAgentId, setDefaultAgentId, agents, onLogout, onUpdateUser,
@@ -277,7 +278,9 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
         } else if (activeTab === 'org_compliance' || activeTab === 'privacy') {
             page = (
                 <PhonePrivacyCompliance
+                    ShieldEditor={OrgGuardrails}
                     active={activeTab} shieldOrg={shieldOrg} compliance={canSeeCompliance}
+                    organisation={user?.homeOrganization?.id === shieldOrg ? user.homeOrganization.name : null}
                     onChange={setActiveTab} onBack={() => setMobileDetail(false)}
                 >
                     {content}

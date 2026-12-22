@@ -56,6 +56,7 @@ function defaultDeps() {
     return {
         isModuleActive: (id) => require('../../modules').isModuleActive(id),
         hasCapability: (capId, opts) => require('./entitlements').hasCapability(capId, opts),
+        getControls: (orgKey) => require('../../stores/complianceStore').getControls(orgKey),
         getSettings: (orgKey) => require('../../stores/complianceStore').getSettings(orgKey),
         getDpia: (orgKey) => require('../../stores/dpiaStore').getLatestForAgent(orgKey, V.CHAT_MONITORING_DPIA_KEY),
         hasAnyOrganization: () => require('../../stores/userStore').hasAnyOrganization(),
@@ -109,12 +110,12 @@ function computeState({ settings, dpiaRow, installHasOrganisations, orgKey, now 
 /**
  * A resolver over injectable reads (the default instance below reads the
  * real stores). Tests build their own.
- * @param {ReturnType<typeof defaultDeps>} deps
+ * @param {Omit<ReturnType<typeof defaultDeps>, 'getControls'> & {getControls: (orgKey: string) => Promise<{enabled: boolean, choices: Record<string, boolean>, scope_revision: string|null}>}} deps
  * @param {{ ttlMs?: number, errorTtlMs?: number, orgsTtlMs?: number }} [opts]
  */
 function makeResolver(deps, { ttlMs = CACHE_TTL_MS, errorTtlMs = ERROR_TTL_MS, orgsTtlMs = ORGS_TTL_MS } = {}) {
     const memo = new Map();      // orgKey -> { at, ttl, value }
-    const inflight = new Map();  // orgKey -> Promise
+    const inflight = new Map();  // [orgKey, scope revision] -> Promise
     const generation = new Map(); // orgKey -> number, bumped by invalidate
     /** @type {{ at: number; value: boolean; } | null} */
     let orgs = null;             // { at, value }
@@ -129,10 +130,16 @@ function makeResolver(deps, { ttlMs = CACHE_TTL_MS, errorTtlMs = ERROR_TTL_MS, o
     /**
      * @param {string} orgKey
      */
+    async function licensed(orgKey) {
+        return await deps.isModuleActive('compliance')
+            && await deps.hasCapability('compliance_hub_gdpr', {
+                orgId: orgKey === 'default' ? null : orgKey, orgLicenceOnly: orgKey !== 'default',
+            });
+    }
+
+    /** @param {string} orgKey */
     async function read(orgKey) {
-        if (!(await deps.isModuleActive('compliance'))) return OFF;
-        const capable = await deps.hasCapability('compliance_hub_gdpr', { orgId: orgKey === 'default' ? null : orgKey });
-        if (!capable) return OFF;
+        if (!await licensed(orgKey)) return OFF;
         const settings = await deps.getSettings(orgKey);
         if (!settings || settings.chat_monitoring_enabled !== true) return OFF;
         const [dpiaRow, hasOrgs] = await Promise.all([deps.getDpia(orgKey), installHasOrganisations()]);
@@ -145,9 +152,27 @@ function makeResolver(deps, { ttlMs = CACHE_TTL_MS, errorTtlMs = ERROR_TTL_MS, o
      */
     async function resolveChatMonitoring(orgKey) {
         const key = typeof orgKey === 'string' && orgKey ? orgKey : 'default';
+        // Read the small shared control row before using the per-process memo,
+        // so writes in another process also pause new signals immediately.
+        let scope;
+        try {
+            scope = await deps.getControls(key);
+        } catch {
+            return OFF;
+        }
+        if (!scope.enabled || scope.choices.gdpr === false) return OFF;
         const hit = memo.get(key);
-        if (hit && deps.now() - hit.at < hit.ttl) return hit.value;
-        if (inflight.has(key)) return inflight.get(key);
+        if (hit && hit.revision === scope.scope_revision && deps.now() - hit.at < hit.ttl) {
+            if (hit.value.state === 'off') return OFF;
+            // Keep the expensive notice/DPIA read, never the permission to monitor.
+            try {
+                return await licensed(key) ? hit.value : OFF;
+            } catch {
+                return OFF;
+            }
+        }
+        const pendingKey = JSON.stringify([key, scope.scope_revision]);
+        if (inflight.has(pendingKey)) return inflight.get(pendingKey);
         const gen = generation.get(key) || 0;
         const p = (async () => {
             let value = OFF;
@@ -159,10 +184,10 @@ function makeResolver(deps, { ttlMs = CACHE_TTL_MS, errorTtlMs = ERROR_TTL_MS, o
                 ttl = errorTtlMs;
                 log.warn('[ChatMonitoringFlag] read failed; chat signals read as off:', e && e.code ? e.code : 'error');
             }
-            if ((generation.get(key) || 0) === gen) memo.set(key, { at: deps.now(), ttl, value });
+            if ((generation.get(key) || 0) === gen) memo.set(key, { at: deps.now(), ttl, value, revision: scope.scope_revision });
             return value;
-        })().finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
-        inflight.set(key, p);
+        })().finally(() => { if (inflight.get(pendingKey) === p) inflight.delete(pendingKey); });
+        inflight.set(pendingKey, p);
         return p;
     }
 
@@ -170,7 +195,7 @@ function makeResolver(deps, { ttlMs = CACHE_TTL_MS, errorTtlMs = ERROR_TTL_MS, o
     function invalidate(orgKey) {
         const key = typeof orgKey === 'string' && orgKey ? orgKey : 'default';
         memo.delete(key);
-        inflight.delete(key);
+        for (const id of inflight.keys()) if (JSON.parse(id)[0] === key) inflight.delete(id);
         generation.set(key, (generation.get(key) || 0) + 1);
     }
 

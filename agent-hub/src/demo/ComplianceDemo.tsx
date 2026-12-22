@@ -44,6 +44,7 @@ export default function ComplianceDemo({ exportsEnabled = false }: ComplianceDem
 
     return (
         <ComplianceHub
+            user={{ organizationId: 'org_demo_meridian' }}
             activeSection={nav.section}
             focusCheckId={nav.checkId || null}
             onNavigate={handleNavigate}

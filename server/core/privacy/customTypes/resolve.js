@@ -30,10 +30,6 @@ const FEATURE = 'custom_data_types';
 
 /** @type {WeakMap<object, { orgId: string, types: any[], lazilyMigrated: boolean }>} */
 const _derived = new WeakMap();
-/** @type {Map<string, { at: number, value: boolean }>} */
-const _featureMemo = new Map();
-const RUNTIME_FEATURE_CACHE_MS = 60_000;
-
 /**
  * @param {any} shield  the stored row
  * @param {string} orgId
@@ -79,29 +75,19 @@ function keepKnown(list, ids) {
  * with a personal Enterprise licence does not unlock a Community org.
  * Fails closed.
  *
- * `cacheMs` (the runtime resolver only): remember the answer that long per
- * org, since resolveOrgShield runs on every request. A change of licence then
- * reaches enforcement within that time; the save route and the bench always
- * ask fresh.
  * @param {string} orgId
- * @param {any} [lic]  the licence module (injected by the route and tests)
- * @param {{ cacheMs?: number }} [opts]
+ * @param {Partial<Pick<typeof import('../../../license'), 'resolveVerifiedOrgFeatures' | 'hasFeature' | 'tiers' | 'resolveTier'>> | null} [lic]
  */
-async function hasCustomDataFeature(orgId, lic = null, opts = {}) {
-    const cacheMs = Number(opts.cacheMs) || 0;
-    if (cacheMs > 0) {
-        const hit = _featureMemo.get(orgId);
-        if (hit && Date.now() - hit.at < cacheMs) return hit.value;
-    }
+async function hasCustomDataFeature(orgId, lic = null) {
     let value = false;
     try {
         const l = lic || require('../../../license/index');
-        if (typeof l.hasFeature === 'function') value = !!(await l.hasFeature({ organizationId: orgId }, FEATURE));
-        else value = !!l.tiers.tierHasFeature(await l.resolveTier({ organizationId: orgId }), FEATURE);
+        if (typeof l.resolveVerifiedOrgFeatures === 'function') value = (await l.resolveVerifiedOrgFeatures(orgId)).features.has(FEATURE);
+        else if (typeof l.hasFeature === 'function') value = !!(await l.hasFeature({ organizationId: orgId }, FEATURE));
+        else if (l.tiers && l.resolveTier) value = !!l.tiers.tierHasFeature(await l.resolveTier({ organizationId: orgId }), FEATURE);
     } catch (_) {
         return false;
     }
-    if (cacheMs > 0) _featureMemo.set(orgId, { at: Date.now(), value });
     return value;
 }
 
@@ -112,13 +98,12 @@ async function hasCustomDataFeature(orgId, lic = null, opts = {}) {
  * This part is read only. It never changes the running detector registry.
  * @param {CategorySelection} shield    the stored row (read only)
  * @param {string} orgId
- * @param {{ lic?: any, featureCacheMs?: number }} [opts]
+ * @param {{ lic?: any, featureEnabled?: boolean }} [opts]
  */
 async function effectiveCustomSelection(shield, orgId, opts = {}) {
     const state = deriveCustomState(shield, orgId);
-    const featureEnabled = state.types.some(t => !t.legacy)
-        ? await hasCustomDataFeature(orgId, opts.lic, { cacheMs: opts.featureCacheMs ?? RUNTIME_FEATURE_CACHE_MS })
-        : false;
+    const featureEnabled = opts.featureEnabled ?? (state.types.some(t => !t.legacy) &&
+        await hasCustomDataFeature(orgId, opts.lic));
     const enforced = state.types.filter(t => t.status !== 'invalid' && (featureEnabled || t.legacy));
     const ids = new Set(enforced.map(t => t.id));
     const categories = keepKnown(withMigratedIds(shield.piiDetectionCategories, state), ids);
@@ -129,11 +114,10 @@ async function effectiveCustomSelection(shield, orgId, opts = {}) {
  * @param {any} resolved  the object resolveOrgShield is building (mutated)
  * @param {CategorySelection} shield    the stored row (read only)
  * @param {string} orgId
- * @param {{ lic?: any, featureCacheMs?: number }} [opts]
+ * @param {{ lic?: any, featureEnabled?: boolean }} [opts]
  */
 async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
     const { enforced, ids, piiDetectionCategories } = await effectiveCustomSelection(shield, orgId, opts);
-    registry.syncOrg(orgId, enforced);
     resolved.piiDetectionCategories = piiDetectionCategories;
     const policy = resolved.toolPiiPolicy;
     if (policy && typeof policy === 'object') {
@@ -153,15 +137,12 @@ async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
     }
     resolved.customDataTypes = enforced;
     resolved.customTypesDigest = typesDigest(enforced);
+    registry.syncOrg(orgId, enforced);
     return resolved;
 }
 
-/** Test seam. */
-function _resetFeatureMemo() { _featureMemo.clear(); }
-
 module.exports = {
     FEATURE,
-    _resetFeatureMemo,
     deriveCustomState,
     withMigratedIds,
     keepKnown,

@@ -8,13 +8,13 @@ import React from 'react';
 
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
-import { useUserRefresh } from '@/shared/patterns';
+import { useConfirm, useUserRefresh } from '@/shared/patterns';
 import { EmptyState, ErrorState, Group, GroupedScroll, Icon, InfoRow, ListRow, LoadingState, NoteRow, SettingRow, useToast } from '@/shared/ui';
 
 import { ComplianceFrame } from './ComplianceFrame';
 import type { CheckRow } from '../api/readers';
 import { useAutoFixCheck, useRerunCheck } from '../hooks/mutations';
-import { useCheckEvidence, useCheckHistory, useChecks } from '../hooks/queries';
+import { useCheckEvidence, useCheckHistory, useChecks, useControls } from '../hooks/queries';
 import type { ComplianceGate } from '../hooks/useComplianceAccess';
 import { formatDate } from '../hooks/useFormatter';
 import { checkMeta, checkTitle, findCheck } from '../model/checks';
@@ -23,12 +23,24 @@ import { choiceOf, labelText } from '../model/fields';
 
 const MAX_ROWS = 20;
 
-function Actions({ check }: { check: CheckRow }) {
+function mentionTarget(check: CheckRow) {
+    const evidence = check.evidence;
+    const label = evidence && 'subject_label' in evidence ? evidence.subject_label : null;
+    if (check.status !== 'fail' || !check.scope_id?.startsWith('project_chat:') || typeof label !== 'string' || !label.trim()) return null;
+    return { label: label.trim(), id: check.scope_id };
+}
+
+function Actions({ check, gate }: { check: CheckRow; gate: ComplianceGate }) {
     const t = useTranslation();
     const { toast } = useToast();
     const rerun = useRerunCheck();
     const autoFix = useAutoFixCheck();
     const busy = rerun.isPending || autoFix.isPending;
+    const controls = useControls(gate.organizationId);
+    const confirm = useConfirm();
+    const mentions = check.autoFixId === 'project_ai_mode_mention';
+    const chat = controls.data?.canManage ? mentionTarget(check) : null;
+    if (gate.organizationId && (!controls.data?.enabled || controls.isError)) return null;
     const go = async (fn: () => Promise<unknown>, ok: string, failed: string) => {
         try {
             await fn();
@@ -36,6 +48,18 @@ function Actions({ check }: { check: CheckRow }) {
         } catch (err) {
             toast(describeError(err).message || failed, 'error');
         }
+    };
+    const apply = async () => {
+        if (mentions && (!chat || !await confirm({
+            title: t('compliance.priority_mentions_title', 'Change these chats to mentions only?'),
+            message: [gate.organizationName || gate.organizationId, chat.label, t('compliance.priority_mentions_explain', 'AI will reply only when mentioned in these team chats.')].join('\n'),
+            confirmLabel: t('compliance.priority_mentions_confirm', 'Switch to mentions only'),
+        }))) return;
+        await go(
+            () => autoFix.mutateAsync({ checkId: check.check_id, subjectId: mentions ? chat?.id : undefined }),
+            t('compliance.toast_auto_fixed', 'Automatic fix applied'),
+            t('compliance.toast_auto_fix_failed', 'Automatic fix failed — see server logs'),
+        );
     };
     return (
         <Group title={t('common.actions', 'Actions')}>
@@ -46,13 +70,13 @@ function Actions({ check }: { check: CheckRow }) {
                 disabled={busy}
                 onPress={() => void go(() => rerun.mutateAsync(check.check_id), t('compliance.toast_check_rerun', 'Check re-run complete'), t('compliance.toast_check_failed', 'Could not re-run this check'))}
             />
-            {check.autoFixId ? (
+            {check.autoFixId && (!mentions || chat) ? (
                 <SettingRow
                     testID="check-autofix"
-                    label={t('compliance.attention_action_auto_fix', 'Auto-fix')}
+                    label={mentions ? t('compliance.priority_mentions_confirm', 'Switch to mentions only') : t('compliance.attention_action_auto_fix', 'Auto-fix')}
                     icon={<Icon name="Wand2" size={18} />}
                     disabled={busy}
-                    onPress={() => void go(() => autoFix.mutateAsync(check.check_id), t('compliance.toast_auto_fixed', 'Automatic fix applied'), t('compliance.toast_auto_fix_failed', 'Automatic fix failed — see server logs'))}
+                    onPress={() => void apply()}
                 />
             ) : null}
         </Group>
@@ -117,7 +141,7 @@ export function CheckDetail({ framework, id, gate }: { framework: string; id: st
         body = (
             <GroupedScroll refresh={refresh}>
                 <CheckBody check={check} />
-                <Actions check={check} />
+                <Actions check={check} gate={gate} />
                 <Trail check={check} />
             </GroupedScroll>
         );

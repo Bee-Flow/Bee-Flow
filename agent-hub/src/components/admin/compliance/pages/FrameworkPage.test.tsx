@@ -369,3 +369,14 @@ describe('FrameworkPage — hygiene', () => {
         }
     });
 });
+
+it('shows only licensed historical scores while paused and no stale check actions', async () => {
+    const policy = { controls: { enabled: false, frameworks: [{ id: 'gdpr', regulation: 'GDPR', active: false, locked: null }] } };
+    const previous = { gdpr: { score: 74, captured_at: '2026-03-02T10:00:00Z' } };
+    const { navigate } = renderPage({ data: { policy, core: core({ overview: { historical_frameworks: previous } }) } });
+    expect(screen.getByRole('status')).toHaveTextContent('Checks paused');
+    expect(screen.getByText('74 / 100', { exact: false })).toBeVisible();
+    expect(screen.queryByRole('table')).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back to overview' }));
+    expect(navigate).toHaveBeenCalledWith('overview');
+});

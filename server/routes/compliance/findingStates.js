@@ -33,6 +33,7 @@ const express = require('express');
 const { z, bodyOf, choice, typeError } = require('../../core/http/schemaParts');
 const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
+const { includesCheck, isCurrent } = require('../../compliance/selection');
 const findingState = require('../../compliance/findingState');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -103,7 +104,7 @@ function makeFindingStateRouter(overrides = {}) {
             const def = registry().get(checkId);
             if (!def) throw new HttpError(404, 'unknown_check', 'There is no check with this id.');
             const active = await policy().activeRegulations(orgId, { req });
-            if (!active.has(def.regulation)) {
+            if (!includesCheck(def, active)) {
                 throw new HttpError(409, 'framework_disabled', 'This check belongs to a framework that is not active for your organisation.');
             }
             const body = req.body;
@@ -127,7 +128,7 @@ function makeFindingStateRouter(overrides = {}) {
                 return res.json({ finding_state: null });
             }
 
-            const slots = await store().listLatestScopes(orgId, checkId);
+            const slots = (await store().listLatestScopes(orgId, checkId)).filter(row => isCurrent(row, def, active));
             const row = (slots || []).find(s => findingState.scopeKeyOf(s) === scopeKey && s.scope_type !== 'coverage')
                 || (slots || []).find(s => findingState.scopeKeyOf(s) === scopeKey);
             if (!row || (row.status !== 'warn' && row.status !== 'fail')) {

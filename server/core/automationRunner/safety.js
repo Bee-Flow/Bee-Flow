@@ -4,7 +4,8 @@ const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 const { _stringify } = require('./safetyLeaves');
 const { PII_SCAN_WINDOW, _detectPii, _scanText } = require('./safetyScan');
 const { mintTokensFor, tokenizeIntoVault, egressMode, maskTokens, prepareForEgress, restoreForRunState, logEgress } = require('./safetyEgress');
-const { GuardrailBlockError, guardToolInput, guardToolOutput, guardAiInput, guardAiOutput } = require('./safetyGuard');
+const guards = require('./safetyGuard');
+const { isShieldUnavailable } = require('../privacy/shieldAvailability');
 const { fallback } = require('../../utils/bestEffort');
 
 /**
@@ -47,16 +48,19 @@ const { fallback } = require('../../utils/bestEffort');
 
 // ── small utilities ─────────────────────────────────────────────────────────
 
-// ── policy resolution (memoized per run on ctx) ─────────────────────────────
+const livePolicies = new WeakMap();
+
+// ── policy resolution at each new scan ─────────────────────────────
 
 async function resolveAutomationPolicy(ctx, { honourAutomationOptOut = true } = {}) {
-    if (ctx._safetyPolicy) return ctx._safetyPolicy;
-
     let shield = null;
     try {
         const { resolveOrgShield } = require('../privacy/orgShield');
         shield = await resolveOrgShield(ctx.orgId);
-    } catch (err) { fallback('core/automationRunner/safety:resolveAutomationPolicy', err); /* fail-open */ }
+    } catch (err) {
+        if (isShieldUnavailable(err)) throw err;
+        fallback('core/automationRunner/safety:resolveAutomationPolicy', err);
+    }
 
     // Org-level opt-out: the org admin can exclude automations from the
     // Privacy Shield (Settings → Organisation → Privacy Shield → "Apply to
@@ -86,7 +90,7 @@ async function resolveAutomationPolicy(ctx, { honourAutomationOptOut = true } = 
             largeInputPolicy: 'fail_open',
             disabledForAutomations: true,
         };
-        ctx._safetyPolicy = policy;
+        livePolicies.set(policy, honourAutomationOptOut);
         return policy;
     }
 
@@ -112,7 +116,7 @@ async function resolveAutomationPolicy(ctx, { honourAutomationOptOut = true } = 
         action,
         regexRules: (shield && shield.rulesWithNames) || [],
         // egress row is always written; this only gates the GLiNER output scan.
-        monitorIntegrations: shield ? shield.monitorIntegrations !== false : true,
+        monitorIntegrations: shield?.monitorIntegrations === true,
         scope: (shield && shield.scope) || { toolInput: true, toolOutput: true, userInput: true, agentOutput: true },
         // Which DESTINATIONS the privacy rule covers — the same meaning it has
         // in DLP, where it comes from: 'external' = third parties only,
@@ -134,7 +138,7 @@ async function resolveAutomationPolicy(ctx, { honourAutomationOptOut = true } = 
         // the attachment path uses; default preserves today's pass-through).
         largeInputPolicy: (shield && shield.attachmentLargeInputPolicy) === 'fail_closed' ? 'fail_closed' : 'fail_open',
     };
-    ctx._safetyPolicy = policy;
+    livePolicies.set(policy, honourAutomationOptOut);
     return policy;
 }
 
@@ -255,11 +259,38 @@ async function scanOutputForPiiSummary(output, ctx) {
 // The ONE place that decides what actually leaves the platform. Everything
 // upstream only tokenizes; nothing upstream may assume a destination.
 
+/**
+ * A tool or model can still be running when the administrator changes the
+ * switch. Its output is a new scan, so refresh at that boundary.
+ * @param {SafetyPolicy} policy @param {SafetyCtx | null} ctx
+ */
+async function currentPolicy(policy, ctx) {
+    const honourAutomationOptOut = livePolicies.get(policy);
+    return ctx && honourAutomationOptOut !== undefined
+        ? resolveAutomationPolicy(ctx, { honourAutomationOptOut })
+        : policy;
+}
+
+/** @type {typeof guards.guardToolOutput} */
+async function guardToolOutput(value, policy, auditBase, mode, ctx = null) {
+    return guards.guardToolOutput(value, await currentPolicy(policy, ctx), auditBase, mode, ctx);
+}
+
+/** @type {typeof guards.guardAiInput} */
+async function guardAiInput(value, policy, auditBase, mode, ctx = null) {
+    return guards.guardAiInput(value, await currentPolicy(policy, ctx), auditBase, mode, ctx);
+}
+
+/** @type {typeof guards.guardAiOutput} */
+async function guardAiOutput(value, policy, auditBase, mode, ctx = null) {
+    return guards.guardAiOutput(value, await currentPolicy(policy, ctx), auditBase, mode, ctx);
+}
+
 module.exports = {
-    GuardrailBlockError,
+    GuardrailBlockError: guards.GuardrailBlockError,
     resolveAutomationPolicy,
     buildAuditBase,
-    guardToolInput,
+    guardToolInput: guards.guardToolInput,
     guardToolOutput,
     guardAiInput,
     guardAiOutput,
@@ -299,10 +330,10 @@ module.exports = {
  */
 
 /**
- * The run context, as far as the safety layer reads and memoizes on it.
+ * The run context, as far as the safety layer reads.
  * @typedef {{ orgId?: string, userId?: string, automationTitle?: string, automationId?: string, runId?: string,
  *   nextcloudUrl?: string, definition?: object,
- *   tokenVault?: TokenVault, _ephemeralTokenVault?: TokenVault, _safetyPolicy?: SafetyPolicy,
+ *   tokenVault?: TokenVault, _ephemeralTokenVault?: TokenVault,
  *   _guardrailSeen?: Set<string> }} SafetyCtx
  */
 

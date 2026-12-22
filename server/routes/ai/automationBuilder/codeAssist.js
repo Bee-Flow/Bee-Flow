@@ -146,15 +146,14 @@ async function resolveAssistModel({ userId, session, modelTier }) {
  *   modelId: unknown }} MakeShieldGateArgs
  */
 /**
- * The Privacy Shield tool gate for this turn, resolved on its first use.
+ * The Privacy Shield tool gate for this turn, resolved separately for each scan.
  * @param {MakeShieldGateArgs} param0
  */
 function makeShieldGate({ userId, orgId, automationId, modelId }) {
     const toolPiiGate = require('../../../core/privacy/toolPiiGate');
-    let lookup = null;
     return toolPiiGate.toolLoopGate({
-        shield: () => (lookup ??= toolPiiGate.resolveToolShield(
-            () => require('../../../core/privacy/orgShield').resolveShieldFor({ orgId, userId }), 'CodeAssist')),
+        shield: () => toolPiiGate.resolveToolShield(
+            () => require('../../../core/privacy/orgShield').resolveShieldFor({ orgId, userId }), 'CodeAssist'),
         audit: (fields) => require('../../../stores/guardrailEventStore').logGuardrailEvent({
             organization_id: orgId || null, user_id: userId, conversation_id: automationId || null,
             ...fields, source: 'code_assist', model: modelId || null,

@@ -1601,6 +1601,13 @@
         "all"
       ]
     },
+    "GET /api/compliance/controls": {
+      "gate": "permission",
+      "anyOf": [
+        "admin_compliance",
+        "all"
+      ]
+    },
     "GET /api/compliance/counts": {
       "gate": "middleware",
       "via": "requireAdminCompliance,requireAuth"
@@ -9126,6 +9133,13 @@
       ]
     },
     "PUT /api/compliance/chat-monitoring": {
+      "gate": "permission",
+      "anyOf": [
+        "admin_compliance",
+        "all"
+      ]
+    },
+    "PUT /api/compliance/controls": {
       "gate": "permission",
       "anyOf": [
         "admin_compliance",

@@ -153,6 +153,102 @@ describe('OrgShieldScreen', () => {
         await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull());
     });
 
+    it('reviews activation by organisation and sends a sparse change on the loaded revision', async () => {
+        const revision = 'ab'.repeat(32);
+        const initial = { ...DOC, revision, capabilities: {}, hasDraft: true, draftFields: ['piiDetectionCategories'] };
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            Promise.resolve(path === '/api/org-privacy-shield/o1' ? initial : (ANSWERS[path] ?? null)),
+        );
+        await renderScreen();
+        expect(await screen.findByText(/viewing the saved draft/)).toBeTruthy();
+        await fireEvent.press(screen.getByText('What we look for'));
+        expect(screen.getByTestId('open-detect')).toBeTruthy();
+        expect(screen.getByText(/Your plan does not include new custom patterns/)).toBeTruthy();
+        await fireEvent.press(screen.getByText('Overview'));
+        await fireEvent(screen.getByTestId('shield-enabled'), 'valueChange', true);
+        await fireEvent.press(screen.getByText('Save'));
+        expect(await screen.findByText('Turn on Privacy Shield for o1?')).toBeTruthy();
+        await fireEvent.press(screen.getByText('Cancel'));
+        expect(api.put).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByText('Save'));
+        await fireEvent.press(await screen.findByText('Apply changes'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/org-privacy-shield/o1', { revision, enabled: true }));
+        expect(await screen.findByText(/Privacy Shield is on/)).toBeTruthy();
+    });
+
+    it('reviews a paused policy with pattern rules, incomplete checks, search and trusted hosts together', async () => {
+        const revision = 'ab'.repeat(32);
+        const initial = {
+            ...DOC, revision, capabilities: { web_search_guard: true, custom_data_types: true },
+            patternCollections: [{ id: 'accounts', name: 'Account numbers' }],
+            customDataTypes: [{ id: 'cdt_123abc4567', name: 'Customer' }],
+            webSearchGuardPiiCategories: ['cdt_123abc4567'],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            Promise.resolve(path === '/api/org-privacy-shield/o1' ? initial : (ANSWERS[path] ?? null)),
+        );
+        await renderScreen();
+        await fireEvent.press(await screen.findByText('What we look for'));
+        await fireEvent.press(screen.getByTestId('open-patterns'));
+        await fireEvent(await screen.findByTestId('collection-accounts'), 'valueChange', true);
+        await fireEvent(screen.getByTestId('pattern-user'), 'valueChange', false);
+        await fireEvent.press(screen.getByTestId('pattern-redact'));
+        await fireEvent.press(screen.getAllByText('Close').at(-1)!);
+        await fireEvent.press(screen.getByText('What happens'));
+        await fireEvent(screen.getByTestId('notebook-failure'), 'valueChange', false);
+        await fireEvent(screen.getByTestId('large-file-failure'), 'valueChange', true);
+        await fireEvent.press(screen.getByText('Leaving your org'));
+        await fireEvent.press(screen.getByTestId('open-search-categories'));
+        expect(await screen.findByTestId('search-own-cdt_123abc4567')).toBeTruthy();
+        await fireEvent(screen.getByTestId('search-Email'), 'valueChange', true);
+        await fireEvent.press(screen.getAllByText('Close').at(-1)!);
+        await fireEvent.press(screen.getByTestId('open-trusted'));
+        await fireEvent.changeText(await screen.findByTestId('trusted-host'), 'HTTPS://ai.example.org');
+        await fireEvent.press(screen.getAllByText('Close').at(-1)!);
+        expect(await screen.findByText(/Use a full hostname/)).toBeTruthy();
+        await fireEvent.changeText(screen.getByTestId('trusted-host'), 'AI.EXAMPLE.ORG:8443');
+        await fireEvent.press(screen.getAllByText('Close').at(-1)!);
+        await fireEvent.press(screen.getByText('Save'));
+        expect(await screen.findByText(/Automation inputs may go unchecked/)).toBeTruthy();
+        expect(screen.getByText(/Notebook AI may process/)).toBeTruthy();
+        expect(screen.getByText(/their subdomains/)).toBeTruthy();
+        expect(api.put).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByText('Save draft'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/org-privacy-shield/o1', {
+            revision, enabled: false, collectionIds: ['accounts'], action: 'redact',
+            scope: { userInput: false, agentOutput: true }, dlpFailureMode: 'fail_open',
+            attachmentLargeInputPolicy: 'fail_closed', dlpAllowlistedHosts: ['ai.example.org:8443'],
+            webSearchGuardPiiCategories: ['cdt_123abc4567', 'Email'],
+        }));
+    });
+
+    it('locks search category editing for the current organisation even when the account holds another grant', async () => {
+        const initial = { ...DOC, revision: 'ab'.repeat(32), capabilities: { web_search_guard: false } };
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path === '/api/org-privacy-shield/o1' ? initial : ANSWERS[path]));
+        await renderScreen();
+        await fireEvent.press(await screen.findByText('Leaving your org'));
+        expect(screen.getByTestId('search-restricted')).toBeTruthy();
+        expect(screen.queryByTestId('open-search-categories')).toBeNull();
+    });
+
+    it('does not silently retry a conflicting save or apply a draft while reloading', async () => {
+        const initial = { ...DOC, revision: 'ab'.repeat(32), capabilities: {}, hasDraft: true };
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            Promise.resolve(path === '/api/org-privacy-shield/o1' ? initial : (ANSWERS[path] ?? null)),
+        );
+        (api.put as jest.Mock).mockRejectedValueOnce({ status: 409 });
+        await renderScreen();
+        await fireEvent.press(await screen.findByText('Discard draft'));
+        await fireEvent.press((await screen.findAllByText('Discard draft')).at(-1)!);
+        expect(await screen.findByText(/Another administrator changed/)).toBeTruthy();
+        expect(api.put).toHaveBeenCalledWith('/api/org-privacy-shield/o1', {
+            revision: initial.revision, enabled: false, discardDraft: true,
+        });
+        await fireEvent.press(screen.getByText('Reload settings'));
+        await waitFor(() => expect(screen.queryByText(/Another administrator changed/)).toBeNull());
+        expect(api.put).toHaveBeenCalledTimes(1);
+    });
+
     it('edits categories on the detection tab and discards back to the document', async () => {
         (api.get as jest.Mock).mockImplementation((path: string) =>
             Promise.resolve(path === '/api/org-privacy-shield/o1' ? { ...DOC, enabled: true } : (ANSWERS[path] ?? null)),

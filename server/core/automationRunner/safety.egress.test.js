@@ -47,7 +47,9 @@ Module._resolveFilename = function (request, parent, ...rest) {
 }
 
 const safety = require('./safety');
-const { flushEgressLogs } = require('../integrations/integrationLogging');
+const { flushEgressLogs, __setDepsForTests } = require('../integrations/integrationLogging');
+let shield = { enabled: true, monitorIntegrations: true };
+__setDepsForTests({ configStore: () => ({ getConfigFresh: async () => shield }) });
 
 const policy = (over = {}) => ({
     monitorIntegrations: true,
@@ -104,6 +106,7 @@ test('automation rows: agent_id NULL, automation attribution intact, duration ca
 
 test('a failed call writes a status=error row', async () => {
     inserted.length = 0;
+    shield = { enabled: true, monitorIntegrations: true };
     await safety.logEgress({
         toolName: 'gmail_send_email',
         toolArgs: {},
@@ -120,6 +123,7 @@ test('a failed call writes a status=error row', async () => {
 
 test('a guardrail-blocked call writes a status=blocked row', async () => {
     inserted.length = 0;
+    shield = { enabled: true, monitorIntegrations: true };
     await safety.logEgress({
         toolName: 'gmail_send_email',
         toolArgs: {},
@@ -134,6 +138,7 @@ test('a guardrail-blocked call writes a status=blocked row', async () => {
 
 test('monitorIntegrations OFF: metadata row still written, content never scanned', async () => {
     inserted.length = 0;
+    shield = { enabled: true, monitorIntegrations: false };
     await safety.logEgress({
         toolName: 'gmail_send_email',
         toolArgs: { body: 'mail piet@acme.nl' }, // would trip the sniff if scanned
@@ -150,6 +155,7 @@ test('monitorIntegrations OFF: metadata row still written, content never scanned
 
 test('dry runs are flagged, internal tools produce no row', async () => {
     inserted.length = 0;
+    shield = { enabled: true, monitorIntegrations: true };
     await safety.logEgress({
         toolName: 'gmail_search', toolArgs: {}, result: [], policy: policy(), auditBase, mode: 'dry_run',
     });

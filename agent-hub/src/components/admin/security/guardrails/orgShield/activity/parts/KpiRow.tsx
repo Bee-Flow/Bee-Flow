@@ -115,13 +115,13 @@ export function KpiRow({ totals, series, selectedDay, filters, onToggle, fmt, t 
                     : t('shield_activity.kpi_found_sub', 'in {n} messages and calls', { n: fmt(totals.withPersonalData) })}
             />
             <KpiCard
-                label={t('shield_activity.kpi_tool', 'Left with a tool, unchanged')}
+                label={t('shield_management.activity_kpi_tool', 'Tool calls with detected personal data')}
                 value={fmt(o.tool)}
                 tone="warn"
                 active={filters.outcome === 'tool'}
                 onClick={() => onToggle('outcome', 'tool')}
                 chart={spark(series.tool, OUTCOME_FILL.tool)}
-                sub={t('shield_activity.kpi_tool_sub', '{n} of them outside Europe', { n: fmt(totals.toolOutside) })}
+                sub={t('shield_management.activity_outside_location', '{n} with locations outside Europe', { n: fmt(totals.toolOutside) })}
             />
             <KpiCard
                 label={t('admin.shield_activity_kpi_eu', 'Stayed in Europe')}

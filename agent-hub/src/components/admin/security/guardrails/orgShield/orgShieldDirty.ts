@@ -23,14 +23,18 @@ import { deepEqual } from '@/utils/deepEqual';
  * may carry now live in the same matrix as "do we even look for this", which
  * is the whole point of merging the three grids.
  *
- * A key that is not listed here belongs to no pane — `piiFailureMode`,
- * `attachmentLargeInputPolicy` and friends are carried through a
- * save untouched and are not editable on this screen. Those must never mark a
- * stage dirty: if one of them differs, the difference did not come from a
- * control the admin can see, and pointing at a pane would be a lie.
+ * Keys outside this map have no editor and do not mark a pane dirty.
  */
 export const FIELD_STAGE: Record<string, string> = {
-    enabled: 'overview',
+    enabled: 'settings',
+    collectionIds: 'settings',
+    action: 'settings',
+    scope: 'settings',
+    piiFailureMode: 'settings',
+    dlpFailureMode: 'settings',
+    attachmentLargeInputPolicy: 'settings',
+    dlpAllowlistedHosts: 'settings',
+    webSearchGuardPiiCategories: 'settings',
 
     piiDetectionCategories: 'detection',
     piiDetectionConfidenceThreshold: 'detection',
@@ -63,7 +67,7 @@ export const FIELD_STAGE: Record<string, string> = {
 };
 
 /** Pipeline order, so the chips read left to right the way the strip does. */
-const STAGE_ORDER = ['overview', 'detection', 'owndata', 'processing', 'outbound'];
+const STAGE_ORDER = ['settings', 'detection', 'owndata', 'processing', 'outbound'];
 
 /**
  * The two category-list fields carry BOTH panes' switches: the built-in kinds
@@ -110,7 +114,7 @@ export function dirtyStages(current: { [x: string]: unknown; }|null, snapshot: {
         for (const s of stages) counts.set(s, (counts.get(s) || 0) + 1);
     }
 
-    // `overview` first: the master switch outranks everything.
+    // Start with the management pane before the detailed settings.
     return STAGE_ORDER
         .filter(id => counts.has(id))
         .map(id => ({ id, count: counts.get(id) }));

@@ -55,6 +55,7 @@ const detectorStub = {
 const Module = require('node:module');
 const realResolve = Module._resolveFilename;
 const restore = installResolveStub({
+    '../../compliance/frameworkPolicy': { licensedRegulations: async (_orgId, { req }) => new Set(req.session.user.homeLicensed === false ? [] : ['MACHINERY']) },
     '../../stores/complianceStore': complianceStoreStub,
     '../../stores/customFrameworkStore': cfsStub,
     '../../compliance/runner': runnerStub,
@@ -100,6 +101,13 @@ const tick = () => new Promise(r => setImmediate(r));
 
 const ADMIN_A = { user: { id: 'u_a', orgId: 'org_a', canCompliance: true, caps: ['compliance_hub_machinery'] } };
 const ADMIN_B = { user: { id: 'u_b', orgId: 'org_b', canCompliance: true, caps: ['compliance_hub_machinery'] } };
+
+test('a session capability from another organisation does not unlock machinery detections at home', async () => {
+    const user = { user: { ...ADMIN_A.user, homeLicensed: false } };
+    const res = await call('GET', '/machinery/detections', user);
+    assert.equal(res.status, 403);
+    assert.equal(res.body.regulation, 'MACHINERY');
+});
 const UNLICENSED = { user: { id: 'u_c', orgId: 'org_a', canCompliance: true, caps: [] } };
 
 test.beforeEach(() => {

@@ -22,17 +22,19 @@ const crypto = require('crypto');
 // The document factory, chunk collector, measured table and per-page footer
 // now live in utils/pdfKit.js so the repo's other pdfkit documents can use
 // them. They were born here; moving them out is the whole reason the demo
-// generator stopped shipping blank pages.
+const { writeFrameworkScores, reportRowDetails, overallScoreText } = require('./compliancePdfScope');
 const { INK, MUTED, LINE, newDoc: _newDoc, collect: _collect, table: _table, footer: _footer } = require('./pdfKit');
 /**
  * @typedef {import('./pdfKit').PdfDoc} PdfDoc
  * @typedef {string | number | Date | undefined} DocDate
- * @typedef {{ regulation?: string, status?: string, title?: string, article?: string, severity?: string, verification?: string, scope_id?: string | null, details?: string | null, evidence_hash?: string | null }} ComplianceRow
+ * @typedef {{ regulation?: string, status?: string, title?: string, article?: string, severity?: string, verification?: string, scope_id?: string | null, details?: string | null, evidence_hash?: string | null, run_at?: DocDate, refs?: {regulation: string, ref?: string | null}[] }} ComplianceRow
  * @typedef {{ total?: number, pass?: number }} VerificationCount
  * @typedef {{ orgName?: string, generatedAt?: DocDate,
  *   overall?: { score?: number | null, pass?: number, warn?: number, fail?: number, na?: number },
  *   gdpr?: { score?: number | null }, aia?: { score?: number | null }, iso?: { total?: number, score?: number | null },
  *   verificationSummary?: { automated?: VerificationCount, hybrid?: VerificationCount, attestation?: VerificationCount },
+ *   activeRegulations?: string[], frameworkScores?: Record<string, {score?: number|null}|null>,
+ *   historicalFrameworks?: Record<string, {score?: unknown, captured_at?: DocDate}>, labels?: Record<string, string>,
  *   rows?: ComplianceRow[] }} ComplianceReportData
  * @typedef {{ name?: string, purpose?: string, data_categories?: string[], data_subjects?: string[], retention?: string, transfers?: string[], security_measures?: string[] }} RopaActivity
  * @typedef {{ operator?: string, via_network_calls?: number, outside_calls?: number, is_eu?: boolean, country_name?: string, country_code?: string, calls?: number, last_seen?: string | number | Date | null }} RopaProcessor
@@ -136,13 +138,11 @@ async function buildComplianceReport(data) {
     const doc = _newDoc();
     const done = _collect(doc);
 
-    _header(doc, 'Compliance Report — GDPR, EU AI Act & ISO 27001', data.orgName, data.generatedAt);
+    _header(doc, 'Compliance Report', data.orgName, data.generatedAt);
 
     _sectionTitle(doc, 'Scores');
-    _kv(doc, 'Overall', `${data.overall?.score ?? '—'} / 100   (${data.overall?.pass ?? 0} pass · ${data.overall?.warn ?? 0} warn · ${data.overall?.fail ?? 0} fail · ${data.overall?.na ?? 0} n/a)`);
-    _kv(doc, 'GDPR', `${data.gdpr?.score ?? '—'} / 100`);
-    _kv(doc, 'EU AI Act', `${data.aia?.score ?? '—'} / 100`);
-    if (data.iso && (data.iso.total ?? 0) > 0) _kv(doc, 'ISO 27001 (automated controls)', `${data.iso.score ?? '—'} / 100`);
+    _kv(doc, 'Overall', overallScoreText(data.overall));
+    writeFrameworkScores(doc, data, { kv: _kv, heading: _sectionTitle });
     const vs = data.verificationSummary || {};
     const auto = (vs.automated?.total || 0) + (vs.hybrid?.total || 0);
     const autoPass = (vs.automated?.pass || 0) + (vs.hybrid?.pass || 0);
@@ -154,10 +154,11 @@ async function buildComplianceReport(data) {
 
     /** @type {Record<string, string>} */
     const REG_LABEL = { GDPR: 'GDPR checks', AIA: 'EU AI Act checks', ISO27001: 'ISO 27001 checks' };
-    for (const regulation of ['GDPR', 'AIA', 'ISO27001']) {
+    const regulations = new Set((data.rows || []).flatMap(row => row.regulation ? [row.regulation] : []));
+    for (const regulation of regulations) {
         const rows = (data.rows || []).filter(r => r.regulation === regulation);
         if (!rows.length) continue;
-        _sectionTitle(doc, REG_LABEL[regulation]);
+        _sectionTitle(doc, REG_LABEL[regulation] || `${regulation} checks`);
         for (const r of rows) {
             if (doc.y > doc.page.height - doc.page.margins.bottom - 70) doc.addPage();
             const color = STATUS_COLOR[String(r.status)] || MUTED;
@@ -165,7 +166,7 @@ async function buildComplianceReport(data) {
                 .text(String(r.status || 'pending').toUpperCase(), { continued: true, width: 480 });
             doc.fillColor(INK).text(`  ${r.title}`, { continued: true });
             doc.font('Helvetica').fillColor(MUTED).fontSize(8.5)
-                .text(`   Art. ${r.article} · ${r.severity} · ${r.verification}${r.scope_id ? ` · ${r.scope_id}` : ''}`);
+                .text(reportRowDetails(r));
             if (r.details) {
                 doc.fontSize(8.5).fillColor(INK).text(r.details, { indent: 12 });
             }
@@ -179,7 +180,6 @@ async function buildComplianceReport(data) {
     _finalize(doc, dataHash);
     return { buffer: await done, hash: dataHash };
 }
-
 // ─────────────────────────── ROPA ───────────────────────────
 
 /** @param {RopaData} ropa */

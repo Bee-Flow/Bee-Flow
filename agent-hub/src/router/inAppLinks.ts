@@ -46,7 +46,7 @@ function parentPage(): ParentPage | null {
 }
 
 /** Where a new tab on `to` goes: the Nextcloud page inside Nextcloud, else the address itself. */
-export function newTabAddress(to: string): string {
+function newTabAddress(to: string): string {
     return (isNextcloudEmbed() ? embedPageAddress(to, parentPage()) : null) ?? to;
 }
 

@@ -65,8 +65,8 @@ export function parseJudge(raw: unknown): Verdict | null {
 
 /** Whether the judge reads label-scrubbed texts: the org's Privacy Shield, else the instance-wide PII detection. */
 export async function judgeShield(ctx: JudgeCtx): Promise<{ scrub: boolean; shield: Shield }> {
-    const configStore = nodeRequire('../../stores/configStore') as { getConfig: (key: string) => Promise<unknown> };
-    const shield = (ctx.orgId ? await configStore.getConfig(`org_privacy_shield_${ctx.orgId}`) : null) as Shield;
+    const { resolveShieldFor } = nodeRequire('../privacy/orgShield') as typeof import('../privacy/orgShield.js');
+    const shield = await resolveShieldFor(ctx) as Shield;
     let scrub = !!shield?.enabled;
     if (!scrub) {
         try {

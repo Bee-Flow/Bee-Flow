@@ -1,0 +1,29 @@
+{
+  "translations": {
+    "shield_safeguards.title": "Aanvullende beveiliging",
+    "shield_safeguards.collection_list_unknown": "Deze server heeft de lijst met beschikbare verzamelingen niet meegestuurd.",
+    "shield_safeguards.unavailable_collection": "Niet-beschikbare verzameling ({id})",
+    "shield_safeguards.block_match": "Blokkeren",
+    "shield_safeguards.redact_match": "Maskeren",
+    "shield_safeguards.unreadable_policy": "Bee Flow houdt inhoud tegen als het organisatiebeleid niet kan worden gecontroleerd.",
+    "shield_safeguards.detector_failure": "Detector voor persoonsgegevens",
+    "shield_safeguards.upload_failure": "Te grote uploads",
+    "shield_safeguards.stop_sending": "Verzending stoppen (standaard)",
+    "shield_safeguards.continue_incomplete": "Verzending na een onvolledige controle toestaan",
+    "shield_safeguards.stop_notebook": "Notebook AI stoppen (standaard)",
+    "shield_safeguards.continue_notebook": "Notebook AI laten doorgaan",
+    "shield_safeguards.block_large": "Te grote uploads blokkeren",
+    "shield_safeguards.use_checked_pages": "Gecontroleerde pagina’s gebruiken (standaard)",
+    "shield_safeguards.host_duplicate": "Deze host staat al in de lijst.",
+    "shield_safeguards.add_host": "Host toevoegen",
+    "shield_safeguards.remove_host": "{host} verwijderen",
+    "shield_safeguards.choose_categories": "Categorieën kiezen",
+    "shield_safeguards.added_trust": "{n} modelhosts worden vertrouwd.",
+    "shield_safeguards.removed_trust": "{n} modelhosts worden niet meer vertrouwd.",
+    "shield_safeguards.collection_invalid": "Controleer de gekozen patroonverzamelingen. Een verzameling of regel ontbreekt of is ongeldig.",
+    "shield_safeguards.notebook_warning": "Notebook-inhoud kan het model bereiken zonder volledige controle."
+  },
+  "sameAsEnglish": [
+    "shield_safeguards.notebook_failure"
+  ]
+}

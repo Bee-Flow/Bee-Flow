@@ -59,6 +59,17 @@ function sovereigntyScore(outside, piiOutside, located) {
     return Math.max(0, Math.min(100, Math.round(100 * (1 - (outside + piiOutside) / (located + piiOutside)))));
 }
 
+// A hit identifies personal data somewhere in the call record, which can
+// include the input and result. Location and outcome are separate dimensions.
+const PII_WINDOW_COUNTS = [
+    [`${LOC_STATE} = 'local'`, 'pii_local_count'],
+    [`${LOC_STATE} IN ('eu', 'outside')`, 'pii_external_count'],
+    [`${LOC_STATE} IN ('via_network', 'unknown')`, 'pii_unresolved_count'],
+    ["status = 'blocked'", 'pii_blocked_count'],
+    ["status = 'error'", 'pii_error_count'],
+    ["status = 'success'", 'pii_success_count'],
+].map(([condition, alias]) => `COUNT(*) FILTER (WHERE ${HAS_PII} AND ${condition}) AS ${alias}`).join(', ');
+
 const _num = (/** @type {string | number | null | undefined} */ v) => (v === null || v === undefined ? null : Number(v));
 
 /**
@@ -151,6 +162,7 @@ async function buildOverview(filters, interval, { buildFilters, normalizeCategor
                 COUNT(*) FILTER (WHERE ${NON_EU} AND ${HAS_PII}) AS pii_non_eu_count,
                 COUNT(*) FILTER (WHERE ${LOCATED}) AS located_count,
                 COUNT(*) FILTER (WHERE ${HAS_PII}) AS pii_events,
+                ${PII_WINDOW_COUNTS},
                 COUNT(*) FILTER (WHERE status = 'error') AS error_count,
                 COUNT(*) FILTER (WHERE status = 'blocked') AS blocked_count,
                 -- The Shield's outcome per call, as the row-level reading does
@@ -336,4 +348,4 @@ async function _previousWindowDelta(filters, buildFilters, score) {
     }
 }
 
-module.exports = { buildOverview, sovereigntyScore, _rollupByCategory };
+module.exports = { PII_WINDOW_COUNTS, buildOverview, sovereigntyScore, _rollupByCategory };

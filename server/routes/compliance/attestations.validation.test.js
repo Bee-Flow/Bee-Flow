@@ -98,7 +98,10 @@ const MOCKS = {
     '../../compliance/evidence/writeFailures': { onEvidenceWriteFailed: () => () => {} },
     '../../auth/permissions': { requireAuth: pass, requirePermission: () => pass },
     '../../core/entitlements/entitlements': { requireCapability: () => pass },
-    './shared': { resolveOrgId: async () => 'orgA', requireOrgId: async () => 'orgA' },
+    '../../compliance/frameworkPolicy': {
+        licensedRegulations: async (orgId) => new Set(orgId === 'orgA' ? ['MACHINERY', 'CUSTOM', 'AIA'] : []),
+    },
+    './shared': { resolveOrgId: async () => 'orgA', resolveOrgIdStrict: async () => 'orgA', requireOrgId: async () => 'orgA' },
     './counts': { invalidate: () => {} },
     // The DPIA routes look the agent up in the caller's organisation: it is there.
     '../../db': { getAll: async (sql) => (String(sql).includes('FROM agents') ? [{ name: 'Support agent' }] : []) },
@@ -117,7 +120,7 @@ Module._resolveFilename = function (request, parent, ...rest) {
     // compliance/aiAct/attest.js is the shared writer the aiAct route calls
     // (the automation's own AI Act check uses it too), so it resolves against
     // the same stubs.
-    if (parent && /compliance[\\/]((dpia|machinery|customFrameworks|aiAct)|aiAct[\\/]attest)\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/]((dpia|machinery|customFrameworks|aiAct|frameworkAccess)|aiAct[\\/]attest)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }

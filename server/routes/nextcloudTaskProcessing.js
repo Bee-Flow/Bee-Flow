@@ -8,11 +8,8 @@
  * output, which the connector reports back to Nextcloud. See
  * `nextcloud-connector/src/taskProcessing.js` for the other half.
  *
- * The point of this is that it is not one feature. Nextcloud routes Assistant,
- * Mail thread summaries, Talk summaries, Text, Collectives, Notes, Deck and
- * Office through the same Task Processing API, so implementing these task types
- * puts Bee Flow behind all of them at once — with the organisation's own model
- * choice and its Privacy Shield settings, rather than a third-party endpoint.
+ * Assistant, Mail, Talk, Notes, Deck and other Nextcloud apps share this
+ * endpoint and the organisation's model and Privacy Shield settings.
  *
  * Auth: the connector's tenant-key HMAC over (timestamp, method, path, body),
  * the same scheme the event ingest uses. No user session is involved — the
@@ -47,6 +44,7 @@ const crypto = require('crypto');
 const { z, typeError, worded } = require('../core/http/schemaParts');
 const { validate } = require('../core/http/validate');
 const { HttpError } = require('../core/http/errors');
+const { isShieldUnavailable } = require('../core/privacy/shieldAvailability');
 // configStore and userStore are required lazily inside the handlers, not here:
 // importing configStore stands up the Postgres pool at module load, which makes
 // this file un-requireable in the infra-free unit tests (and in any tooling that
@@ -260,11 +258,10 @@ async function runAgentTurn({ input, org, user }) {
     });
 
     // The Privacy Shield's tool block lists ("Outside tools" / "Own server")
-    // apply to this agent's tools as to every other tool loop; a
-    // failed lookup leaves them unapplied, as a missing shield does elsewhere.
+    // apply to every tool dispatch and model-facing result.
     const toolPiiGate = require('../core/privacy/toolPiiGate');
     const shieldGate = toolPiiGate.toolLoopGate({
-        shield: await toolPiiGate.resolveToolShield(
+        shield: () => toolPiiGate.resolveToolShield(
             () => require('../core/privacy/orgShield').resolveShieldFor({ orgId: org?.id || null, userId }), 'NC TaskProcessing'),
         tag: 'NC Assistant',
         audit: (fields) => require('../stores/guardrailEventStore').logGuardrailEvent({
@@ -324,6 +321,7 @@ async function runAgentTurn({ input, org, user }) {
                     content: await shieldGate.forModel(typeof result === 'string' ? result : JSON.stringify(result ?? null), name),
                 });
             } catch (err) {
+                if (isShieldUnavailable(err)) throw err;
                 messages.push({
                     role: 'tool', tool_call_id: call?.id, name,
                     content: `Error: ${/** @type {Error} */ (err).message}`,

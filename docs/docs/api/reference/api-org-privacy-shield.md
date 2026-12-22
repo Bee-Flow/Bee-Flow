@@ -28,6 +28,8 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `enabled` | boolean | yes |  |
+| `revision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `discardDraft` | boolean |  |  |
 | `collectionIds` | array of string |  |  |
 | `scope` | object |  |  |
 | `scope.userInput` | boolean |  |  |

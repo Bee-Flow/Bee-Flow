@@ -36,6 +36,7 @@ import { Download, ShieldCheck, Timer } from 'lucide-react';
 import React, { useId, useMemo, useState } from 'react';
 import { searchChecks, type SearchableCheck } from './data/checkSearch';
 import { openChecksFor, type CheckLike } from './data/openChecks';
+import { licensedSection, type CheckPolicy } from './data/checkAvailability';
 import { countFor } from './data/useComplianceCounts';
 import railMeta, { railHint, railRowTitle } from './railMeta';
 import { GROUPS, SECTIONS, frameworkOf, sectionForRegulation, type Section } from './sections';
@@ -71,10 +72,12 @@ function frameworkIdOfSection(id: string) {
 }
 
 /** Which optional rows are visible for this org. */
-export function visibleSections(sections: readonly Section[], { counts, frameworks }: { counts: unknown; frameworks?: { isEnabled?: (id: string) => boolean } | null }) {
+export function visibleSections(sections: readonly Section[], { counts, frameworks, policy }: { counts: unknown; frameworks?: { isEnabled?: (id: string) => boolean; byId?: (id: string) => { locked?: unknown } | null } | null; policy?: CheckPolicy }) {
     return sections.filter((s) => {
+        if (!licensedSection(policy, s.id)) return false;
         if (!s.optional) return true;
         const fwId = REGISTER_FRAMEWORK[s.id] || frameworkIdOfSection(s.id);
+        if (s.id in REGISTER_FRAMEWORK && frameworks?.byId?.(fwId)?.locked === null) return true;
         if (counts && countFor(counts, `frameworks.${fwId}`) !== undefined) return true;
         return !!frameworks?.isEnabled?.(fwId);
     });
@@ -207,6 +210,7 @@ interface ComplianceRailProps {
     onOpenReports: () => void;
     counts?: unknown;
     frameworks?: { isEnabled?: (id: string) => boolean } | null;
+    policy?: CheckPolicy;
     checks?: readonly CheckRecord[] | null;
     locale?: string;
     exportsEnabled?: boolean;
@@ -215,7 +219,7 @@ interface ComplianceRailProps {
 
 export default function ComplianceRail({
     active, onSelect, onOpenReports, counts = null, frameworks = null, checks = [], exportsEnabled = true,
-    locale = undefined, testId = 'compliance-rail',
+    locale = undefined, testId = 'compliance-rail', policy,
 }: ComplianceRailProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
@@ -227,14 +231,14 @@ export default function ComplianceRail({
     const q = query.trim().toLowerCase();
 
     const rows = useMemo(() => {
-        const visible = visibleSections(SECTIONS, { counts, frameworks });
+        const visible = visibleSections(SECTIONS, { counts, frameworks, policy });
         return visible.filter((s) => {
             if (mode === 'attention' && s.id !== 'overview' && !hasOpenItem(s, counts, checks)) return false;
             if (!q) return true;
             const label = t(s.labelKey, s.labelFallback).toLowerCase();
             return label.includes(q) || s.id.includes(q);
         });
-    }, [counts, frameworks, mode, q, t, checks]);
+    }, [counts, frameworks, mode, q, t, checks, policy]);
 
     // ≥ 2 characters also search the checks → the framework page, focused on the row.
     const checkHits = useMemo(() => searchChecks(checks as readonly SearchableCheck[] | null, q, t), [checks, q, t]);

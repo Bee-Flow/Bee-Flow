@@ -4,6 +4,8 @@
 
 'use strict';
 
+const { decryptValue, encryptValue, _inferOrgIdFromKey } = require('./configEncryption');
+
 /**
  * @param {{ initDB: () => Promise<any>, withTransaction: (fn: (client: any) => Promise<any>) => Promise<any>, onWritten: (key: string) => void }} deps
  */
@@ -11,13 +13,13 @@ function createWithConfigGroup({ initDB, withTransaction, onWritten }) {
     /**
      * Run several config reads/writes as ONE transaction serialised on `lockKey`
      * (the same advisory lock mutateConfig takes for that key). `work(io)` gets
-     * { get(key), set(key, value), keysLike(pattern) }; it may be retried-free but
+     * { get(key), set(key, value), setSecret(key, value, orgId), keysLike(pattern) }; it may be retried-free but
      * must have no side effects outside `io`. Every written key's cache is busted
      * and broadcast after COMMIT. Used where a content row and rows derived from it
      * (locale overrides) must change together.
      * @template T
      * @param {string} lockKey
-     * @param {(io: { get: (key: string) => Promise<any>, set: (key: string, value: any) => Promise<void>, keysLike: (pattern: string) => Promise<string[]> }) => Promise<T>} work
+     * @param {(io: { get: (key: string) => Promise<any>, set: (key: string, value: any) => Promise<void>, setSecret: (key: string, value: string, orgId?: string) => Promise<void>, getSecret: (key: string) => Promise<string|null>, keysLike: (pattern: string) => Promise<string[]> }) => Promise<T>} work
      * @returns {Promise<T>}
      */
     return async function withConfigGroup(lockKey, work) {
@@ -45,6 +47,26 @@ function createWithConfigGroup({ initDB, withTransaction, onWritten }) {
                          ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
                         [key, stringValue]
                     );
+                    written.push(key);
+                },
+                /** @param {string} key */
+                async getSecret(key) {
+                    const value = await this.get(key);
+                    if (value === null || typeof value === 'string') return value;
+                    const decrypted = decryptValue(value);
+                    if (typeof decrypted !== 'string') throw new Error('Unable to read encrypted configuration.');
+                    return decrypted;
+                },
+                /**
+                 * Write a secret in the same transaction. An empty value removes it.
+                 * @param {string} key @param {string} value @param {string} [orgId]
+                 */
+                async setSecret(key, value, orgId) {
+                    if (value) {
+                        await this.set(key, encryptValue(value, orgId || _inferOrgIdFromKey(key)));
+                        return;
+                    }
+                    await client.query('DELETE FROM config WHERE key = $1', [key]);
                     written.push(key);
                 },
                 /**

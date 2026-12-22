@@ -16,6 +16,8 @@
  * Run: node server/routes/orgPrivacyShield.allowterms.test.js
  */
 
+delete process.env.REDIS_URL;
+
 const assert = require('assert');
 const path = require('path');
 const Module = require('module');
@@ -27,6 +29,7 @@ const storeBlobs = {};
 const tiersStub = require('../license/tiers');
 const licenseStub = { tiers: tiersStub, async resolveTier() { return mockTier; } };
 const configStoreStub = {
+    async mutateConfig(key, mutate) { return (storeBlobs[key] = mutate(storeBlobs[key] ?? null)); },
     async getConfig(key) { return storeBlobs[key] !== undefined ? storeBlobs[key] : null; },
     async setConfig(key, value) { storeBlobs[key] = value; return true; },
 };
@@ -59,11 +62,13 @@ Module._resolveFilename = function (request, parent, ...rest) {
         // and the test reports a route bug that does not exist.
         if (request === '../auth/permissions') return path.join(__dirname, '__stub_perm_allow__.js');
         if (request === '../core/dlp/customTerms') return path.join(__dirname, '__stub_ct_allow__.js');
+        if (request === '../compliance/events') return path.join(__dirname, '__stub_events_allowterms__.js');
         if (request === '../core/privacy/orgShield') return path.join(__dirname, '__stub_os_allow__.js');
     }
     return origResolve.call(this, request, parent, ...rest);
 };
 const stubExports = {
+    '__stub_events_allowterms__.js': { EVENTS: { DLP_CONFIG_CHANGED: 'dlp' }, emit() {} },
     '__stub_lic_allow__.js': licenseStub,
     '__stub_cfg_allow__.js': configStoreStub,
     '__stub_us_allow__.js': userStoreStub,
@@ -154,6 +159,7 @@ function payload(overrides = {}) {
         // ── 2. Terms round-trip, and objects are normalised to strings ──
         const put = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: payload({
+                revision: fresh.body.revision,
                 piiAllowTerms: ['Dekker Techniek', { term: 'Bee Flow' }, '  Padded  ', '', '   '],
             }),
         });
@@ -175,7 +181,7 @@ function payload(overrides = {}) {
         // ── 3. An OMITTED flag must persist as ON, not off ──────────────
         // This is the `!!` vs `!== false` trap. A client that does not know the
         // field yet (an older SPA build) must not silently disable the list.
-        const body3 = payload();
+        const body3 = payload({ revision: got.body.revision });
         delete body3.piiAllowPublicOrgs;
         await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, { body: body3 });
         const afterOmit = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
@@ -184,7 +190,7 @@ function payload(overrides = {}) {
 
         // ── 4. An explicit false is honoured ────────────────────────────
         await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
-            body: payload({ piiAllowPublicOrgs: false, piiAllowTerms: ['Eigen BV'] }),
+            body: payload({ revision: afterOmit.body.revision, piiAllowPublicOrgs: false, piiAllowTerms: ['Eigen BV'] }),
         });
         const off = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
         assert.strictEqual(off.body.piiAllowPublicOrgs, false, 'an explicit false must stick');
@@ -192,7 +198,7 @@ function payload(overrides = {}) {
 
         // ── 5. The list is capped ───────────────────────────────────────
         await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
-            body: payload({ piiAllowTerms: Array.from({ length: 900 }, (_, i) => `term${i}`) }),
+            body: payload({ revision: off.body.revision, piiAllowTerms: Array.from({ length: 900 }, (_, i) => `term${i}`) }),
         });
         const capped = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
         assert.strictEqual(capped.body.piiAllowTerms.length, 500, 'the allow list is capped at 500 entries');

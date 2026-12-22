@@ -132,6 +132,27 @@ test('a privacy check that could not look at everything fails the step and sends
     }
 });
 
+test('a known policy can explicitly allow a detector outage', async () => {
+    const h = harness({ guard: async value => ({ value, categories: [], markers: ['privacy_protection_unavailable'] }) });
+    h.deps.safety.resolveAutomationPolicy = async () => ({ failureMode: 'fail_open' });
+    const res = await runHttpRequest(APP, MODEL, { kind: 'http_request', connectorId: 'conn_ab12cd', path: '/v1/x' }, CTX, h.deps);
+    assert.equal(res.ok, true);
+    assert.equal(h.calls.length, 1);
+});
+
+test('an unreadable Shield policy fails safely before fetch and records only refusal metadata', async () => {
+    const h = harness();
+    h.deps.safety.resolveAutomationPolicy = async () => { throw require('../../../core/privacy/shieldAvailability').unavailableShieldPolicy(); };
+    const res = await runHttpRequest(APP, MODEL, { kind: 'http_request', connectorId: 'conn_ab12cd', path: '/v1/x' }, CTX, h.deps);
+    assert.equal(res.code, 'pii_check_unavailable');
+    assert.equal(res.retryable, true);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.checked.length, 0);
+    assert.equal(h.ledger.length, 1);
+    assert.equal(h.ledger[0].blocked, true);
+    assert.deepEqual(h.ledger[0].toolArgs, {});
+});
+
 test('the connector must be a rest connector of this app', async () => {
     const h = harness();
     for (const connectorId of ['conn_mail01', 'conn_nope00', undefined, 'https://evil.example/']) {

@@ -82,6 +82,7 @@ const sharedStub = { resolveOrgId: async (req) => req.session?.user?.orgId || 'd
 const countsStub = { invalidate: (orgId) => state.countsInvalidated.push(orgId) };
 
 const restore = installResolveStub({
+    '../../compliance/frameworkPolicy': { licensedRegulations: async (_orgId, { req }) => new Set(req.session.user.homeLicensed === false ? [] : ['CUSTOM']) },
     '../../stores/complianceStore': complianceStoreStub,
     '../../stores/customFrameworkStore': cfsStub,
     '../../auth/permissions': permissionsStub,
@@ -118,6 +119,13 @@ async function call(method, path, session, body) {
 
 const ADMIN_A = { user: { id: 'u_a', orgId: 'org_a', canCompliance: true, caps: ['compliance_hub_custom'] } };
 const ADMIN_B = { user: { id: 'u_b', orgId: 'org_b', canCompliance: true, caps: ['compliance_hub_custom'] } };
+
+test('a session capability from another organisation does not unlock custom frameworks at home', async () => {
+    const user = { user: { ...ADMIN_A.user, homeLicensed: false } };
+    const res = await call('GET', '/custom/frameworks', user);
+    assert.equal(res.status, 403);
+    assert.equal(res.body.regulation, 'CUSTOM');
+});
 const UNLICENSED = { user: { id: 'u_c', orgId: 'org_a', canCompliance: true, caps: [] } };
 const NO_PERM = { user: { id: 'u_d', orgId: 'org_a', caps: ['compliance_hub_custom'] } };
 

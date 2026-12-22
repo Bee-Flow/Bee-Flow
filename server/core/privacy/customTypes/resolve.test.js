@@ -83,14 +83,14 @@ test('Community keeps only migrated types enforced; Enterprise all of them; inva
     };
     const build = () => ({ piiDetectionCategories: stored.piiDetectionCategories, toolPiiPolicy: stored.toolPiiPolicy, webSearchGuardPiiCategories: [created.id] });
 
-    const community = await applyCustomTypes(build(), stored, 'org1', { lic: lic('community'), featureCacheMs: 0 });
+    const community = await applyCustomTypes(build(), stored, 'org1', { lic: lic('community') });
     assert.deepEqual(community.customDataTypes.map(t => t.id), [legacy.id]);
     assert.deepEqual(community.piiDetectionCategories, ['Email', legacy.id]);
     assert.deepEqual(community.toolPiiPolicy.external.blockCategories, []);
     assert.deepEqual(community.webSearchGuardPiiCategories, []);
     assert.equal(registry.lookup(created.id), null);
 
-    const enterprise = await applyCustomTypes(build(), stored, 'org1', { lic: lic('enterprise'), featureCacheMs: 0 });
+    const enterprise = await applyCustomTypes(build(), stored, 'org1', { lic: lic('enterprise') });
     assert.deepEqual(enterprise.customDataTypes.map(t => t.id), [legacy.id, created.id]);
     assert.deepEqual(enterprise.piiDetectionCategories, ['Email', legacy.id, created.id]);
     assert.deepEqual(enterprise.toolPiiPolicy.external.blockCategories, [created.id]);
@@ -104,7 +104,7 @@ test('dropping an unlicensed own type from a tool list keeps that class\'s per-a
         piiDetectionCategories: ['Email'],
         toolPiiPolicy: { external: { blockCategories: ['Email', created.id], appExemptions: { outlook: ['Email'] } }, internal: { blockCategories: [] } },
     };
-    const r = await applyCustomTypes(resolved, stored, 'org1', { lic: lic('community'), featureCacheMs: 0 });
+    const r = await applyCustomTypes(resolved, stored, 'org1', { lic: lic('community') });
     assert.deepEqual(r.toolPiiPolicy.external, { blockCategories: ['Email'], appExemptions: { outlook: ['Email'] } });
     assert.deepEqual(r.toolPiiPolicy.internal, { blockCategories: [] });
 });
@@ -119,14 +119,12 @@ test('a row without any custom data resolves byte-for-byte as before', async () 
     assert.equal(r.customTypesDigest, '');
 });
 
-test('the runtime remembers the licence answer per org for a minute; the save route asks fresh', async () => {
+test('the next scan sees a licence change without waiting for a memo to expire', async () => {
     let calls = 0;
-    const counting = { tiers, hasFeature: async () => { calls += 1; return true; } };
-    await hasCustomDataFeature('orgM', counting, { cacheMs: 60_000 });
-    await hasCustomDataFeature('orgM', counting, { cacheMs: 60_000 });
-    assert.equal(calls, 1);
-    await hasCustomDataFeature('orgM', counting);
-    assert.equal(calls, 2, 'no cacheMs: always asked');
+    const counting = { tiers, hasFeature: async () => ++calls === 1 };
+    assert.equal(await hasCustomDataFeature('orgM', counting), true);
+    assert.equal(await hasCustomDataFeature('orgM', counting), false);
+    assert.equal(calls, 2);
 });
 
 test('the licence is the target org\'s, and a resolver error fails closed', async () => {

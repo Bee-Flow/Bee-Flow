@@ -42,6 +42,8 @@ export interface Entitlements {
     degraded: boolean;
     /** Only the home organisation with a saved, enabled policy. */
     privacyShieldOrgId?: string | null;
+    /** The home policy an administrator may configure, including while paused. */
+    privacyShieldManageOrgId?: string | null;
     ceiling: KindLists;
     effective: KindLists;
     /** Capability id → why it is not effective ('not_granted' | 'ceiling' | …). */

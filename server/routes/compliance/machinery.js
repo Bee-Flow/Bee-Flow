@@ -25,6 +25,7 @@ const customFrameworkStore = require('../../stores/customFrameworkStore');
 const runner = require('../../compliance/runner');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
 const { requireCapability } = require('../../core/entitlements/entitlements');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const { resolveOrgId } = require('./shared');
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
@@ -32,7 +33,7 @@ const { HttpError } = require('../../core/http/errors');
 const { worded } = require('../../core/http/schemaParts');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
-const guard = [requireAuth, requirePermission('admin_compliance'), requireCapability('compliance_hub_machinery')];
+const guard = [requireAuth, requirePermission('admin_compliance'), requireCapability('compliance_hub_machinery'), frameworkLicenceGuard('MACHINERY', resolveOrgId)];
 
 const ART18_CHECK_ID = 'MACHINERY-Art18-safety-component-assessment';
 const CLASSIFICATIONS = Object.freeze(['safety_component', 'monitoring_only', 'not_safety_component']);

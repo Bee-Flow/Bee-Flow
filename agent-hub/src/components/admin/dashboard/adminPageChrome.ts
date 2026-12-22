@@ -7,6 +7,10 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { AdminPageTab } from './adminPages';
 
+export function isPolicyTab(tab: string | undefined) {
+    return tab === 'compliance' || tab === 'security/guardrails';
+}
+
 export interface AdminPageChrome {
     /** The page's tabs this viewer gets; the frame draws them when there is more than one. */
     tabs: readonly AdminPageTab[];

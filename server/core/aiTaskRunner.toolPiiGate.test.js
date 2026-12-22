@@ -71,7 +71,11 @@ const restore = installResolveStub({
         buildToolHint: async () => '',
     },
     './tools/toolDispatcher': {
-        executeTool: async (name, args) => { fx.dispatched.push({ name, args }); return fx.dispatchResult; },
+        executeTool: async (name, args) => {
+            fx.dispatched.push({ name, args });
+            if (fx.afterDispatch) fx.afterDispatch();
+            return fx.dispatchResult;
+        },
     },
     '../stores/notificationStore': { createNotification: async () => {} },
     '../stores/usageStore': { logUsage: async () => {} },
@@ -96,9 +100,9 @@ injectEmailDetector(require('./privacy/toolPiiGate'));
 
 const { executeTask } = require('./aiTaskRunner');
 
-async function run({ flag = true, shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true } }) {
+async function run({ flag = true, shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true }, afterDispatch = null }) {
     Object.assign(fx, {
-        flag, shield, shieldCalls: 0, toolCall, dispatchResult,
+        flag, shield, shieldCalls: 0, toolCall, dispatchResult, afterDispatch,
         dispatched: [], guardrailRows: [], toolMessages: [], errors: [],
     });
     await executeTask({ id: 'cw-1', userId: 'u1', modelTier: 'fast', title: 'Weekly', prompt: 'look it up' },
@@ -145,5 +149,17 @@ test('flag on: a per-app exception holds in this loop too, for that app only', a
 test('flag on, outside tool: the own-server list does not reach it', async () => {
     await run({ toolCall: { name: 'agent_search', args: { query: SYNTH_EMAIL } }, dispatchResult: { hit: SYNTH_EMAIL } });
     assert.strictEqual(fx.dispatched.length, 1);
+    assert.ok(fx.toolMessages[0].content.includes(SYNTH_EMAIL));
+});
+
+test('Cowork checks its opt-in again after a tool returns', async () => {
+    const toolCall = { name: 'kb_search', args: {} };
+    const dispatchResult = { passage: SYNTH_EMAIL };
+    await run({ flag: false, toolCall, dispatchResult, afterDispatch: () => { fx.flag = true; } });
+    assert.equal(fx.dispatched.length, 1);
+    assertStripped(fx.toolMessages[0].content);
+
+    await run({ flag: true, toolCall, dispatchResult, afterDispatch: () => { fx.flag = false; } });
+    assert.equal(fx.dispatched.length, 1);
     assert.ok(fx.toolMessages[0].content.includes(SYNTH_EMAIL));
 });

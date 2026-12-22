@@ -39,8 +39,8 @@ export function ToolGapNote({
                     <>
                         <strong className="font-semibold text-[var(--ui-text)]">
                             {count === 1
-                                ? t('shield_checks.tools_gap_count_one', '1 tool call carried personal data in the last {days} days.', { days })
-                                : t('shield_checks.tools_gap_count', '{n} tool calls carried personal data in the last {days} days.', { n: count, days })}
+                                ? t('shield_management.checks_tools_gap_count_one', 'Personal data was detected in 1 tool call in the last {days} days.', { days })
+                                : t('shield_management.checks_tools_gap_count', 'Personal data was detected in {n} tool calls in the last {days} days.', { n: count, days })}
                         </strong>{' '}
                     </>
                 )}

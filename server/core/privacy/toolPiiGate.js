@@ -53,6 +53,7 @@
 
 const { _tokenCategoryKey } = require('./piiDetection/tokenizer');
 const { isCustomTypeId } = require('./customTypes/ids');
+const { isShieldUnavailable } = require('./shieldAvailability');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 const telemetryLog = require('../../telemetry/log');
@@ -334,15 +335,12 @@ function toolLoopGate({ shield, audit = null, tag }) {
     };
 }
 
-/**
- * The shield `resolve()` returns (the loop's own resolveShieldFor call), or
- * null when the lookup fails: a failed lookup leaves the block lists
- * unapplied, as a missing shield does, and the log says so.
- */
+/** A policy outage must stop dispatch. Legacy lookup errors have no applicable block list. */
 async function resolveToolShield(resolve, tag) {
     try {
         return await resolve();
     } catch (e) {
+        if (isShieldUnavailable(e)) throw e;
         log.warn(`[${tag}] Shield lookup failed; tool block lists not applied:`, /** @type {Error} */ (e).message);
         return null;
     }

@@ -56,5 +56,3 @@ export function ShieldHeader({
         </div>
     );
 }
-
-export default ShieldHeader;

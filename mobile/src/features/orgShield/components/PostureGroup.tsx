@@ -39,7 +39,7 @@ export function PostureGroup({ posture, onGoTo }: { posture: Posture; onGoTo: (t
             <Group>
                 <NoteRow>
                     <Text variant="caption" tone="secondary">
-                        {t('admin.shield_disabled_note_steps', 'Protection is off for this organisation. Messages go to the AI unchanged, and the other steps stay inactive until you turn it on.')}
+                        {t('privacy_compliance.disable_info', 'New organisation checks and masking will stop. You can turn Privacy Shield back on here. Personal, workflow and platform rules still apply.')}
                     </Text>
                 </NoteRow>
             </Group>

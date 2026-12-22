@@ -21,14 +21,16 @@ const { withPeers } = require('../http/egressCapture');
 const inserted = [];
 const customBySlug = new Map();
 const usersById = new Map();
+let orgShield;
 
 beforeEach(() => {
     inserted.length = 0;
     customBySlug.clear();
     usersById.clear();
+    orgShield = null;
     logging.__setDepsForTests({
         activityStore: () => ({ async logIntegrationActivity(event) { inserted.push(event); } }),
-        configStore: () => ({ async getConfig() { return null; }, async getSecret() { return null; } }),
+        configStore: () => ({ async getConfig() { return orgShield; }, async getConfigFresh() { return orgShield; }, async getSecret() { return null; } }),
         customIntegrationStore: () => ({ async getBySlug(slug) { return customBySlug.get(slug) || null; } }),
         userStore: () => ({ async getUser(id) { return usersById.get(id) || null; } }),
     });
@@ -124,4 +126,26 @@ test('an internal tool writes nothing', async () => {
     logging.logToolEgress({ toolName: 'set_reminder', ids: { organization_id: 'org1' } });
     await logging.flushEgressLogs();
     assert.strictEqual(inserted.length, 0);
+});
+
+test('a stale monitoring snapshot cannot scan connected app traffic after the organisation switches off', async () => {
+    let scans = 0;
+    const call = {
+        toolName: 'fireflies_list_transcripts',
+        toolArgs: { query: 'example@example.com' },
+        ids: { organization_id: 'org1', user_id: 'u1' },
+        shield: { monitorIntegrations: true },
+        fullScan: async () => { scans++; return { entities: [{ category: 'Email' }] }; },
+    };
+    orgShield = { enabled: true, monitorIntegrations: true };
+    assert.strictEqual((await logOne(call)).pii_scan_level, 'full');
+    assert.strictEqual(scans, 1);
+    orgShield = { ...orgShield, enabled: false, _draft: { monitorIntegrations: true } };
+    for (const source of ['direct_chat', 'automation', 'webpage_api', 'app_studio']) {
+        inserted.length = 0;
+        const row = await logOne({ ...call, source });
+        assert.strictEqual(row.pii_scan_level, 'none');
+        assert.strictEqual(row.organization_id, 'org1');
+    }
+    assert.strictEqual(scans, 1);
 });

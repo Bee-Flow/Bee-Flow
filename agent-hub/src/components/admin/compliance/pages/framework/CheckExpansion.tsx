@@ -1,3 +1,4 @@
+import { Dialog } from '@/ui/Dialog';
 import { ArrowRight, ArrowUpRight, FileJson, Fingerprint, History, Info, RefreshCw, ScanSearch, Wrench, type LucideIcon } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import AffectedProjects from './AffectedProjects';
@@ -46,7 +47,6 @@ type ExpansionCheck = RowCheck & {
     remediation_steps?: Array<string | { key?: string; text?: string } | null> | null;
     remediationKey?: string | null;
     descriptionKey?: string | null;
-    autoFixId?: string | null;
     weight?: number | string | null;
     evidence?: { missing_disclosure?: Array<{ id?: string; name?: string }> } | null;
 };
@@ -125,8 +125,17 @@ interface CheckExpansionProps {
     check: ExpansionCheck;
     dl?: (url: string) => string | null;
     loadTrail?: (checkId: string, scopeId: string | null) => Promise<TrailResult | null | undefined> | TrailResult | null | undefined;
-    onAutoFix?: (checkId: string) => void;
+    onAutoFix?: (checkId: string, subjectId?: string) => void;
     onRerun?: (checkId: string) => void;
+}
+
+function fixOptions(check: ExpansionCheck, open: boolean, onAutoFix: CheckExpansionProps['onAutoFix']) {
+    const mentionFix = check.autoFixId === 'project_ai_mode_mention';
+    const mentionSubject = mentionFix && check.status === 'fail' && typeof check.evidence?.subject_label === 'string'
+        ? check.scope_id ?? undefined : undefined;
+    const canAutoFix = open && !!check.autoFixId && typeof onAutoFix === 'function'
+        && (!mentionFix || !!mentionSubject?.startsWith('project_chat:'));
+    return { mentionFix, mentionSubject, canAutoFix };
 }
 
 export default function CheckExpansion({
@@ -178,7 +187,7 @@ export default function CheckExpansion({
     const steps = remediationSteps(check, t);
     const rem = open ? resolveRemediation(check.remediationLink) : null;
     const remLabel = rem && canOpenLink(rem) && typeof onOpenLink === 'function' ? remediationLabel(rem, t) : null;
-    const canAutoFix = open && !!check.autoFixId && typeof onAutoFix === 'function';
+    const { mentionFix, mentionSubject, canAutoFix } = fixOptions(check, open, onAutoFix);
     const fixCount = canAutoFix ? autoFixCount(check) : null;
     const sevLabel = check.severity ? t(`compliance.sev_${check.severity}`, check.severity) : '';
     const weight = Number.isFinite(Number(check.weight)) && check.weight !== null && check.weight !== undefined ? Number(check.weight) : null;
@@ -234,17 +243,27 @@ export default function CheckExpansion({
                                     <Button variant={remLabel ? 'secondary' : 'primary'} size="sm" ref={autoFixRef} onClick={() => setConfirmFix(true)} disabled={autoFixing || confirmFix} data-testid={`${testId}-autofix`}
                                         aria-expanded={confirmFix} className="gap-1.5">
                                         <Wrench aria-hidden="true" className={cx('size-4', autoFixing && 'animate-spin')} />
-                                        {autoFixing ? t('compliance.auto_fixing', 'Applying fix...') : t('compliance.tbl_act_auto_fix', 'Auto-fix')}
+                                        {autoFixing ? t('compliance.auto_fixing', 'Applying fix...') : mentionFix
+                                            ? t('compliance.priority_review_one_chat', 'Review 1 chat')
+                                            : t('compliance.tbl_act_auto_fix', 'Auto-fix')}
                                         {!autoFixing && fixCount != null && <span className="opacity-70 tabular-nums" data-testid={`${testId}-autofix-count`}>· {fixCount}</span>}
                                     </Button>
                                 )}
                             </div>
                         ) : null}
-                        {confirmFix && canAutoFix ? (
+                        {mentionFix && confirmFix && mentionSubject && (
+                            <Dialog open title={t('compliance.priority_mentions_title', 'Change these chats to mentions only?')}
+                                onClose={() => setConfirmFix(false)}
+                                primary={{ label: t('compliance.priority_mentions_confirm', 'Switch to mentions only'), onClick: () => { setConfirmFix(false); onAutoFix?.(check.check_id, mentionSubject); } }}>
+                                <p>{t('compliance.priority_mentions_explain', 'AI will reply only when mentioned in these team chats.')}</p>
+                                {typeof check.evidence?.subject_label === 'string' && <p className="font-semibold">{check.evidence.subject_label}</p>}
+                            </Dialog>
+                        )}
+                        {!mentionFix && confirmFix && canAutoFix ? (
                             <AutoFixConfirm
                                 check={check}
                                 busy={autoFixing}
-                                onConfirm={() => { setConfirmFix(false); onAutoFix(check.check_id); }}
+                                onConfirm={() => { setConfirmFix(false); onAutoFix?.(check.check_id); }}
                                 onCancel={() => { setConfirmFix(false); setTimeout(() => autoFixRef.current?.focus(), 0); }}
                                 testId={`${testId}-confirm`}
                             />

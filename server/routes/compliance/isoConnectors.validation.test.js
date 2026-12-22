@@ -41,7 +41,9 @@ const isoEvidenceStore = {
     },
 };
 
+let isoLicensed = true;
 const MOCKS = {
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(isoLicensed ? ['ISO27001'] : []) },
     '../../stores/userStore': { getUser: async () => ({ groups: [] }) },
     '../../stores/isoEvidenceStore': isoEvidenceStore,
     '../../stores/integrationConnectionStore': { listAccessibleConnections: async () => [] },
@@ -64,7 +66,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /compliance[\\/]isoConnectors\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/](?:isoConnectors|frameworkAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -78,7 +80,7 @@ const { dispatcher } = require('../../testUtils/routeHarness');
 
 const dispatch = dispatcher(router);
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; isoLicensed = true; });
 
 async function refuses(request, field) {
     const res = await dispatch(request);
@@ -140,4 +142,19 @@ test('the sweep button posts an empty body and still sweeps', async () => {
 
 test('a key on the sweep route is refused rather than ignored', async () => {
     await refuses({ method: 'POST', url: '/iso/connectors/tls-probe/sweep', body: { force: true } }, 'body');
+});
+
+test('ISO connectors refuses direct reads and writes without the ISO licence', async () => {
+    isoLicensed = false;
+    for (const request of [
+        { method: 'GET', url: '/iso/connectors' },
+        { method: 'GET', url: '/iso/connectors/tls-probe/connections' },
+        { method: 'PUT', url: '/iso/connectors/tls-probe', body: { enabled: true } },
+        { method: 'POST', url: '/iso/connectors/tls-probe/sweep', body: {} },
+    ]) {
+        const response = await dispatch(request);
+        assert.strictEqual(response.statusCode, 403, request.url);
+        assert.strictEqual(response.body.error, 'feature_locked');
+    }
+    assert.deepStrictEqual(touched, []);
 });

@@ -13,6 +13,8 @@
  * Run: node server/routes/orgPrivacyShield.persistence.test.js
  */
 
+delete process.env.REDIS_URL;
+
 const assert = require('assert');
 const path = require('path');
 const Module = require('module');
@@ -28,6 +30,7 @@ const licenseStub = {
     async resolveTier() { return mockTier; },
 };
 const configStoreStub = {
+    async mutateConfig(key, mutate) { return (storeBlobs[key] = mutate(storeBlobs[key] ?? null)); },
     async getConfig(key) { return storeBlobs[key] !== undefined ? storeBlobs[key] : null; },
     async setConfig(key, value) { storeBlobs[key] = value; return true; },
 };
@@ -61,11 +64,13 @@ Module._resolveFilename = function (request, parent, ...rest) {
         // hermetic; no assertion below changed.
         if (request === '../auth/permissions') return path.join(__dirname, '__stub_perm_persist__.js');
         if (request === '../core/dlp/customTerms') return path.join(__dirname, '__stub_ct_persist__.js');
+        if (request === '../compliance/events') return path.join(__dirname, '__stub_events_persistence__.js');
         if (request === '../core/privacy/orgShield') return path.join(__dirname, '__stub_os_persist__.js');
     }
     return origResolve.call(this, request, parent, ...rest);
 };
 const stubExports = {
+    '__stub_events_persistence__.js': { EVENTS: { DLP_CONFIG_CHANGED: 'dlp' }, emit() {} },
     '__stub_lic_persist__.js': licenseStub,
     '__stub_cfg_persist__.js': configStoreStub,
     '__stub_us_persist__.js': userStoreStub,

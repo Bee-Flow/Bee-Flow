@@ -161,6 +161,7 @@ export default function useAiActAssessment(kind: string | undefined, target: Lad
     }, [refetchSignals, setState]);
 
     const signals = useMemo(() => mergeSignals(state.serverSignals, fallback), [state.serverSignals, fallback]);
+    const editable = enabled && !query.isPending && !state.error;
 
     return {
         loading: state.loading,
@@ -171,8 +172,8 @@ export default function useAiActAssessment(kind: string | undefined, target: Lad
         signalsSource: state.serverSignals ? 'server' : (fallback ? 'client' : null),
         reload: load,
         refetchSignals,
-        save,
-        enableMarking,
+        save: editable ? save : undefined,
+        enableMarking: editable ? enableMarking : undefined,
     };
 }
 

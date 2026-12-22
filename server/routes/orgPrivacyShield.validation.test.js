@@ -31,21 +31,29 @@ const Module = require('module');
 // Every store write lands in `touched`. A refused request must leave it empty.
 const touched = [];
 const rows = {};
+let databaseHome = 'org1';
+let licenceReadable = true;
 const pass = (req, res, next) => next();
 
 const MOCKS = {
     '../stores/configStore': {
         getConfig: async (key) => (rows[key] !== undefined ? rows[key] : null),
+        mutateConfig: async (key, fn) => {
+            const value = fn(rows[key] ?? null);
+            touched.push({ what: 'mutateConfig', args: [key, value] });
+            rows[key] = value;
+            return value;
+        },
         setConfig: async (key, value) => { touched.push({ what: 'setConfig', args: [key, value] }); rows[key] = value; return true; },
     },
-    '../stores/userStore': {},
+    '../stores/userStore': { getUser: async () => ({ organizationId: databaseHome }) },
     '../auth': { resolveUserOrgIds: async () => new Set(['org1']) },
     '../auth/permissions': {
         requireAuth: pass,
         isSuperAdmin: req => req.session.user.role === 'admin',
         isOrgAdminForOrg: async (req, orgId) => req.session.user.orgAdmin === true && orgId === 'org1',
     },
-    '../license': { resolveTier: async () => 'enterprise', tiers: { tierHasFeature: () => true } },
+    '../license': { resolveTier: async () => { if (!licenceReadable) throw new Error('test licence unavailable'); return 'enterprise'; }, tiers: { tierHasFeature: () => true } },
     '../core/dlp/customTerms': { invalidate() {} },
     '../compliance/events': { EVENTS: { DLP_CONFIG_CHANGED: 'x' }, emit() {} },
     '../core/privacy/orgShield': {
@@ -144,21 +152,67 @@ async function refused(request, field) {
 
 test.beforeEach(() => {
     touched.length = 0;
+    databaseHome = 'org1';
+    licenceReadable = true;
     for (const k of Object.keys(rows)) delete rows[k];
     rows[ORG_KEY] = { enabled: true };
 });
 
 // ═══ The org shield ═════════════════════════════════════════════════
 
-test('only an operator sees the setup form and can provision a new organisation', async () => {
+test('a verified home administrator can provision the organisation with a fresh revision', async () => {
     delete rows[ORG_KEY];
+    databaseHome = 'org_other';
     assert.deepStrictEqual((await dispatch({ method: 'GET', url: '/org1' })).body, { enabled: false });
     const denied = await dispatch({ method: 'PUT', url: '/org1', body: pageBody() });
     assert.strictEqual(denied.statusCode, 404);
     assert.strictEqual(touched.length, 0);
-    const res = await dispatch({ method: 'PUT', url: '/org1', body: pageBody(), platform: true });
+    databaseHome = 'org1';
+    const { body: setup } = await dispatch({ method: 'GET', url: '/org1' });
+    assert.strictEqual(setup.enabled, false);
+    assert.strictEqual(setup.capabilities.pii_tokenize, true);
+    assert.strictEqual((await dispatch({ method: 'PUT', url: '/org1', body: pageBody() })).statusCode, 409);
+    const res = await dispatch({ method: 'PUT', url: '/org1', body: pageBody({ revision: setup.revision }) });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(rows[ORG_KEY].enabled, true);
+});
+
+test('a managed edit rejects stale concurrent revisions, including an old browser without a revision', async () => {
+    const { body: before } = await dispatch({ method: 'GET', url: '/org1' });
+    const edit = changes => dispatch({ method: 'PUT', url: '/org1', body: { enabled: true, revision: before.revision, ...changes } });
+    const results = await Promise.all([edit({ dlpEnabled: true }), edit({ action: 'redact' })]);
+    assert.deepStrictEqual(results.map(r => r.statusCode).sort(), [200, 409]);
+    const conflict = results.find(r => r.statusCode === 409);
+    assert.strictEqual(conflict.body.code, 'controls_conflict');
+    assert.strictEqual(touched.length, 1);
+    assert.strictEqual((await dispatch({ method: 'PUT', url: '/org1', body: { enabled: false } })).statusCode, 409);
+});
+
+test('licence or document read errors do not overwrite the published policy', async () => {
+    licenceReadable = false;
+    assert.strictEqual((await dispatch({ method: 'PUT', url: '/org1', body: { enabled: false } })).statusCode, 503);
+    licenceReadable = true;
+    rows[ORG_KEY] = 'unreadable';
+    assert.strictEqual((await dispatch({ method: 'PUT', url: '/org1', body: { enabled: false } })).statusCode, 503);
+    assert.deepStrictEqual(touched, []);
+});
+
+test('initial Off save retains seeded choices and rejects unknown category IDs', async () => {
+    delete rows[ORG_KEY];
+    rows.ai = { piiDetectionCategories: ['Email'] };
+    const initial = (await dispatch({ method: 'GET', url: '/org1' })).body;
+    const saved = await dispatch({ method: 'PUT', url: '/org1', body: { enabled: false, revision: initial.revision } });
+    assert.strictEqual(saved.statusCode, 200);
+    assert.deepStrictEqual(saved.body.config.piiDetectionCategories, ['Email']);
+    rows.ai = { piiDetectionCategories: ['Person'] };
+    const before = (await dispatch({ method: 'GET', url: '/org1' })).body;
+    assert.deepStrictEqual(before.piiDetectionCategories, ['Email']);
+    const edit = changes => dispatch({ method: 'PUT', url: '/org1', body: { enabled: false, revision: before.revision, ...changes } });
+    const invalid = await edit({ piiDetectionCategories: ['EmailTypo'] });
+    assert.strictEqual(invalid.statusCode, 400);
+    const alias = await edit({ piiDetectionCategories: ['EUNationalIdentificationNumber'] });
+    assert.strictEqual(alias.statusCode, 200);
+    assert.deepStrictEqual(alias.body.config.piiDetectionCategories, ['NationalIdentificationNumber']);
 });
 
 test('dlpEnabled "false" (a string) is refused, not read as ON', async () => {
@@ -223,7 +277,7 @@ test('a key an older release wrote into the row is accepted when the page sends 
         body: pageBody({ moderationEnabled: false, azurePiiEnabled: true, stalenessWarnings: [], clamped_fields: [], updatedAt: 'x' }),
     });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
-    assert.ok(!('moderationEnabled' in rows[ORG_KEY]), 'and dropped on write, as before');
+    assert.strictEqual(rows[ORG_KEY].moderationEnabled, false, 'a patch preserves stored choices');
     assert.ok(!('stalenessWarnings' in rows[ORG_KEY]), 'a response-only key is never persisted');
 });
 
@@ -232,7 +286,7 @@ test('switching knowledge-base scanning off now sticks', async () => {
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(rows[ORG_KEY].privacy_scan_knowledge_bases, false);
     await dispatch({ method: 'PUT', url: '/org1', body: pageBody({ privacy_scan_knowledge_bases: undefined }) });
-    assert.strictEqual(rows[ORG_KEY].privacy_scan_knowledge_bases, true, 'absent stays ON, like the runtime reads it');
+    assert.strictEqual(rows[ORG_KEY].privacy_scan_knowledge_bases, false, 'an omitted field keeps its saved value');
 });
 
 test('a custom term with an unknown type or a string caseSensitive is reported, not saved', async () => {
@@ -264,14 +318,54 @@ const withExemptions = (appExemptions, blockCategories = ['Person', 'Email', IBA
     toolPiiPolicy: { external: { blockCategories, appExemptions }, internal: { blockCategories: [] } },
 });
 
+test('all four category lists persist canonical detector IDs and remove duplicate aliases', async () => {
+    const body = pageBody({
+        piiDetectionCategories: ['email', 'Email'],
+        webSearchGuardPiiCategories: ['iban'],
+        toolPiiPolicy: { external: { blockCategories: ['email address'] }, internal: { blockCategories: ['AzureStorageAccountKey'] } },
+    });
+    const res = await dispatch({ method: 'PUT', url: '/org1', body });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(rows[ORG_KEY].piiDetectionCategories, ['Email']);
+    assert.deepEqual(res.body.config.piiDetectionCategories, ['Email']);
+    assert.deepEqual(rows[ORG_KEY].webSearchGuardPiiCategories, [IBAN]);
+    assert.deepEqual(rows[ORG_KEY].toolPiiPolicy.external.blockCategories, ['Email']);
+    assert.deepEqual(rows[ORG_KEY].toolPiiPolicy.internal.blockCategories, ['ApiKeyOrSecret']);
+});
+
+for (const enabled of [true, false]) {
+    test(`an exception-only edit preserves the block lists while ${enabled ? 'active' : 'paused'}`, async () => {
+        const blockCategories = ['Email', 'ApiKeyOrSecret'];
+        const external = { blockCategories, appExemptions: { outlook: ['Email'] } };
+        const internal = { blockCategories: ['Person'] };
+        rows[ORG_KEY] = { enabled: true, toolPiiPolicy: { external, internal } };
+        const save = async body => {
+            const res = await dispatch({ method: 'PUT', url: '/org1', body });
+            assert.equal(res.statusCode, 200);
+            return res.body.config;
+        };
+        const before = (await dispatch({ method: 'GET', url: '/org1' })).body;
+        const policy = enabled ? before : await save({ enabled, revision: before.revision });
+        const edited = await save({ enabled, revision: policy.revision, toolPiiPolicy: { external: { appExemptions: {} } } });
+        assert.deepEqual(edited.toolPiiPolicy, { external: { blockCategories }, internal });
+        if (!enabled) {
+            assert.deepEqual(rows[ORG_KEY].toolPiiPolicy.external.appExemptions, { outlook: ['Email'] });
+            await save({ enabled: true, revision: edited.revision });
+        }
+        assert.deepEqual(rows[ORG_KEY].toolPiiPolicy, { external: { blockCategories }, internal });
+    });
+}
+
 test('an exception for a known app is stored, keeping only categories the class blocks', async () => {
     logLines.length = 0;
     const res = await dispatch({ method: 'PUT', url: '/org1', body: withExemptions({ outlook: ['Person', 'Email', 'Medication'] }) });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.deepStrictEqual(rows[ORG_KEY].toolPiiPolicy.external, { blockCategories: ['Person', 'Email', IBAN], appExemptions: { outlook: ['Person', 'Email'] } });
     assert.deepStrictEqual(rows[ORG_KEY].toolPiiPolicy.internal, { blockCategories: [] });
-    const audit = logLines.filter(l => l.includes('app exception'));
-    assert.deepStrictEqual(audit, ['[OrgPrivacyShield] app exception changed org=org1 by=u1 class=external app=outlook added=Email,Person removed=-']);
+    const audit = logLines.find(l => l.includes('[OrgPrivacyShield] org=org1 actor=u1 revision='));
+    assert.match(audit, /updated=.*toolPiiPolicy/);
+    assert.doesNotMatch(audit, /outlook|Person|Email/);
+    assert.ok(logLines.includes('[OrgPrivacyShield] app exception changed org=org1 by=u1 class=external app=outlook added=Email,Person removed=-'));
 });
 
 test('a save without exceptions writes no appExemptions key at all', async () => {
@@ -366,4 +460,85 @@ test('a personal action the personal shield does not have is refused, not read a
 
 test('a misspelled personal setting is refused', async () => {
     await refused({ method: 'PUT', url: '/user/me', body: personalBody({ euMode: true }) }, 'body.euMode');
+});
+
+test('model host exceptions require a full hostname with a registrable domain and apply only on label boundaries', async () => {
+    for (const host of ['com', 'co.uk', 'github.io', 's3.amazonaws.com', '*.company.test', 'https://models.company.test',
+        'models.company.test/path', 'a@b.test', 'model..test', '127.0.0.1', 'models.test:70000', 'models.test:80:81']) {
+        await refused({ method: 'PUT', url: '/org1', body: { enabled: true, dlpAllowlistedHosts: [host] } }, 'body.dlpAllowlistedHosts');
+    }
+    const input = ['Models.Company.test', 'models.company.test', 'api.company.test:8443'];
+    const res = await dispatch({ method: 'PUT', url: '/org1', body: { enabled: true, dlpAllowlistedHosts: input } });
+    assert.equal(res.statusCode, 200);
+    const hosts = res.body.config.dlpAllowlistedHosts;
+    assert.deepEqual(hosts, ['models.company.test', 'api.company.test:8443']);
+    const { isPrivateHost } = require('../core/providers/classification');
+    assert.equal(isPrivateHost('https://models.company.test', hosts), true);
+    assert.equal(isPrivateHost('https://lab.models.company.test', hosts), true);
+    assert.equal(isPrivateHost('https://othermodels.company.test', hosts), false);
+    assert.equal(isPrivateHost('https://models.company.test.elsewhere.test', hosts), false);
+    assert.equal(isPrivateHost('https://api.company.test', hosts), false);
+    assert.equal(isPrivateHost('https://api.company.test:8443', hosts), true);
+});
+
+test('the pattern selector returns names only, rejects invalid choices and revalidates the library at activation', async () => {
+    const rules = [{ id: 'one', name: 'Private pattern', pattern: 'demo-[0-9]+' }, { id: 'bad', pattern: '(' }];
+    rows.ai = { regexGuardrails: { rules, collections: [
+        { id: 'orders', name: 'Orders', ruleIds: ['one'] },
+        { id: 'old', name: 'Archived', ruleIds: ['bad'] },
+    ] } };
+    const { body: view } = await dispatch({ method: 'GET', url: '/org1' });
+    assert.deepEqual(view.patternCollections, [{ id: 'orders', name: 'Orders' }, { id: 'old', name: 'Archived' }]);
+    const member = await dispatch({ method: 'GET', url: '/org1', orgAdmin: false });
+    assert.equal(member.body.patternCollections, undefined);
+    for (const id of ['old', 'unknown']) {
+        await refused({ method: 'PUT', url: '/org1', body: { enabled: true, collectionIds: [id] } }, 'body.collectionIds');
+    }
+    const saved = await dispatch({ method: 'PUT', url: '/org1', body: {
+        enabled: false, revision: view.revision, action: 'redact', collectionIds: ['orders'], scope: { agentOutput: false },
+    } });
+    assert.equal(saved.statusCode, 200);
+    assert.equal(rows[ORG_KEY].collectionIds, undefined);
+    assert.deepEqual(saved.body.config.collectionIds, ['orders']);
+    assert.equal(rows[ORG_KEY].patternCollections, undefined);
+    const revision = saved.body.config.revision;
+    rows.ai.regexGuardrails.collections = [];
+    touched.length = 0;
+    await refused({ method: 'PUT', url: '/org1', body: { enabled: true, revision } }, 'body.collectionIds');
+    assert.equal(rows[ORG_KEY].enabled, false);
+    const corrected = await dispatch({ method: 'PUT', url: '/org1', body: { enabled: true, revision, collectionIds: [] } });
+    assert.equal(corrected.statusCode, 200);
+    assert.deepEqual(rows[ORG_KEY].scope, { userInput: true, agentOutput: false });
+    assert.equal(rows[ORG_KEY].action, 'redact');
+});
+
+test('editing notebook failures on a legacy policy preserves the general scan policy', async () => {
+    rows[ORG_KEY] = { enabled: true, dlpFailureMode: 'fail_open', attachmentLargeInputPolicy: 'fail_closed' };
+    const res = await dispatch({ method: 'PUT', url: '/org1', body: { enabled: true, dlpFailureMode: 'fail_closed' } });
+    assert.equal(res.statusCode, 200);
+    assert.equal(rows[ORG_KEY].dlpFailureMode, 'fail_closed');
+    assert.equal(rows[ORG_KEY].piiFailureMode, 'fail_open');
+    assert.equal(rows[ORG_KEY].attachmentLargeInputPolicy, 'fail_closed');
+});
+
+test('exception diffs are recorded only after publishing an effective change', async () => {
+    const get = () => dispatch({ method: 'GET', url: '/org1' });
+    const put = async body => dispatch({ method: 'PUT', url: '/org1', body });
+    const audit = () => logLines.filter(line => line.includes('app exception changed'));
+    logLines.length = 0;
+    const active = (await get()).body;
+    const paused = await put({ enabled: false, revision: active.revision });
+    assert.equal(paused.statusCode, 200);
+    const staged = await put({ enabled: false, revision: paused.body.config.revision,
+        toolPiiPolicy: { external: { blockCategories: ['Email'], appExemptions: { outlook: ['Email'] } } } });
+    assert.equal(staged.statusCode, 200);
+    assert.deepEqual(audit(), []); // Stage only.
+    const rejected = await put({ enabled: true, revision: paused.body.config.revision });
+    assert.equal(rejected.statusCode, 409);
+    assert.deepEqual(audit(), []);
+    const activated = await put({ enabled: true, revision: staged.body.config.revision });
+    assert.equal(activated.statusCode, 200, JSON.stringify(activated.body));
+    assert.deepEqual(audit(), ['[OrgPrivacyShield] app exception changed org=org1 by=u1 class=external app=outlook added=Email removed=-']);
+    await put({ enabled: true, revision: activated.body.config.revision });
+    assert.equal(audit().length, 1);
 });

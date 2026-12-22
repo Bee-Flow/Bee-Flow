@@ -2,7 +2,7 @@ import { compileUserPattern } from '../text/userPattern.js';
 
 /** Resolve only the rules selected for this policy. The global library is inert by itself. */
 type Rule = { id: string; name?: string; pattern?: string };
-type Collection = { id: string; ruleIds?: string[] };
+type Collection = { id: string; name?: string; ruleIds?: string[] };
 type Library = { rules?: Rule[]; collections?: Collection[] };
 type Warning = {
     collectionId: string;

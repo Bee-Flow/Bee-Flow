@@ -39,6 +39,7 @@ let userRecordOrgId = null;              // organizationId on the user RECORD (s
 const captured = {};                     // store-call capture, per fn name
 let avatarRows = [];                     // what userStore.getUserAvatarsByIds returns
 let governsOrgs = true;                  // serverLicenseGovernsOrgs(): self-hosted, no redaction
+let monitoringAccess = new Set(['*']);
 let planLookupFails = false;             // getOrgSubscription throws
 let planMarkup = null;                   // markup_percent of the org's plan
 let orgLookupFails = false;              // resolveUserOrgIds throws (strict: the store stumbled)
@@ -154,7 +155,13 @@ for (const [fname, exp] of Object.entries({
     '__stub_azure_monauthz__.js': { async getAzureServiceSummary() { return { total_cost: 0 }; } },
     '__stub_costs_monauthz__.js': { computeCostSplit: () => ({ input_cost: 0, output_cost: 0 }) },
     '__stub_geo_monauthz__.js': { countryFlag: () => '🌐' },
-    '__stub_lic_monauthz__.js': { serverLicenseGovernsOrgs: () => governsOrgs },
+    '__stub_lic_monauthz__.js': {
+        serverLicenseGovernsOrgs: () => governsOrgs,
+        async resolveVerifiedOrgFeatures(orgId) {
+            const granted = monitoringAccess.has('*') || monitoringAccess.has(orgId);
+            return { features: new Set(granted ? ['advanced_usage_monitoring'] : []) };
+        },
+    },
     // The real organisation decision (auth/adminOrg.mts) over the doubles above.
     '__stub_perms_monauthz__.js': require('../auth/adminOrg.mts').createAdminOrgGate({
         isSuperAdmin: (req) => !!(req.session?.isAdmin || req.session?.user?.role === 'admin'),
@@ -225,6 +232,21 @@ test('plain org member gets 403 on every monitoring prefix', async () => {
         '/api/usage/integrations/sovereignty?dimension=user']) {
         const r = await get(p);
         assert.strictEqual(r.status, 403, `${p} answered ${r.status} for a plain member`);
+    }
+});
+
+test('a second organisation’s monitoring licence cannot unlock the home activity log', async () => {
+    asAdminOfAInGroupOfB();
+    const before = captured.guardSummary;
+    try {
+        monitoringAccess = new Set(['org_b']);
+        assert.strictEqual((await get('/api/usage/guardrails/summary')).status, 403);
+        assert.strictEqual(captured.guardSummary, before);
+        asPlatformAdmin();
+        assert.strictEqual((await get('/api/usage/integrations/summary?orgId=org_a')).status, 403);
+        assert.strictEqual((await get('/api/usage/integrations/summary?orgId=org_b')).status, 200);
+    } finally {
+        monitoringAccess = new Set(['*']);
     }
 });
 

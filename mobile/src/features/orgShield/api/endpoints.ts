@@ -1,8 +1,7 @@
 /**
  * The org Privacy Shield's server calls. Verified against:
  *   - server/routes/orgPrivacyShield.js — GET /:orgId (members; clamped
- *     response), PUT /:orgId (org admin; body = the whole document, see
- *     ORG_SHAPE + refuseStrangers; REPLACES the row), GET /user/guard-status;
+ *     response), PUT /:orgId (home admin, version and changed fields), GET /user/guard-status;
  *   - server/routes/ai/config/instanceConfig.js (GET /ai/config) and
  *     modelTiers.js (GET /ai/config/chat-models-eu), which decide whether the
  *     web-search and EU-model cards are relevant at all;
@@ -39,7 +38,7 @@ export async function getShieldDoc(orgId: string, signal?: AbortSignal): Promise
     return readShieldDoc(await api.get<unknown>(shieldPath(orgId), { signal }));
 }
 
-/** A write: no retry. `body` is `buildPayload(loaded document, fields)`. */
+/** A write: no retry. `body` is `policyWrite(loaded document, fields)`. */
 export async function saveShieldDoc(orgId: string, body: Record<string, unknown>): Promise<ShieldSaveResult> {
     return readSaveResult(await api.put<unknown>(shieldPath(orgId), body));
 }

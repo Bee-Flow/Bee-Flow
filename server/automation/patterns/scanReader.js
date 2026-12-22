@@ -54,7 +54,7 @@ function bothSignals(a, b) {
  * @param {{
  *   userId: string, orgId?: string|null, session?: any,
  *   policy: { shield?: any, [k: string]: any }, auditBase: Record<string, any>,
- *   signal?: AbortSignal, tag?: string,
+ *   signal?: AbortSignal, tag?: string, resolvePolicy?: () => Promise<import('../../core/automationRunner/safety').SafetyPolicy>,
  * }} ctx
  * @param {Partial<{ executeTool: Function, captureCall: Function, logEgress: Function, toolLoopGate: Function, logGuardrailEvent: Function }>|null} [overrides]
  * @returns {{
@@ -64,9 +64,13 @@ function bothSignals(a, b) {
  */
 function makeScanReader(ctx, overrides = null) {
     const d = depsFor(overrides);
+    const { resolvePolicy } = ctx;
+    const tag = ctx.tag || 'SuggestionScan';
+    const shield = resolvePolicy ? () => require('../../core/privacy/toolPiiGate')
+        .resolveToolShield(async () => (await resolvePolicy()).shield, tag) : ctx.policy?.shield ?? null;
     const gate = d.toolLoopGate({
-        shield: ctx.policy?.shield ?? null,
-        tag: ctx.tag || 'SuggestionScan',
+        shield,
+        tag,
         audit: (/** @type {object} */ fields) => Promise.resolve(d.logGuardrailEvent({ ...ctx.auditBase, ...fields })),
     });
 
@@ -89,13 +93,24 @@ function makeScanReader(ctx, overrides = null) {
             await d.logEgress(/** @type {Parameters<typeof d.logEgress>[0]} */ ({
                 toolName: name, toolArgs: args,
                 ...(call.ok ? { result: call.value } : { error: call.error }),
-                probe: call.probe, policy: ctx.policy, auditBase: ctx.auditBase, mode: 'live', durationMs: Date.now() - t0,
+                probe: call.probe, policy: await egressPolicy(ctx), auditBase: ctx.auditBase, mode: 'live', durationMs: Date.now() - t0,
             }));
         } catch (err) { bestEffort('automation/patterns/scanReader:read', err); /* never fail a scan on audit logging */ }
         return call.ok ? { ok: true, value: call.value } : { ok: false, error: call.error };
     }
 
     return { read, gate };
+}
+
+/** @param {Parameters<typeof makeScanReader>[0]} ctx */
+async function egressPolicy(ctx) {
+    if (!ctx.resolvePolicy) return ctx.policy;
+    try {
+        return await ctx.resolvePolicy();
+    } catch (error) {
+        bestEffort('automation/patterns/scanReader:egressPolicy', error);
+        return { ...ctx.policy, monitorIntegrations: false, piiEnabled: false };
+    }
 }
 
 /**

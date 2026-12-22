@@ -13,11 +13,12 @@ function authorityArticle(regimes) {
 
 /**
  * @param {Parameters<typeof makeAdminNotices>[0]} deps
- * @param {(orgId: string) => Promise<boolean>} [isHubActive]
+ * @param {(orgId: string) => Promise<boolean>} [hasHubLicence]
  */
-function deadlineDelivery(deps, isHubActive = require('./frameworkPolicy').isHubActive) {
+function deadlineDelivery(deps, hasHubLicence = async orgId =>
+    (await require('./frameworkPolicy').licensedRegulations(orgId)).has('GDPR')) {
     const { notify } = makeAdminNotices(deps);
-    return { isHubActive, notify };
+    return { hasHubLicence, notify };
 }
 
 module.exports = { authorityArticle, deadlineDelivery };

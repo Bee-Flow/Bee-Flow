@@ -10,8 +10,9 @@ import React from 'react';
 import { useTranslation } from '@/core/i18n';
 import { Group, GroupedScroll, OptionRow, ToggleRow } from '@/shared/ui';
 
+import { OutboundSafeguards } from './OutboundSafeguards';
 import type { Lock } from '../hooks/useShieldLicence';
-import type { DlpMode, ShieldEnv, ShieldFields } from '../model/types';
+import type { DlpMode, ShieldDoc, ShieldEnv, ShieldFields } from '../model/types';
 
 function DlpGroup({ fields, set }: { fields: ShieldFields; set: (changes: Partial<ShieldFields>) => void }) {
     const t = useTranslation();
@@ -64,6 +65,8 @@ function DlpGroup({ fields, set }: { fields: ShieldFields; set: (changes: Partia
 }
 
 export function OutboundPane({
+    doc,
+    customTypes,
     fields,
     set,
     env,
@@ -71,6 +74,8 @@ export function OutboundPane({
 }: {
     fields: ShieldFields;
     set: (changes: Partial<ShieldFields>) => void;
+    doc: ShieldDoc;
+    customTypes: Lock;
     env: ShieldEnv;
     webGuard: Lock;
 }) {
@@ -115,6 +120,9 @@ export function OutboundPane({
                     testID="monitor-integrations"
                 />
             </Group>
+            {Object.hasOwn(doc.raw, 'revision') ? (
+                <OutboundSafeguards doc={doc} fields={fields} set={set} webGuard={webGuard} customTypes={customTypes} />
+            ) : null}
         </GroupedScroll>
     );
 }

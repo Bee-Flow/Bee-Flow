@@ -1,7 +1,8 @@
 {
   "translations": {
     "compliance_layout.sections": "Compliance-onderdelen",
-    "compliance_layout.sections_current": "Compliance-onderdelen: {section}"
+    "compliance_layout.sections_current": "Compliance-onderdelen: {section}",
+    "compliance_layout.browse_sections": "Onderdelen bekijken"
   },
   "sameAsEnglish": []
 }

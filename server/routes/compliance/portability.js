@@ -12,6 +12,7 @@ const express = require('express');
 const router = express.Router();
 
 const { requireAuth, requirePermission } = require('../../auth/permissions');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const { resolveOrgId } = require('./shared');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
@@ -20,7 +21,7 @@ const { z } = require('../../utils/zod');
 const NoQuery = z.object({}).strict();
 const exportRegistry = require('../../compliance/dataPortability/exportRegistry');
 
-router.get('/portability', requireAuth, requirePermission('admin_compliance'), validate({ query: NoQuery }), async (req, res) => {
+router.get('/portability', requireAuth, requirePermission('admin_compliance'), frameworkLicenceGuard('DATA_ACT', resolveOrgId), validate({ query: NoQuery }), async (req, res) => {
     const orgId = await resolveOrgId(req);
     const matrix = await exportRegistry.coverageMatrix(orgId);
     res.json(matrix);

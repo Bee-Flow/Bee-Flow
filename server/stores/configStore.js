@@ -682,7 +682,7 @@ module.exports = {
 };
 
 // Awaitbare init-ingang voor migrateDb (memoised — zelfde promise als de load-time init); withConfigGroup: zie configStoreGroup.js.
-Object.assign(module.exports, { initDB, withConfigGroup: require('./configStoreGroup').createWithConfigGroup({ initDB, withTransaction, onWritten: (k) => { _cacheInvalidate(k); _notifyInvalidate(k); } }) });
+Object.assign(module.exports, { initDB, withConfigGroup: require('./configStoreGroup').createWithConfigGroup({ initDB, withTransaction, onWritten: (k) => { _cacheInvalidate(k); _cacheInvalidate(`__secret__${k}`); _notifyInvalidate(k); } }) });
 
 /**
  * The export surface, including initDB and withConfigGroup that the Object.assign below adds.

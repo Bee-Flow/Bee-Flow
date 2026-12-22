@@ -30,20 +30,20 @@ function toolPii(f: Finding, t: TranslateFn, fmt: Fmt): FindingCopy {
     const v = f.vars;
     const body: string[] = [];
     if (num(v.total) > 0) {
-        body.push(t('shield_activity.f_tool_pii_held', 'Tools hold back {held} of {total} kinds.', { held: num(v.held), total: num(v.total) }));
+        body.push(t('shield_management.activity_f_tool_pii_held', 'Current external tool rules block {held} of {total} data types.', { held: num(v.held), total: num(v.total) }));
     }
     if (num(v.outside) > 0) {
-        body.push(t('shield_activity.f_tool_pii_outside', '{n} of these went to a server outside Europe.', { n: fmt(num(v.outside)) }));
+        body.push(t('shield_management.activity_f_tool_pii_outside', '{n} were associated with a location outside Europe.', { n: fmt(num(v.outside)) }));
     }
     if (str(v.hostA) && str(v.hostB)) {
-        body.push(t('shield_activity.f_tool_pii_hosts_two', 'Most went to {a} and {b}.', { a: str(v.hostA), b: str(v.hostB) }));
+        body.push(t('shield_management.activity_f_tool_pii_hosts_two', 'Recorded destinations include {a} and {b}.', { a: str(v.hostA), b: str(v.hostB) }));
     } else if (str(v.hostA)) {
-        body.push(t('shield_activity.f_tool_pii_hosts_one', 'Most went to {a}.', { a: str(v.hostA) }));
+        body.push(t('shield_management.activity_f_tool_pii_hosts_one', 'One recorded destination was {a}.', { a: str(v.hostA) }));
     }
     return {
         title: counted(t, num(v.n), {
-            one: ['shield_activity.f_tool_pii_title_one', '1 tool call carried personal data out unchanged'],
-            many: ['shield_activity.f_tool_pii_title', '{n} tool calls carried personal data out unchanged'],
+            one: ['shield_management.activity_f_tool_pii_title_one', 'Personal data detected in 1 tool call'],
+            many: ['shield_management.activity_f_tool_pii_title', 'Personal data detected in {n} tool calls'],
         }, { n: fmt(num(v.n)) }),
         body: body.join(' '),
     };
@@ -77,8 +77,8 @@ function unknownPlace(f: Finding, t: TranslateFn, fmt: Fmt): FindingCopy {
     }
     if (num(v.pii) > 0) {
         body.push(counted(t, num(v.pii), {
-            one: ['shield_activity.f_unknown_pii_one', 'Calls to them carried personal data once.'],
-            many: ['shield_activity.f_unknown_pii', 'Calls to them carried personal data {n} times.'],
+            one: ['shield_management.activity_f_unknown_pii_one', 'Personal data was detected in 1 call with an unresolved location.'],
+            many: ['shield_management.activity_f_unknown_pii', 'Personal data was detected in {n} calls with unresolved locations.'],
         }, { n: fmt(num(v.pii)) }));
     }
     return {
@@ -96,16 +96,16 @@ export function findingCopy(f: Finding, t: TranslateFn, fmt: Fmt): FindingCopy {
         case 'via_network': return viaNetwork(f, t, fmt);
         case 'unknown': return unknownPlace(f, t, fmt);
         case 'low_score': return {
-            title: t('admin.shield_activity_alert_low_score', 'A lot of your data is leaving Europe'),
-            body: t('admin.shield_activity_alert_low_score_msg', 'Only {score} of 100 calls stayed in Europe or on your own servers.', { score: num(f.vars.score) }),
+            title: t('shield_management.admin_shield_activity_alert_low_score', 'Many calls with a known location were outside Europe'),
+            body: t('shield_management.admin_shield_activity_alert_low_score_msg', '{score}% of calls with a known location were on your own server or in Europe.', { score: num(f.vars.score) }),
         };
         case 'many_catches': return {
             title: t('admin.shield_activity_alert_many_catches', 'The shield is catching a lot of personal data'),
             body: t('admin.shield_activity_alert_many_catches_msg', '{n} messages contained personal data in this period.', { n: fmt(num(f.vars.n)) }),
         };
         default: return {
-            title: t('shield_activity.f_protected_title', 'Nothing got past the shield unprotected'),
-            body: t('shield_activity.f_protected_body', 'It replaced or stopped personal data {n} times and let none through.', { n: fmt(num(f.vars.n)) }),
+            title: t('shield_management.activity_f_protected_title', 'Recorded checks hid or blocked personal data'),
+            body: t('shield_management.activity_f_protected_body', 'The activity record shows {n} checks that hid personal data or blocked the request.', { n: fmt(num(f.vars.n)) }),
         };
     }
 }

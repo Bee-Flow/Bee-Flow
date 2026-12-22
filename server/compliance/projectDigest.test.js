@@ -8,20 +8,21 @@
  * Run: cd server && node --test compliance/projectDigest.test.js
  */
 
-const { test } = require('node:test');
+const { test, after } = require('node:test');
+after(async () => { await require('../db').disconnectRedis(); });
 const assert = require('node:assert');
 
 const { makeProjectDigest } = require('./projectDigest');
 const findingState = require('./findingState');
 
 const DEFS = {
-    'GDPR-Art30-project-personal-data': { id: 'GDPR-Art30-project-personal-data', regulation: 'GDPR', projectCheck: true },
+    'GDPR-Art30-project-personal-data': { id: 'GDPR-Art30-project-personal-data', regulation: 'GDPR', projectCheck: true, frameworks: [{ regulation: 'AIA' }] },
     'GDPR-Art32-project-access': { id: 'GDPR-Art32-project-access', regulation: 'GDPR', projectCheck: true },
     'GDPR-Art32-dlp-enabled': { id: 'GDPR-Art32-dlp-enabled', regulation: 'GDPR' },
     'AIA-Art50-project-ai-edits-attributed': { id: 'AIA-Art50-project-ai-edits-attributed', regulation: 'AIA', projectCheck: true },
 };
 
-function harness({ rows, states = [], active = ['GDPR'] } = {}) {
+function harness({ rows, states = [], active = ['GDPR'], scopeRevision = null } = {}) {
     const log = new Set();
     const sent = [];
     let now = Date.parse('2026-09-29T08:00:00Z');
@@ -39,7 +40,7 @@ function harness({ rows, states = [], active = ['GDPR'] } = {}) {
     const digest = makeProjectDigest({
         complianceStore: store,
         registry: { get: (id) => DEFS[id] || null },
-        frameworkPolicy: { activeRegulations: async () => new Set(active) },
+        frameworkPolicy: { activeRegulations: async () => Object.assign(new Set(active), { scopeRevision }) },
         notices: { notify: async (orgId, n) => { sent.push({ orgId, ...n }); return 1; } },
         now: () => now,
     });
@@ -94,4 +95,11 @@ test('a digest that fails is a log line, never a throw', async () => {
         notices: { notify: async () => 0 },
     });
     assert.deepStrictEqual(await digest.sendDigest('org1'), { sent: false, reason: 'error' });
+});
+
+test('shared mappings use only results from the current assessment scope', async () => {
+    const current = { ...ROWS[0], scope_revision: 'current', measured_regulations: ['AIA'] };
+    const previous = { ...ROWS[1], scope_revision: 'previous', measured_regulations: ['GDPR'] };
+    const { digest } = harness({ rows: [current, previous], active: ['AIA'], scopeRevision: 'current' });
+    assert.equal((await digest.openFindings('org1')).length, 1);
 });

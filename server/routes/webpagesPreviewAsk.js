@@ -59,17 +59,16 @@ const MAX_ASK_ROUNDS_HARD_CAP = 10;
 
 // The author's Privacy Shield tool block lists ("Outside tools" / "Own
 // server"): the bridge acts as the author, so the author's rules hold
-// (BFSF-354). Rules in core/privacy/toolPiiGate.js; a failed lookup
-// leaves the lists unapplied, as a missing shield does elsewhere.
+// (BFSF-354). Resolve the author's current policy for each scan.
 /**
  * @param {AiCtx} ctx
  * @param {unknown[]} tools
  * @param {string} modelId
  */
-async function buildShieldGate(ctx, tools, modelId) {
+function buildShieldGate(ctx, tools, modelId) {
     const toolPiiGate = require('../core/privacy/toolPiiGate');
     const shield = tools.length > 0
-        ? await toolPiiGate.resolveToolShield(() => require('../core/privacy/orgShield').resolveShieldFor({
+        ? () => toolPiiGate.resolveToolShield(() => require('../core/privacy/orgShield').resolveShieldFor({
             orgId: ctx.authorOrgId || null, userId: ctx.authorUserId || null,
         }), 'WebpageAsk')
         : null;
@@ -192,6 +191,7 @@ async function dispatchAskTool(ask, toolCall) {
     const toolResult = await runAskTool(ask, toolName, toolArgs);
 
     const compact = compactToolResultForLLM(toolResult);
+    const content = await shieldGate.forModel(typeof compact === 'string' ? compact : JSON.stringify(compact), toolName);
     send('tool_result', {
         id: toolCall.id,
         name: toolName,
@@ -199,13 +199,7 @@ async function dispatchAskTool(ask, toolCall) {
         summary: compact,
     });
 
-    return {
-        role: 'tool',
-        tool_call_id: toolCall.id,
-        // What the model reads, with the categories this tool's class
-        // forbids stripped out.
-        content: await shieldGate.forModel(typeof compact === 'string' ? compact : JSON.stringify(compact), toolName),
-    };
+    return { role: 'tool', tool_call_id: toolCall.id, content };
 }
 
 /**
@@ -377,7 +371,7 @@ async function ask(req, res) {
 
         const surface = buildAskToolSurface(ctx);
         llm.tools = surface.tools;
-        const shieldGate = await buildShieldGate(ctx, llm.tools, llm.modelId);
+        const shieldGate = buildShieldGate(ctx, llm.tools, llm.modelId);
         const askState = { ctx, surface, shieldGate, send, isGone, usageAcc, viewerUserId, webpageId, queryLogs };
 
         const { rounds, truncated } = await trackTurn(queryLogs, { model: llm.modelId, answerOf: (r) => r.answer }, () => runAskRounds(askState, /** @type {AskLlm} */ (llm), messages)); // its tools are set above

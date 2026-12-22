@@ -60,7 +60,7 @@ No request schema.
 
 ### `POST /auth/admin/:orgId/nc-onboarding/complete`
 
-**Access:** Signed-in user · Admin of the organisation in `:orgId`
+**Access:** Signed-in user · Admin of the organisation in `:orgId` · the handler also checks who the caller is
 
 **Body**
 

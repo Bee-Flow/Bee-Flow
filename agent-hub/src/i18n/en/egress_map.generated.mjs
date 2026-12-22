@@ -6,7 +6,7 @@
  */
 
 export default {
-    "egress_map.alt": "World map of where your data went: your server, and a line to each place data was sent to.",
+    "egress_map.alt": "World map of recorded tool call locations, including your own server.",
     "egress_map.calls": "{n} calls",
     "egress_map.calls_pii": "{n} calls · {m} with personal data",
     "egress_map.cluster_close": "Close",
@@ -19,7 +19,7 @@ export default {
     "egress_map.controls": "Map controls",
     "egress_map.fit": "Fit to traffic",
     "egress_map.footnote": "The location comes from the actual connection: the IP address the data went to, not who runs the service. A global network such as Cloudflare is shown at its edge, where your data entered it.",
-    "egress_map.footnote_bar": "The darker part of each bar is the calls that carried personal data.",
+    "egress_map.footnote_bar": "The darker part of each bar shows calls with detected personal data.",
     "egress_map.global_network": "a global network",
     "egress_map.global_network_start": "A global network",
     "egress_map.group_calls_pct": "{n} calls · {p}%",

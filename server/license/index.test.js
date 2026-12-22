@@ -409,6 +409,20 @@ const now = Math.floor(Date.now() / 1000);
     assert.ok(!afterDowngrade.includes('webpages'),
         'cloud: dropping the beta from the plan revokes the derived licence grant');
 
+    const grantOrg = 'org_shield_plan';
+    fakeUserStore._orgSubs[grantOrg] = { status: 'active', plan_tier: null, plan_name: 'Cedar plan' };
+    fakeUserStore._limits[grantOrg] = { status: 'active', allowed_features: ['web_search_guard', 'custom_data_types'] };
+    const grant = await license.resolveVerifiedOrgFeatures(grantOrg);
+    assert.strictEqual(grant.tier, 'community');
+    assert.ok(grant.features.has('web_search_guard'));
+    assert.ok(grant.features.has('custom_data_types'));
+    assert.ok(!grant.features.has('pii_tokenize'));
+    fakeUserStore._orgSubs[grantOrg] = { status: 'trialing', plan_tier: null, plan_name: 'Cedar plan', trial_end_date: '2020-01-01' };
+    const expired = await license.resolveVerifiedOrgFeatures(grantOrg);
+    assert.ok(!expired.features.has('web_search_guard'), 'expired trials cannot grant Shield capabilities');
+    fakeUserStore._orgSubs[grantOrg] = { status: 'past_due', plan_tier: null, plan_name: 'Cedar plan' };
+    assert.ok(!(await license.resolveVerifiedOrgFeatures(grantOrg)).features.has('custom_data_types'));
+
     // Self-hosted must NOT derive licence grants from beta lists — the admin
     // beta grant stays beta-only; the tier floor governs the licence gate.
     const prevMode = process.env.DEPLOYMENT_MODE;

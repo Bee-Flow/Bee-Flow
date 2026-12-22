@@ -18,6 +18,8 @@
  * Run: node server/routes/orgPrivacyShield.clamps.test.js
  */
 
+delete process.env.REDIS_URL;
+
 const assert = require('assert');
 const path = require('path');
 const Module = require('module');
@@ -36,6 +38,7 @@ const licenseStub = {
 };
 
 const configStoreStub = {
+    async mutateConfig(key, mutate) { return (storeBlobs[key] = mutate(storeBlobs[key] ?? null)); },
     async getConfig(key) {
         return storeBlobs[key] !== undefined ? storeBlobs[key] : null;
     },
@@ -83,11 +86,13 @@ Module._resolveFilename = function (request, parent, ...rest) {
         // Block the in-handler require('../core/dlp/customTerms') — best
         // effort module; stub a no-op.
         if (request === '../core/dlp/customTerms') return path.join(__dirname, '__stub_customterms_clamps__.js');
+        if (request === '../compliance/events') return path.join(__dirname, '__stub_events_clamps__.js');
         if (request === '../core/privacy/orgShield') return path.join(__dirname, '__stub_orgshield_clamps__.js');
     }
     return origResolve.call(this, request, parent, ...rest);
 };
 const stubExports = {
+    '__stub_events_clamps__.js': { EVENTS: { DLP_CONFIG_CHANGED: 'dlp' }, emit() {} },
     '__stub_lic_clamps__.js': licenseStub,
     '__stub_cfg_clamps__.js': configStoreStub,
     '__stub_us_clamps__.js': userStoreStub,
@@ -183,6 +188,11 @@ function fullPayload(overrides = {}) {
         // no longer downgrades piiDetectionAction → block.
         mockTier = 'community';
         storeBlobs[STORE_KEY] = { enabled: true };
+        const deniedTokenize = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, { body: fullPayload({ piiDetectionAction: 'tokenize' }) });
+        assert.strictEqual(deniedTokenize.status, 200);
+        assert.ok(deniedTokenize.body.clamped_fields.includes('piiDetectionAction'));
+        assert.notStrictEqual(storeBlobs[STORE_KEY].piiDetectionAction, 'tokenize');
+        storeBlobs[STORE_KEY].piiDetectionAction = 'tokenize';
         const putComTok = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: fullPayload({ piiDetectionAction: 'tokenize' }),
         });
@@ -220,7 +230,8 @@ function fullPayload(overrides = {}) {
             'enterprise PUT preserves tokenize');
         assert.strictEqual(putEntTok.body.config.webSearchGuardEnabled, true,
             'enterprise PUT preserves Web Search Guard');
-        assert.deepStrictEqual(putEntTok.body.config.webSearchGuardPiiCategories, ['email']);
+        assert.deepStrictEqual(putEntTok.body.config.webSearchGuardPiiCategories, ['Email']);
+        assert.deepStrictEqual(storeBlobs[STORE_KEY].webSearchGuardPiiCategories, ['Email']);
         assert.strictEqual(putEntTok.body.clamped_fields, undefined,
             'no clamped_fields on enterprise');
 

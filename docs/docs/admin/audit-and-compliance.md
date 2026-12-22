@@ -10,11 +10,25 @@ The Compliance Hub is a licensed feature (`compliance_hub_gdpr`). Self-hosted it
 
 :::
 
-Open **Admin → Privacy & Compliance** when you can manage both products in the same organisation. Choose **Compliance** to review findings and **Privacy Shield** to change the protection policy. With access to one product, only that product appears under its own name. An organisation with neither sees no entry. The `dpo` role grants access to the licensed Compliance Hub and monitoring. Changing the organisation's protection policy requires separate administration rights.
+Open **Admin → Privacy & Compliance** when you can manage both products in the same organisation. Choose **Compliance** to review findings and **Privacy Shield** to change the protection policy. With access to one product, only that product appears under its own name. An organisation with neither sees no entry. The `dpo` role can access the licensed Compliance Hub. Managing the organisation’s policy and accessing tool activity require separate administrator rights.
+
+## Manage checks
+
+On **Compliance**, start with the activities that need attention and the date of the last assessment. Each action opens the relevant checks or a review of the proposed change. For example, review the affected team chats before switching the assistant to replies on mentions only.
+
+Choose **Manage settings** as an organisation administrator. You can pause the entire module or select individual frameworks, including GDPR, the AI Act, ISO 27001 and any additional frameworks available to your organisation. Your plan determines the available choices. Reaching the hub through a delegated role does not by itself grant permission to change them.
+
+- **Pause checks** to stop new scheduled, manual and event-driven assessments, associated remediation and the module's chat monitoring. Requests, incidents, deadlines, evidence and separately enabled retention tasks keep their own rules. [Privacy Shield](../features/privacy-shield.md) runs independently.
+- **Save a draft** while checks are paused to prepare a new framework selection. You can discard it or turn checks back on and review the changes before confirming. A licence upgrade alone does not publish a draft.
+- **Pause a framework** to remove it from new assessments. A check shared with another active framework can still run. Its result counts once overall and once for each active framework it covers.
+
+Settings for licensed frameworks remain available while those checks are paused. A change to a general setting such as a contact leaves all unrelated settings untouched. Only the organisation designated to manage this server can enable publication of `security.txt`, and it needs the Cyber Resilience Act feature. Access to ISO 27001 evidence connectors and reports requires that framework's licence.
+
+A dated historical score describes the scope at the time of the assessment. After a scope change, wait for a new assessment before interpreting the current score. A missing measurement is different from a score of zero.
 
 ## The Compliance Hub
 
-Bee Flow schedules a sweep every six hours, starting about 90 seconds after boot. An administrator can also run checks on demand. A relevant event, such as publishing an agent or changing a protection policy, schedules a targeted review in the background. Repeated changes to the same kind of subject in one organisation share a discovery pass. The first visit can initialise an empty dashboard.
+While checks are on, Bee Flow schedules a sweep every six hours, starting about 90 seconds after boot. An administrator can also run checks on demand. A relevant event, such as publishing an agent or changing a protection policy, schedules a targeted review in the background. Repeated changes to the same kind of subject in one organisation share a discovery pass. The first visit can initialise an empty dashboard.
 
 The built-in catalogue has **84 checks in 10 frameworks**. The organisation's enabled frameworks determine which checks actually run. GDPR has 25, the EU AI Act 8, ISO 27001 has 25, NIS2 has 9, the Cyber Resilience Act and Data Act have 4 each, the Product Liability Directive has 1, the European Accessibility Act and DORA have 3 each and the Machinery Regulation has 2. A check can supply evidence to several frameworks.
 
@@ -39,7 +53,7 @@ The overall score (0–100, severity-weighted) always shows the split — a pass
 
 | Section | What it does |
 |---------|--------------|
-| **Overview** | Score ring, GDPR/AI-Act traffic lights, score-over-time trend, top open items, PDF report download. |
+| **Overview** | Prioritised actions, the last assessment, framework scores, deadlines and access to reports. |
 | **GDPR / AI Act** | One card per check: why it matters, how to fix, live evidence, run history with the SHA-256 evidence chain, per-check re-run, and one-click auto-fix where safe (e.g. injecting the Art-50 AI disclosure into agent prompts, behind a confirmation listing the affected agents). |
 | **Requests (DSR)** | Data-subject requests with the 30-day Art. 12(3) countdown, status workflow, resolution summaries and a JSON data export per request. |
 | **Incidents & breaches** | Breach registry (Art. 33/34): recording starts the 72-hour clock; email the configured breach recipients; record the authority notification (attestation with reference number) and, for high-risk incidents, the data-subject notification. Bulk-decrypt anomalies create a draft incident automatically. |
@@ -138,7 +152,11 @@ Note (EU AI Act Art. 26(6)): activity logs must be retained at least six months 
 
 ## Retention
 
-The **memory retention** window (Compliance → Settings) is enforced automatically for stored user memories by a daily job, with a heartbeat verified by the Art. 5(1)(e) check. Conversation content is **not** auto-deleted; govern it via organisational policy.
+A **memory retention** period in **Compliance → Settings** records the organisation's choice. Entering a period alone does not enable automatic deletion. An organisation administrator must confirm the effective period when enabling deletion or shortening an active period. The minimum is 60 days.
+
+When enabled, the daily job deletes eligible stored memories that have reached the retention period. Deletion is irreversible. Turning this setting off stops future age-based deletion under this rule. Pausing Compliance checks leaves the job's setting unchanged. This setting does not delete conversation content.
+
+If a finding says the retention job has stopped running, ask the server administrator to check the job. Editing the retention period cannot restart it.
 
 ## ISO 27001 (Enterprise)
 

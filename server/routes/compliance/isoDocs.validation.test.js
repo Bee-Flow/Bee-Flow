@@ -32,7 +32,9 @@ let noHomeOrg = false;
 const touched = [];
 const pass = (req, res, next) => next();
 
+let isoLicensed = true;
 const MOCKS = {
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => new Set(isoLicensed ? ['ISO27001'] : []) },
     '../../stores/complianceStore': {
         addEvidence: async (row) => { touched.push({ what: 'addEvidence', args: [row] }); return { id: 'ev' }; },
     },
@@ -70,7 +72,7 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /compliance[\\/]isoDocs\.js$/.test(parent.filename)
+    if (parent && /compliance[\\/](?:isoDocs|frameworkAccess)\.js$/.test(parent.filename)
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }
@@ -106,7 +108,7 @@ function dispatch({ method, url, body = {} }) {
     });
 }
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; isoLicensed = true; });
 
 async function refuses(request, field) {
     const res = await dispatch(request);

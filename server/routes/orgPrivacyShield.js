@@ -5,37 +5,27 @@
  * Lets org admins manage regex guardrails that apply to ALL agents
  * and direct chat within their organization.
  *
- * ── What the two PUTs accept ────────────────────────────────────────
- *
- * Both saves REPLACE the stored row, and both are measured by a schema
- * below. The body is a round-tripped DOCUMENT, not a form: the admin page
- * (useOrgShield.js `buildPayload`) and the mobile app send back the row they
- * read, with their own fields laid over it, so the body carries whatever an
- * older release wrote into that row — `moderationEnabled`, `azurePiiEnabled`
- * and the rest. That is why the key check is not a plain `.strict()`: a key
- * the schema does not name is accepted when the STORED row already has it
- * (an echo, dropped on write exactly as before), and refused otherwise. A
- * plain `.strict()` would lock every org with an old row out of saving its
- * own Privacy Shield; no check at all let `dlpEnabeld: true` answer "saved"
- * while the rebuild wrote DLP off.
+ * The editor supports both a complete legacy document and a patch. Values
+ * omitted by an editor keep their current meaning. Unknown fields are
+ * refused unless they are an echo of a legacy document or response.
  */
 
+const { isDeepStrictEqual } = require('node:util');
 const { selectedPiiCategories } = require('../core/privacy/customTypes/plan');
 const { ALL_PII_CATEGORY_IDS } = require('../core/privacy/piiDetection/categories');
 const express = require('express');
 const log = require('../telemetry/log');
 const router = express.Router();
-const configStore = require('../stores/configStore');
+const configStore = /** @type {typeof import('../stores/configStore') & import('../stores/configStore').ConfigStoreExports} */ (require('../stores/configStore'));
+const { readMainPolicy } = require('../core/privacy/shieldAvailability');
 const { editorAvailable, readEditorPolicy } = require('./orgShieldAccess');
-require('../stores/userStore');
+const userStore = require('../stores/userStore');
 const { resolveUserOrgIds } = require('../auth');
 const { validate } = require('../core/http/validate');
-const { badRequest } = require('../core/http/errors');
+const { badRequest, conflict, notFound } = require('../core/http/errors');
 const { z, typeError } = require('../utils/zod');
-const { isCustomTypeId } = require('../core/privacy/customTypes/ids');
-const { hasCustomDataFeature } = require('../core/privacy/customTypes/resolve');
+const { shieldEntitlements, verifiedHomeShieldAdmin } = require('../core/privacy/shieldEntitlements');
 const customShieldDoc = require('../core/privacy/customTypes/shieldDoc');
-const customTypeRegistry = require('../core/privacy/customTypes/registry');
 const { sessionUser } = require('../core/http/sessionUser');
 const exemptions = require('../core/privacy/toolPiiExemptions.mts');
 
@@ -115,6 +105,8 @@ const AllowTerm = z.union([
 
 const ORG_SHAPE = {
     enabled: masterSwitch,
+    revision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    discardDraft: flag('discardDraft'),
     collectionIds: textList('collectionIds'),
     scope: Scope.optional(),
     action: choice(['delete', 'redact'], 'action is delete or redact.'),
@@ -161,46 +153,36 @@ const UserShieldBody = documentOf(USER_SHAPE);
 
 // Keys the GET answers with that are the SERVER's to write. A client that
 // sends the document back verbatim sends these too; they are ignored.
-const ECHOED = new Set(['stalenessWarnings', 'clamped_fields', 'clamped_tier', 'updatedAt', 'updatedBy', 'implicitDefault']);
+const ECHOED = new Set(['patternCollections', 'stalenessWarnings', 'clamped_fields', 'clamped_tier', 'updatedAt', 'updatedBy', 'implicitDefault', 'hasDraft', 'draftFields', 'capabilities', 'partialFailures']);
 
-// The test sets of the "Your own data" types: an encrypted row of their own
-// (core/privacy/customData/testsStore.js), read and written through THIS
-// file's configStore.
-/** @type {(ReturnType<typeof import('../core/privacy/customData/testsStore').createTestsStore> & { sanitizeTests: typeof import('../core/privacy/customData/testsStore').sanitizeTests }) | null} */
-let _testsStore = null;
-function _customTests() {
-    if (!_testsStore) {
-        const m = require('../core/privacy/customData/testsStore');
-        _testsStore = { sanitizeTests: m.sanitizeTests, ...m.createTestsStore({ configStore }) };
-    }
-    return _testsStore;
-}
+/** @typedef {import('../core/privacy/shieldPolicyTypes.mts').ShieldPolicy} ShieldPolicy */
+/** @typedef {import('../core/privacy/shieldPolicyTypes.mts').ShieldDocument} ShieldDocument */
+/** @typedef {import('../core/privacy/shieldPolicyTypes.mts').ShieldDefaults} ShieldDefaults */
+const { collectionOptions } = require('../usecases/orgShieldSafeguards');
+const { emptyPlan, planOrgChanges } = require('../usecases/orgShieldChanges');
+const { revisionFor, editorRevision, auditExemptionsForChange, editorPolicy, policyFields, shieldChanges, composePolicy, saveOrgPolicy,
+    readDraftTests, customTests, applyWebClamps } = require('../usecases/orgPrivacyShieldDocument');
 
 /**
  * The org's test sets for a response, or undefined when they cannot be read.
  * Undefined, not `{}`: a page that got `{}` would save `{}` back and wipe
  * sets that only failed to load this once.
  * @param {string} orgId
- * @param {unknown[]} types
+ * @param {unknown[] | undefined} types
+ * @param {string} [key]
  */
-async function _readTestsForResponse(orgId, types) {
+async function _readTestsForResponse(orgId, types, key = undefined) {
+    if (!types) return undefined;
     if (!types.length) return {};
+    const visible = new Set(types.flatMap(type => type && typeof type === 'object' && 'id' in type && typeof type.id === 'string' ? [type.id] : []));
     try {
-        return (await _customTests().readTests(orgId)) || {};
+        const tests = key ? await readDraftTests(configStore, key) : await customTests(configStore).readTests(orgId);
+        return Object.fromEntries(Object.entries(tests || {}).filter(([id]) => visible.has(id)));
     } catch (e) {
         log.warn(`[OrgPrivacyShield] test sets for org ${orgId} could not be read: ${e.message}`);
         return undefined;
     }
 }
-
-/**
- * Built-in part of a category list: every string that is not a custom type id.
- * @param {unknown} list
- * @param {number} [max]
- */
-const _builtInPart = (list, max = Infinity) => (Array.isArray(list)
-    ? list.filter(c => typeof c === 'string' && !isCustomTypeId(c)).slice(0, max)
-    : []);
 
 /**
  * Refuse a key nobody reads, unless it is an echo of the stored row.
@@ -228,74 +210,6 @@ function _licenseModule() {
     return _license;
 }
 
-/**
- * Returns the tier-driven clamps that apply to a privacy-shield config
- * for the given org. Resolves the tier (via the licence resolver, which
- * already honours the server-wide override) and returns the set of
- * fields that need clamping.
- *
- *   - `pii_tokenize` missing → piiDetectionAction must be 'block'
- *   - `web_search_guard` missing → webSearchGuardEnabled = false,
- *                                  webSearchGuardPiiCategories = []
- *
- * Returns { tier, hasPiiTokenize, hasWebSearchGuard }.
- * @param {{ organizationId: string, userId?: string }} scope
- */
-async function _tierClamps({ organizationId, userId }) {
-    try {
-        const lic = _licenseModule();
-        const tier = await lic.resolveTier({ organizationId, userId });
-        return {
-            tier,
-            hasPiiTokenize: lic.tiers.tierHasFeature(tier, 'pii_tokenize'),
-            hasWebSearchGuard: lic.tiers.tierHasFeature(tier, 'web_search_guard'),
-        };
-    } catch (e) {
-        // Fail closed: if tier resolution breaks we clamp to the
-        // strictest community-tier behaviour. Prevents an upgrade from
-        // accidentally getting downgraded; the affected admin sees the
-        // clamped values, retries, and gets the real ones.
-        log.warn('[OrgPrivacyShield] tier resolve failed, applying community clamps:', e.message);
-        return { tier: 'community', hasPiiTokenize: false, hasWebSearchGuard: false };
-    }
-}
-
-/**
- * In-place clamp of a stored config blob to the tier's allowed values.
- * Returns the list of fields that had to be clamped so the caller can
- * surface a `clamped_fields` marker in the response.
- * @param {{ webSearchGuardEnabled?: boolean, webSearchGuardPiiCategories?: string[], toolPiiPolicy?: { external?: { blockCategories?: string[] }, internal?: { blockCategories?: string[] } } }} config
- * @param {{ hasWebSearchGuard: boolean }} clamps
- */
-function _applyTierClamps(config, { hasWebSearchGuard }) {
-    const clamped = [];
-    // NOTE: `piiDetectionAction` is intentionally NOT clamped to 'block' anymore.
-    // An explicitly-saved "tokenize" is honored end-to-end (see
-    // orgShield.applyTierClampsToShield). The SPA already gates SELECTING tokenize
-    // via `canTokenizePii`, so the page shows + persists the admin's real choice.
-    if (!hasWebSearchGuard) {
-        if (config.webSearchGuardEnabled) {
-            config.webSearchGuardEnabled = false;
-            clamped.push('webSearchGuardEnabled');
-        }
-        if (Array.isArray(config.webSearchGuardPiiCategories) && config.webSearchGuardPiiCategories.length > 0) {
-            config.webSearchGuardPiiCategories = [];
-            clamped.push('webSearchGuardPiiCategories');
-        }
-        // External-tool PII blocking shares the Web-Search-Guard licence gate
-        // (it's the generalization). Internal-tool blocking is left untouched
-        // on every tier (the data never leaves the box).
-        if ((config.toolPiiPolicy?.external?.blockCategories?.length ?? 0) > 0) { // undefined > 0 is false too
-            config.toolPiiPolicy = {
-                ...config.toolPiiPolicy,
-                external: { blockCategories: [] },
-            };
-            clamped.push('toolPiiPolicy.external');
-        }
-    }
-    return clamped;
-}
-
 // The canonical gate: verifies the user still exists (cached 5s), destroys deleted-user sessions.
 const { requireAuth } = require('../auth/permissions');
 
@@ -310,6 +224,95 @@ router.use('/:orgId/app-exemption-apps', require('./orgPrivacyShieldApps'));
  * Org admins = users whose group belongs to the org AND group has admin role/permission.
  */
 const { isOrgAdminForOrg: isOrgAdmin } = require('../auth/permissions');
+
+/** @param {ShieldDocument | null} row @param {Awaited<ReturnType<typeof shieldEntitlements>>['capabilities']} capabilities */
+function editorMetadata(row, capabilities) {
+    const draft = row?._draft || {};
+    const draftFields = Object.keys(shieldChanges(draft, ORG_SHAPE)).filter(key => {
+        if (['customDataTypes', 'customSensitiveTerms'].includes(key)) return capabilities.custom_data_types;
+        if (['webSearchGuardEnabled', 'webSearchGuardPiiCategories'].includes(key)) return capabilities.web_search_guard;
+        if (key === 'toolPiiPolicy') return capabilities.web_search_guard || !!draft.toolPiiPolicy?.internal;
+        if (key === 'piiDetectionAction' && draft[key] === 'tokenize') return capabilities.pii_tokenize;
+        return true;
+    });
+    if (row?._draftTestsKey && capabilities.custom_data_types) draftFields.push('customDataTests');
+    return { revision: editorRevision(row, capabilities), draftFields, hasDraft: Boolean(Object.keys(draft).length || row?._draftTestsKey), capabilities };
+}
+
+/**
+ * @param {string} orgId
+ * @param {ShieldDocument | null} stored
+ * @param {Awaited<ReturnType<typeof shieldEntitlements>>} access
+ */
+async function configForEditor(orgId, stored, { tier, capabilities }) {
+    const ai = await configStore.getConfig('ai');
+    const config = stored ? editorPolicy(stored) : defaultEditorConfig(ai);
+    const responseConfig = structuredClone(config);
+    if (config.collectionIds?.length) addRuleWarnings(responseConfig, ai);
+    responseConfig.patternCollections = collectionOptions(ai);
+    responseConfig.piiDetectionCategories = selectedPiiCategories(responseConfig) ?? [...ALL_PII_CATEGORY_IDS];
+    const clampedFields = clampEditorConfig(responseConfig, stored, capabilities);
+    clampedFields.push(...customShieldDoc.applyToGetResponse(responseConfig, { orgId, stored: config, featureEnabled: capabilities.custom_data_types }));
+    if (capabilities.custom_data_types) {
+        const tests = await _readTestsForResponse(orgId, responseConfig.customDataTypes, stored?.enabled === true ? undefined : stored?._draftTestsKey);
+        if (tests !== undefined) responseConfig.customDataTests = tests;
+    }
+    if (clampedFields.length) {
+        responseConfig.clamped_fields = clampedFields;
+        responseConfig.clamped_tier = tier;
+    }
+    return { ...responseConfig, ...editorMetadata(stored, capabilities) };
+}
+
+/** @param {ShieldDefaults | null} ai @returns {ShieldPolicy} */
+function defaultEditorConfig(ai) {
+    return {
+        enabled: false,
+        collectionIds: [],
+        scope: { userInput: true, agentOutput: true },
+        action: 'delete',
+        euModeEnabled: false,
+        piiDetectionCategories: ai?.piiDetectionCategories || [],
+        piiDetectionConfidenceThreshold: 0.7,
+        piiDetectionAction: 'block',
+        piiFailureMode: 'fail_closed',
+        attachmentLargeInputPolicy: 'fail_open',
+        webSearchGuardPiiCategories: [],
+        toolPiiPolicy: { external: { blockCategories: [] }, internal: { blockCategories: [] } },
+        monitorIntegrations: false,
+        applyToAutomations: true,
+        // Stated explicitly rather than left undefined: the runtime treats an
+        // absent value as ON, so a UI that rendered `undefined` would show
+        // "off" for a list that is actually active — a lie about what the
+        // shield is doing.
+        piiAllowTerms: [],
+        piiAllowPublicOrgs: true,
+    };
+
+}
+
+/** @param {ShieldPolicy} config @param {ShieldDocument | null} stored @param {Awaited<ReturnType<typeof shieldEntitlements>>['capabilities']} capabilities */
+function clampEditorConfig(config, stored, capabilities) {
+    const clampedFields = applyWebClamps(config, capabilities.web_search_guard);
+    if (!capabilities.web_search_guard) {
+        config.webSearchGuardEnabled = false;
+        config.webSearchGuardPiiCategories = [];
+    }
+    if (!capabilities.pii_tokenize && stored?.enabled !== true &&
+        stored?._draft?.piiDetectionAction === 'tokenize' && stored.piiDetectionAction !== 'tokenize') {
+        config.piiDetectionAction = stored.piiDetectionAction || 'block';
+        clampedFields.push('piiDetectionAction');
+    }
+    return clampedFields;
+}
+
+/** @param {ShieldPolicy} config @param {ShieldDefaults | null} ai */
+function addRuleWarnings(config, ai) {
+    if (!config.collectionIds?.length) return;
+    const { resolveRegexCollections } = require('../core/privacy/regexCollections.mts');
+    const { stalenessWarnings } = resolveRegexCollections(config.collectionIds, ai?.regexGuardrails);
+    if (stalenessWarnings.length) config.stalenessWarnings = stalenessWarnings;
+}
 
 // GET /:orgId — get shield config
 router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{ orgId: string }>} */ req, /** @type {import('express').Response} */ res) => {
@@ -331,82 +334,9 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
         } : { enabled: false });
     }
 
-    const stored = await configStore.getConfig(`org_privacy_shield_${orgId}`);
-    if (!editorAvailable(req, stored)) return res.json({ enabled: false });
-    const config = stored ? { ...stored } : {
-        enabled: false,
-        collectionIds: [],
-        scope: { userInput: true, agentOutput: true },
-        action: 'delete',
-        euModeEnabled: false,
-        piiDetectionCategories: [],
-        piiDetectionConfidenceThreshold: 0.7,
-        piiDetectionAction: 'block',
-        piiFailureMode: 'fail_closed',
-        attachmentLargeInputPolicy: 'fail_open',
-        webSearchGuardPiiCategories: [],
-        toolPiiPolicy: { external: { blockCategories: [] }, internal: { blockCategories: [] } },
-        monitorIntegrations: false,
-        applyToAutomations: true,
-        // Stated explicitly rather than left undefined: the runtime treats an
-        // absent value as ON, so a UI that rendered `undefined` would show
-        // "off" for a list that is actually active — a lie about what the
-        // shield is doing.
-        piiAllowTerms: [],
-        piiAllowPublicOrgs: true,
-    };
-
-    // Seed the PII fields from the global AI config ONLY for an org that has
-    // never saved a shield row. Once a row exists we honour it verbatim —
-    // otherwise a deliberately-saved empty category list (the "None" button)
-    // or a narrowed selection would be silently resurrected from the global
-    // blob on every reload, so the admin's choice never sticks.
-    if (!stored) {
-        const aiBlob = await configStore.getConfig('ai') || {};
-        if (!config.piiDetectionCategories?.length) {
-            config.piiDetectionCategories = aiBlob.piiDetectionCategories || [];
-        }
-        if (config.piiDetectionConfidenceThreshold === undefined) {
-            config.piiDetectionConfidenceThreshold = aiBlob.piiDetectionConfidenceThreshold ?? 0.7;
-        }
-        if (!config.piiDetectionAction) {
-            config.piiDetectionAction = aiBlob.piiDetectionAction || 'block';
-        }
-    }
-
-    // Annotate with resolved-shield warnings so the admin UI can flag
-    // orphaned collection / rule references. resolveOrgShield returns null
-    // when the shield is disabled, so this is best-effort.
-    try {
-        const { resolveOrgShield } = require('../core/privacy/orgShield');
-        const resolved = await resolveOrgShield(orgId);
-        if (resolved?.stalenessWarnings?.length) {
-            config.stalenessWarnings = resolved.stalenessWarnings;
-        }
-    } catch (err) { fallback('routes/orgPrivacyShield:anon', err); /* non-fatal */ }
-
-    // Clamp a copy. Nothing returned to an editor may modify the stored policy.
-    const clamps = await _tierClamps({ organizationId: orgId, userId: req.session?.user?.id });
-    const responseConfig = JSON.parse(JSON.stringify(config));
-    responseConfig.piiDetectionCategories = selectedPiiCategories(responseConfig) ?? [...ALL_PII_CATEGORY_IDS];
-    const clampedFields = _applyTierClamps(responseConfig, clamps);
-
-    // "Your own data": always the type list (migrated from the old terms when
-    // the row predates it); the test sets only for an admin of an org that
-    // has the feature. The licence is the TARGET org's.
-    const customFeature = await hasCustomDataFeature(orgId, _licenseModule());
-    clampedFields.push(...customShieldDoc.applyToGetResponse(responseConfig, { orgId, stored, featureEnabled: customFeature }));
-    if (customFeature) {
-        const tests = await _readTestsForResponse(orgId, responseConfig.customDataTypes);
-        if (tests !== undefined) responseConfig.customDataTests = tests;
-    }
-
-    if (clampedFields.length > 0) {
-        responseConfig.clamped_fields = clampedFields;
-        responseConfig.clamped_tier = clamps.tier;
-    }
-
-    res.json(responseConfig);
+    const stored = await readMainPolicy(orgId, configStore);
+    if (!editorAvailable(req, stored) && !await verifiedHomeShieldAdmin(req, orgId, userStore, isOrgAdmin)) return res.json({ enabled: false });
+    res.json(await configForEditor(orgId, stored, await shieldEntitlements(orgId, _licenseModule())));
 });
 
 // PUT /:orgId — save shield config (org admin or super admin only)
@@ -415,198 +345,68 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
     if (!(await isOrgAdmin(req, orgId))) {
         return res.status(403).json({ error: 'Only organization admins can manage the privacy shield' });
     }
-    const storedRow = await readEditorPolicy(req, orgId, configStore);
+    const row = await readMainPolicy(orgId, configStore);
+    if (!editorAvailable(req, row) && !await verifiedHomeShieldAdmin(req, orgId, userStore, isOrgAdmin)) throw notFound();
+    const effective = row ? policyFields(row) : defaultEditorConfig(await configStore.getConfig('ai'));
+    const storedRow = row ? editorPolicy(row) : effective;
+    const expected = revisionFor(row);
+    const { revision, discardDraft } = req.body;
+    const enabled = req.body.enabled;
+    const activating = enabled && effective.enabled !== true;
+    const managed = Boolean(revision || row?._managedRevision || effective.enabled !== true);
+    const access = await shieldEntitlements(orgId, _licenseModule());
+    const { capabilities } = access;
+    if (managed && revision !== editorRevision(row, capabilities)) {
+        throw conflict('controls_conflict', 'Privacy Shield settings changed. Reload before saving.');
+    }
     refuseStrangers(req.body, storedRow, ORG_SHAPE);
-    refuseStrangers(req.body.scope, storedRow && storedRow.scope, SCOPE_SHAPE, 'body.scope');
+    refuseStrangers(req.body.scope, storedRow.scope, SCOPE_SHAPE, 'body.scope');
+    const changes = shieldChanges(req.body, ORG_SHAPE);
+    if (discardDraft && (effective.enabled === true || enabled || Object.keys(changes).length)) {
+        throw badRequest('invalid_request', 'Discard a draft with the Privacy Shield off and without other edits.');
+    }
+    const plan = discardDraft
+        ? emptyPlan()
+        : await planOrgChanges({ orgId, changes, storedRow, effective, activating, access, configStore, schema: OrgShieldBody, fields: ORG_SHAPE, userId: sessionUser(req).id });
+    const { patch, termErrors, typeErrors, clampedFields } = plan;
+    const next = composePolicy({ orgId, row, effective, patch, enabled, discardDraft, managed, capabilities, echoed: ECHOED, userId: sessionUser(req).id });
+    /** @type {string[]} */
+    const warnings = [];
+    await saveOrgPolicy({ orgId, row, next, expected, plan, activating, access, configStore });
 
-    const { enabled, collectionIds, scope, action, euModeEnabled, webSearchGuardEnabled, disableSearchOnUpload, piiDetectionCategories, piiDetectionConfidenceThreshold, piiDetectionAction, piiFailureMode, webSearchGuardPiiCategories, toolPiiPolicy, monitorIntegrations, applyToAutomations,
-        // Screen documents on their way INTO a knowledge base (K4). The page
-        // has sent it since that setting existed; this handler never wrote it,
-        // so "off" was dropped on every save and the runtime read the absent
-        // key as ON (orgShield.js / ingestPrivacy.js: `!== false`).
-        privacy_scan_knowledge_bases,
-        // Large-file / attachment scan policy
-        attachmentLargeInputPolicy,
-        // DLP
-        dlpEnabled, dlpScope, dlpMode, dlpAlwaysReview, dlpFailureMode, dlpAllowlistedHosts,
-        // Never-redact allowlist — the mirror image of customSensitiveTerms:
-        // values that must NOT be treated as personal data (public company
-        // names, product names). See server/core/dlp/allowTerms.js.
-        piiAllowTerms, piiAllowPublicOrgs,
-        // Transparency
-        showRawPayload } = req.body;
-
-    // "Your own data": the type list, their switches (ids in the category
-    // lists), the mirror written to customSensitiveTerms, the licence of the
-    // TARGET org. The old custom-terms validation lives there too and still
-    // answers `termErrors`.
-    const customFeature = await hasCustomDataFeature(orgId, _licenseModule());
-    const custom = await customShieldDoc.planPut({
-        orgId, body: req.body, storedRow, featureEnabled: customFeature,
-        userId: sessionUser(req).id, configStore,
+    const effectiveChanged = effective.enabled !== enabled && (enabled || effective.enabled === true)
+        || (enabled && Object.keys(patch).some(key => !isDeepStrictEqual(effective[key], next[key])));
+    if (effectiveChanged) {
+        for (const line of auditExemptionsForChange(orgId, sessionUser(req).id, effective, next, capabilities)) log.info(line);
+        await publishOrgPolicy(orgId, warnings);
+    }
+    const revisionSaved = revisionFor(next);
+    const updatedKeys = [...new Set([...Object.keys(patch), ...(changes.customDataTests !== undefined ? ['customDataTests'] : [])])];
+    if (effective.enabled !== enabled) updatedKeys.push('enabled');
+    if (discardDraft) updatedKeys.push('discardDraft');
+    log.info(`[OrgPrivacyShield] org=${orgId} actor=${sessionUser(req).id} revision=${revisionSaved} updated=${updatedKeys.join(',')}`);
+    const config = await configForEditor(orgId, next, access);
+    res.json({
+        ok: !warnings.length && !termErrors.length && !typeErrors.length,
+        config, termErrors, typeErrors,
+        ...(warnings.length ? { partialFailures: warnings } : {}),
+        ...(clampedFields.length ? { clamped_fields: clampedFields, clamped_tier: access.tier } : {}),
     });
-    const termErrors = custom.termErrors;
-    const typeErrors = [...custom.typeErrors];
-    const customClamped = [...custom.clamped];
+});
 
-    // Test sets are checked before anything is written (a set over its size
-    // limit refuses the whole save) and stored after the shield is.
-    let customTestsDoc = null;
-    if (req.body.customDataTests !== undefined) {
-        if (customFeature) {
-            const { doc, errors } = _customTests().sanitizeTests(req.body.customDataTests, {
-                typeIds: custom.customDataTypes.map(t => t.id),
-                methods: Object.fromEntries(custom.customDataTypes.map(t => [t.id, t.method])),
-            });
-            customTestsDoc = doc;
-            typeErrors.push(...errors);
-        } else {
-            customClamped.push('customDataTests');
-        }
+/** @param {string} orgId @param {string[]} warnings */
+async function publishOrgPolicy(orgId, warnings) {
+    try {
+        await require('../core/privacy/orgShield').resolveOrgShield(orgId);
+    } catch (err) {
+        bestEffort('routes/orgPrivacyShield:publishPolicy', err);
+        warnings.push('Privacy Shield settings were saved, but the runtime state could not be refreshed.');
     }
-
-    // Built-ins then own types per class, then the per-app exceptions; refused before anything is written.
-    const sanitizedToolPiiPolicy = exemptions.toolPolicyForSave(toolPiiPolicy, custom, storedRow?.toolPiiPolicy, _builtInPart);
-
-    const config = {
-        enabled: !!enabled,
-        collectionIds: Array.isArray(collectionIds) ? collectionIds : [],
-        // Drop legacy `toolInput`/`toolOutput` scope flags — no runtime code
-        // reads them, and keeping them in the form just confuses admins.
-        scope: {
-            userInput: scope?.userInput !== false,
-            agentOutput: scope?.agentOutput !== false,
-        },
-        action: action === 'redact' ? 'redact' : 'delete',
-        euModeEnabled: !!euModeEnabled,
-        webSearchGuardEnabled: !!webSearchGuardEnabled,
-        disableSearchOnUpload: !!disableSearchOnUpload,
-        explicitPiiCategories: Array.isArray(piiDetectionCategories),
-        piiDetectionCategories: [..._builtInPart(piiDetectionCategories), ...custom.lists.pii],
-        piiDetectionConfidenceThreshold: typeof piiDetectionConfidenceThreshold === 'number' ? piiDetectionConfidenceThreshold : 0.7,
-        piiDetectionAction: piiDetectionAction && ['block', 'tokenize', 'warn'].includes(piiDetectionAction) ? piiDetectionAction : 'block',
-        // Policy when detection can't fully run (guard unreachable / GLiNER
-        // model not ready). Default fail_closed so we never silently send
-        // unmasked text to the LLM.
-        piiFailureMode: piiFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
-        // Policy for the UNSCANNED part of a large upload (page-cap overflow /
-        // scan timeout). Default fail_open preserves today's pass-through for
-        // big docs — but now VISIBLY (amber warning + audit), never silent.
-        // Admins opt into fail_closed (block/hold). See attachmentScanner.js.
-        attachmentLargeInputPolicy: attachmentLargeInputPolicy === 'fail_closed' ? 'fail_closed' : 'fail_open',
-        webSearchGuardPiiCategories: [..._builtInPart(webSearchGuardPiiCategories), ...custom.lists.webSearch],
-        toolPiiPolicy: sanitizedToolPiiPolicy,
-        monitorIntegrations: !!monitorIntegrations,
-        // Whether the shield also guards automation runs.
-        // Default TRUE (an omitted field never silently disables guarding).
-        applyToAutomations: applyToAutomations !== false,
-        // `!== false` for the same reason as piiAllowPublicOrgs below: the
-        // runtime reads an absent key as ON, so an absent field is ON here too.
-        privacy_scan_knowledge_bases: privacy_scan_knowledge_bases !== false,
-        // DLP fields
-        dlpEnabled: !!dlpEnabled,
-        dlpScope: dlpScope === 'all' ? 'all' : 'external',
-        dlpMode: dlpMode && ['ask', 'auto_redact', 'block'].includes(dlpMode) ? dlpMode : 'ask',
-        // Pause for review even on a clean scan (0 findings) — the only
-        // way to catch a false negative. Default off, opt-in per org.
-        dlpAlwaysReview: !!dlpAlwaysReview,
-        dlpFailureMode: dlpFailureMode === 'fail_open' ? 'fail_open' : 'fail_closed',
-        dlpAllowlistedHosts: Array.isArray(dlpAllowlistedHosts) ? dlpAllowlistedHosts.slice(0, 50).map(String) : [],
-        // A written MIRROR of the enforced words/pattern types, for one
-        // release: a rollback to a server without types still hides them.
-        customSensitiveTerms: custom.mirror,
-        customDataTypes: custom.customDataTypes,
-        // Never-redact allowlist. Normalised to bare strings on write; the
-        // reader still accepts legacy `{ term }` objects (allowTerms.js).
-        piiAllowTerms: Array.isArray(piiAllowTerms)
-            ? piiAllowTerms
-                .map(v => (typeof v === 'string' ? v : v?.term))
-                .filter(v => typeof v === 'string' && v.trim())
-                .map(v => v.trim().slice(0, 120))
-                .slice(0, 500)
-            : [],
-        // `!== false`, never `!!`. The shipped public-organisation list is ON
-        // by default (allowTerms.js:51 reads it the same way), so an absent
-        // field must not persist as "off" — that would silently start
-        // redacting Microsoft, PostNL and the rest for every org that saves.
-        piiAllowPublicOrgs: piiAllowPublicOrgs !== false,
-        showRawPayload: !!showRawPayload,
-        updatedAt: new Date().toISOString(),
-        updatedBy: sessionUser(req).id,
-    };
-
-    // Tier-driven clamps: on community tier we force
-    // piiDetectionAction → 'block' and webSearchGuardEnabled → false
-    // BEFORE persisting, so the stored row matches what the runtime
-    // will honour. Enterprise+ (or a server-wide override) passes
-    // through unchanged. The clamp persists in the row: when the
-    // customer later upgrades the value stays 'block' and they must
-    // re-pick 'tokenize' to opt in — safer default after an upgrade
-    // than silently re-enabling a stricter mode.
-    const clamps = await _tierClamps({ organizationId: orgId, userId: req.session?.user?.id });
-    const clampedFields = _applyTierClamps(config, clamps);
-
-    await configStore.setConfig(`org_privacy_shield_${orgId}`, config);
-    for (const line of exemptions.exemptionAuditLines(orgId, sessionUser(req).id, storedRow?.toolPiiPolicy, config.toolPiiPolicy)) log.info(line);
-
-    // The save route is the registry's other writer (resolveOrgShield is the
-    // first): this replica scans with the new types from the next request on;
-    // the others pick them up when the configStore invalidation lands.
-    customTypeRegistry.syncOrg(orgId, custom.enforced);
-
-    let customTestsOut = customTestsDoc;
-    if (customTestsDoc) {
-        await _customTests().writeTests(orgId, customTestsDoc);
-    } else if (custom.removedIds.length) {
-        // A removed type's test sentences go with it. Best effort: the shield
-        // itself is saved.
-        try {
-            const current = await _customTests().readTests(orgId);
-            if (current && custom.removedIds.some(id => id in current)) {
-                const { doc } = _customTests().sanitizeTests(current, { typeIds: custom.customDataTypes.map(t => t.id) });
-                await _customTests().writeTests(orgId, doc);
-                customTestsOut = doc;
-            }
-        } catch (e) {
-            log.warn(`[OrgPrivacyShield] could not prune test sets for org ${orgId}: ${e.message}`);
-        }
-    }
-
-    // DLP posture changed — re-run the Art-32 DLP compliance check now
-    // instead of waiting for the 6-hour sweep. Fire-and-forget.
     try {
         const events = require('../compliance/events');
         events.emit(events.EVENTS.DLP_CONFIG_CHANGED, { orgId });
-    } catch (err) { bestEffort('routes/orgPrivacyShield:anon#2', err); /* compliance bus is best-effort */ }
-
-    // NOTE: we used to copy this org's PII / Azure / severity settings into
-    // the global `ai` configStore blob here. That caused a cross-org leak:
-    // org A saving a stricter threshold changed the defaults for org B.
-    // The runtime already reads org shield first (resolveOrgShield) and
-    // falls back to the global blob only when the org has no config, so
-    // the sync-write served no purpose. It was removed in the Privacy
-    // Shield redesign.
-
-    clampedFields.push(...customClamped.filter(f => !clampedFields.includes(f)));
-    log.info(`[OrgPrivacyShield] Saved config for org ${orgId} by ${sessionUser(req).id}${termErrors.length ? ` (with ${termErrors.length} invalid term(s))` : ''}${typeErrors.length ? ` (with ${typeErrors.length} data type error(s))` : ''}${clampedFields.length ? ` (clamped ${clampedFields.join(',')} for tier=${clamps.tier})` : ''}`);
-    // If some custom terms or types failed, the rest of the shield and the
-    // valid ones are still persisted. The client shows per-term errors from
-    // `termErrors`, per-type errors from `typeErrors`, and keeps the user's
-    // other edits in place.
-    /** @type {typeof config & { customDataTests?: object }} */
-    const responseConfig = { ...config };
-    if (customFeature) {
-        const tests = customTestsOut || await _readTestsForResponse(orgId, custom.customDataTypes);
-        if (tests !== undefined) responseConfig.customDataTests = tests;
-    }
-    /** @type {{ ok: boolean, config: typeof responseConfig, termErrors: typeof termErrors, typeErrors: typeof typeErrors, clamped_fields?: string[], clamped_tier?: string }} */
-    const response = { ok: true, config: responseConfig, termErrors, typeErrors };
-    if (clampedFields.length > 0) {
-        response.clamped_fields = clampedFields;
-        response.clamped_tier = clamps.tier;
-    }
-    res.json(response);
-});
+    } catch (err) { bestEffort('routes/orgPrivacyShield:emitPolicy', err); }
+}
 
 // Only administrators may inspect the effective document and migration metadata.
 router.get('/:orgId/effective', requireAuth, async (/** @type {import('express').Request<{ orgId: string }>} */ req, /** @type {import('express').Response} */ res) => {
@@ -617,7 +417,7 @@ router.get('/:orgId/effective', requireAuth, async (/** @type {import('express')
 
     if (!await isOrgAdmin(req, orgId)) return res.status(403).json({ error: 'Forbidden' });
 
-    const raw = await readEditorPolicy(req, orgId, configStore);
+    const raw = await readEditorPolicy(req, orgId, configStore, { activeOnly: true });
     const { resolveOrgShield } = require('../core/privacy/orgShield');
     const resolved = await resolveOrgShield(orgId);
     const summary = resolved ? {
@@ -659,7 +459,7 @@ router.get('/:orgId/effective', requireAuth, async (/** @type {import('express')
 // Secure by default — shared with the runtime resolver and the
 // consumer signup paths so the panel can never drift from what actually runs.
 const { USER_SHIELD_DEFAULTS } = require('../core/privacy/userShieldDefaults');
-const { fallback, bestEffort } = require('../utils/bestEffort');
+const { bestEffort } = require('../utils/bestEffort');
 
 // GET /user/guard-status — is PII detection actually able to run?
 //

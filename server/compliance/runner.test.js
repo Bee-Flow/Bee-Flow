@@ -35,6 +35,7 @@ const fakePolicy = {
 
 const store = { results: [], evidence: [], snapshots: [], slots: [], slotsError: null };
 const fakeStore = {
+    getControls: async () => ({ enabled: true, scope_revision: null }),
     // The newest row per slot of one check, as a previous sweep left them.
     listLatestScopes: async (_org, checkId) => {
         if (store.slotsError) throw store.slotsError;

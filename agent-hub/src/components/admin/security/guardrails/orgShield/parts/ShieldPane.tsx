@@ -1,127 +1,79 @@
 import ActivityTab from '../activity/ActivityTab';
-import type useShieldEvidence from '../activity/useShieldEvidence';
-import type { derivePosture } from '../orgShieldPosture';
-import { builtInOnly } from '../ownData/ownDataModel';
+import type { ShieldEvidence } from '../activity/useShieldEvidence';
+import ComplianceLink from '../overview/ComplianceLink';
 import type { TypeErrorEntry } from '../ownData/OwnDataList';
 import OwnDataTab from '../ownData/OwnDataTab';
+import { builtInOnly } from '../ownData/ownDataModel';
 import { SHIELD_PANE } from '../shieldLayout';
 import ChecksTab from '../tabs/ChecksTab';
 import DetectionTab from '../tabs/DetectionTab';
-import OverviewTab from '../tabs/OverviewTab';
 import type useOrgShield from '../useOrgShield';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { useLicenseContext } from '@/components/licensing/LicenseContext';
 import CoworkShieldToggle from './CoworkShieldToggle';
 
 type Shield = ReturnType<typeof useOrgShield>;
-type LicenceContext = ReturnType<typeof useLicenseContext>;
 
 interface ShieldPaneProps {
     tab: string;
-    f: Shield['fields'];
-    posture: ReturnType<typeof derivePosture>;
-    guard: Shield['guardStatus'];
-    meta: Shield['meta'];
+    shield: Shield;
     readOnly: boolean;
-    evidence: ReturnType<typeof useShieldEvidence>;
-    showActivity: boolean;
-    showActivityTab: boolean;
-    licence: { canTokenizePii: boolean; canUseWebSearchGuard: boolean; canUseCustomData: boolean; upgradeUrl: LicenceContext['upgradeUrl'] };
-    env: { hasEuModelsConfigured: Shield['hasEuModelsConfigured']; hasWebSearchEnabled: Shield['hasWebSearchEnabled'] };
+    evidence: ShieldEvidence | null;
+    licence: { canTokenizePii: boolean; canUseWebSearchGuard: boolean; canUseCustomData: boolean; upgradeUrl?: string };
     t: TranslateFn;
     onGoTo: (id: string) => void;
-    onDiagnoseGuard: () => void;
-    onOpenCompliance?: () => void;
-    categories: Shield['categories'];
-    orgId: Shield['selectedOrgId'];
     typeErrors: TypeErrorEntry[];
-    toggleToolPiiCat: Shield['toggleToolPiiCat'];
-    setToolPiiCats: Shield['setToolPiiCats'];
-    canSeeActivity: boolean;
-    upgradeUrl: LicenceContext['upgradeUrl'];
-    saved: Shield['saved'];
-    /** The organisation the activity pane reads when it is not the caller's own. */
-    activityOrgId?: string | null;
+    activityVisited: boolean;
+    activityOrgId: string | null;
 }
 
-/** The pane of the active step, capped and centred (see shieldLayout.ts). */
+/** Advanced controls and a persistent activity pane keep their existing deep links. */
 export default function ShieldPane({
-    tab, f, posture, guard, meta, readOnly, evidence, showActivity, showActivityTab, licence, env, t, onGoTo,
-    onDiagnoseGuard, onOpenCompliance, categories, orgId, typeErrors, toggleToolPiiCat, setToolPiiCats, canSeeActivity, upgradeUrl, saved, activityOrgId,
+    tab, shield, readOnly, evidence, licence, t, onGoTo, typeErrors, activityVisited, activityOrgId,
 }: ShieldPaneProps) {
+    const { selectedOrgId: orgId, fields: f, categories, meta, guardStatus, toggleToolPiiCat, setToolPiiCats } = shield;
+    const env = {
+        hasEuModelsConfigured: shield.hasEuModelsConfigured,
+        hasWebSearchEnabled: shield.hasWebSearchEnabled,
+    };
     return (
-
-            <div className={SHIELD_PANE}>
-            {tab === 'overview' && (
-                <OverviewTab
-                    f={f}
-                    posture={posture}
-                    guard={guard}
-                    meta={meta}
-                    readOnly={readOnly}
-                    evidence={evidence}
-                    showActivity={showActivity}
-                    licence={licence}
-                    t={t}
-                    onGoTo={onGoTo}
-                    onDiagnoseGuard={onDiagnoseGuard}
-                    onOpenCompliance={onOpenCompliance}
-                />
-            )}
+        <div className={SHIELD_PANE}>
+            {tab === 'settings' && meta.updatedAt && <div className="mt-5"><ComplianceLink {...meta} t={t} /></div>}
             {tab === 'detection' && (
-                <DetectionTab
-                    f={f}
-                    categories={categories}
-                    readOnly={readOnly}
-                    licence={licence}
-                    evidence={evidence}
-                    toggleToolPiiCat={toggleToolPiiCat}
-                    orgId={orgId}
-                    onGoTo={onGoTo}
-                    t={t}
-                />
+                <DetectionTab f={f} categories={categories} readOnly={readOnly} licence={licence} evidence={evidence}
+                    toggleToolPiiCat={toggleToolPiiCat} orgId={orgId} onGoTo={onGoTo} t={t} />
             )}
             {tab === 'owndata' && (
-                <OwnDataTab
-                    f={f}
-                    orgId={orgId}
-                    licence={licence}
-                    guard={guard}
-                    readOnly={readOnly}
-                    typeErrors={typeErrors}
-                    toggleToolPiiCat={toggleToolPiiCat}
-                    setToolPiiCats={setToolPiiCats}
-                    t={t}
-                />
+                <OwnDataTab f={f} orgId={orgId} licence={licence} guard={guardStatus} readOnly={readOnly}
+                    typeErrors={typeErrors} toggleToolPiiCat={toggleToolPiiCat} setToolPiiCats={setToolPiiCats} t={t} />
             )}
             {(tab === 'processing' || tab === 'outbound') && (
-                <ChecksTab
-                    step={tab}
-                    f={f}
-                    readOnly={readOnly}
-                    licence={licence}
-                    env={env}
-                    evidence={evidence}
-                    onGoTo={onGoTo}
-                    t={t}
-                />
+                <ChecksTab step={tab} f={f} readOnly={readOnly} licence={licence} env={env} evidence={evidence} onGoTo={onGoTo} t={t} />
             )}
             {tab === 'processing' && orgId && <CoworkShieldToggle orgId={orgId} readOnly={readOnly} t={t} />}
-            {tab === 'activity' && showActivityTab && (
-                <ActivityTab
-                    t={t}
-                    shieldEnabled={!!f.enabled}
-                    licensed={canSeeActivity}
-                    upgradeUrl={upgradeUrl}
-                    onGoTo={onGoTo}
-                    orgId={activityOrgId}
-                    toolHoldBack={{
-                        // The saved policy: the findings describe what produced the data.
-                        held: builtInOnly((saved || f).toolPiiPolicy?.external?.blockCategories).length,
-                        total: categories.length,
-                    }}
-                />
+            {activityVisited && (
+                <ShieldActivity tab={tab} shield={shield} licence={licence} t={t} onGoTo={onGoTo} activityOrgId={activityOrgId} />
             )}
-            </div>
+        </div>
+    );
+}
+
+
+function ShieldActivity({ tab, shield, licence, t, onGoTo, activityOrgId }: Pick<
+    ShieldPaneProps, 'tab' | 'shield' | 'licence' | 't' | 'onGoTo' | 'activityOrgId'
+>) {
+    const { saved, categories, capabilities } = shield;
+    const visible = tab === 'activity';
+    const toolHoldBack = saved?.enabled && licence.canUseWebSearchGuard ? {
+        held: builtInOnly(saved.toolPiiPolicy?.external?.blockCategories).length,
+        total: categories.length,
+    } : null;
+    return (
+        <div hidden={!visible}>
+            <ActivityTab
+                t={t} shieldEnabled={saved?.enabled === true} licensed={capabilities.advanced_usage_monitoring}
+                visible={visible} upgradeUrl={licence.upgradeUrl} onGoTo={onGoTo} orgId={activityOrgId}
+                toolHoldBack={toolHoldBack}
+            />
+        </div>
     );
 }

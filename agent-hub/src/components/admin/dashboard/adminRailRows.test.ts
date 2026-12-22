@@ -8,7 +8,7 @@ import { activeRailRow, adminRailView, adminRowHeading, canManageUsersOf, railRo
 
 const t = ((key: string, fallback?: string) => fallback ?? key) as TranslateFn;
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true, homeShieldEnabled: true,
+    isPlatformAdmin, isHomeOrgAdmin: true, canManageHomeShield: true,
     hasFeature: () => true, hasTier: () => true, ...over,
 });
 const tabs = (ids: string[]) => ADMIN_TABS.filter(tab => ids.includes(tab.id));

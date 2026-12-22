@@ -153,6 +153,9 @@ async function sendEmailStep(app, model, step, ctx) {
     // What leaves is the HTML, and htmlToText drops every attribute value, so for
     // an HTML body the scan also gets what hides in href/title/alt (BFSF-461).
     const dlp = await screenOutboundEmail(app, { text: outboundScanText({ format, textBody, htmlBody }), subject });
+    if (dlp.outcome === 'policy_unavailable') {
+        return { ok: false, code: 'pii_check_unavailable', error: 'The privacy check was unavailable. No e-mail was sent.' };
+    }
     if (dlp.blocked) {
         return {
             ok: false,

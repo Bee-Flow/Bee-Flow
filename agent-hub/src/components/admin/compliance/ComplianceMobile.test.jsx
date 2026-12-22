@@ -184,6 +184,14 @@ describe('ComplianceMobile — the back chevron means one thing at a time', () =
 
 /* ══ The top bar ═════════════════════════════════════════════════════════ */
 describe('ComplianceMobile — the top bar', () => {
+    it('omits the run action if all frameworks are paused or access cannot be confirmed', () => {
+        for (const policy of [{ controls: { enabled: true, frameworks: [] } }, { failed: true, controls: null }]) {
+            const { unmount } = mount({ active: 'overview', tab: 'calendar', data: { ...makeData(), policy } });
+            expect(screen.queryByTestId('mobile-run-now')).toBeNull();
+            unmount();
+        }
+    });
+
     it('runs the checks and goes quiet while a run is in flight', async () => {
         const user = userEvent.setup();
         const runNow = vi.fn();

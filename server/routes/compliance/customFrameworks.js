@@ -6,10 +6,8 @@
  * compliance/custom/runner.js on every sweep; this router only edits the
  * definition and records answers.
  *
- * Every route: requireAuth + requirePermission('admin_compliance') +
- * requireCapability('compliance_hub_custom') — the capability is a licence
- * feature, so a Community deployment gets 403 feature_locked here rather than
- * a missing mount.
+ * Each route checks admin permissions, the caller's custom-framework grant
+ * and the target organisation's licence.
  *
  * Personal data: the export carries the attester's user id only —
  * never a name or e-mail.
@@ -41,6 +39,7 @@ const complianceStore = require('../../stores/complianceStore');
 const customFrameworkStore = require('../../stores/customFrameworkStore');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
 const { requireCapability } = require('../../core/entitlements/entitlements');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 const { resolveOrgId } = require('./shared');
 const { onEvidenceWriteFailed } = require('../../compliance/evidence/writeFailures');
 const { validate } = require('../../core/http/validate');
@@ -48,7 +47,7 @@ const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { bestEffort } = require('../../utils/bestEffort');
 
-const guard = [requireAuth, requirePermission('admin_compliance'), requireCapability('compliance_hub_custom')];
+const guard = [requireAuth, requirePermission('admin_compliance'), requireCapability('compliance_hub_custom'), frameworkLicenceGuard('CUSTOM', resolveOrgId)];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_EXPIRES_MONTHS = 120;

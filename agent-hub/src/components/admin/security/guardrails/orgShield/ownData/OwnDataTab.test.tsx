@@ -222,6 +222,7 @@ describe('the locked view (Community)', () => {
 describe('inside the editor', () => {
     const SHIELD = {
         enabled: true,
+        capabilities: { custom_data_types: true, web_search_guard: true, pii_tokenize: true, advanced_usage_monitoring: false },
         piiDetectionCategories: ['Email', WORDS_TYPE.id],
         piiDetectionConfidenceThreshold: 0.7,
         piiDetectionAction: 'block',
@@ -242,7 +243,8 @@ describe('inside the editor', () => {
     it('puts a switch edit on the Your own data chip of the save bar', async () => {
         const user = userEvent.setup();
         renderWithClient(<OrgShieldEditor orgId="org-1" />);
-        await user.click(await screen.findByRole('tab', { name: /Your own data/ }));
+        await user.click(await screen.findByRole('button', { name: 'Manage settings' }));
+        await user.click(screen.getByRole('button', { name: 'Custom data types' }));
         await user.click(screen.getByRole('checkbox', { name: 'Product names, Own server' }));
         expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
         const chip = screen.getByRole('button', { name: /^Your own data\s*· 1$/ });

@@ -13,22 +13,24 @@
 const express = require('express');
 const router = express.Router();
 
-const complianceStore = require('../../stores/complianceStore');
 const soaStore = require('../../stores/soaStore');
 const userStore = require('../../stores/userStore');
 const isoControls = require('../../compliance/iso/controls');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
-const { resolveOrgId, _isoChecksByControl, _recordSoaEvidence, _buildClauseConformity } = require('./shared');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
+const { resolveOrgId, readActiveRegulations, _isoChecksByControl, _recordSoaEvidence, _buildClauseConformity } = require('./shared');
+const { loadIsoMeasurements } = require('../../usecases/compliance/isoMeasurements');
+const isoLicence = frameworkLicenceGuard('ISO27001', resolveOrgId);
 const { fallback } = require('../../utils/bestEffort');
 
 // SoA PDF — a render of the rows (the trail stays in the store + evidence chain).
-router.get('/iso/soa.pdf', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/soa.pdf', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const [entries, stats, latest, org] = await Promise.all([
         soaStore.listEntries(orgId),
         soaStore.getStats(orgId),
-        complianceStore.getLatestPerCheck(orgId),
+        readActiveRegulations(orgId, { req }).then(active => loadIsoMeasurements(orgId, active)),
         userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/isoStatements:anon', e, null)),
     ]);
     const { GUI_DEFAULTS } = require('../../i18n/defaults/en');
@@ -77,11 +79,11 @@ router.get('/iso/soa.pdf', requireAuth, requirePermission('admin_compliance'), a
     res.send(buffer);
 });
 
-router.get('/iso/clause-conformity.pdf', requireAuth, requirePermission('admin_compliance'), async (req, res) => {
+router.get('/iso/clause-conformity.pdf', requireAuth, requirePermission('admin_compliance'), isoLicence, async (req, res) => {
     const orgId = await resolveOrgId(req);
     const actorId = req.session?.user?.id || null;
     const org = await userStore.getOrganization(orgId).catch((e) => fallback('routes/compliance/isoStatements:anon#2', e, null));
-    const clauses = await _buildClauseConformity(orgId);
+    const clauses = await _buildClauseConformity(orgId, { req });
     const { buildClauseConformityPdf } = require('../../utils/compliancePdf');
     const { buffer, hash } = await buildClauseConformityPdf({
         orgName: org?.name || orgId,

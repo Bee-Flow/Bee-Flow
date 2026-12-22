@@ -195,7 +195,10 @@ function defaultStubs(S, toolRegistry) {
         './modelResolver': { resolveAgentModel: async () => 'claude-x', resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) },
         './contextBuilder': { buildSystemPrompt: async () => ({ systemPrompt: 'SYS', volatileSystemPrompt: '' }) },
         './knowledgeSearch': { performKnowledgeSearch: async () => ({}), quickKBSearch: async () => [] },
-        './guardrailsRunner': { runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }) },
+        './guardrailsRunner': {
+            runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }),
+            agentLocalRegexConfig: () => null,
+        },
         './attachmentProcessor': { processAttachments: async () => ({}) },
         './historyHydrator': { hydrateHistoryAttachments: async (m) => m },
         '../llm/compaction': {

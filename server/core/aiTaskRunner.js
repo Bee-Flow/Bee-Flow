@@ -417,10 +417,10 @@ async function prepareTaskRun(task, run) {
     });
     // The same opt-in decides whether the shield's tool block lists
     // ("Outside tools" / "Own server") hold in the tool loop (BFSF-354).
-    // Flag OFF: null, and the loop runs exactly as before.
+    // The opt-in and policy are read for each argument and result check.
     const shieldGate = require('./privacy/toolPiiGate').toolLoopGate({
         shield: tools.length > 0
-            ? await require('./cowork/coworkShield').resolveCoworkToolShield({ orgId: run.userOrgForTier, userId: task.userId })
+            ? () => require('./cowork/coworkShield').resolveCoworkToolShield({ orgId: run.userOrgForTier, userId: task.userId })
             : null,
         tag: 'AITaskRunner',
         audit: (fields) => require('../stores/guardrailEventStore').logGuardrailEvent({

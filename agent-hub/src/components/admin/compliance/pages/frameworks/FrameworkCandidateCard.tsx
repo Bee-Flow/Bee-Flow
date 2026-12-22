@@ -125,15 +125,18 @@ interface FrameworkCandidateCardProps {
     framework?: CandidateFramework | null;
     now?: number;
     busy?: boolean;
+    canChangeChecks?: boolean;
     onEnable?: (id: string) => void;
     onDisable?: (id: string) => void;
     onRelevance?: (id: string, relevance: 'relevant' | 'not_relevant') => void;
     onViewPlan?: (framework: CandidateFramework) => void;
+    onManage?: () => void;
+    manageRef?: React.Ref<HTMLButtonElement>;
     className?: string;
     testId?: string;
 }
 
-export default function FrameworkCandidateCard({ framework, now, busy = false, onEnable, onDisable, onRelevance, onViewPlan, className = '', testId }: FrameworkCandidateCardProps) {
+export default function FrameworkCandidateCard({ framework, now, busy = false, canChangeChecks = true, onEnable, onDisable, onRelevance, onViewPlan, onManage, manageRef, className = '', testId }: FrameworkCandidateCardProps) {
     const { t, resolvedLocale } = useTranslation();
     if (!framework) return null;
     const Icon = frameworkIcon(framework.id);
@@ -182,9 +185,9 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                         ? countLabel(t, 'compliance.fw_enabled_checks', checks, 'Enabled · {n} checks', 'Enabled · 1 check')
                         : t('compliance.fw_enabled', 'Enabled')}
                 </span>
-                <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={() => onDisable?.(framework.id)} data-testid="fw-disable">
+                {canChangeChecks && <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={() => onDisable?.(framework.id)} data-testid="fw-disable">
                     {t('compliance.fw_disable', 'Disable')}
-                </Button>
+                </Button>}
             </>
         );
     } else {
@@ -197,7 +200,7 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                         size="sm"
                         className="text-[var(--ui-text-muted)] aria-pressed:bg-[var(--ui-bg-selected)]"
                         aria-pressed={notRelevant}
-                        disabled={busy}
+                        disabled={busy || !onRelevance}
                         onClick={() => onRelevance?.(framework.id, notRelevant ? 'relevant' : 'not_relevant')}
                         data-testid="fw-relevance"
                     >
@@ -206,7 +209,7 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                 ) : (
                     meta && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="fw-meta">{meta}</span>
                 )}
-                <Button
+                {canChangeChecks && <Button
                     variant={primary ? 'primary' : 'secondary'}
                     size="sm"
                     icon={Plus}
@@ -217,7 +220,7 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                     data-primary={primary ? 'true' : 'false'}
                 >
                     {t('compliance.fw_enable', 'Enable')}
-                </Button>
+                </Button>}
             </>
         );
     }
@@ -261,7 +264,12 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                     )}
                 </div>
             )}
-            <div className="flex items-center gap-2 mt-auto pt-2">{footer}</div>
+            <div className="flex items-center gap-2 mt-auto pt-2">
+                {footer}
+                {!locked && onManage && <Button variant="secondary" size="sm" className="ml-auto" onClick={onManage} ref={manageRef} data-testid="fw-manage">
+                    {t('compliance.fw_manage_checks', 'Manage checks')}
+                </Button>}
+            </div>
         </article>
     );
 }
@@ -301,7 +309,7 @@ function ClampedText({ text, t, testId }: { text: string; t: TranslateFn; testId
 }
 
 /** The dashed "Own framework" card that closes the grid — a door to the custom-frameworks page. */
-export function OwnFrameworkCard({ onOpen, className = '' }: { onOpen?: () => void; className?: string }) {
+export function OwnFrameworkCard({ onOpen, className = '', frameworks }: { onOpen?: () => void; className?: string; frameworks?: readonly unknown[] | null }) {
     const { t } = useTranslation();
     return (
         <button
@@ -312,6 +320,23 @@ export function OwnFrameworkCard({ onOpen, className = '' }: { onOpen?: () => vo
         >
             <span className="flex items-center gap-2 text-[var(--ui-text)]"><Plus size={16} aria-hidden="true" /><span className="font-semibold">{t('compliance.fw_custom_title', 'Own framework')}</span></span>
             <span className={TEXT_SM}>{t('compliance.fw_custom_desc', 'For example a customer\'s NIS2 questionnaire or a sector code: attest checks yourself, with evidence and the same clocks.')}</span>
+            <OwnFrameworkStates frameworks={frameworks} />
         </button>
     );
+}
+
+function OwnFrameworkStates({ frameworks }: { frameworks?: readonly unknown[] | null }) {
+    const { t } = useTranslation();
+    if (!frameworks?.length) return null;
+    const entries = frameworks.filter((row): row is { id: string; name: string; status: 'active' | 'draft' } => (
+        row != null && typeof row === 'object' && 'id' in row && typeof row.id === 'string'
+        && 'name' in row && typeof row.name === 'string' && 'status' in row && (row.status === 'active' || row.status === 'draft')
+    ));
+    return <span className={cx('flex flex-col gap-1 self-stretch', TEXT_SM)} data-testid="fw-own-states">
+        {entries.map(row => <span className="flex justify-between gap-2" key={row.id}>
+            <span className="min-w-0 break-words">{row.name}</span>
+            <span className="shrink-0">{row.status === 'active'
+                ? t('compliance.custom_status_fw_active', 'Active') : t('compliance.custom_status_fw_draft', 'Draft')}</span>
+        </span>)}
+    </span>;
 }

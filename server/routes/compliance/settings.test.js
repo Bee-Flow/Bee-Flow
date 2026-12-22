@@ -43,8 +43,10 @@ const STORED = {
     ai_content_marking_enabled_at: null,
     ai_content_marking_enabled_by: null,
     public_base_url: null,
+    memory_retention_enabled: false,
 };
 let stored;
+let licensed;
 
 const complianceStore = {
     getSettings: async () => ({ ...stored }),
@@ -53,6 +55,12 @@ const complianceStore = {
         stored = { ...stored, ...patch };
         return { ...stored };
     },
+    saveSettingsWithRetention: async (orgId, patch, decide) => {
+        const payload = decide(stored);
+        const saved = await complianceStore.saveSettings(orgId, patch);
+        if (payload) await complianceStore.addEvidence({ organization_id: orgId, subject_id: 'memory_retention', payload });
+        return saved;
+    },
     addEvidence: async (row) => { calls.evidence.push(row); return { id: calls.evidence.length }; },
     setSccConfirmed: async () => [],
 };
@@ -60,6 +68,7 @@ const complianceStore = {
 const mockDb = createRecordingDb({ tables: { compliance_settings: [], users: [] } });
 
 const restore = installResolveStub({
+    '../../compliance/frameworkPolicy': { licensedRegulations: async () => licensed },
     '../db': mockDb.db,                       // for the real store, loaded below
     '../../db': mockDb.db,                    // for the route's own getAll
     '../../stores/complianceStore': complianceStore,
@@ -75,6 +84,7 @@ const restore = installResolveStub({
         requireAuth: (req, res, next) => (req.headers['x-test-user'] ? next() : res.status(401).json({ error: 'Not authenticated' })),
         requirePermission: () => (req, res, next) => next(),
     },
+    './controlsAccess': { controlScope: async req => ({ orgId: req.headers['x-test-org'], canManage: req.headers['x-test-user'] === 'u1' }) },
     './shared': { resolveOrgId: async (req) => req.headers['x-test-org'] || 'default' },
 });
 
@@ -103,12 +113,67 @@ test.after(async () => { if (server) await new Promise(r => server.close(r)); })
 test.beforeEach(() => {
     for (const k of Object.keys(calls)) calls[k].length = 0;
     stored = { ...STORED };
+    licensed = new Set(require('../../compliance/frameworks').listBuiltin().map(fw => fw.regulation));
 });
 
 const hdrs = { 'x-test-user': 'u1', 'x-test-org': 'orgA', 'content-type': 'application/json' };
-const put = (body) => fetch(`${baseUrl}/api/compliance/settings`, { method: 'PUT', headers: hdrs, body: JSON.stringify(body) });
-const onboarded = (body) => fetch(`${baseUrl}/api/compliance/settings/onboarded`, { method: 'POST', headers: hdrs, body: JSON.stringify(body) });
+const put = (body, headers = hdrs) => fetch(`${baseUrl}/api/compliance/settings`, { method: 'PUT', headers, body: JSON.stringify(body) });
+const onboarded = (body, headers = hdrs) => fetch(`${baseUrl}/api/compliance/settings/onboarded`, { method: 'POST', headers, body: JSON.stringify(body) });
 const lastPatch = () => { assert.equal(calls.saved.length, 1, 'exactly one save'); return calls.saved[0].patch; };
+
+test('locked settings are absent in reads and write responses, while DPO contact stays editable', async () => {
+    licensed = new Set(['GDPR']);
+    stored.ai_content_marking_footer = 'Private AI footer';
+    stored.nis2_csirt_contact = 'Private CSIRT address';
+    stored.accessibility_conformance_level = 'AA';
+    const read = await fetch(`${baseUrl}/api/compliance/settings`, { headers: hdrs });
+    const changed = await put({ dpo_email: 'dpo@example.test' });
+    for (const response of [read, changed]) {
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        for (const key of ['ai_content_marking_enabled', 'ai_content_marking_footer', 'nis2_csirt_contact', 'accessibility_conformance_level']) {
+            assert.equal(Object.hasOwn(body, key), false, key);
+        }
+        assert.deepEqual(body.enabled_frameworks, []);
+        assert.deepEqual(body.framework_relevance, { meta: {} });
+    }
+    assert.deepEqual(lastPatch(), { dpo_email: 'dpo@example.test' });
+    assert.equal(stored.ai_content_marking_footer, 'Private AI footer');
+    assert.equal(stored.nis2_csirt_contact, 'Private CSIRT address');
+});
+
+test('settings and onboarding refuse unlicensed fields, including the Playbooks/ladder marking patch', async () => {
+    licensed = new Set(['GDPR']);
+    for (const save of [put, onboarded]) {
+        const responses = [await save({ ai_content_marking_enabled: true }), await save({ notice_period_days: 60 })];
+        for (const [index, response] of responses.entries()) {
+            assert.equal(response.status, 403);
+            assert.equal((await response.json()).regulation, ['AIA', 'DATA_ACT'][index]);
+        }
+    }
+    assert.deepEqual(calls.saved, []);
+    assert.deepEqual(calls.evidence, []);
+    assert.deepEqual(calls.runAll, []);
+});
+
+test('security.txt changes and readback are limited to the designated host organisation', async t => {
+    const before = process.env.SECURITY_TXT_POLICY_ORG_ID;
+    t.after(() => {
+        if (before === undefined) delete process.env.SECURITY_TXT_POLICY_ORG_ID;
+        else process.env.SECURITY_TXT_POLICY_ORG_ID = before;
+    });
+    process.env.SECURITY_TXT_POLICY_ORG_ID = 'orgA';
+    const other = { ...hdrs, 'x-test-org': 'orgB' };
+    assert.equal((await put({ security_txt_policy_enabled: true })).status, 200);
+    for (const save of [put, onboarded]) {
+        const denied = await save({ security_txt_policy_enabled: false }, other);
+        assert.equal(denied.status, 403);
+        assert.equal((await denied.json()).error, 'security_txt_host_required');
+    }
+    const read = await fetch(`${baseUrl}/api/compliance/settings`, { headers: other });
+    assert.equal(Object.hasOwn(await read.json(), 'security_txt_policy_enabled'), false);
+    assert.deepEqual(lastPatch(), { security_txt_policy_enabled: true });
+});
 
 test('PUT: a body cannot forge the content-marking stamp — no write, no evidence, no event', async () => {
     const res = await put({
@@ -301,4 +366,32 @@ test('PUT: an AI-literacy save re-runs the Art. 4 check; an unrelated save does 
     calls.saved.length = 0;
     assert.equal((await put({ dpo_name: 'Dana' })).status, 200);
     assert.deepEqual(calls.runOne, []);
+});
+
+test('automated memory retention requires an administrator, confirmation and an effective minimum of 60 days', async () => {
+    const declared = await put({ default_retention_days: 30 });
+    assert.equal(declared.status, 200);
+    assert.equal((await declared.json()).memory_retention_enabled, false, 'a window declaration does not activate deletion');
+    const invalidWindow = await put({ memory_retention_enabled: true, confirm_memory_retention: true });
+    assert.equal(invalidWindow.status, 400);
+    assert.equal((await invalidWindow.json()).fields[0].field, 'default_retention_days');
+    const missingConsent = await put({ memory_retention_enabled: true, default_retention_days: 60 });
+    assert.equal(missingConsent.status, 400);
+    assert.equal((await missingConsent.json()).fields[0].field, 'confirm_memory_retention');
+    const activation = { memory_retention_enabled: true, confirm_memory_retention: true, default_retention_days: 90 };
+    assert.equal((await put(activation, { ...hdrs, 'x-test-user': 'reader' })).status, 403);
+    const approved = await put(activation);
+    assert.equal(approved.status, 200);
+    assert.equal((await approved.json()).memory_retention_enabled, true);
+    assert.equal((await put({ default_retention_days: 60 })).status, 400, 'shortening also requires confirmation');
+    assert.equal(calls.evidence.length, 1);
+    assert.equal(calls.evidence[0].payload.days, 90);
+    assert.equal(calls.evidence[0].payload.enabled, true);
+});
+
+test('onboarding cannot bypass memory retention consent', async () => {
+    const res = await onboarded({ default_retention_days: 90, memory_retention_enabled: true });
+    assert.equal(res.status, 400);
+    assert.equal(stored.memory_retention_enabled, false);
+    assert.equal(calls.saved.length, 0);
 });

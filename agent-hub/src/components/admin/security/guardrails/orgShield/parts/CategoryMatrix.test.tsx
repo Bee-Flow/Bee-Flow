@@ -162,13 +162,13 @@ describe('CategoryMatrix findings and states', () => {
     it('shows what left with tools, per kind, when the last 30 days are known', () => {
         setup({ toolKinds: { Person: 33, Email: 0 } });
         const person = screen.getByRole('checkbox', { name: 'Person names — Outside tools' }).closest('td');
-        expect(person).toHaveTextContent('33 left with tools');
-        expect(screen.getAllByText(/left with tools/)).toHaveLength(1);
+        expect(person).toHaveTextContent('33 detections');
+        expect(screen.getAllByText(/detections/)).toHaveLength(1);
     });
 
     it('shows nothing, not a zero, when the last 30 days are unknown', () => {
         setup({ toolKinds: null });
-        expect(screen.queryByText(/left with tools/)).toBeNull();
+        expect(screen.queryByText(/detections/)).toBeNull();
     });
 
     it('disables every box and both bulk buttons in read-only mode', () => {

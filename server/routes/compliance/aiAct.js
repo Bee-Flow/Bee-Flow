@@ -44,9 +44,10 @@ const signals = require('../../compliance/aiAct/signals');
 const assess = require('../../core/aiAct/assess');
 const { attest } = require('../../compliance/aiAct/attest');
 const { requireAuth, requirePermission } = require('../../auth/permissions');
-const { requireOrgId } = require('./shared');
+const { requireOrgId, resolveOrgIdStrict } = require('./shared');
+const { frameworkLicenceGuard } = require('./frameworkAccess');
 
-const guard = [requireAuth, requirePermission('admin_compliance')];
+const guard = [requireAuth, requirePermission('admin_compliance'), frameworkLicenceGuard('AIA', resolveOrgIdStrict)];
 
 const KINDS = new Set(['automation', 'agent']);
 const ID_RE = /^[A-Za-z0-9._:@-]{1,160}$/;

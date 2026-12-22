@@ -57,7 +57,7 @@ function policyRows(over = {}) {
         dora: { regulation: 'DORA', enabled: false, core: false, locked: null, relevance: 'not_relevant' },
         machinery: { regulation: 'MACHINERY', enabled: false, core: false, locked: null, relevance: 'not_relevant' },
     };
-    return Object.entries({ ...base, ...over }).map(([id, p]) => ({ id, ...p }));
+    return Object.entries({ ...base, ...over }).map(([id, p]) => ({ id, ...p, active: p.enabled && !p.locked }));
 }
 
 // The real score module is pure (needs the registry for shared checks); we
@@ -96,6 +96,7 @@ function makeDeps(overrides = {}) {
             requirePermission: () => (req, res, next) => next(),
         },
         complianceStore: {
+            getControls: async () => ({ revision: '' }),
             getLatestPerCheck: async () => { rec('latest'); return latest; },
             getSettings: async () => ({ onboarded_at: at(NOW - 100 * D), ropa_reviewed_at: at(NOW - 10 * D), dpo_name: 'x', breach_recipients: ['a'] }),
         },
@@ -139,7 +140,14 @@ function makeDeps(overrides = {}) {
         isoEvidenceStore: { listConfigs: async () => [{ enabled: true, last_sweep_at: at(NOW - 2 * H) }, { enabled: true, last_sweep_at: at(NOW - 5 * H) }, { enabled: false }] },
         db: { getOne: async () => ({ total: 44, done: 41 }) },
     };
-    return Object.assign(deps, overrides);
+    const resolved = Object.assign({}, deps, overrides, { complianceStore: { ...deps.complianceStore, ...overrides.complianceStore } });
+    resolved.frameworkPolicy.resolveScope = async () => {
+        const frameworks = await resolved.frameworkPolicy.resolve();
+        const active = new Set(frameworks.filter(p => p.active).map(p => p.regulation));
+        const licensed = new Set(frameworks.filter(p => !p.locked).map(p => p.regulation));
+        return { frameworks, active, licensed };
+    };
+    return resolved;
 }
 
 // ── Server harness ──────────────────────────────────────────────────────────
@@ -186,7 +194,7 @@ test('full body: every key of the §1.2 shape, tones per score, ISO keys present
     assert.deepEqual(body.frameworks_summary, { active: 3, candidates: 7, recently_in_force: 2, locked: 2 });
     assert.deepEqual(body.dsr, { open: 4, overdue: 1, due_soon: 1 });
     // 41.5 h left reads "42 h" — the client's deadlineMath rounding, not a floor.
-    assert.deepEqual(body.incidents, { open: 1, next_deadline_at: at(NOW + 41 * H + 30 * 60_000), next_stage: 'authority', hours_left: 42, vulnerabilities_open: null });
+    assert.deepEqual(body.incidents, { open: 1, next_deadline_at: at(NOW + 41 * H + 30 * 60_000), next_stage: 'authority', hours_left: 42, vulnerabilities_open: 3 });
     assert.deepEqual(body.ropa, { last_reviewed_at: at(NOW - 10 * D) });
     assert.deepEqual(body.dpia, { todo: 1 });
     assert.deepEqual(body.risks, { total: 12, high: 2 });
@@ -415,7 +423,7 @@ test('incidents: a DORA customer-notice clock 1 h out beats a 52 h authority clo
         },
     })));
     const body = await (await get()).json();
-    assert.deepEqual(body.incidents, { open: 2, next_deadline_at: at(NOW + H), next_stage: 'customer_notice', hours_left: 1, vulnerabilities_open: null });
+    assert.deepEqual(body.incidents, { open: 2, next_deadline_at: at(NOW + H), next_stage: 'customer_notice', hours_left: 1, vulnerabilities_open: 0 });
 });
 
 test('nextIncidentClock skips a stamped clock, keeps the open stages of a notified incident, and ignores junk', () => {

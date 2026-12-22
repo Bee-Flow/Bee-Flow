@@ -23,6 +23,7 @@ export interface AttentionAction {
 
 /** What the row draws beside its title. */
 export interface AttentionMeta {
+    related_check_ids?: string[];
     frameworks?: Array<FrameworkTag | null> | null;
     severity?: string | null;
     verification?: string | null;

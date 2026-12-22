@@ -298,9 +298,12 @@ test('the pre-flight hands the turn\'s simulation to the knowledge phase', async
             return { systemPrompt, volatileSystemPrompt };
         },
     });
-    swap('../privacy/orgShield', { resolveShieldFor: async () => null });
+    swap('../privacy/orgShield', { resolveShieldFor: async () => null, mergeWithOrgShield: () => null });
     swap('./contextBuilder', { buildSystemPrompt: async () => ({ systemPrompt: 'SYS', volatileSystemPrompt: '' }) });
-    swap('./guardrailsRunner', { runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }) });
+    swap('./guardrailsRunner', {
+        runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }),
+        agentLocalRegexConfig: () => null,
+    });
     swap('./streamUntokeniser', { createUntokenisingEventWrapper: (onEvent) => onEvent });
     const { runTurnPreflight } = require('./chatStream/turnPreflight');
 

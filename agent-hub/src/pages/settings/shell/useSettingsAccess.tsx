@@ -1,6 +1,6 @@
 import { useEntitlements } from '@/components/licensing/EntitlementsContext';
-import { homeShieldEnabled } from '@/components/licensing/privacyCompliance';
-import { homeOrgIdOf, isHomeOrgAdmin } from '@/utils/adminAccess';
+import { canManageHomeShield } from '@/components/licensing/privacyCompliance';
+import { homeOrgIdOf } from '@/utils/adminAccess';
 import { useCan } from '@/components/licensing/Gate';
 import usePermissionCheck from '@/hooks/usePermissionCheck';
 import useProjectsAvailable from '@/hooks/useProjectsAvailable';
@@ -48,7 +48,7 @@ export function useSettingsAccess(user: SettingsUser | null | undefined) {
     const canUseCompliance = useCan('compliance_hub_gdpr');
     const canSeeCompliance = permitted && canUseCompliance && !entitlementsLoading && !entitlementsUnknown;
     const security = usePermissionCheck(user, 'admin_security');
-    const shieldOrg = security && (isPlatformAdmin || isHomeOrgAdmin(user)) && homeShieldEnabled(access, user)
+    const shieldOrg = security && canManageHomeShield(access, user)
         ? homeOrgIdOf(user) : null;
     const showComplianceNav = canSeeCompliance;
     const isConsumerAccount = !!user?.isConsumerAccount;

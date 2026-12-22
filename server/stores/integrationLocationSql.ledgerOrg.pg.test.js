@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const { newPglite } = require('../testUtils/pgliteTemplate');
 const { pgliteDb, dbFacade } = require('../testUtils/pgliteDb');
 const { installResolveStub } = require('../testUtils/stubRequire');
+const { PII_WINDOW_COUNTS } = require('./integrationOverview');
 const { LEDGER_ORG_SQL } = require('./integrationLocationSql');
 
 const pg = newPglite();
@@ -49,7 +50,9 @@ const DDL = `
         server_ip TEXT,
         server_endpoint TEXT,
         country_code TEXT,
-        country_name TEXT
+        country_name TEXT,
+        pii_categories_detected TEXT,
+        status TEXT
     );
     CREATE TABLE guardrail_events (id SERIAL PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL);
 `;
@@ -113,4 +116,26 @@ test('AI Act Art. 26(6): the default bucket\'s integration ledger span includes 
     assert.equal(r.status, 'pass');
     const org1 = await art266.evaluate('org1');
     assert.ok(org1.evidence.integration_log_span_days < 11, 'a real org never inherits the org-less rows');
+});
+
+test('whole-window hits keep location and activity outcome separate and filter by tenant', async () => {
+    await pg.exec(`
+        INSERT INTO integration_activity_log (organization_id, timestamp, location_state, status, pii_categories_detected)
+        VALUES ('fixture', NOW(), 'local', 'blocked', 'Email'),
+               ('fixture', NOW(), 'eu', 'success', 'Email'),
+               ('fixture', NOW(), 'outside', 'error', 'PhoneNumber'),
+               ('fixture', NOW(), 'unknown', 'blocked', 'Person'),
+               ('fixture', NOW(), 'via_network', 'success', 'Email'),
+               ('fixture', NOW(), 'outside', 'success', NULL),
+               ('other-fixture', NOW(), 'outside', 'success', 'Email'),
+               ('fixture', NOW() - INTERVAL '2 days', 'local', 'success', 'Email')
+    `);
+    const { rows } = await pg.query(`
+        SELECT ${PII_WINDOW_COUNTS} FROM integration_activity_log
+        WHERE ${LEDGER_ORG_SQL} AND timestamp > NOW() - INTERVAL '1 day'
+    `, ['fixture']);
+    assert.deepEqual(Object.fromEntries(Object.entries(rows[0]).map(([key, value]) => [key, Number(value)])), {
+        pii_local_count: 1, pii_external_count: 2, pii_unresolved_count: 2,
+        pii_blocked_count: 2, pii_error_count: 1, pii_success_count: 2,
+    });
 });

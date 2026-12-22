@@ -18,6 +18,7 @@ import { useAttention, useDeadlines } from '../hooks/queries';
 import { headlineOfScore, scoreOf, toneOfScore, type ComplianceCounts } from '../model/counts';
 import { labelText } from '../model/fields';
 import { attentionTarget, REPORTS, sectionRoute, targetRoute } from '../model/navigation';
+import { canOpenSection, pausedSection, type SectionPolicy } from '../model/sectionAccess';
 import { frameworkIdOf, sectionsInGroup, visibleSections } from '../model/sections';
 import type { RecordTone } from '../model/types';
 
@@ -37,11 +38,19 @@ function stateLabel(state: string, t: TranslateFn): string {
     return t('compliance.dsr_state_ok', 'On track');
 }
 
-function FrameworkScores({ counts, enabled }: { counts: ComplianceCounts | undefined; enabled: ReadonlySet<string> }) {
+interface OverviewProps {
+    counts: ComplianceCounts | undefined;
+    enabled: ReadonlySet<string>;
+    policy?: SectionPolicy;
+}
+
+function FrameworkScores({ counts, enabled, policy }: OverviewProps) {
     const t = useTranslation();
     const router = useRouter();
     const scored = new Set(Object.keys(counts?.scores ?? {}));
-    const rows = visibleSections(sectionsInGroup('frameworks'), scored, enabled).filter((s) => s.view === 'checks');
+    const rows = visibleSections(sectionsInGroup('frameworks'), scored, enabled)
+        .filter((s) => s.view === 'checks' && canOpenSection(s.id, policy) && !pausedSection(s.id, policy));
+    if (!rows.length) return null;
     return (
         <Group title={t('compliance.rail_group_frameworks', 'Frameworks')}>
             {rows.map((s) => {
@@ -150,7 +159,7 @@ function ReportsGroup({ iso }: { iso: boolean }) {
     );
 }
 
-export function HomeOverview({ counts, enabled }: { counts: ComplianceCounts | undefined; enabled: ReadonlySet<string> }) {
+export function HomeOverview({ counts, enabled, policy }: OverviewProps) {
     const t = useTranslation();
     const router = useRouter();
     return (
@@ -163,10 +172,12 @@ export function HomeOverview({ counts, enabled }: { counts: ComplianceCounts | u
                     {t('compliance.setup_lead', 'Pre-filled from your configuration — check it and adjust. The first scan runs straight after.')}
                 </Banner>
             ) : null}
-            <FrameworkScores counts={counts} enabled={enabled} />
             <AttentionGroup enabled />
             <DeadlinesGroup enabled />
-            <ReportsGroup iso={enabled.has('iso27001') || counts?.scores.iso27001 !== undefined} />
+            <FrameworkScores counts={counts} enabled={enabled} policy={policy} />
+            <ReportsGroup iso={policy === undefined
+                ? enabled.has('iso27001') || counts?.scores.iso27001 !== undefined
+                : canOpenSection('iso', policy)} />
         </>
     );
 }

@@ -381,6 +381,7 @@ test('a LIVE code step runs with no config at all, for an org with no beta', asy
     const configStore = require('../stores/configStore');
     const beta = require('../core/entitlements/betaFeatures');
     t.mock.method(configStore, 'getConfig', async () => null);
+    t.mock.method(configStore, 'getConfigFresh', async () => null);
     t.mock.method(beta, 'orgHasBetaFeature', async () => { throw new Error('the org beta must not be asked'); });
 
     const { execCode } = require('../core/automationRunner/execOutbound');

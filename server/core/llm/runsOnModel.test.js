@@ -23,7 +23,9 @@ const agentStore = require('../../stores/agentStore');
 const { compactionRunsOn, memoryExtractionRunsOn, modelDisplayName } = require('./runsOnModel.mts');
 
 function stubConfig(t, rows) {
-    t.mock.method(configStore, 'getConfig', async (key) => (Object.hasOwn(rows, key) ? rows[key] : null));
+    const read = async (key) => (Object.hasOwn(rows, key) ? rows[key] : null);
+    t.mock.method(configStore, 'getConfig', read);
+    t.mock.method(configStore, 'getConfigFresh', read);
 }
 
 test('a known model id reads as its display name, an unknown one as itself', () => {

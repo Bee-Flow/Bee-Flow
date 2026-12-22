@@ -195,7 +195,7 @@ describe('the organisation settings', () => {
         expect(DESTINATIONS.find((d) => d.href === '/admin')).toBeUndefined();
     });
 
-    it('offers the shield only for an active policy in the administrator’s home organisation', () => {
+    it('offers active or paused home policies only when the administrator may manage them', () => {
         const admin = { ...who({ orgRole: 'org_admin', organizationId: 'o1' }, ['org_admin']), isHomeOrgAdmin: true };
         const policy = (id: string) => compileEntitlements(readEntitlements({ privacyShieldOrgId: id })!);
         expect(isReachable(shield, admin)).toBe(false);
@@ -203,6 +203,12 @@ describe('the organisation settings', () => {
         const active = { ...admin, entitlementsState: 'ready' as const, entitlements: policy('o1') };
         expect(isReachable(shield, active)).toBe(true);
         expect(isReachable(shield, { ...active, isHomeOrgAdmin: false })).toBe(false);
+        const permission = (id: string | null, enabled: string | null = null) =>
+            compileEntitlements(readEntitlements({ privacyShieldOrgId: enabled, privacyShieldManageOrgId: id })!);
+        expect(isReachable(shield, { ...active, entitlements: permission('o1') })).toBe(true);
+        expect(isReachable(shield, { ...active, entitlements: permission('o2') })).toBe(false);
+        expect(isReachable(shield, { ...active, entitlements: permission(null, 'o1') })).toBe(false);
+        expect(isReachable(shield, { ...active, isHomeOrgAdmin: false, entitlements: permission('o1') })).toBe(false);
         expect(isReachable(shield, { ...admin, isSuperAdmin: true })).toBe(false);
     });
 
