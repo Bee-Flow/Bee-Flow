@@ -2,7 +2,6 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import Microsoft365Panel from '@/components/integrations/azure/Microsoft365Panel';
 import GroupSyncPanel from '@/components/integrations/azure/GroupSyncPanel';
-import { RequireTier } from '@/components/licensing/LicenseContext';
 import AppearanceSection from '../AppearanceSection';
 import ConsumerBetaFeaturesSection from '../ConsumerBetaFeaturesSection';
 import ConsumerIntegrationsSection from '../ConsumerIntegrationsSection';
@@ -83,15 +82,9 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
         }
         // Compliance is reachable for pure-DPO users too (admin_compliance
         // without org-admin), so it must not sit behind the canSeeOrg branch.
-        // Below-enterprise deep links get the standard UpgradePrompt.
-        if (activeTab === 'org_compliance') {
-            if (!canSeeCompliance) return null;
-            return (
-                <RequireTier tier="enterprise" feature="compliance_hub_gdpr">
-                    {complianceHub}
-                </RequireTier>
-            );
-        }
+        // The phone frame owns its shield editor, including which organisation it may open.
+        if (activeTab === 'privacy') return null;
+        if (activeTab === 'org_compliance') return canSeeCompliance ? complianceHub : null;
         // The organisation's Microsoft 365 page for the platform admin (group sync,
         // identity links, Teams setup). An organisation admin on a self-hosted
         // install gets the org's own group sync there.

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { Checkbox } from '@/ui/fields';
@@ -13,16 +14,34 @@ import type { ChecksFields, TranslateFn } from './checksTypes';
  * it once the check is on.
  */
 export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: boolean; t: TranslateFn }) {
+    const scopeId = useId();
+    const reviewId = useId();
     return (
         <ToggleCard
-            title={t('admin.shield_dlp_preflight', 'One last check before an outside AI')}
-            description={t('shield_checks.dlp_desc', 'Just before a message goes to an outside AI, it is checked once more for personal data and handled the way you choose.')}
+            title={t('privacy_compliance.dlp_title', 'Check before sending')}
+            description={t('privacy_compliance.dlp_body', 'This replaces the default check for text in Direct Chat and agent chats. Choose how to handle personal data before sending.')}
             checked={f.dlpEnabled}
             onChange={f.setDlpEnabled}
             disabled={readOnly}
         >
             {f.dlpEnabled && (
                 <div className="flex flex-col gap-3">
+                    <label htmlFor={scopeId} className="flex items-start gap-2.5 cursor-pointer">
+                        <Checkbox
+                            id={scopeId}
+                            checked={f.dlpScope === 'all'}
+                            onChange={e => f.setDlpScope(e.target.checked ? 'all' : 'external')}
+                            disabled={readOnly}
+                        />
+                        <span>
+                            <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                                {t('privacy_compliance.include_internal', 'Include internal AI models')}
+                            </span>
+                            <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>
+                                {t('privacy_compliance.scope_explanation', 'When off, only messages to external models are checked. Text sent to internal models skips this scan.')}
+                            </span>
+                        </span>
+                    </label>
                     <ChoiceCards
                         appearance="radio"
                         value={f.dlpMode}
@@ -36,8 +55,9 @@ export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: bo
                             { value: 'block', label: t('admin.shield_dlp_mode_block_short', 'Do not send'), description: t('admin.shield_dlp_mode_block_desc', 'Stop the message and ask the person to take the personal data out first.') },
                         ]}
                     />
-                    <label className="flex items-start gap-2.5 cursor-pointer">
+                    <label htmlFor={reviewId} className="flex items-start gap-2.5 cursor-pointer">
                         <Checkbox
+                            id={reviewId}
                             checked={f.dlpAlwaysReview}
                             onChange={e => f.setDlpAlwaysReview(e.target.checked)}
                             disabled={readOnly}

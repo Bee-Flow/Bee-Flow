@@ -25,10 +25,12 @@ process.env.NODE_ENV = 'test';
 
 // ── Swap detectPii before dlpRunner captures it by destructuring ────────
 const piiDetection = require('../../privacy/piiDetection');
+let detectorCalls = 0;
 let piiMode = 'not_installed';      // 'not_installed' | 'degraded' | 'clean'
 
 const TYPE_ID = 'cdt_0123456789';
 piiDetection.detectPii = async (text) => {
+    detectorCalls++;
     if (piiMode === 'not_installed') return null;                     // guard absent
     if (piiMode === 'degraded') {
         return { hasPii: false, entities: [], degraded: true, degradedReason: 'model_not_ready: test' };
@@ -104,10 +106,12 @@ test('a healthy clean scan still allows and reports ok', async () => {
 
 test('shield disabled → the guard is not consulted and absence is not a failure', async () => {
     piiMode = 'not_installed';
+    const before = detectorCalls;
     const result = await scan({ enabled: false, piiFailureMode: 'fail_closed' });
     assert.strictEqual(result.action, 'allow',
         'an org that never enabled PII scanning must not be blocked by its absence');
-    assert.strictEqual(result.scanStatus, 'ok');
+    assert.strictEqual(detectorCalls, before);
+    assert.strictEqual(result.scanStatus, 'skipped');
 });
 
 test('an org data type the scan could not cover is a coverage gap, not a clean result', async () => {

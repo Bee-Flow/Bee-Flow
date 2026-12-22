@@ -140,7 +140,7 @@ async function listCoverage(orgId, deps = defaultDeps()) {
         unexamined: ids.map(id => pd.projectSubject(id)),
         link: 'admin/compliance/ropa',
         examined_as: 'checked for personal data in full',
-        next_step: 'Documents and notebooks are checked when a version is saved while the Privacy Shield is on; a team chat whose AI is switched off is never read.',
+        next_step: 'Documents and notebooks are checked when a version is saved when scanning is active. A team chat whose AI is switched off is never read.',
     };
 }
 

@@ -134,3 +134,8 @@ test('narrowing the shield is not served the wider scan\'s result', () => {
         'nor may moving the confidence slider be ignored for five minutes');
     cache.clear();
 });
+
+test('even small threshold changes and distinct category lists get distinct answers', () => {
+    assert.notEqual(cacheKey('input', 'hello', CATS, 0.70001), cacheKey('input', 'hello', CATS, 0.70002));
+    assert.notEqual(cacheKey('input', 'hello', ['a,b'], 0.7), cacheKey('input', 'hello', ['a', 'b'], 0.7));
+});

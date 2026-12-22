@@ -127,6 +127,10 @@ export const SHIELD_LINES = Object.freeze({
         tone: 'ok', key: 'chat.composer.shield_checks',
         en: 'Personal data is checked before sending',
     }),
+    platformUnavailable: Object.freeze({
+        tone: 'warn', key: 'privacy_compliance.platform_check_warning',
+        en: 'Personal data cannot be checked right now',
+    }),
     unverified: Object.freeze({
         tone: 'warn', key: 'chat.composer.shield_unverified',
         en: 'Privacy Shield is on, but personal data cannot be checked right now',
@@ -156,7 +160,7 @@ export function shieldLine(data: ShieldStatus | null | undefined): ShieldLine | 
     }
     // Switched on, detector unreachable: the configuration is provable, the
     // protection is not. Say the configuration, and say the limit with it.
-    if (data?.enabled === true) return SHIELD_LINES.unverified;
+    if (data?.enabled === true) return data.source === 'platform' ? SHIELD_LINES.platformUnavailable : SHIELD_LINES.unverified;
     return null;
 }
 

@@ -90,16 +90,16 @@ export const PII_ACTIONS: { id: string; label: Words; description: Words }[] = [
         id: 'tokenize',
         label: { i18nKey: 'mobile.org.pii_action_tokenize', en: 'Replace it' },
         description: {
-            i18nKey: 'mobile.org.pii_action_tokenize_desc',
-            en: 'Sensitive values are swapped for placeholders before the model sees them, and swapped back in the answer. The conversation still works.',
+            i18nKey: 'pii.action_tokenize_help',
+            en: 'Bee Flow replaces detected values with labels such as [email_1] before sending the message to the AI. It restores those labels in the reply.',
         },
     },
     {
         id: 'block',
         label: { i18nKey: 'mobile.org.pii_action_block', en: 'Stop the message' },
         description: {
-            i18nKey: 'mobile.org.pii_action_block_desc',
-            en: 'The message is not sent at all and you are told what was found. Strictest, and the most interruptive.',
+            i18nKey: 'pii.action_block_help_personal',
+            en: 'Bee Flow checks your message on the server. If it finds a selected type of personal data, it stops the message before it reaches the AI model.',
         },
     },
 ];
@@ -110,8 +110,8 @@ export const PII_FAILURE_MODES: { id: string; label: Words; description: Words }
         id: 'fail_closed',
         label: { i18nKey: 'mobile.org.pii_failure_closed', en: 'Refuse to send' },
         description: {
-            i18nKey: 'mobile.org.pii_failure_closed_desc',
-            en: 'If the detector is installed but unreachable, nothing goes to the model. Safe by default.',
+            i18nKey: 'privacy_compliance.personal_stop',
+            en: 'Bee Flow holds back the message if it cannot complete the required check.',
         },
     },
     {
@@ -119,8 +119,8 @@ export const PII_FAILURE_MODES: { id: string; label: Words; description: Words }
         id: 'fail_open',
         label: { i18nKey: 'admin.shield_pii_failuremode_open_label', en: 'Send anyway' },
         description: {
-            i18nKey: 'mobile.org.pii_failure_open_desc',
-            en: 'Messages go through undetected when the detector is down. Convenient, and a real risk.',
+            i18nKey: 'privacy_compliance.personal_continue',
+            en: 'Your setting allows a message to reach the AI model even when the check is incomplete.',
         },
     },
 ];

@@ -22,10 +22,8 @@
  *   - `piiDetectionCategories: []` is deliberate. An empty list makes
  *     piiDetection.js fall back to ALL canonical categories, so a user who never
  *     picked categories gets the widest protection rather than none.
- *   - `piiFailureMode: 'fail_closed'` only bites when the guard is INSTALLED but
- *     unreachable. When no guard is configured at all, `detectPii()` returns
- *     null and the chat proceeds — a self-host without the `guard` profile is
- *     therefore unaffected by this default.
+ *   - With personal detection on, the default failure policy holds a
+ *     message back when the detector is absent or unreachable.
  */
 
 const USER_SHIELD_DEFAULTS = Object.freeze({

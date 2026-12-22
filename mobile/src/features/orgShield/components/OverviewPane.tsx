@@ -36,7 +36,7 @@ export function OverviewPane({
             <Group>
                 <ToggleRow
                     label={t('admin.shield_enable', 'Protect personal data')}
-                    description={t('admin.shield_enable_desc_strong', 'Applies to every chat and every agent in this organisation. Off means nothing is checked, at all.')}
+                    description={t('privacy_compliance.policy_scope', 'This policy applies to chats and agents in this organisation. Personal and platform rules may still apply when it is off.')}
                     value={fields.enabled}
                     onValueChange={(enabled) => set({ enabled })}
                     testID="shield-enabled"

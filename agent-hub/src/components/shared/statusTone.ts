@@ -57,12 +57,13 @@ export function toneOfCheckStatus(status?: string | null): Tone {
 /**
  * A 0–100 score. The thresholds are the ones `ScoreRing` and the overview
  * headline have used since the hub shipped (≥ 85 good, ≥ 60 attention).
+ * A high score with open findings still needs attention.
  * A missing score is `neutral` — the placeholder ring, never a red one.
  */
-export function toneOfScore(score?: number | string | null): Tone {
+export function toneOfScore(score?: number | string | null, open = 0): Tone {
     const n = Number(score);
     if (score === null || score === undefined || Number.isNaN(n)) return 'neutral';
-    if (n >= 85) return 'success';
+    if (n >= 85 && open <= 0) return 'success';
     if (n >= 60) return 'warning';
     return 'error';
 }
@@ -114,8 +115,8 @@ export type HeadlineKey =
  * `toneOfScore`. Returns the i18n KEY; the caller passes it to t() with the
  * English fallback (the keys live in the compliance.* dictionary).
  */
-export function headlineKeyOfScore(score?: number | string | null): HeadlineKey {
-    switch (toneOfScore(score)) {
+export function headlineKeyOfScore(score?: number | string | null, open = 0): HeadlineKey {
+    switch (toneOfScore(score, open)) {
         case 'success': return 'compliance.ovw_headline_good';
         case 'warning': return 'compliance.ovw_headline_attention';
         case 'error': return 'compliance.ovw_headline_gaps';

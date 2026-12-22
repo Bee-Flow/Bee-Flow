@@ -71,6 +71,7 @@ function permissionFacts(permissions: PermissionsResponse | null) {
     return {
         permissions: permissions?.permissions ?? NO_LIST,
         permissionsLoaded: permissions !== null,
+        isHomeOrgAdmin: permissions?.isHomeOrgAdmin === true,
         betaFeatures: permissions?.betaFeatures ?? NO_LIST,
         canUseFeature: permissions?.canUseFeature ?? NO_MAP,
         orgRole: permissions?.orgRole ?? '',

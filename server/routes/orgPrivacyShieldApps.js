@@ -16,6 +16,7 @@ const express = require('express');
 const log = require('../telemetry/log');
 const { requireAuth, isOrgAdminForOrg } = require('../auth/permissions');
 const { sessionUser } = require('../core/http/sessionUser');
+const { readEditorPolicy } = require('./orgShieldAccess');
 const exemptions = require('../core/privacy/toolPiiExemptions.mts');
 
 const router = express.Router({ mergeParams: true });
@@ -45,6 +46,7 @@ router.get('/', requireAuth, async (/** @type {import('express').Request<{ orgId
     if (!(await isOrgAdminForOrg(req, orgId))) {
         return res.status(403).json({ error: 'Only organization admins can manage the privacy shield' });
     }
+    await readEditorPolicy(req, orgId, require('../stores/configStore'));
     res.json({ apps: await exemptableAppsFor(orgId, sessionUser(req).organizationId ?? null) });
 });
 

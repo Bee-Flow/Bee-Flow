@@ -15,10 +15,10 @@ import { OrgShieldScreen } from './OrgShieldScreen';
 
 jest.setTimeout(30_000);
 
-const mockState = { isOrgAdmin: true, licences: ['pii_tokenize', 'web_search_guard', 'advanced_usage_monitoring'] };
+const mockState = { isOrgAdmin: true, enabledOrg: 'o1', licences: ['pii_tokenize', 'web_search_guard', 'advanced_usage_monitoring'] };
 
 jest.mock('expo-router', () => ({
-    useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useNavigation: () => ({ addListener: () => () => undefined, dispatch: jest.fn() }),
     Stack: { Screen: () => null },
 }));
@@ -29,7 +29,8 @@ jest.mock('@/core/auth/AuthProvider', () => {
 });
 jest.mock('@/core/access', () => ({
     ...jest.requireActual('@/core/access'),
-    useAccess: () => ({ isOrgAdmin: mockState.isOrgAdmin, mode: 'cloud' }),
+    useAccess: () => ({ isOrgAdmin: mockState.isOrgAdmin, isHomeOrgAdmin: mockState.isOrgAdmin, mode: 'cloud', organizationId: 'o1',
+        entitlementsState: 'ready', entitlements: { data: { privacyShieldOrgId: mockState.enabledOrg } } }),
     useGate: (gate: { license?: string }) =>
         mockState.licences.includes(gate.license ?? '')
             ? { visible: true, locked: false, reason: null }
@@ -103,6 +104,7 @@ function expectedBody(changes: Record<string, unknown>) {
 beforeEach(() => {
     jest.clearAllMocks();
     mockState.isOrgAdmin = true;
+    mockState.enabledOrg = 'o1';
     mockState.licences = ['pii_tokenize', 'web_search_guard', 'advanced_usage_monitoring'];
     (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(ANSWERS[path] ?? null));
     (api.put as jest.Mock).mockImplementation((_path: string, body: Record<string, unknown>) =>
@@ -120,10 +122,17 @@ const renderScreen = () =>
     );
 
 describe('OrgShieldScreen', () => {
+    it('hides the editor on a stale bookmark from a different organisation', async () => {
+        mockState.enabledOrg = 'o2';
+        await renderScreen();
+        expect(screen.getByText('This page is unavailable')).toBeTruthy();
+        expect(api.get).not.toHaveBeenCalledWith('/api/org-privacy-shield/o1', expect.anything());
+    });
+
     it('turns away someone who is not an org admin, without asking the server', async () => {
         mockState.isOrgAdmin = false;
         await renderScreen();
-        expect(screen.getByText('Only organisation administrators can change the shield')).toBeTruthy();
+        expect(screen.getByText('This page is unavailable')).toBeTruthy();
         expect(api.get).not.toHaveBeenCalledWith('/api/org-privacy-shield/o1', expect.anything());
     });
 

@@ -38,6 +38,7 @@ import { formatClock, railScore } from './railMeta';
 import { tabLabelKey, frameworkOf, type Section } from './sections';
 import StatusPill from './shared/StatusPill';
 import { useTranslation } from '@/hooks/useTranslation';
+import { openChecksFor } from './data/openChecks';
 import { toneOfScore, headlineKeyOfScore, HEADLINE_FALLBACK } from '../../shared/statusTone';
 import StudioSectionHeader from '../../shared/StudioSectionHeader';
 import { ControlSizeContext } from '@/ui/controlSize';
@@ -82,7 +83,6 @@ export function legalStatusChip(review: { verified_on?: string | null; stale?: b
     return <InfoChip icon={CalendarCheck} title={hint}>{t('compliance.hdr_fw_checked', 'Legal status checked {date} · not legal advice', { date: review.verified_on })}</InfoChip>;
 }
 
-const scoreHeadline = (t: Translate, score: string | number | null) => t(headlineKeyOfScore(score), HEADLINE_FALLBACK[headlineKeyOfScore(score)]);
 
 /** The worst score over EVERY framework the counts report (DORA, NIS2, … too), or undefined. */
 export function worstScore(counts: Record<string,unknown>|null|undefined) {
@@ -106,9 +106,11 @@ function frameworkSpec(ctx: HubHeaderCtx, t: Translate) {
     const score = railScore(counts, fwId) ?? (section.id === 'gdpr' ? core?.overview?.gdpr?.score : section.id === 'aia' ? core?.overview?.aia?.score : undefined);
     const since = frameworks?.byId?.(fwId)?.in_force_since;
     const regulation = frameworkOf(section.id);
+    const open = openChecksFor(core?.checks, regulation);
+    const headline = headlineKeyOfScore(score, open);
     return {
         pill: score === undefined ? null : (
-            <StatusPill tone={toneOfScore(score)} testId="header-pill">{score} · {scoreHeadline(t, score)}</StatusPill>
+            <StatusPill tone={toneOfScore(score, open)} testId="header-pill">{score} · {t(headline, HEADLINE_FALLBACK[headline])}</StatusPill>
         ),
         infoChip: since ? <InfoChip icon={CalendarCheck}>{t('compliance.hdr_in_force_since', 'In force since {date}', { date: since })}</InfoChip> : null,
         secondary: null,
@@ -128,7 +130,7 @@ function overviewPill(ctx: HubHeaderCtx, t: Translate) {
     const attention = countFor(counts, 'attention_open');
     if (typeof attention !== 'number') return null;
     const worst = worstScore(counts);
-    const tone = worst === undefined ? 'neutral' : toneOfScore(worst);
+    const tone = worst === undefined ? 'neutral' : toneOfScore(worst, attention);
     const icon = tone === 'success' ? CircleCheck : tone === 'neutral' ? undefined : TriangleAlert;
     return <StatusPill tone={tone} icon={icon} testId="header-pill">{t('compliance.hdr_open_count', '{n} open', { n: attention })}</StatusPill>;
 }

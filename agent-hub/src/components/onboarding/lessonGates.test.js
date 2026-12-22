@@ -132,3 +132,20 @@ describe('gate semantics', () => {
         expect(lessonVisible(lesson({ feature: ['automations'] }), user([]), undefined)).toBe(true);
     });
 });
+
+describe('Privacy & Compliance lesson availability', () => {
+    it('can hide the shield course, admin lessons and workflow lesson independently of compliance', () => {
+        const viewer = { permissions: ['all'], organizationId: 'company', isAdmin: true };
+        for (const shield of [true, false]) for (const compliance of [true, false]) {
+            const features = Object.assign(id => id !== 'compliance_hub_gdpr' || compliance, { shield });
+            for (const id of ['shield-review', 'shield-org-turn-on', 'automation-shield-step']) {
+                const lesson = LESSONS.find(l => l.id === id);
+                expect(lesson).toBeDefined();
+                expect(lessonVisible(lesson, viewer, features)).toBe(shield);
+            }
+            const lesson = LESSONS.find(l => l.gate?.feature === 'compliance_hub_gdpr');
+            expect(lesson).toBeDefined();
+            expect(lessonVisible(lesson, viewer, features)).toBe(compliance);
+        }
+    });
+});

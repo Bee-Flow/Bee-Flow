@@ -4,9 +4,8 @@
  * without a tap. Neither probe may fail the screen: a refusal leaves the line
  * blank.
  *
- * Privacy opens YOUR Privacy Shield choices (the web's own word for them), so
- * it sits with the account rather than with the organisation; Memory is what
- * Bee Flow remembers about you.
+ * A member can always exercise their data rights, regardless of which
+ * organisation-wide products are in use.
  */
 
 import { useRouter } from 'expo-router';
@@ -42,7 +41,7 @@ export function HubAccountGroup() {
                 onPress={() => router.push('/settings/security')}
             />
             <SettingRow
-                label={t('settings.privacy_shield', 'Privacy Shield')}
+                label={user?.organizationId ? t('mobile.org.your_privacy', 'Your privacy settings') : t('settings.privacy_shield', 'Privacy Shield')}
                 icon={<IconTile name="Shield" />}
                 onPress={() => router.push('/org/privacy')}
             />

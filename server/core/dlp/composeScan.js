@@ -71,6 +71,7 @@ async function composeScan({ units, orgShield, conversationId, scope } = /** @ty
     // line up with the inputs.
     const clean = list.map(u => (u.includes(SEP) ? u.split(SEP).join(' ') : u));
     const categories = selectedPiiCategories(orgShield);
+    if (categories?.length === 0) return idle;
     const threshold = _threshold(orgShield);
 
     /** @type {{ offset: number; length: number; category: string; label?: string; confidence?: number; alsoCategories?: string[]; }[]} */

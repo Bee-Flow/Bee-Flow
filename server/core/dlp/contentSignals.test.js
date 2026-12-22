@@ -85,6 +85,20 @@ test('with the shield off nothing is loaded, scanned or stored', async () => {
     }
 });
 
+test('an explicitly empty selection skips even loading the document text', async () => {
+    const h = harness({ shield: { enabled: true, explicitPiiCategories: true, piiDetectionCategories: [] } });
+    assert.deepStrictEqual(await h.sig.scanNow(h.job()), { ok: true, skipped: 'no_categories' });
+    assert.deepStrictEqual(h.loads, []);
+    assert.deepStrictEqual(h.detectCalls, []);
+    assert.deepStrictEqual(h.rows, []);
+});
+
+test('a missing answer cannot be recorded as a clean document', async () => {
+    const h = harness({ detect: () => null });
+    await h.sig.scanNow(h.job());
+    assert.strictEqual(h.rows[0].degraded, true);
+});
+
 test('a degraded scan, a failed scan and a truncated text are recorded as unknown, never clean', async () => {
     const degraded = harness({ detect: () => ({ entities: [], degraded: true }) });
     await degraded.sig.scanNow(degraded.job());

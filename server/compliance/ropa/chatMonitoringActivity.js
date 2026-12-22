@@ -94,7 +94,7 @@ async function chatMonitoringActivity(orgId, deps = defaultDeps()) {
     if (!surfaces.length) dataSubjects.push('Employees, members and website visitors whose chat messages were counted before chat signals were switched off');
     dataSubjects.push('People named in those messages (third parties)');
 
-    const dataCategories = ['Weekly counts per chat type (employees) and daily counts (website visitors) of how the Privacy Shield handled messages'];
+    const dataCategories = ['Weekly counts per chat type (employees) and daily counts (website visitors) of how privacy checks handled messages'];
     if (signals.includes('kinds')) dataCategories.push('Counts of the kinds of personal data found, without the values; health data is never counted');
     dataCategories.push('These counts can relate to identifiable people in small groups');
 
@@ -106,9 +106,9 @@ async function chatMonitoringActivity(orgId, deps = defaultDeps()) {
 
     return [{
         activity_id: 'chat-compliance-signals',
-        name: 'Chat signals: checking whether the Privacy Shield works',
-        purpose: 'Checking whether the Privacy Shield works on chat messages (GDPR Art. 32(1)(d)) and keeping this register accurate (Art. 30(1)(c)). Never used to evaluate employees, their performance, absence or health.',
-        processing: 'For each counted message, the outcome the Privacy Shield already decided (and, when switched on, the kinds of personal data it found) is turned into a counter inside the same request. The message is not stored for this.',
+        name: 'Chat signals: checking whether the privacy checks work',
+        purpose: 'Checking whether the privacy checks work on chat messages (GDPR Art. 32(1)(d)) and keeping this register accurate (Art. 30(1)(c)). Never used to evaluate employees, their performance, absence or health.',
+        processing: 'For each counted message, the existing privacy check outcome (and, when switched on, the kinds of personal data found) is turned into a counter inside the same request. The message is not stored for this.',
         data_categories: dataCategories,
         data_subjects: dataSubjects,
         recipients: 'The organisation’s compliance team (Compliance Center); administrators with database access.',
@@ -116,7 +116,7 @@ async function chatMonitoringActivity(orgId, deps = defaultDeps()) {
         retention: `${days} days. Whole weeks (days for website visitors) are deleted once all of them are older than ${days} days.`,
         legal_basis: LEGAL_BASIS[s.chat_monitoring_legal_basis] || 'Not recorded',
         security_measures: [
-            'Derived in the request from the Privacy Shield’s own decision; message text is never stored for this',
+            'Derived in the request from existing check results. No message text is stored for these counts',
             'No user, conversation, agent or message identifiers in the counts; an Art. 15 request cannot select them (Art. 11(2))',
             'Figures from fewer than 5 people (10 for kinds of data) are hidden; counts under 5 read "<5"',
             'Employee chats are stored per week, not per day',

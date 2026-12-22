@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useComplianceAvailable } from '@/components/licensing/privacyCompliance';
 import { useAdminOrgScope } from '@/api/adminOrgScope';
 import { useOrgRoleAssignments, useOrgRolesCatalog, useOrgRoleWrites } from '@/api/queries/orgRoles';
 import Spinner from '@/components/shared/Spinner';
@@ -19,7 +20,13 @@ type Open = { kind: 'role'; roleId: string; tab: RoleTab } | { kind: 'new'; star
 export default function RolesSection({ canEditRoles }: RolesSectionProps) {
     const { t } = useTranslation();
     const orgId = useAdminOrgScope();
-    const { catalog, loading, error } = useOrgRolesCatalog(orgId);
+    const { catalog: stored, loading, error } = useOrgRolesCatalog(orgId);
+    const compliance = useComplianceAvailable();
+    // Only the grantable choices change. Keep the saved arrays intact so
+    // editing an unrelated permission cannot revoke a dormant assignment.
+    const catalog = useMemo(() => compliance ? stored : {
+        ...stored, customGrantable: stored.customGrantable.filter(p => p.id !== 'admin_compliance'),
+    }, [stored, compliance]);
     const { assignments } = useOrgRoleAssignments(orgId);
     const writes = useOrgRoleWrites(orgId);
     const [open, setOpen] = useState<Open>(null);

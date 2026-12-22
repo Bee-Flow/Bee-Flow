@@ -110,7 +110,7 @@ function verdict({ shieldOn, total, perProject }) {
         return {
             status: 'not_applicable',
             evidence: { shield: false },
-            details: 'The Privacy Shield is off, so project files are not scanned; GDPR-Art32-dlp-enabled reports that.',
+            details: 'Scanning is off for project files. Review the upload policy and the protection settings in GDPR-Art32-dlp-enabled.',
         };
     }
     if (!total) return { status: 'not_applicable', evidence: { shield: true, files: 0 }, details: 'No project holds files yet.' };
@@ -169,7 +169,7 @@ module.exports = {
             shieldOn = await deps.shieldScansFiles(orgId);
         } catch (e) {
             // Class and code only: a driver message can quote values (lib/errorShape.js).
-            return { status: 'warn', evidence: { error: 'shield_unreadable', sql_state: errorShape(e).code }, details: `The Privacy Shield settings could not be read (${errorLabel(e)}), so project files were not judged.` };
+            return { status: 'warn', evidence: { error: 'shield_unreadable', sql_state: errorShape(e).code }, details: `The file scanning settings could not be read (${errorLabel(e)}), so project files were not judged.` };
         }
         if (!shieldOn) return verdict({ shieldOn: false, total: 0, perProject: [] });
         try {

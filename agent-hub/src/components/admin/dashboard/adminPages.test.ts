@@ -12,7 +12,7 @@ import { ADMIN_TABS, type AdminTab } from './adminTabs';
 /** The English dictionary, as the screen says it. */
 const t = ((key: string, fallback?: string) => (EN_DEFAULTS as Record<string, string>)[key] ?? fallback ?? key) as TranslateFn;
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true,
+    isPlatformAdmin, isHomeOrgAdmin: true, homeShieldEnabled: true,
     hasFeature: () => true, hasTier: () => true, canManageUsers: true, ...over,
 });
 
@@ -42,7 +42,7 @@ describe('foldAdminPages: the organisation side', () => {
         expect(side(sides, 'org')).toEqual([
             'Workspace: Organisation, People, Projects, Learning Center, Usage & monitoring',
             'AI & agents: Knowledge bases, Chat & models, Meetings, Cowork',
-            'Security & access: Access, Security, Privacy Shield, Compliance',
+            'Security & access: Access, Security, Privacy & Compliance',
             'Connections: Integrations, MCP, Nextcloud, Microsoft 365, GitHub sync',
         ]);
         expect(sides.map(s => s.id)).toEqual(['org']);

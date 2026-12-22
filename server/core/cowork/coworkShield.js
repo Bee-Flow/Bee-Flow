@@ -35,6 +35,7 @@
 
 'use strict';
 const log = require('../../telemetry/log');
+const { shieldForDetection } = require('../privacy/piiDetection/inputPolicy.mts');
 
 /**
  * Run the agent runtime's input-PII passage over `messages` when the org has
@@ -65,9 +66,7 @@ async function applyCoworkShieldToInput({ orgId, userId = null, messages }) {
 
     // Falls back to the owner's personal shield when the org has none —
     // the same resolution the agent path runs (BFSF-290 twin).
-    const orgShield = await resolveShieldFor({ orgId, userId });
-    // PII gate: the shield's master `enabled` flag, or the global admin
-    // toggle — the agent path's exact condition.
+    const orgShield = shieldForDetection(await resolveShieldFor({ orgId, userId }));
     const orgPiiEnabled = !!orgShield?.enabled;
     if (!(aiConfigForPii?.piiDetectionEnabled || orgPiiEnabled)) return null;
 

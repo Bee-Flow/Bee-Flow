@@ -12,7 +12,7 @@ export interface LessonUser extends PermissionUser {
 }
 
 /** License feature probe; undefined where no license provider exists (feature gates then pass). */
-export type HasFeature = (feature: string) => boolean;
+export type HasFeature = ((feature: string) => boolean) & { shield?: boolean };
 
 /** Who may see a lesson or criterion: `permission` is any-of, `permissionsAll` all-of, `feature` all-of. */
 export interface LessonGate {

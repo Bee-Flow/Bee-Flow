@@ -86,30 +86,27 @@ test('the DLP decision wins when DLP ran', async () => {
     assert.deepEqual([fx.counted[0].outcome, fx.counted[0].categories, fx.counted[0].allowlistedHosts], ['protected', ['IBAN'], ['llm.internal.example']]);
 });
 
-test('the org key is the effective org, else the default bucket (also when the lookup fails)', async () => {
+test('only a successful organisation lookup can assign a count, including to the default bucket', async () => {
     const signal = { pii: { status: 'clean' }, dlp: null, allowlistedHosts: [] };
-    countDirectTurn({ req: req(), userId: 'u-4711', chatSignal: signal, config: CONFIG });
-    await settle();
-    fx.orgId = null;
-    countDirectTurn({ req: req(), userId: 'u-4711', chatSignal: signal, config: CONFIG });
-    await settle();
-    fx.orgId = new Error('ECONNREFUSED postgres://beeflow:hunter2@db');
-    countDirectTurn({ req: req(), userId: 'u-4711', chatSignal: signal, config: CONFIG });
-    await settle();
-    assert.deepEqual(fx.counted.map(c => c.orgKey), ['org-1', 'default', 'default']);
+    for (const id of ['org-1', null, new Error('test lookup failure')]) {
+        fx.orgId = id;
+        countDirectTurn({ req: req({ chatSignalsNotice: MARK }), userId: 'u-4711', chatSignal: signal, config: CONFIG });
+        await settle();
+    }
+    assert.deepEqual(fx.counted.map(c => c.orgKey), ['org-1', 'default']);
 });
 
-test('the marker and the opt-out come from req.body; the provider is type and URL only', async () => {
+test('missing notice, wrong surface or opt-out skips even the org lookup', async () => {
     const signal = { pii: { status: 'clean' }, dlp: null, allowlistedHosts: [] };
-    countDirectTurn({ req: req({ chatSignalsNotice: MARK, chatSignalsOptOut: true }), userId: 'u-4711', chatSignal: signal, config: CONFIG });
-    countDirectTurn({ req: req({}), userId: 'u-4711', chatSignal: signal, config: CONFIG });
-    countDirectTurn({ req: req({ chatSignalsNotice: { v: MARK }, chatSignalsOptOut: 'true' }), userId: 'u-4711', chatSignal: signal, config: CONFIG });
+    for (const body of [{ chatSignalsNotice: MARK, chatSignalsOptOut: true }, {}, { chatSignalsNotice: { v: MARK } }, { chatSignalsNotice: 'agent@version' }]) {
+        countDirectTurn({ req: req(body), userId: 'u-4711', chatSignal: signal, config: CONFIG });
+    }
     await settle();
-    assert.deepEqual(fx.counted.map(c => [c.surface, c.notice, c.optOut, c.dryRun]), [
-        ['direct', MARK, true, false],
-        ['direct', null, false, false],
-        ['direct', null, false, false],
-    ]);
+    assert.equal(fx.lookups, 0);
+    assert.deepEqual(fx.counted, []);
+    countDirectTurn({ req: req({ chatSignalsNotice: MARK }), userId: 'u-4711', chatSignal: signal, config: CONFIG });
+    await settle();
+    assert.deepEqual(fx.counted.map(c => [c.surface, c.notice, c.optOut, c.dryRun]), [['direct', MARK, false, false]]);
     assert.deepEqual(fx.counted[0].providerConfig, { providerType: 'mistral', url: 'https://api.mistral.ai/v1' }, 'never the key');
     assert.deepEqual(Object.keys(fx.counted[0]).sort(), [
         'allowlistedHosts', 'categories', 'dryRun', 'notice', 'optOut', 'orgKey', 'outcome', 'providerConfig', 'surface', 'userId',

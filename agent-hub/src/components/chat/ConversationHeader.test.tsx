@@ -77,6 +77,14 @@ describe('ConversationHeader — the shield pill is a runtime claim', () => {
         expect(screen.getByTestId('header-shield-dot')).toHaveAttribute('data-shield-state', 'active');
     });
 
+    it.each([true, false])('describes a platform check without advertising the organisation product (reachable %s)', async (guardReachable) => {
+        shieldBody = { ...(shieldBody as ShieldBody), source: 'platform', guardReachable };
+        mount({ title: 'Chat' });
+        const pill = await screen.findByTestId('header-shield-pill');
+        expect(pill).toHaveTextContent(guardReachable ? 'Personal data checks on' : 'Personal data checks unavailable');
+        expect(pill.getAttribute('title')).not.toMatch(/privacy shield/i);
+    });
+
     it('says something else, in another colour, when nothing is scanning', async () => {
         shieldBody = { ...(shieldBody as ShieldBody), guardReachable: false };
         mount({ title: 'Chat' });

@@ -24,6 +24,7 @@ function harness(dpias) {
     const sent = [];
     const claimed = new Set();
     const deps = {
+        isHubActive: async () => true,
         now: () => NOW,
         getAll: async (sql, params) => {
             if (/FROM users/.test(sql)) return params[0] === 'org_a' ? [{ id: 'admin_a' }] : [];

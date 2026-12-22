@@ -208,7 +208,8 @@ describe('OrgShieldEditor tabs', () => {
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toBeInTheDocument();
         // The two things an admin most often gets wrong about this screen.
-        expect(dialog.textContent).toMatch(/not alternatives/i);
+        expect(dialog.textContent).toMatch(/step 4 replaces the default action in step 3/i);
+        expect(dialog.textContent).toMatch(/internal models excluded/i);
         expect(dialog.textContent).toMatch(/LOWER percentage finds MORE/i);
     });
 
@@ -276,10 +277,10 @@ describe('OrgShieldEditor tabs', () => {
         await user.click(screen.getByRole('tab', { name: /When we find something/ }));
         expect(screen.getByText('When we find personal data')).toBeInTheDocument();
         expect(screen.queryByRole('radio', { name: /Balanced/ })).toBeNull();
-        expect(screen.queryByText('One last check before an outside AI')).toBeNull();
+        expect(screen.queryByText('Check before sending')).toBeNull();
 
         await user.click(screen.getByRole('tab', { name: /Leaving your org/ }));
-        expect(screen.getByText('One last check before an outside AI')).toBeInTheDocument();
+        expect(screen.getByText('Check before sending')).toBeInTheDocument();
         expect(screen.queryByText('When we find personal data')).toBeNull();
     });
 

@@ -88,7 +88,11 @@ function makeDeps(overrides = {}) {
             },
         },
         permissions: {
-            requireAuth: (req, res, next) => (req.headers['x-test-user'] ? next() : res.status(401).json({ error: 'Not authenticated' })),
+            requireAuth: (req, res, next) => {
+                if (!req.headers['x-test-user']) return res.status(401).json({ error: 'Not authenticated' });
+                req.session = { user: { id: req.headers['x-test-user'] } };
+                next();
+            },
             requirePermission: () => (req, res, next) => next(),
         },
         complianceStore: {
@@ -173,9 +177,9 @@ test('full body: every key of the §1.2 shape, tones per score, ISO keys present
     assert.deepEqual(body.last_run, { at: at(NOW - H), interval_hours: 6 });
     // gdpr: pass(w3) + warn(w2×.5) = 4/5 → 80 good; aia: fail → 0 bad; iso: A.5.1 pass(w1) + A.5.20-tagged warn(w2×.5) = 2/3 → 67 warn
     assert.deepEqual(body.frameworks, {
-        gdpr: { score: 80, tone: 'good' },
-        aia: { score: 0, tone: 'bad' },
-        iso27001: { score: 67, tone: 'warn' },
+        gdpr: { score: 80, tone: 'warn', open: 1 },
+        aia: { score: 0, tone: 'bad', open: 1 },
+        iso27001: { score: 67, tone: 'warn', open: 1 },
     });
     assert.ok(!('nis2' in body.frameworks), 'a candidate never gets a score key');
     // 3 active; 7 candidates; nis2 (30 d) + cra (3 d) recently in force; nis2 + pld locked
@@ -384,9 +388,11 @@ test('setup_step walks the four tiles until onboarded', async () => {
     assert.equal(b.onboarded, false);
 });
 
-test('toneOfScore thresholds: good ≥ 80, warn ≥ 60, bad below, none for null', () => {
+test('toneOfScore thresholds: good ≥ 85 without findings, warn ≥ 60, bad below, none for null', () => {
     assert.equal(toneOfScore(100), 'good');
-    assert.equal(toneOfScore(80), 'good');
+    assert.equal(toneOfScore(85), 'good');
+    assert.equal(toneOfScore(80), 'warn');
+    assert.equal(toneOfScore(98, 1), 'warn');
     assert.equal(toneOfScore(79), 'warn');
     assert.equal(toneOfScore(60), 'warn');
     assert.equal(toneOfScore(59), 'bad');
@@ -436,4 +442,21 @@ test('hoursLeft rounds away from zero, like the client clock', () => {
     assert.equal(hoursLeft(30 * 60_000), 1);
     assert.equal(hoursLeft(0), 0);
     assert.equal(hoursLeft(-90 * 60_000), -2);
+});
+
+test('a cold badge asks only for attention, and a full dashboard remains independently available', async () => {
+    const deps = makeDeps();
+    await listen(mount(deps));
+    const query = '?keys=attention_open';
+    for (const response of await Promise.all([get({ query }), get({ query }), get({ query })])) {
+        assert.deepEqual(await response.json(), { attention_open: 7 });
+    }
+    assert.deepEqual(deps._calls, { attention: 1 });
+    const full = await (await get()).json();
+    assert.equal(full.evidence.chain_ok, true);
+    assert.equal(deps._calls.attention, 2);
+    await get({ query });
+    assert.equal(deps._calls.attention, 2);
+    await get({ user: 'different-viewer' });
+    assert.equal(deps._calls.attention, 3, 'a different set of framework rights needs its own view');
 });

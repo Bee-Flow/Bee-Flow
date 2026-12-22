@@ -23,7 +23,13 @@ const { insertRow } = require('../../../testUtils/pgliteSeed');
 
 const { pg, close } = usePglitePool(ladderPglite());
 const configStore = require('../../../stores/configStore');
-configStore.getConfig = async (key) => (key.startsWith('org_privacy_shield_') ? { enabled: true, collectionIds: ['c'] } : null);
+configStore.getConfig = async (key) => {
+    if (key.startsWith('org_privacy_shield_')) return { enabled: true, collectionIds: ['c'] };
+    if (key === 'ai') return { regexGuardrails: {
+        rules: [{ id: 'r', pattern: 'sample', name: 'example' }], collections: [{ id: 'c', ruleIds: ['r'] }],
+    } };
+    return null;
+};
 
 const check = require('./a8-12-dlp');
 after(close);
@@ -82,4 +88,38 @@ test('a count that fails warns with the SQLSTATE; a missing table is not a failu
     assert.equal(young.status, 'warn');
     assert.equal(young.evidence.guardrail_table_missing, true);
     assert.match(young.details, /not available/);
+});
+
+test('only live masking and blocking demonstrate enforcement, for all three checks', async () => {
+    await calls(30, 'dlp_a', 'org-a');
+    for (const [type, action, dry = false, categories = null] of [
+        ['pii', 'blocked', true], ['pii_unavailable', 'blocked'], ['dlp_decision', 'scan_failed'],
+        ['dlp_decision', 'blocked'], ['dlp_decision', 'blocked', false, 'scan_failed'],
+        ['pii', 'allowed'], ['regex', 'passed_unredacted'], ['unicode_smuggling', 'blocked'], ['pii', 'held'],
+    ]) {
+        await insertRow(pg, 'guardrail_events', {
+            user_id: 'dlp_a', organization_id: 'org-a', violation_type: type, violation_categories: categories, action_taken: action, is_dry_run: dry,
+        });
+    }
+    await event('dlp_none', 'org-b', 'blocked');
+    const config = require('../gdpr/art32-dlp-enabled');
+    const efficacy = require('../gdpr/art32-dlp-efficacy');
+    for (const definition of [config, efficacy, check]) {
+        const silent = await definition.evaluate('org-a');
+        assert.equal(silent.status, 'warn');
+        assert.equal(silent.evidence.total_events ?? silent.evidence.guardrail_events, 0);
+    }
+    await event('dlp_a', null, 'tokenized');
+    await event('dlp_a', 'org-a', 'tool_result_redacted');
+    await event('dlp_a', 'org-a', 'tool_blocked');
+    await insertRow(pg, 'guardrail_events', { organization_id: 'org-a', violation_type: 'dlp_decision', violation_categories: 'Email', action_taken: 'blocked' });
+    for (const definition of [config, efficacy, check]) {
+        const active = await definition.evaluate('org-a');
+        assert.equal(active.status, 'pass');
+        assert.equal(active.evidence.total_events ?? active.evidence.guardrail_events, 4);
+        if (definition !== efficacy) {
+            assert.equal(active.evidence.redacted_events, 2);
+            assert.equal(active.evidence.blocked_events, 2);
+        }
+    }
 });

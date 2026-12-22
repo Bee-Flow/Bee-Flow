@@ -38,7 +38,7 @@ export function ProcessingPane({
         <GroupedScroll>
             {fields.piiAction === 'tokenize' && !tokenize.open ? (
                 <Banner tone="warning">
-                    {t('admin.shield_action_unlicensed_note', 'Placeholders are saved for this organisation, but your plan does not include them — messages are stopped instead, until you upgrade or choose “Do not send the message”.')}
+                    {t('privacy_compliance.policy_saved_action', 'Placeholders are saved for this organisation and still apply. If you switch to blocking, your current plan will prevent you from choosing placeholders again.')}
                 </Banner>
             ) : null}
             <Group title={t('admin.pii_action_on_detection', 'What happens when we find personal data')}>

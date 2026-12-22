@@ -14,7 +14,7 @@
     "member_settings.open_on_agent_none": "Kies een agent",
     "member_settings.advanced": "Geavanceerd",
     "member_settings.vault_title": "Vervangingen voor verborgen gegevens",
-    "member_settings.vault_desc": "Als Privacy Shield een naam of nummer voor Bee verbergt, bewaart het hier welke vervanging ervoor stond, zodat dezelfde persoon altijd dezelfde vervanging krijgt. Alleen jij kunt dit zien.",
+    "member_settings.vault_desc": "Als een naam of nummer voor Bee wordt verborgen, kan dezelfde plaatshouder opnieuw worden gebruikt. Alleen jij kunt deze lijst zien.",
     "member_settings.connections_intro": "Koppel de systemen waarin je werkt, zodat Bee ze voor je kan gebruiken.",
     "member_settings.state_connected": "Gekoppeld",
     "member_settings.state_not_connected": "Niet gekoppeld",
@@ -40,7 +40,7 @@
     "member_settings.notice_open_settings": "Instellingen",
     "member_settings.advanced_mcp_hint": "MCP-tokens voor Claude Code, Cursor en andere MCP-clients",
     "member_settings.placeholders_title": "Verborgen gegevens (plaatshouders)",
-    "member_settings.placeholders_hint": "Voor welk echt gegeven elke plaatshouder van Privacy Shield staat.",
+    "member_settings.placeholders_hint": "Bekijk welke persoonsgegevens bij je plaatshouders horen.",
     "member_settings.more_connection_options": "Meer koppelingsopties",
     "member_settings.named_connections_hint_plain": "Bewaar meer dan één login per systeem, leen er een uit aan een collega en beheer de opgeslagen logins die je automatiseringen gebruiken."
   },

@@ -16,6 +16,7 @@ const read = (rel: string) => fs.readFileSync(path.join(SERVER, rel), 'utf8');
 
 const shield = read('routes/orgPrivacyShield.js');
 const orgShieldCore = read('core/privacy/orgShield.js');
+const regexCollections = read('core/privacy/regexCollections.mts');
 const shieldDoc = read('core/privacy/customTypes/shieldDoc.js');
 // A JSDoc cast (`/** @type {string} */ (x)`) is read as the bare `x`.
 const usage = read('routes/usage.js').replace(/\/\*\* @type \{[^}]*\} \*\/ \(([\w.]+)\)/g, '$1');
@@ -68,7 +69,8 @@ describe('routes/orgPrivacyShield.js', () => {
             'updatedAt: new Date().toISOString()',
         ]);
         expect(shield).toMatch(/updatedBy: (?:req\.session\.user\.id|sessionUser\(req\)\.id)\b/);
-        expectAll(orgShieldCore, ["stalenessWarnings.push({ collectionId: colId, reason: 'collection_not_found' })"]);
+        expect(orgShieldCore).toMatch(/const \{ rulesWithNames, stalenessWarnings \} = resolveRegexCollections\(/);
+        expectAll(regexCollections, ["stalenessWarnings.push({ collectionId, reason: 'collection_not_found' })"]);
         // The old "Always hide these" list is validated with the data types now,
         // and still answered per term (kept for one release).
         expectAll(shieldDoc, ['termErrors.push({ id: term.id || null, label: term.label, error: /** @type {Error} */ (err).message })']);

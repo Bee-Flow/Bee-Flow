@@ -89,7 +89,7 @@ describe('posture', () => {
             expect(postureLabel(row.id, t)).toBeTruthy();
             expect(typeof postureValue(row, t)).toBe('string');
         }
-        expect(postureHint(p.rows[0]!, t)).toContain('This service does the actual scanning');
+        expect(postureHint(p.rows[0]!, t)).toContain('The detection service is unavailable');
     });
 
     it('words each value the web way', () => {

@@ -185,7 +185,8 @@ async function runDlpPreflight({
             provider: dlpResult.provider,
             reason: dlpResult.reason || 'policy_block',
         });
-        guardrailEventStore.logDlpDecision({ ...auditBase, violation_categories: categoryList, action_taken: 'blocked' }).catch((e) => bestEffort('core/dlp/dlpPreflight:runDlpPreflight', e));
+        const marker = dlpResult.scanStatus === 'failed' && !categoryList ? 'scan_failed' : categoryList;
+        guardrailEventStore.logDlpDecision({ ...auditBase, violation_categories: marker, action_taken: 'blocked' }).catch((e) => bestEffort('core/dlp/dlpPreflight:runDlpPreflight', e));
         return { outcome: 'blocked', blocked: true, reason: 'policy_block', ...seen };
     }
 

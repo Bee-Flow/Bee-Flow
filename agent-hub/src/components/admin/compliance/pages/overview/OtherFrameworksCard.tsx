@@ -60,14 +60,15 @@ export function otherFrameworkRows({ counts, frameworks, overview, checks, t }: 
         .map((s) => {
             const detail = overview?.frameworks_detail?.[s.id]?.score;
             const score = isNum(detail) ? detail : railScore(counts, s.id);
-            const tone = toneOfScore(score) as Tone;
+            const open = openChecksFor(checks, s.regulation);
+            const tone = toneOfScore(score, open) as Tone;
             return {
                 id: s.id,
                 label: t(s.labelKey, s.labelFallback),
                 score: isNum(score) ? score : undefined,
                 tone,
-                headlineKey: headlineKeyOfScore(score),
-                open: openChecksFor(checks, s.regulation),
+                headlineKey: headlineKeyOfScore(score, open),
+                open,
             };
         });
 }

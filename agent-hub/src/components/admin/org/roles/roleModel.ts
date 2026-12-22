@@ -48,6 +48,7 @@ export function grantableItems(t: TranslateFn, grantable: readonly GrantablePerm
 /** The permissions a built-in role carries, as rows (role markers left out). */
 export function itemsOfIds(t: TranslateFn, ids: readonly string[], groupOf: ReadonlyMap<string, PermissionGroup>): PermissionItem[] {
     return permissionsForRole('x', [{ id: 'x', permissions: [...ids] }])
+        .filter((p) => p.id !== 'admin_compliance' || groupOf.has(p.id))
         .map((p) => ({ ...translatePermission(t, p), group: groupOf.get(p.id) ?? 'other' }));
 }
 

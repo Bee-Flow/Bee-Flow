@@ -45,15 +45,35 @@ function createChecks({ run, getAll, initDB }) {
         ]);
     }
 
-    async function getLatestPerCheck(orgId) {
+    async function getLatestPerCheck(orgId, { includeEvidence = false } = {}) {
         await initDB();
-        return getAll(`
+        const latest = `
             SELECT DISTINCT ON (check_id, scope_type, scope_id)
                 check_id, regulation, article, severity, status, evidence, details,
                 scope_type, scope_id, run_at, run_type, framework_code
             FROM compliance_checks
             WHERE organization_id = $1
             ORDER BY check_id, scope_type, scope_id, run_at DESC
+        `;
+        if (!includeEvidence) return getAll(latest, [orgId]);
+
+        // PDF only. One read for all subjects. Never label two different
+        // projects with the most recent evidence for the entire check.
+        return getAll(`
+            WITH results AS (${latest}), evidence AS (
+                SELECT DISTINCT ON (check_id, subject_type, subject_id)
+                    check_id, subject_type, subject_id, hash, captured_at, payload->>'status' AS status
+                FROM compliance_evidence
+                WHERE organization_id = $1 AND check_id IS NOT NULL
+                ORDER BY check_id, subject_type, subject_id, captured_at DESC, id DESC
+            )
+            SELECT r.*, e.hash AS evidence_hash
+            FROM results r LEFT JOIN evidence e
+              ON e.check_id = r.check_id AND e.subject_type = r.scope_type
+             AND COALESCE(e.subject_id, '') = COALESCE(r.scope_id, '')
+             AND e.subject_id IS NOT DISTINCT FROM r.scope_id
+             AND e.status = r.status AND e.captured_at >= r.run_at
+            ORDER BY r.check_id, r.scope_type, r.scope_id
         `, [orgId]);
     }
 

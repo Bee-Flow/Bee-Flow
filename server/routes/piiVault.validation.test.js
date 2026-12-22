@@ -30,7 +30,7 @@ const pass = (req, res, next) => next();
 const MOCKS = {
     '../stores/piiVaultStore': {
         MAX_ENTRIES_PER_USER: 20000,
-        listForUser: async (userId, opts) => { touched.push({ what: 'listForUser', args: [userId, opts] }); return { entries: [], total: 0 }; },
+        listForUser: async (userId, opts) => { touched.push({ what: 'listForUser', args: [userId, opts] }); return { entries: [], total: 0, nextOffset: null }; },
         deleteEntry: async (userId, id) => { touched.push({ what: 'deleteEntry', args: [userId, id] }); return true; },
         clearForUser: async (userId) => { touched.push({ what: 'clearForUser', args: [userId] }); return 3; },
     },
@@ -153,5 +153,6 @@ test('a limit above the ceiling is answered at the ceiling, and the answer says 
     const res = await dispatch({ method: 'GET', url: '/?limit=900' });
     assert.strictEqual(res.statusCode, 200);
     assert.strictEqual(res.body.limit, 500);
+    assert.strictEqual(res.body.nextOffset, null);
     assert.strictEqual(touched.find((t) => t.what === 'listForUser').args[1].limit, 500);
 });

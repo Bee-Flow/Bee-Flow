@@ -24,31 +24,58 @@ function isTokenBody(inner: string): boolean {
     return [...category].every(isCategoryChar) && [...number].every(isDigit);
 }
 
-/** The first placeholder in a text, or null. */
-function tokenInText(text: string): string | null {
-    let open = text.indexOf('[');
-    while (open !== -1) {
-        const close = text.indexOf(']', open + 1);
-        if (close === -1) return null;
-        const inner = text.slice(open + 1, close);
-        if (inner.length <= MAX_TOKEN && isTokenBody(inner)) return `[${inner}]`;
-        open = text.indexOf('[', open + 1);
+// A valid token cannot contain another opening bracket. Only the last
+// opening bracket before each close can match, even in nested JSON. Advance
+// past that close so the work stays linear for long runs of '['.
+function nextToken(text: string, from: number): { open: number; close: number } | null {
+    let start = from;
+    while (start < text.length) {
+        const first = text.indexOf('[', start);
+        if (first < 0) return null;
+        const close = text.indexOf(']', first + 1);
+        if (close < 0) return null;
+        const open = text.lastIndexOf('[', close - 1);
+        if (close - open <= MAX_TOKEN + 1 && isTokenBody(text.slice(open + 1, close))) return { open, close };
+        start = close + 1;
     }
     return null;
+}
+
+function tokenInText(text: string): string | null {
+    const span = nextToken(text, 0);
+    return span ? text.slice(span.open, span.close + 1) : null;
 }
 
 /** Every placeholder in a text, in order (at most `max`). */
 export function maskedTokensIn(text: string, max = 50): string[] {
     const found: string[] = [];
-    let open = text.indexOf('[');
-    while (open !== -1 && found.length < max) {
-        const close = text.indexOf(']', open + 1);
-        if (close === -1) break;
-        const inner = text.slice(open + 1, close);
-        if (inner.length <= MAX_TOKEN && isTokenBody(inner)) found.push(`[${inner}]`);
-        open = text.indexOf('[', open + 1);
+    let at = 0;
+    while (found.length < max) {
+        const span = nextToken(text, at);
+        if (!span) break;
+        at = span.close + 1;
+        found.push(text.slice(span.open, at));
     }
     return found;
+}
+
+/**
+ * A client may replay the values it restored for display. In that case no
+ * placeholder survives in the request, but the earlier map is still needed
+ * to mask the history before a model sees it. A fresh chat has only system
+ * instructions and one user message. Skip binary attachment bodies.
+ */
+export function needsPriorTokens(messages: Array<{ role?: string; content?: unknown }>): boolean {
+    let users = 0;
+    for (const message of messages) {
+        if (message.role === 'system') continue;
+        if (message.role !== 'user' || ++users > 1) return true;
+        const content = message.content;
+        if (Array.isArray(content)) {
+            if (content.some(part => findMaskedToken(part?.text))) return true;
+        } else if (findMaskedToken(content)) return true;
+    }
+    return false;
 }
 
 /** The first placeholder anywhere in a value (texts, lists, objects), or null. */
@@ -69,20 +96,15 @@ export function findMaskedToken(value: unknown, depth = 0): string | null {
 export function withoutMaskedTokens(text: string): string {
     let out = '';
     let at = 0;
-    let open = text.indexOf('[');
-    while (open !== -1) {
-        const close = text.indexOf(']', open + 1);
-        if (close === -1) break;
-        const inner = text.slice(open + 1, close);
-        if (inner.length <= MAX_TOKEN && isTokenBody(inner)) {
-            // A hyphen that only glued the placeholder to a word goes with it: "[organization_6]-dossier" is "dossier",
-            // "dossier-[organization_6]" is "dossier".
-            const glued = text[close + 1] === '-';
-            const before = text.slice(at, open);
-            out += !glued && before.endsWith('-') ? before.slice(0, -1) : before;
-            at = glued ? close + 2 : close + 1;
-        }
-        open = text.indexOf('[', close + 1);
+    while (at < text.length) {
+        const span = nextToken(text, at);
+        if (!span) break;
+        const { open, close } = span;
+        // A hyphen gluing the placeholder to a word goes with it.
+        const glued = text[close + 1] === '-';
+        const before = text.slice(at, open);
+        out += !glued && before.endsWith('-') ? before.slice(0, -1) : before;
+        at = glued ? close + 2 : close + 1;
     }
     out += text.slice(at);
     return out === text ? text : out.split(' ').filter((w, i, all) => w !== '' || i === 0 || i === all.length - 1).join(' ').trim();

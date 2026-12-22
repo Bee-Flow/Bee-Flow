@@ -25,11 +25,11 @@ export const PLAIN_USER_ROLE = 'user';
 const ROLE_COPY: Record<string, readonly [string, string]> = {
     org_admin: [
         'Organisation Admin',
-        'Full organisation control — manage users, groups, permissions, Privacy Shield settings, and all agent capabilities.',
+        'Full organisation control — manage users, groups, permissions, privacy settings, and all agent capabilities.',
     ],
     dpo: [
         'Data Protection Officer',
-        'Compliance oversight — access the Compliance Center and Usage & Monitoring without full organisation admin rights.',
+        'Data protection oversight and usage monitoring without full organisation admin rights.',
     ],
     isms_auditor: [
         'ISMS Internal Auditor',
@@ -72,7 +72,7 @@ const PERMISSION_COPY: Record<string, readonly [string, string]> = {
     use_notebooks: ['Notebooks', 'Create, edit and delete personal notebooks'],
     manage_users: ['Manage Users', 'Add, remove, and assign roles to organisation members'],
     page_settings: ['Edit Organisation Settings', 'Change branding, legal details, and configuration'],
-    admin_security: ['Security settings', 'Configure the Privacy Shield, sign-in and access, and manage people'],
+    admin_security: ['Security settings', 'Manage privacy settings, sign-in, access and people'],
     admin_compliance: ['Compliance Center', 'Run and review GDPR / AI Act compliance checks and settings'],
     admin_monitoring: ['Usage & Monitoring', 'View organisation usage and activity monitoring'],
     admin_subscriptions: ['Subscriptions', 'Manage the organisation subscription and plan'],

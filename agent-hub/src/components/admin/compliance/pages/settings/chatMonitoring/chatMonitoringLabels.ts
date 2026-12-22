@@ -34,7 +34,7 @@ export function populationLabel(t: TranslateFn, population: string): string {
 export function signalLabel(t: TranslateFn, id: string): string {
     return id === 'kinds'
         ? t('chat_monitoring.signal.kinds', 'Kinds of personal data')
-        : t('chat_monitoring.signal.outcomes', 'Privacy Shield outcomes');
+        : t('chat_monitoring.signal.outcomes', 'Privacy check outcomes');
 }
 
 /** A contributor band as the server writes it ('<5', '5-9', '10-24', '25+'), or null for anything else. */
@@ -106,7 +106,7 @@ function globalMissingLabel(t: TranslateFn, code: string): string | null {
     switch (code) {
         case 'surfaces_required': return t('chat_monitoring.missing.surfaces_required', 'Choose at least one chat type');
         case 'surface_not_available': return t('chat_monitoring.missing.surface_not_available', 'A chat type that this version cannot count');
-        case 'outcomes_required': return t('chat_monitoring.missing.outcomes_required', 'Privacy Shield outcomes must be counted');
+        case 'outcomes_required': return t('chat_monitoring.missing.outcomes_required', 'Privacy check outcomes must be counted');
         case 'signal_not_available': return t('chat_monitoring.missing.signal_not_available', 'Something to count that this version does not support');
         case 'legal_basis': return t('chat_monitoring.missing.legal_basis', 'A legal basis');
         case 'lia_documented': return t('chat_monitoring.missing.lia_documented', 'Confirmation that the legitimate-interest assessment is documented');

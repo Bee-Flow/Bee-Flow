@@ -2,8 +2,9 @@ import { Vault, Loader2, Trash2, Search, AlertTriangle, RefreshCw, EyeOff } from
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import useConfirm from '../../components/shared/useConfirm';
 
-import { TranslateParams, useTranslation } from '../../hooks/useTranslation';
-import { ApiError } from '../../api/mutate';
+import { useTranslation } from '../../hooks/useTranslation';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
+import { RefusedError } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import { useTokenVaultPageRead } from '@/api/queries/tokenVault';
 
@@ -19,141 +20,139 @@ interface VaultEntry {
     useCount: number;
 }
 
+type VaultFailure = 'load' | 'delete' | 'unknown';
 interface VaultState {
     entries: VaultEntry[];
-    total: number;
+    total: number | null;
+    nextOffset: number | null;
     loading: boolean;
-    error: string;
+    failure: VaultFailure | null;
+    term: string;
 }
 
-/**
- * The user's tokenization vault.
- *
- * Privacy Shield swaps personal details for placeholders before a message
- * reaches the model. This is the dictionary behind that: which real value each
- * placeholder stands for. It is the user's own data and nobody else's — there
- * is no admin view of this screen anywhere in the product.
- *
- * Values are shown, not masked. A vault the user cannot read is a vault they
- * cannot audit, and auditing it is the entire point of showing it.
- */
-
+type VaultPage = { entries: VaultEntry[]; total: number; nextOffset?: number | null };
 const PAGE_SIZE = 100;
+const initial: VaultState = { entries: [], total: null, nextOffset: null, loading: true, failure: null, term: '' };
 
-/**
- * The vault's rows and their loader. Only the newest read lands: a slow answer
- * for an earlier search term must not replace the rows of the term that is in
- * the box now. Offset 0 replaces the list; a later offset is "Show more" and adds to it.
- */
-function useVaultEntries(t: ReturnType<typeof useTranslation>['t']) {
-    const [state, setState] = useState<VaultState>({ entries: [], total: 0, loading: true, error: '' });
+// Older servers report only the unfiltered total. A search examines a
+// full page of stored values even when it returns no matches.
+function continuation(data: VaultPage, offset: number, term: string) {
+    if (data.nextOffset !== undefined) return data.nextOffset;
+    const next = offset + (term ? PAGE_SIZE : data.entries.length);
+    return next > offset && next < data.total ? next : null;
+}
 
+// A fresh term drops stale results. A failed refresh of the same term
+// retains the last page the user could see. Only the newest read lands.
+function useVaultEntries() {
+    const [state, setState] = useState(initial);
     const latestLoad = useRef(0);
-    const readPage = useTokenVaultPageRead<{ entries?: VaultEntry[]; total?: number }>();
-    const load = useCallback(async (nextOffset = 0, nextSearch = '') => {
-        const loadId = ++latestLoad.current;
-        setState((s: VaultState) => ({ ...s, loading: true, error: '' }));
+    const readPage = useTokenVaultPageRead<VaultPage>();
+    const load = useCallback(async (offset: number, term: string) => {
+        const id = ++latestLoad.current;
+        setState(s => s.term === term ? { ...s, loading: true, failure: null } : { ...initial, term });
         try {
-            const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(nextOffset) });
-            if (nextSearch) qs.set('search', nextSearch);
+            const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+            if (term) qs.set('search', term);
             const data = await readPage(qs);
-            if (latestLoad.current !== loadId) return;
-            const page: VaultEntry[] = data.entries || [];
-            setState((s: VaultState) => ({
-                entries: nextOffset > 0 ? [...s.entries, ...page.filter(e => !s.entries.some(have => have.id === e.id))] : page,
-                total: data.total || 0, loading: false, error: '',
-            }));
+            if (latestLoad.current !== id) return;
+            if (!Array.isArray(data.entries) || !Number.isInteger(data.total) || data.total < 0) {
+                setState(s => ({ ...s, loading: false, failure: 'load' }));
+                return;
+            }
+            setState(s => {
+                const previous = offset ? s.entries : [];
+                const ids = new Set(previous.map(entry => entry.id));
+                return {
+                    entries: [...previous, ...data.entries.filter(entry => !ids.has(entry.id))],
+                    total: data.total, nextOffset: continuation(data, offset, term),
+                    term, loading: false, failure: null,
+                };
+            });
         } catch {
-            if (latestLoad.current !== loadId) return;
-            setState((s: VaultState) => ({
-                ...s, loading: false,
-                error: t('vault.load_failed', 'Could not load your vault. Please try again.'),
-            }));
+            if (latestLoad.current === id) setState(s => ({ ...s, loading: false, failure: 'load' }));
         }
-    }, [t, readPage]);
+    }, [readPage]);
     return { state, setState, load };
+}
+
+type Translator = ReturnType<typeof useTranslation>['t'];
+
+function failureMessage(t: Translator, failure: VaultFailure) {
+    if (failure === 'load') return t('vault.load_failed', 'Could not load your vault. Please try again.');
+    if (failure === 'unknown') return t('privacy_compliance.vault_delete_unknown', 'The deletion could not be confirmed. Refresh the list to check.');
+    return t('vault.delete_failed', 'Could not forget that. Nothing was removed. Please try again.');
+}
+
+function deletionPrompt(t: Translator, entry?: VaultEntry) {
+    if (!entry) {
+        return {
+            title: t('vault.clear', 'Forget everything in this vault'),
+            description: t('vault.clear_warning', 'Forget all stored values? Placeholders already saved in your conversations will stay as placeholders — this cannot be undone.'),
+            confirmLabel: t('vault.clear_confirm', 'Yes, forget everything'),
+            cancelLabel: t('common.cancel', 'Cancel'),
+            destructive: true,
+        };
+    }
+    const [title, ...rest] = t('vault.delete_confirm', 'Forget "{{value}}"?\n\nAny saved message that still shows {{token}} will keep showing the placeholder — this cannot be undone.')
+        .replace('{{token}}', () => entry.token).replace('{{value}}', () => entry.value || entry.token).split('\n\n');
+    return { title, description: rest.join(' '), confirmLabel: t('vault.delete', 'Forget this'), destructive: true };
+}
+
+function withoutEntry(s: VaultState, id: string): VaultState {
+    return {
+        ...s, failure: null, entries: s.entries.filter(e => e.id !== id),
+        total: s.total === null ? null : Math.max(0, s.total - 1),
+        nextOffset: s.nextOffset === null ? null : Math.max(0, s.nextOffset - 1),
+    };
+}
+
+function useVault(t: Translator) {
+    const { confirm, confirmDialog } = useConfirm();
+    const { state, setState, load } = useVaultEntries();
+    const [search, setSearch] = useState('');
+    const [busyId, setBusyId] = useState<string | null>(null);
+    const term = useDebouncedValue(search, 300);
+    useEffect(() => { void load(0, term); }, [load, term]);
+
+    const forget = async (entry?: VaultEntry) => {
+        if (!await confirm(deletionPrompt(t, entry))) return;
+        setBusyId(entry?.id ?? '__all__');
+        try {
+            if (entry) {
+                await apiRequest('DELETE /api/privacy/token-vault/{id}', { params: { id: entry.id } });
+                setState(s => withoutEntry(s, entry.id));
+            } else {
+                await apiRequest('DELETE /api/privacy/token-vault');
+                // Even if the refresh fails, a confirmed purge must remove
+                // the old plaintext from this screen immediately.
+                setState(initial);
+                await load(0, term);
+            }
+        } catch (error) {
+            setState(s => ({ ...s, failure: error instanceof RefusedError ? 'delete' : 'unknown' }));
+        } finally {
+            setBusyId(null);
+        }
+    };
+    const pending = state.loading || busyId !== null || search !== term || term !== state.term;
+    return { ...state, search, setSearch, load, pending, busyId, forget, confirmDialog };
 }
 
 const TokenVaultSection = () => {
     const { t } = useTranslation();
-    const { confirm, confirmDialog } = useConfirm();
-    const { state, setState, load } = useVaultEntries(t);
-    const [search, setSearch] = useState('');
-    const [busyId, setBusyId] = useState<string | null>(null);
-
-    useEffect(() => { load(0, ''); }, [load]);
-
-    // Debounced so typing doesn't fire a request per keystroke against a
-    // rate-limited endpoint.
-    useEffect(() => {
-        const id = setTimeout(() => { load(0, search); }, 300);
-        return () => clearTimeout(id);
-    }, [search, load]);
-
-    // A refused delete used to say nothing: the row simply stayed.
-    const deleteFailed = t('vault.delete_failed', 'Could not forget that. Nothing was removed. Please try again.');
-
-    const removeEntry = async (entry: VaultEntry) => {
-        // The catalogue string is one text; its first paragraph is the question.
-        const [title, ...rest] = t(
-            'vault.delete_confirm',
-            'Forget "{{value}}"?\n\nAny saved message that still shows {{token}} will keep showing the placeholder — this cannot be undone.',
-        ).replace('{{value}}', entry.value || entry.token).replace('{{token}}', entry.token).split('\n\n');
-        const ok = await confirm({ title, description: rest.join(' '), confirmLabel: t('vault.delete', 'Forget this'), destructive: true });
-        if (!ok) return;
-        setBusyId(entry.id);
-        try {
-            const res = await apiRequest('DELETE /api/privacy/token-vault/{id}', { params: { id: entry.id } }).catch((err: unknown) => {
-                if (err instanceof ApiError) return null;
-                throw err;
-            });
-            if (res) {
-                setState((s: VaultState) => ({ ...s, error: '', entries: s.entries.filter((e: VaultEntry) => e.id !== entry.id), total: Math.max(0, s.total - 1) }));
-            } else {
-                setState((s: VaultState) => ({ ...s, error: deleteFailed }));
-            }
-        } finally {
-            setBusyId(null);
-        }
-    };
-
-    // The same confirm dialog as forgetting one entry (removeEntry above).
-    const clearAll = async () => {
-        const ok = await confirm({
-            title: t('vault.clear', 'Forget everything in this vault'),
-            description: t('vault.clear_warning',
-                'Forget all stored values? Placeholders already saved in your conversations will stay as placeholders — this cannot be undone.'),
-            confirmLabel: t('vault.clear_confirm', 'Yes, forget everything'),
-            cancelLabel: t('common.cancel', 'Cancel'),
-            destructive: true,
-        });
-        if (!ok) return;
-        setBusyId('__all__');
-        try {
-            const res = await apiRequest('DELETE /api/privacy/token-vault').catch((err: unknown) => {
-                if (err instanceof ApiError) return null;
-                throw err;
-            });
-            if (res) await load(0, search);
-            else setState((s: VaultState) => ({ ...s, error: deleteFailed }));
-        } finally {
-            setBusyId(null);
-        }
-    };
-
-    const { entries, total, loading, error } = state;
-    const hasMore = entries.length < total;
+    const { search, setSearch, load, pending, busyId, forget, confirmDialog, entries, total, nextOffset, loading, failure } = useVault(t);
 
     return (
         <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
-            <TokenVaultSectionSection t={t} load={load} search={search} />
+            <VaultHeading t={t} refresh={() => load(0, search)} disabled={pending} />
 
-            <TokenVaultSectionSection2 search={search} setSearch={setSearch} t={t} total={total} />
+            <VaultSearch search={search} setSearch={setSearch} t={t} total={total} disabled={busyId !== null} />
 
-            {error && (
+            {failure && (
                 <div role="alert" className="flex items-center gap-2 p-3 rounded-lg text-xs bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error-ink)]">
                     <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    {error}
+                    {failureMessage(t, failure)}
                 </div>
             )}
 
@@ -161,16 +160,14 @@ const TokenVaultSection = () => {
                 <div className="flex items-center gap-2 py-8 justify-center text-sm text-[var(--text-muted)]">
                     <Loader2 className="w-4 h-4 animate-spin" /> {t('common.loading', 'Loading…')}
                 </div>
-            ) : entries.length === 0 ? (
+            ) : failure === 'load' && !entries.length ? null : entries.length === 0 ? (
                 <div className="py-8 text-center">
                     <p className="text-sm text-[var(--text-secondary)]">
-                        {search
-                            ? t('vault.empty_search', 'Nothing matches that search.')
-                            : t('vault.empty', 'Nothing stored yet.')}
+                        {emptyMessage(t, search, nextOffset)}
                     </p>
                     {!search && (
                         <p className="text-xs text-[var(--text-muted)] mt-1">
-                            {t('vault.empty_hint', 'Entries appear here once Privacy Shield hides a personal detail in one of your conversations.')}
+                            {t('vault.empty_hint', 'Entries appear here when a personal detail is replaced with a placeholder in a conversation.')}
                         </p>
                     )}
                 </div>
@@ -208,8 +205,8 @@ const TokenVaultSection = () => {
                                     </td>
                                     <td className="py-2">
                                         <button
-                                            onClick={() => removeEntry(e)}
-                                            disabled={busyId === e.id}
+                                            onClick={() => forget(e)}
+                                            disabled={pending}
                                             className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 disabled:opacity-50"
                                             title={t('vault.delete', 'Forget this')}
                                             aria-label={`${t('vault.delete', 'Forget this')}: ${e.token}`}
@@ -224,24 +221,26 @@ const TokenVaultSection = () => {
                         </tbody>
                     </table>
 
-                    {hasMore && (
-                        <button
-                            onClick={() => load(entries.length, search)}
-                            className="mt-3 w-full py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)]"
-                        >
-                            {t('vault.load_more', 'Show more')}
-                        </button>
-                    )}
                 </div>
             )}
 
+            {!loading && nextOffset !== null && (
+                <button
+                    disabled={pending}
+                    onClick={() => load(nextOffset, search)}
+                    className="mt-3 w-full py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-tertiary)]"
+                >
+                    {t('vault.load_more', 'Show more')}
+                </button>
+            )}
+
             {/* Destructive action, kept below the list and behind the confirm dialog. */}
-            {total > 0 && (
+            {total !== null && total > 0 && (
                 <div className="pt-3 border-t border-[var(--border-subtle)]">
                     <button
                         type="button"
-                        onClick={clearAll}
-                        disabled={busyId === '__all__'}
+                        onClick={() => forget()}
+                        disabled={pending}
                         className="text-xs font-medium text-[var(--error-ink)] hover:underline disabled:opacity-50"
                     >
                         {busyId === '__all__'
@@ -257,25 +256,37 @@ const TokenVaultSection = () => {
 
 export default TokenVaultSection;
 
-function TokenVaultSectionSection2({ search, setSearch, t, total }: { search: string; setSearch: React.Dispatch<React.SetStateAction<string>>; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; total: number; }) {
+function emptyMessage(t: Translator, search: string, nextOffset: number | null) {
+    if (!search) return t('vault.empty', 'Nothing stored yet.');
+    if (nextOffset !== null) return t('privacy_compliance.vault_search_more', 'No match in the entries checked so far. Show more to keep searching.');
+    return t('vault.empty_search', 'Nothing matches that search.');
+}
+
+function VaultSearch({ search, setSearch, t, total, disabled }: {
+    search: string; setSearch: React.Dispatch<React.SetStateAction<string>>; t: Translator; total: number | null; disabled: boolean;
+}) {
     return <div className="flex items-center gap-3">
         <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
             <input
                 type="text"
                 value={search}
+                disabled={disabled}
+                maxLength={200}
                 onChange={e => setSearch(e.target.value)}
                 placeholder={t('vault.search_placeholder', 'Search a value or placeholder…')}
                 aria-label={t('vault.search_placeholder', 'Search a value or placeholder…')}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]" />
         </div>
-        <span className="text-xs text-[var(--text-muted)] shrink-0">
-            {t('vault.count', '{{n}} stored').replace('{{n}}', String(total))}
-        </span>
+        {total !== null && (
+            <span className="text-xs text-[var(--text-muted)] shrink-0">
+                {t('vault.count', '{{n}} stored').replace('{{n}}', String(total))}
+            </span>
+        )}
     </div>;
 }
 
-function TokenVaultSectionSection({ t, load, search }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; load: (nextOffset?: number, nextSearch?: string) => Promise<void>; search: string; }) {
+function VaultHeading({ t, refresh, disabled }: { t: Translator; refresh: () => void; disabled: boolean }) {
     return <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-2">
             <Vault className="w-5 h-5 text-[var(--accent-primary)]" />
@@ -284,12 +295,13 @@ function TokenVaultSectionSection({ t, load, search }: { t: (key: string | undef
                     {t('member_settings.vault_title', 'Placeholders for hidden details')}
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5 max-w-2xl leading-relaxed">
-                    {t('member_settings.vault_desc', 'When Privacy Shield hides a name or number from Bee, it keeps here which placeholder stood for it, so the same person always gets the same placeholder. Only you can see this.')}
+                    {t('member_settings.vault_desc', 'When a name or number is hidden from Bee, the same placeholder can be used again. Only you can see this list.')}
                 </p>
             </div>
         </div>
         <button
-            onClick={() => load(0, search)}
+            onClick={refresh}
+            disabled={disabled}
             className="shrink-0 p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
             title={t('common.refresh', 'Refresh')}
             aria-label={t('common.refresh', 'Refresh')}

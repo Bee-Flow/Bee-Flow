@@ -47,6 +47,7 @@ it.each([
     [status({ action: 'ask' }), SHIELD_LINES.asks],
     [status({ action: 'log' }), SHIELD_LINES.checks],
     [status({ guardReachable: false }), SHIELD_LINES.unverified],
+    [status({ source: 'platform', guardReachable: false }), SHIELD_LINES.platformUnavailable],
     [status({ enabled: false }), null],
     [null, null],
 ])('%j', (data, expected) => {

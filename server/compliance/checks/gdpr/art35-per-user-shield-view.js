@@ -4,7 +4,7 @@
 /**
  * GDPR Art. 35 — the per-person monitoring views are assessed.
  *
- * Usage & Monitoring can rank named people by Privacy Shield events, list the
+ * Usage & Monitoring can rank named people by data protection events, list the
  * events per person, and break AI consumption down per person; the Adoption
  * report lists every member with their AI use. Each of these is a facility
  * suitable for monitoring named staff (WOR art. 27(1)(k), (l)), whether or not
@@ -54,14 +54,14 @@ function defaultDeps() {
  */
 function detailsText(days) {
     const kept = days > 0 ? `${days} days` : 'no limit (MONITORING_LOG_RETENTION_DAYS=0)';
-    return 'Usage & Monitoring offers per-person Privacy Shield views: GET /api/usage/guardrails/overview (top_users, a ranking of named people), '
+    return 'Usage & Monitoring offers per-person data protection views: GET /api/usage/guardrails/overview (top_users, a ranking of named people), '
         + 'GET /api/usage/guardrails/recent (events with the person, filterable by ?user) and GET /api/usage/guardrails/by-user (deprecated). '
         + 'It also breaks AI consumption down per person: GET /api/usage/users, GET /api/usage/by-user and GET /api/usage/recent. '
         + 'The Adoption report lists every member with their AI use (GET /api/usage/adoption/people) and the top users of each Studio item '
         + '(GET /api/usage/adoption/studio/items, topPeople). The Adoption report is pseudonymous by default; revealing names is recorded '
         + `in the access audit log as ${REVEAL_AUDIT_ACTION}, and the top users of an item are always pseudonymous. `
         + 'These are a facility suitable for monitoring named staff (WOR art. 27(1)(k), (l)), so they need a DPIA, works-council consent that covers them, '
-        + `and a notice that names them. Per-person Privacy Shield events are kept for ${kept}. `
+        + `and a notice that names them. Per-person data protection events are kept for ${kept}. `
         + 'AI Act: before 2 December 2027, document an Annex III 4(b) / Art. 6(3) assessment of the ranking or remove it.';
 }
 

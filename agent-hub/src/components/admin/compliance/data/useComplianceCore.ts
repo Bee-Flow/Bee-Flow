@@ -20,13 +20,7 @@ import type { SetupSettings } from '../setup/SetupSteps';
 import type { HistoryRow } from '../shared/miniBarsMath';
 import { logger } from '@/utils/logger';
 
-interface ScoreHistoryRow extends HistoryRow {
-    captured_at: string;
-    overall_score: number;
-    gdpr_score: number;
-    aia_score: number;
-    iso_score: number;
-}
+type ScoreHistoryRow = HistoryRow & { captured_at: string };
 
 interface FrameworkScore {
     score: number;

@@ -13,7 +13,7 @@ import ReviewView from './learning/ReviewView';
 import CertificateDrawer from './learning/CertificateDrawer';
 import { splitCapstone, nextLessonIn, CAPSTONE_CHECK_ID } from './learning/curriculum';
 import { learningPath, learningTargetOf } from './learning/learningRoutes';
-import { useLicenseContext } from '../../components/licensing/LicenseContext';
+import { useLessonFeatures } from '../../components/onboarding/useLessonFeatures';
 import {
     resolveCourses,
     courseLessons,
@@ -38,7 +38,7 @@ import {
     LESSON_PLAYER_OPEN_EVENT,
     registerServerLessons,
     registerEphemeralLesson,
-    getLesson,
+    getLesson, lessonVisible,
 } from '../../components/onboarding/lessons';
 import { generatePractice } from '../../api/practiceClient';
 import {
@@ -113,7 +113,7 @@ const TAB_VIEWS: readonly LearningView[] = ['overview', 'review', 'achievements'
 
 export default function LearningCenterSection({ user }: LearningCenterSectionProps) {
     const { t, locale } = useTranslation();
-    const { hasFeature } = useLicenseContext();
+    const hasFeature = useLessonFeatures(user);
     const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
     const [masteredMap, setMasteredMap] = useState<Record<string, boolean>>({});
     const [progressMap, setProgressMap] = useState<ProgressMap>({});
@@ -188,7 +188,11 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
     const levelInfo = useMemo(() => xpFromProgress(completedMap, user, hasFeature, masteredMap), [completedMap, masteredMap, user, hasFeature, catVersion]);
     /* eslint-enable react-hooks/exhaustive-deps */
 
-    const reviewDue = useMemo(() => countReviewDue(progressMap, getLesson), [progressMap]);
+    const visibleLesson = useCallback((id: string) => {
+        const lesson = getLesson(id);
+        return lessonVisible(lesson, user, hasFeature) ? lesson : undefined;
+    }, [user, hasFeature]);
+    const reviewDue = useMemo(() => countReviewDue(progressMap, visibleLesson), [progressMap, visibleLesson]);
     const isLocked = useCallback((course: Course | null) => courseLocked(course, doneCourseIds), [doneCourseIds]);
     const isComplete = useCallback((course: Course | null) => isCourseComplete(course, completedMap, user, hasFeature), [completedMap, user, hasFeature]);
     const lockedReasonFor = useCallback((course: Course) => {
@@ -218,10 +222,10 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
         setReviewBuilding(true);
         try {
             const progress = readLearningProgress(user);
-            const dry = buildReviewSession({ progressMap: progress, getLessonFn: getLesson });
+            const dry = buildReviewSession({ progressMap: progress, getLessonFn: visibleLesson });
             const room = Math.max(0, REVIEW_SESSION_SIZE - dry.steps.length);
             const { items, practiceId } = await fetchPracticeItems(dry.sourceLessonIds, Math.min(room || 2, 3));
-            const { steps } = buildReviewSession({ progressMap: progress, getLessonFn: getLesson, practiceItems: items, practiceId });
+            const { steps } = buildReviewSession({ progressMap: progress, getLessonFn: visibleLesson, practiceItems: items, practiceId });
             if (!steps.length) return;
             const id = registerEphemeralLesson({
                 titleFallback: t('learn.review.session_title', 'Review session'),
@@ -232,14 +236,14 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
             reviewBusyRef.current = false;
             setReviewBuilding(false);
         }
-    }, [user, fetchPracticeItems, startLesson, t]);
+    }, [user, fetchPracticeItems, startLesson, t, visibleLesson]);
 
     const startPractice = useCallback(async (lessonId: string) => {
         if (reviewBusyRef.current) return;
         reviewBusyRef.current = true;
         setReviewBuilding(true);
         try {
-            const lesson = getLesson(lessonId);
+            const lesson = visibleLesson(lessonId);
             if (!lesson) return;
             const { items, practiceId } = await fetchPracticeItems([lessonId], 3);
             const steps = items.length
@@ -255,7 +259,7 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
             reviewBusyRef.current = false;
             setReviewBuilding(false);
         }
-    }, [fetchPracticeItems, startLesson, t]);
+    }, [fetchPracticeItems, startLesson, t, visibleLesson]);
 
     /* ── Path, reset, certificates ───────────────────────────────────────── */
 

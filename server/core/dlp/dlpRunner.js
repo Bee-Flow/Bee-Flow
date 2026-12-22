@@ -20,6 +20,7 @@
  * interactive path and the auto path in the same function.
  */
 
+const { degradedOutsideScope, inputFailureMode } = require('../privacy/piiDetection/inputPolicy.mts');
 const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 const { detectPii } = require('../privacy/piiDetection');
 const { buildAllowMatcher, filterAllowedEntities } = require('./allowTerms');
@@ -84,6 +85,7 @@ function preWarmPiiScan({ messages, orgShieldConfig, providerConfig }) {
         const { MAX_REQUEST_CHARS } = require('../privacy/piiDetection');
         if (text.length > MAX_REQUEST_CHARS) return;
         const piiCategories = selectedPiiCategories(orgShieldConfig);
+        if (piiCategories?.length === 0) return;
         const piiThreshold = typeof orgShieldConfig.piiDetectionConfidenceThreshold === 'number'
             ? orgShieldConfig.piiDetectionConfidenceThreshold
             : undefined;
@@ -134,8 +136,8 @@ async function scan({ messages, orgShieldConfig, conversationId, providerConfig,
     // detectPii() calls the PII Guard service (GLiNER) and runs the org's
     // own data types; when the guard isn't installed it returns null (or
     // `guardAbsent` with the org's own matches) — a scan failure, below.
-    const piiEnabled = !!orgShieldConfig.enabled;
     const piiCategories = selectedPiiCategories(orgShieldConfig);
+    const piiEnabled = !!orgShieldConfig.enabled && piiCategories?.length !== 0;
     const piiThreshold = typeof orgShieldConfig.piiDetectionConfidenceThreshold === 'number'
         ? orgShieldConfig.piiDetectionConfidenceThreshold
         : undefined;
@@ -161,10 +163,8 @@ async function scan({ messages, orgShieldConfig, conversationId, providerConfig,
                 // degradedCategories means "unknown — assume all" (older
                 // guard, oversize partial scan) and keeps the strict path.
                 const affected = piiResult.degradedCategories;
-                const requested = Array.isArray(piiCategories) && piiCategories.length
-                    ? piiCategories : null;
-                if (affected && requested && !affected.some(c => requested.includes(c))) {
-                    log.warn(`[DLP] PII scan DEGRADED (${piiResult.degradedReason || 'unknown'}) but only for [${affected.join(', ')}], none of which this org requested — continuing with the result`);
+                if (degradedOutsideScope(affected, piiCategories)) {
+                    log.warn('[DLP] Degraded categories outside this policy, continuing');
                 } else {
                     piiFailed = true;
                     failReason = 'pii_unavailable';
@@ -185,10 +185,10 @@ async function scan({ messages, orgShieldConfig, conversationId, providerConfig,
                 log.warn('[DLP] PII scan requested but the guard service is not installed — treating as a scan failure, not as "clean"');
             }
         }
-    } catch (err) {
+    } catch {
         piiFailed = true;
         failReason = 'pii_unavailable';
-        log.warn('[DLP] PII scan failed:', /** @type {Error} */ (err).message);
+        log.warn('[DLP] PII scan failed');
     }
 
     let piiEntities = piiResult?.hasPii ? _normalisePiiEntities(piiResult.entities) : [];
@@ -219,20 +219,18 @@ async function scan({ messages, orgShieldConfig, conversationId, providerConfig,
     // `dlpFailureMode` is kept as a fallback for older stored configs.
     const scanFailed = piiFailed && piiEnabled;
     if (scanFailed) {
-        const failMode = orgShieldConfig.piiFailureMode || orgShieldConfig.dlpFailureMode || 'fail_closed';
+        const failMode = inputFailureMode(orgShieldConfig);
         if (failMode === 'fail_closed') {
             return { action: 'block', findings: [], provider, redactedText: null, tokenMap: null, scanStatus: 'failed', summary: {}, reason: failReason || 'pii_unavailable' };
         }
         // fail_open: continue, but mark the scan as failed.
     }
 
-    // Apply mode: honour per-conversation remembered preference first — a
-    // "remember my choice" from an earlier ask (this conversation) governs
-    // here too, including the always-review case below, so a remembered
-    // 'allow' doesn't get re-litigated on every clean message.
-    const remembered = getConversationPref(conversationId);
+    // A user's saved answer applies only to questions the current policy
+    // permits. A later change to mandatory blocking or masking wins.
     const mode = orgShieldConfig.dlpMode || 'ask';
-    const effectiveChoice = remembered || null;
+    const effectiveChoice = mode === 'ask' ? getConversationPref(conversationId) : null;
+    const scanStatus = scanFailed ? 'failed' : piiEnabled ? 'ok' : 'skipped';
 
     if (all.length === 0) {
         // dlpAlwaysReview: pause even on a clean scan, so the user gets a
@@ -244,30 +242,30 @@ async function scan({ messages, orgShieldConfig, conversationId, providerConfig,
         // so pausing here too — on an empty finding — only added a second,
         // near-empty modal right after the first, not real extra coverage.
         if (orgShieldConfig.dlpAlwaysReview && !effectiveChoice && !hasAttachments) {
-            return { action: 'ask', findings: [], provider, redactedText: null, tokenMap: null, scanStatus: scanFailed ? 'failed' : 'ok', summary: {} };
+            return { action: 'ask', findings: [], provider, redactedText: null, tokenMap: null, scanStatus, summary: {} };
         }
-        return { action: 'allow', findings: [], provider, redactedText: null, tokenMap: null, scanStatus: scanFailed ? 'failed' : 'ok', summary: {} };
+        return { action: 'allow', findings: [], provider, redactedText: null, tokenMap: null, scanStatus, summary: {} };
     }
 
     if (effectiveChoice === 'allow' || mode === 'auto_allow') {
-        return { action: 'allow', findings: all, provider, redactedText: null, tokenMap: null, scanStatus: 'ok', summary: all.reduce((a, f) => (a[f.label] = (a[f.label] || 0) + 1, a), {}) };
+        return { action: 'allow', findings: all, provider, redactedText: null, tokenMap: null, scanStatus, summary: all.reduce((a, f) => (a[f.label] = (a[f.label] || 0) + 1, a), {}) };
     }
 
     if (effectiveChoice === 'redact' || mode === 'auto_redact') {
         const { tokenizedText, tokenMap, summary } = await _tokeniseAll(text, all, conversationId, { ephemeral });
         _mergeIntoTokenMap(conversationId, tokenMap);
         if (!ephemeral) _writeMapToDb(conversationId).catch((e) => bestEffort('core/dlp/dlpRunner:scan', e));
-        return { action: 'redact', findings: all, provider, redactedText: tokenizedText, tokenMap, scanStatus: 'ok', summary };
+        return { action: 'redact', findings: all, provider, redactedText: tokenizedText, tokenMap, scanStatus, summary };
     }
 
     if (mode === 'block') {
         const summary = all.reduce((a, f) => (a[f.label] = (a[f.label] || 0) + 1, a), {});
-        return { action: 'block', findings: all, provider, redactedText: null, tokenMap: null, scanStatus: 'ok', summary };
+        return { action: 'block', findings: all, provider, redactedText: null, tokenMap: null, scanStatus, summary };
     }
 
     // Default: ask the user.
     const summary = all.reduce((a, f) => (a[f.label] = (a[f.label] || 0) + 1, a), {});
-    return { action: 'ask', findings: all, provider, redactedText: null, tokenMap: null, scanStatus: 'ok', summary };
+    return { action: 'ask', findings: all, provider, redactedText: null, tokenMap: null, scanStatus, summary };
 }
 
 /**

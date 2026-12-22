@@ -68,7 +68,7 @@ test('vault failure after a find: refused under fail_closed, unmasked under fail
 
     const closed = await outcome((report) => validateInputForPii(user(fresh('mail ada@example.org')), false, SHIELD(), null, null, { vaultUserId: 'u1', report }));
     assert.equal(closed.threw?.privacyUnavailable, true, 'fail_closed refuses the turn');
-    assert.match(closed.threw.degradedReason, /^gate_error: connection terminated/);
+    assert.equal(closed.threw.degradedReason, 'gate_error', 'the vault error text must never reach the caller');
     assert.deepEqual(closed.report, { status: 'failed_closed' });
 
     const open = await outcome((report) => validateInputForPii(user(fresh('mail bob@example.org')), false, SHIELD({ piiFailureMode: 'fail_open' }), null, null, { vaultUserId: 'u1', report }));

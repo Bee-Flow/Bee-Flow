@@ -9,7 +9,7 @@ const catalog = {
         ] },
     ],
     steps: [{ id: 'b1', title: 'Send Invoice', params: [{}], outputFields: [{}], available: true }],
-    flags: { code: true },
+    flags: { code: true, privacyShield: true },
 };
 
 describe('stepPalette — trigger catalog', () => {
@@ -486,7 +486,7 @@ describe('stepPalette — the form steps need a form trigger', () => {
  *      kinds are therefore FROZEN; labels are not.
  */
 describe('the plain-language rename', () => {
-    const catalog = { apps: [], steps: [], flags: {} };
+    const catalog = { apps: [], steps: [], flags: { privacyShield: true } };
     const find = (q) => buildSearchResults(q, { catalog });
 
     it('still finds each renamed node by the word it used to be called', () => {
@@ -565,4 +565,16 @@ it('carries a translated catalog default to a new step without changing shared e
     expect(find({}).payload.label).toBe('Collect one field');
     expect(itemForKey('step:aggregate', { t }).payload.label).toBe('Eén veld verzamelen');
     expect(itemForKey('block:b1', { t, catalog }).payload.label).toBe('Send Invoice');
+});
+
+describe('privacy steps require a current organisation policy', () => {
+    it.each([null, {}, { flags: { privacyShield: false } }, { flags: { privacyShield: 'true' } }])('omits browsing, search and recent items for %j', (answer) => {
+        const scope = { catalog: answer };
+        const flow = buildStepGroups(scope).find(group => group.key === 'flow');
+        const items = flow.sections.find(section => section.key === 'flow_control').items;
+        expect(items.some(i => i.id === 'loop')).toBe(true);
+        expect(items.some(i => i.id === 'privacy_shield')).toBe(false);
+        expect(buildSearchResults('privacy', scope).some(i => i.payload?.kind === 'guard')).toBe(false);
+        for (const key of ['guard', 'privacy_shield', 'tokenize', 'untokenize']) expect(itemForKey(`step:${key}`, scope)).toBeNull();
+    });
 });

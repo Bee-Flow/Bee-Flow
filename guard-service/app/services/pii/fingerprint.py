@@ -15,6 +15,10 @@ from .label_groups import _label_group_digest
 from .pass_gate import resolve_gate_mode
 from .scan_policy import _effective_regions, resolve_tier_mode
 
+# Cache entries used to contain clipped email ranges and could omit domestic
+# account numbers. Include the rule revision in both the Redis and public key.
+_PATTERN_REVISION = 2
+
 
 def _gliner_version() -> str:
     """The installed gliner library, or "none" where it is absent (unit tests).
@@ -69,7 +73,9 @@ def _engine_fingerprint() -> str:
                 str(getattr(settings, "pii_max_chars", "")),
             ]
         )
-    return f"{_ENGINE_FP_STATIC}|tier={resolve_tier_mode()}|gate={resolve_gate_mode()}"
+    tier = resolve_tier_mode()
+    patterns = "" if tier == "off" else f"|patterns={_PATTERN_REVISION}"
+    return f"{_ENGINE_FP_STATIC}|tier={tier}|gate={resolve_gate_mode()}{patterns}"
 
 
 _ENGINE_FP_STATIC: str | None = None

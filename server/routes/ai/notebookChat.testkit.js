@@ -57,7 +57,7 @@ function notebookChatStubs(fx, over = {}) {
         getConversationTokenMapAsync: async () => fx.tokenMap,
         mergeTokenMap: () => {},
     };
-    const piiDetectionStub = { restoreTokens: (/** @type {unknown} */ t) => String(t), restoreTokensInRichText: (/** @type {unknown} */ t) => String(t) };
+    const piiDetectionStub = { windowCountFor: () => 1, validateInputForPii: async () => null, restoreTokens: (/** @type {unknown} */ t) => String(t), restoreTokensInRichText: (/** @type {unknown} */ t) => String(t) };
     /** @type {Record<string, Record<string, unknown>>} */
     const map = {
         '../../core/aiAgent': AI_AGENT_STUB,

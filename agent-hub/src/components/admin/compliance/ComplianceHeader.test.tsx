@@ -36,7 +36,7 @@ describe('ComplianceHeader — overview and frameworks', () => {
     });
 
     it('overview: the pill tone is the worst of ALL frameworks (DORA too), with a check only when all is green', () => {
-        const green = { ...counts, frameworks: { gdpr: { score: 95 }, aia: { score: 92 }, iso27001: { score: 94 } } };
+        const green = { ...counts, attention_open: 0, frameworks: { gdpr: { score: 95 }, aia: { score: 92 }, iso27001: { score: 94 } } };
         const { unmount } = render(<ComplianceHeader section={sectionById('overview')} tab="status" onTab={vi.fn()} ctx={partial<ComponentProps<typeof ComplianceHeader>['ctx']>({ counts: green, core })} />);
         expect(screen.getByTestId('header-pill')).toHaveAttribute('data-tone', 'success');
         expect(screen.getByTestId('header-pill').querySelector('svg')).toHaveClass('lucide-circle-check');
@@ -49,6 +49,12 @@ describe('ComplianceHeader — overview and frameworks', () => {
         expect(worstScore(dora)).toBe(58);
         expect(worstScore(null)).toBeUndefined();
         expect(worstScore({ frameworks: {} })).toBeUndefined();
+    });
+
+    it('keeps a visible warning for an open finding even with a high score', () => {
+        const open = { ...counts, attention_open: 1, frameworks: { gdpr: { score: 97 } } };
+        render(<ComplianceHeader section={sectionById('overview')} tab="status" onTab={vi.fn()} ctx={partial<ComponentProps<typeof ComplianceHeader>['ctx']>({ counts: open, core })} />);
+        expect(screen.getByTestId('header-pill')).toHaveAttribute('data-tone', 'warning');
     });
 
     it('overview before setup: neutral setup pill, primary disabled', () => {

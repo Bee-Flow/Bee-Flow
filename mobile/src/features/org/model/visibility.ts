@@ -7,7 +7,7 @@
  * answers 403 on its own.
  */
 
-import { can, holds, type AccessSnapshot } from '@/core/access';
+import { can, canEditOrgShield, holds, type AccessSnapshot } from '@/core/access';
 
 import { ORG_SECTIONS, type OrgSection, type OrgSectionId } from './sections';
 
@@ -18,6 +18,7 @@ export interface OrgVisibilityInputs {
     canManageUsers: boolean;
     /** `admin_compliance` and the `compliance_hub_gdpr` capability. */
     canSeeCompliance: boolean;
+    canSeeShield?: boolean;
     /** The `learning_center` capability. */
     canUseLearning: boolean;
     /** The platform operator (perms `all` or role admin). */
@@ -41,6 +42,7 @@ type Rule = (i: OrgVisibilityInputs) => boolean;
 /** Per-row rules, in the web's precedence; a row without one follows canSeeOrg. */
 const RULES: Partial<Record<OrgSectionId, Rule>> = {
     org_compliance: (i) => i.canSeeCompliance,
+    privacy: (i) => i.canSeeOrg && i.canSeeShield === true,
     license: (i) => i.canSeeOrg && !i.isSelfHosted,
     org_users: (i) => i.canSeeOrg && i.canManageUsers,
     org_academy: (i) => i.canSeeOrg && i.canUseLearning,
@@ -83,6 +85,7 @@ export function inputsFromAccess(snapshot: AccessSnapshot, facts: OrgSessionFact
     return {
         canSeeOrg,
         canManageUsers: canSeeOrg || holds(snapshot, 'manage_users'),
+        canSeeShield: canEditOrgShield(snapshot),
         canSeeCompliance: holds(snapshot, 'admin_compliance') && can(snapshot, 'compliance_hub_gdpr'),
         canUseLearning: can(snapshot, 'learning_center'),
         isSuperAdmin: snapshot.isSuperAdmin || holds(snapshot, 'all'),

@@ -154,7 +154,7 @@ test('detector down: the account values are still tokenised', async () => {
     const deps = fakeDeps({ failDetect: true });
     deps.ALL_PII_CATEGORY_IDS = ['Person'];
     const id = buildUserIdentity({ displayName: 'Ada Visser' });
-    const r = await tokenizeMemoryContext(id.text, { enabled: true }, { conversationId: 'c1', userId: 'u1', deps, knownEntities: id.knownEntities });
+    const r = await tokenizeMemoryContext(id.text, { enabled: true, piiFailureMode: 'fail_open' }, { conversationId: 'c1', userId: 'u1', deps, knownEntities: id.knownEntities });
     assert.strictEqual(r.mode, 'tokens');
     assert.ok(!r.text.includes('Ada Visser'));
 });
@@ -179,9 +179,37 @@ test('label mode: a known value is labelled at EVERY mention, not only the first
 test('tokenise failure falls back to labels that cover every mention of a known value', async () => {
     const deps = fakeDeps({ failTokenize: true, failDetect: true });
     const known = [{ text: 'Jan Jansen', category: 'Person', role: 'name' }];
-    const r = await tokenizeMemoryContext('Name: Jan Jansen\n- Jan Jansen likes tea', { enabled: true }, { conversationId: 'c9', userId: 'u1', deps, knownEntities: known });
+    const r = await tokenizeMemoryContext('Name: Jan Jansen\n- Jan Jansen likes tea', { enabled: true, piiFailureMode: 'fail_open' }, { conversationId: 'c9', userId: 'u1', deps, knownEntities: known });
     assert.strictEqual(r.mode, 'labels');
     assert.ok(!r.text.includes('Jan Jansen'), r.text);
+});
+
+
+test('a strict detector failure never adds unscanned memories to the model request', async (t) => {
+    const text = 'Name: Ada Visser\n- Some further sensitive information';
+    const knownEntities = [{ text: 'Ada Visser', category: 'Person' }];
+    const shield = { enabled: true, piiFailureMode: 'fail_closed' };
+    const deps = fakeDeps({ failDetect: true });
+    const detector = t.mock.method(require('../privacy/piiDetection'), 'detectPii', deps.detectPii);
+    for (const detect of [deps.detectPii, async () => null, async () => ({ degraded: true }), async () => ({ guardAbsent: true })]) {
+        detector.mock.mockImplementation(detect);
+        for (const conversationId of [null, 'existing']) {
+            const out = await tokenizeMemoryContext(text, shield, { knownEntities, conversationId, deps: { ...deps, detectPii: detect } });
+            assert.equal(out.text, '');
+            assert.deepEqual(out.tokenMap, {});
+        }
+    }
+});
+
+test('memory uses the active selection and the same failure policy as text', async () => {
+    const { memoryScanPolicy } = require('./scrubMemoryContext');
+    assert.equal(memoryScanPolicy(null, {}), null);
+    assert.equal(memoryScanPolicy({ enabled: true, explicitPiiCategories: true, piiDetectionCategories: [] }, {}), null);
+    const global = memoryScanPolicy({ enabled: false }, { piiDetectionEnabled: true, piiDetectionCategories: ['Person'] });
+    assert.deepEqual(global.piiDetectionCategories, ['Person']);
+    const strict = { enabled: true, dlpEnabled: true, dlpFailureMode: 'fail_open', piiFailureMode: 'fail_closed' };
+    const r = await tokenizeMemoryContext(MEMORY, memoryScanPolicy(strict, null), { conversationId: 'c1', deps: fakeDeps({ failDetect: true }) });
+    assert.equal(r.text, '');
 });
 
 // ─── One scan per note, remembered (memoryBlockScan) ─────────────────

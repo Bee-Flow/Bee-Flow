@@ -12,7 +12,8 @@ import type { AdminCurrentUser } from '../org/userManagement/types';
 import SectionNav from '@/components/shared/SectionNav';
 import StudioShell from '@/components/shared/StudioShell';
 import type { AdminScope } from '@/components/admin/dashboard/adminTabs';
-import { homeOrgIdOf, isHomeOrgAdmin, isPlatformAdmin } from '@/utils/adminAccess';
+import { homeOrgIdOf, isPlatformAdmin } from '@/utils/adminAccess';
+import { useCanManageShield } from '@/components/licensing/privacyCompliance';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 import { useAdminScopeOverride } from '@/components/admin/dashboard/useAdminScopeOverride';
 import { ServerWideMark, serverWideLast } from '@/components/admin/dashboard/serverWideNav';
@@ -120,10 +121,10 @@ function SsoPage({ part, go }: Pick<RowPageProps, 'part' | 'go'>) {
  * The security rows this viewer gets, in rail order: the same rules as the
  * rail's rows (dashboard/adminTabRows SECURITY_RAIL_ROWS).
  */
-function securityRowsFor(user: AdminCurrentUser | null, enterprise: boolean): string[] {
+function securityRowsFor(user: AdminCurrentUser | null, enterprise: boolean, canManageShield: boolean): string[] {
     const platformAdmin = isPlatformAdmin(user);
     return [
-        ...(platformAdmin || isHomeOrgAdmin(user) ? ['guardrails'] : []),
+        ...(canManageShield ? ['guardrails'] : []),
         ...(platformAdmin ? ['sso'] : []),
         ...(platformAdmin && enterprise ? ['guardrail-library'] : []),
     ];
@@ -138,7 +139,7 @@ function securityRowsFor(user: AdminCurrentUser | null, enterprise: boolean): st
  */
 function SecurityRowPage({ section, part, user, go }: RowPageProps) {
     const { hasTier } = useLicenseContext();
-    const rows = securityRowsFor(user, !!hasTier('enterprise'));
+    const rows = securityRowsFor(user, !!hasTier('enterprise'), useCanManageShield(user));
     const open = rows.includes(section) ? section : rows[0];
     let body: ReactNode;
     if (open === 'guardrails') body = <PrivacyShieldPage user={user} />;
@@ -176,11 +177,12 @@ function SecurityHubWithNav({ activeProp, userSection, user, go }: SecurityHubWi
     // The shield's organisation: a platform admin's dashboard choice (none = the editor's picker), anyone else's home organisation.
     const chosenOrgId = useAdminOrgChoice()?.orgId ?? null;
     const shieldOrgId = platformAdmin ? chosenOrgId : homeOrgIdOf(user);
+    const canManageShield = useCanManageShield(user);
     const visibleSections = SECTIONS
         .filter(s => platformAdmin || !SERVER_WIDE_SECTIONS.has(s.id))
         // The per-organisation shield is saved by an organisation admin of the home organisation
         // only (the server's strict check, utils/adminAccess isHomeOrgAdmin).
-        .filter(s => s.id !== 'guardrails' || platformAdmin || isHomeOrgAdmin(user));
+        .filter(s => s.id !== 'guardrails' || canManageShield);
     const VALID_IDS = visibleSections.map(s => s.id);
     const active = VALID_IDS.includes(activeProp) ? activeProp : 'users';
     // The URL may name a section this viewer cannot see; the scope follows what is rendered.

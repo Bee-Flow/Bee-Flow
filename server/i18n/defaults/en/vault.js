@@ -5,14 +5,14 @@
 module.exports = {
     // Tokenization vault (user settings → Security).
     "vault.title": "Your placeholder vault",
-    "vault.description": "When Privacy Shield hides a personal detail from Bee, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.",
+    "vault.description": "See which placeholders replaced personal details in your conversations. This lets the same person or company keep the same placeholder across conversations. Only you can see this list.",
     "vault.search_placeholder": "Search a value or placeholder…",
     "vault.count": "{{n}} stored",
     "vault.load_failed": "Could not load your vault. Please try again.",
     "vault.delete_failed": "Could not forget that. Nothing was removed. Please try again.",
     "vault.empty": "Nothing stored yet.",
     "vault.empty_search": "Nothing matches that search.",
-    "vault.empty_hint": "Entries appear here once Privacy Shield hides a personal detail in one of your conversations.",
+    "vault.empty_hint": "Entries appear here when a personal detail is replaced with a placeholder in a conversation.",
     "vault.col_placeholder": "Placeholder",
     "vault.col_value": "Stands for",
     "vault.col_used": "Used",

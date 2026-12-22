@@ -24,13 +24,13 @@ export interface MonitoringNoticeProps {
 function lineText(t: TranslateFn, notice: NoticeModel, date: string): string {
     switch (lineKey(notice)) {
         case 'chat_monitoring.chat.line_kinds':
-            return t('chat_monitoring.chat.line_kinds', 'Your organisation counts how the Privacy Shield handled messages here, and which kinds of personal data it found. The count does not keep what you wrote or who wrote it.');
+            return t('chat_monitoring.chat.line_kinds', 'Your organisation counts how privacy checks handled messages here and which kinds of personal data were found. The count does not keep what you wrote or who wrote it.');
         case 'chat_monitoring.chat.scheduled':
-            return t('chat_monitoring.chat.scheduled', 'From {date}, your organisation counts how the Privacy Shield handled messages here. The count does not keep what you wrote or who wrote it.', { date });
+            return t('chat_monitoring.chat.scheduled', 'From {date}, your organisation counts how privacy checks handled messages here. The count does not keep what you wrote or who wrote it.', { date });
         case 'chat_monitoring.chat.scheduled_kinds':
-            return t('chat_monitoring.chat.scheduled_kinds', 'From {date}, your organisation counts how the Privacy Shield handled messages here, and which kinds of personal data it found. The count does not keep what you wrote or who wrote it.', { date });
+            return t('chat_monitoring.chat.scheduled_kinds', 'From {date}, your organisation counts how privacy checks handled messages here and which kinds of personal data were found. The count does not keep what you wrote or who wrote it.', { date });
         default:
-            return t('chat_monitoring.chat.line', 'Your organisation counts how the Privacy Shield handled messages here. The count does not keep what you wrote or who wrote it.');
+            return t('chat_monitoring.chat.line', 'Your organisation counts how privacy checks handled messages here. The count does not keep what you wrote or who wrote it.');
     }
 }
 

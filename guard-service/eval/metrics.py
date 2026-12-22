@@ -44,6 +44,25 @@ def _prf(tp: int, fp: int, fn: int) -> dict:
     }
 
 
+def reference_control_micro(baseline: dict, controls: frozenset[str]) -> dict:
+    """Pool the same control categories on both sides of a detector change.
+
+    An older reference can include a category that since gained a detector.
+    Never infer controls from the predictions, or a regression could remove
+    itself from the comparison. Preserve the recorded value for older files
+    without a complete per-category breakdown.
+    """
+    group = baseline.get("control_group") or {}
+    rows = group.get("per_category") or {}
+    if controls and controls < rows.keys():
+        return _prf(
+            sum(rows[c]["tp"] for c in controls),
+            sum(rows[c]["fp"] for c in controls),
+            sum(rows[c]["fn"] for c in controls),
+        )
+    return group.get("micro") or {}
+
+
 def _tier(category: str, regex_categories: frozenset[str]) -> str:
     return "regex" if category in regex_categories else "gliner"
 

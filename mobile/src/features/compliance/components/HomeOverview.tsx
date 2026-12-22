@@ -18,7 +18,7 @@ import { useAttention, useDeadlines } from '../hooks/queries';
 import { headlineOfScore, scoreOf, toneOfScore, type ComplianceCounts } from '../model/counts';
 import { labelText } from '../model/fields';
 import { attentionTarget, REPORTS, sectionRoute, targetRoute } from '../model/navigation';
-import { sectionsInGroup, visibleSections } from '../model/sections';
+import { frameworkIdOf, sectionsInGroup, visibleSections } from '../model/sections';
 import type { RecordTone } from '../model/types';
 
 const MAX_DEADLINES = 10;
@@ -46,14 +46,15 @@ function FrameworkScores({ counts, enabled }: { counts: ComplianceCounts | undef
         <Group title={t('compliance.rail_group_frameworks', 'Frameworks')}>
             {rows.map((s) => {
                 const score = scoreOf(counts, s);
+                const open = counts?.openByFramework[frameworkIdOf(s)];
                 return (
                     <NavRow
                         key={s.id}
                         testID={`framework-${s.id}`}
                         icon={s.icon}
                         label={labelText(s.label, t)}
-                        description={headlineOfScore(score, t)}
-                        trailing={score === null ? undefined : <Badge label={String(score)} tone={toneOfScore(score)} />}
+                        description={headlineOfScore(score, t, open)}
+                        trailing={score === null ? undefined : <Badge label={String(score)} tone={toneOfScore(score, open)} />}
                         onPress={() => router.push(sectionRoute(s.id))}
                     />
                 );

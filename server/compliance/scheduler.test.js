@@ -39,6 +39,7 @@ function deps(over = {}) {
     return {
         runs,
         digests,
+        isHubActive: async () => true,
         runner: { runAll: async (orgId) => { runs.push(orgId); if (orgId === 'bad') throw new Error('boom'); return []; } },
         userStore: { getAllOrganizations: async () => [{ id: 'org1' }, { id: 'bad' }, { id: 'org2' }] },
         digest: { sendDigest: async (orgId) => { digests.push(orgId); return { sent: false }; } },
@@ -57,6 +58,17 @@ test('the replica that wins the lock sweeps every org and the default bucket, th
     assert.match(sql[0], /pg_try_advisory_lock/);
     assert.match(sql[sql.length - 1], /pg_advisory_unlock/);
     assert.strictEqual(d.pool.queries[0][1][0], scheduler.LOCK_KEY);
+    assert.strictEqual(d.pool.released(), 1);
+});
+
+test('a disabled or unresolved hub gets neither a sweep nor a digest and cannot stall other organisations', async () => {
+    const d = deps({ isHubActive: async org => {
+        if (org === 'bad') throw new Error('unavailable');
+        return org === 'org2';
+    } });
+    await scheduler._runAllOrgs(d);
+    assert.deepStrictEqual(d.runs, ['org2']);
+    assert.deepStrictEqual(d.digests, ['org2']);
     assert.strictEqual(d.pool.released(), 1);
 });
 

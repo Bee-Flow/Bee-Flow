@@ -24,6 +24,7 @@ export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'
     setApplyToAutomations: Setter<'applyToAutomations'>;
     setDlpEnabled: Setter<'dlpEnabled'>;
     setDlpMode: Setter<'dlpMode'>;
+    setDlpScope: Setter<'dlpScope'>;
     setDlpAlwaysReview: Setter<'dlpAlwaysReview'>;
     setCustomDataTypes: Setter<'customDataTypes'>;
     setCustomDataTests: Setter<'customDataTests'>;
@@ -58,6 +59,7 @@ export default function useShieldFields(): ShieldFieldsState {
     const [monitorIntegrations, setMonitorIntegrations] = useState(false);
     const [applyToAutomations, setApplyToAutomations] = useState(true);
     const [dlpEnabled, setDlpEnabled] = useState(false);
+    const [dlpScope, setDlpScope] = useState<ShieldFields['dlpScope']>('external');
     const [dlpMode, setDlpMode] = useState<ShieldFields['dlpMode']>('ask');
     const [dlpAlwaysReview, setDlpAlwaysReview] = useState(false);
     // The org's own kinds of data ("Your own data"), and their test sets.
@@ -93,6 +95,7 @@ export default function useShieldFields(): ShieldFieldsState {
         setMonitorIntegrations(f.monitorIntegrations);
         setApplyToAutomations(f.applyToAutomations);
         setDlpEnabled(f.dlpEnabled);
+        setDlpScope(f.dlpScope);
         setDlpMode(f.dlpMode);
         setDlpAlwaysReview(f.dlpAlwaysReview);
         setCustomDataTypes(f.customDataTypes);
@@ -136,7 +139,7 @@ export default function useShieldFields(): ShieldFieldsState {
 
     const values: ShieldFields = {
         enabled, euModeEnabled, webSearchGuard, disableSearchOnUpload,
-        monitorIntegrations, applyToAutomations, dlpEnabled, dlpMode, dlpAlwaysReview,
+        monitorIntegrations, applyToAutomations, dlpEnabled, dlpScope, dlpMode, dlpAlwaysReview,
         customDataTypes, customDataTests, piiAllowTerms, piiAllowPublicOrgs, toolPiiPolicy,
         piiCategories, piiConfidenceThreshold, piiAction, piiFailureMode, showRawPayload,
         scanKnowledgeBases,
@@ -149,6 +152,7 @@ export default function useShieldFields(): ShieldFieldsState {
         monitorIntegrations, setMonitorIntegrations,
         applyToAutomations, setApplyToAutomations,
         dlpEnabled, setDlpEnabled,
+        dlpScope, setDlpScope,
         dlpMode, setDlpMode,
         dlpAlwaysReview, setDlpAlwaysReview,
         customDataTypes, setCustomDataTypes,

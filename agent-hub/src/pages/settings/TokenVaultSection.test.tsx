@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { renderWithClient as render } from '@/test/render';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -11,23 +11,12 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * masked, on purpose — so these tests pin exactly what becomes visible, what
  * a failed call looks like, and what the two destructive paths do.
  *
- * Nothing here judges the behaviour; where today's behaviour is a wart the
- * test NAME says so.
  */
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 
-// i18n shim. Two reasons it is not the plain "fallback wins" stub:
-//
-//  1. IDENTITY STABILITY. load() is a useCallback keyed on `t`, and both
-//     effects depend on load. The real hook memoises t (useCallback on
-//     [strings]) so that holds in the app — but the hook's documented
-//     provider-less fallback returns a FRESH t on every call, which turns
-//     this component into an unbounded fetch/render loop. A stable t is what
-//     production actually has; the coupling itself is pinned below.
-//  2. TRUTHFULNESS. The EN catalogue — not the inline fallback string — is
-//     what a user sees, and for a few keys the two differ. Resolving against
-//     the real catalogue keeps these assertions equal to the real screen.
+// Use the actual catalogue. Changing language may change labels but must
+// never trigger a second request for the user's private values.
 import EN from '../../i18n/en-defaults';
 
 const stableT = (key: string, fallbackOrParams?: string | Record<string, unknown>, paramsArg?: Record<string, unknown>) => {
@@ -95,13 +84,17 @@ describe('TokenVaultSection — loading and the first request', () => {
         expect(String(gets()[0][0])).toBe('/api/privacy/token-vault?limit=100&offset=0');
     });
 
-    it('fires the same first page TWICE on mount (wart: the mount effect and the debounce both run)', async () => {
-        // The 300ms debounce exists so typing does not hammer a rate-limited
-        // endpoint — but it also fires once for the initial empty search, on
-        // top of the mount effect. Two identical GETs per visit.
-        await mount({ entries: [], total: 0 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
-        expect(String(gets()[1][0])).toBe('/api/privacy/token-vault?limit=100&offset=0');
+    it('reads the first page once, including after the search debounce', async () => {
+        vi.useFakeTimers();
+        try {
+            serve({ entries: [ENTRY], total: 1 });
+            render(<TokenVaultSection />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+            expect(screen.getByText('Jan Jansen')).toBeInTheDocument();
+            expect(gets()).toHaveLength(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows the catalogue loading label while the first call is in flight', async () => {
@@ -114,16 +107,12 @@ describe('TokenVaultSection — loading and the first request', () => {
         await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull());
     });
 
-    it('re-fetches whenever the translator changes identity (wart: load() is keyed on t)', async () => {
-        // Pinned deliberately: this coupling is why the hook's own
-        // provider-less fallback (a new t per render) would loop forever here.
-        const { rerender } = await mount({ entries: [], total: 0 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
-
-        i18n.value = { ...i18n.value, t: (k, f, p) => stableT(k, f, p) };
+    it('keeps the existing page when the translation function changes', async () => {
+        const { rerender } = await mount({ entries: [ENTRY], total: 1 });
+        i18n.value = { ...i18n.value, t: (k, f, params) => stableT(k, f, params) };
         rerender(<TokenVaultSection />);
-
-        await waitFor(() => expect(gets().length).toBeGreaterThan(2));
+        expect(screen.getByText('Jan Jansen')).toBeInTheDocument();
+        expect(gets()).toHaveLength(1);
     });
 });
 
@@ -170,7 +159,7 @@ describe('TokenVaultSection — what the list shows', () => {
     it('shows the empty state with a hint when nothing is stored', async () => {
         await mount({ entries: [], total: 0 });
         expect(screen.getByText('Nothing stored yet.')).toBeInTheDocument();
-        expect(screen.getByText(/Entries appear here once Privacy Shield hides/)).toBeInTheDocument();
+        expect(screen.getByText(/Entries appear here when a personal detail/)).toBeInTheDocument();
         expect(screen.queryByRole('table')).toBeNull();
     });
 
@@ -181,9 +170,8 @@ describe('TokenVaultSection — what the list shows', () => {
 
     it('re-requests the current offset when refresh is pressed', async () => {
         await mount({ entries: [ENTRY], total: 1 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
         await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' }));
-        await waitFor(() => expect(gets()).toHaveLength(3));
+        await waitFor(() => expect(gets()).toHaveLength(2));
         expect(lastGetUrl()).toBe('/api/privacy/token-vault?limit=100&offset=0');
     });
 });
@@ -211,29 +199,32 @@ describe('TokenVaultSection — search', () => {
         await user.type(screen.getByLabelText('Search a value or placeholder…'), 'zzz');
 
         expect(await screen.findByText('Nothing matches that search.', {}, { timeout: 2000 })).toBeInTheDocument();
-        expect(screen.queryByText(/Entries appear here once Privacy Shield hides/)).toBeNull();
+        expect(screen.queryByText(/Entries appear here when a personal detail/)).toBeNull();
     });
 });
 
 describe('TokenVaultSection — failed loads', () => {
     beforeEach(() => { cleanup(); vi.clearAllMocks(); i18n.value = { ...i18n.value, t: stableT }; });
 
-    it('SECURITY: a failed first load reads as an empty vault, error banner and all', async () => {
-        (authFetch as Mock).mockResolvedValue(jsonRes({ error: 'boom' }, 500));
+    it.each(['refusal', 'offline', 'incomplete'])('keeps the vault size unknown on a failed first read (%s)', async kind => {
+        if (kind === 'offline') (authFetch as Mock).mockRejectedValue(new Error('offline'));
+        else (authFetch as Mock).mockResolvedValue(jsonRes({}, kind === 'refusal' ? 500 : 200));
         render(<TokenVaultSection />);
 
         expect(await screen.findByText('Could not load your vault. Please try again.')).toBeInTheDocument();
-        // The three things a user reads next to that banner all say "empty".
-        expect(screen.getByText('Nothing stored yet.')).toBeInTheDocument();
-        expect(screen.getByText('0 stored')).toBeInTheDocument();
+        expect(screen.queryByText('Nothing stored yet.')).toBeNull();
+        expect(screen.queryByText('0 stored')).toBeNull();
         expect(screen.queryByText('Forget everything in this vault')).toBeNull();
     });
 
-    it('treats a thrown request exactly like a non-OK response', async () => {
+    it('does not present old results as matches for a failed new search', async () => {
+        const user = userEvent.setup();
+        await mount({ entries: [ENTRY], total: 1 });
         (authFetch as Mock).mockRejectedValue(new Error('offline'));
-        render(<TokenVaultSection />);
-        expect(await screen.findByText('Could not load your vault. Please try again.')).toBeInTheDocument();
-        expect(screen.getByText('Nothing stored yet.')).toBeInTheDocument();
+        await user.type(screen.getByLabelText('Search a value or placeholder…'), 'zzz');
+        expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toBeInTheDocument();
+        expect(screen.queryByText('Jan Jansen')).toBeNull();
+        expect(screen.queryByText('Nothing matches that search.')).toBeNull();
     });
 
     it('keeps the previously loaded rows on screen when a RELOAD fails', async () => {
@@ -278,7 +269,6 @@ describe('TokenVaultSection — forgetting one entry', () => {
     it('deletes by id and drops the row and the counter without re-reading the list', async () => {
         const user = userEvent.setup();
         await mount({ entries: [ENTRY], total: 3 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
 
         await user.click(screen.getByRole('button', { name: 'Forget this: [PERSON_1]' }));
         await user.click(await screen.findByTestId('confirm-dialog-confirm'));
@@ -287,7 +277,7 @@ describe('TokenVaultSection — forgetting one entry', () => {
         expect(deletes()[0][0]).toBe('/api/privacy/token-vault/e1');
         expect(screen.getByText('2 stored')).toBeInTheDocument();
         // Removal is local only — no refresh GET follows.
-        expect(gets()).toHaveLength(2);
+        expect(gets()).toHaveLength(1);
     });
 
     it('says so when a delete is rejected — the row stays (it used to stay without a word)', async () => {
@@ -350,7 +340,6 @@ describe('TokenVaultSection — forgetting everything', () => {
     it('deletes the whole collection and reloads the list on confirm', async () => {
         const user = userEvent.setup();
         await mount({ entries: [ENTRY], total: 1 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
 
         await user.click(screen.getByRole('button', { name: 'Forget everything in this vault' }));
         serve({ entries: [], total: 0 });
@@ -360,6 +349,27 @@ describe('TokenVaultSection — forgetting everything', () => {
         await waitFor(() => expect(screen.getByText('Nothing stored yet.')).toBeInTheDocument());
         expect(screen.getByText('0 stored')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Forget everything in this vault' })).toBeNull();
+    });
+
+    it('never restores old values after a confirmed purge if the follow-up read fails', async () => {
+        const user = userEvent.setup();
+        await mount({ entries: [ENTRY], total: 1 });
+        (authFetch as Mock).mockImplementation(async (_url, opts = {}) => opts.method === 'DELETE' ? jsonRes({ ok: true }) : jsonRes({}, 500));
+        await user.click(screen.getByRole('button', { name: 'Forget everything in this vault' }));
+        await user.click(await screen.findByRole('button', { name: 'Yes, forget everything' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your vault.');
+        expect(screen.queryByText('Jan Jansen')).toBeNull();
+        expect(screen.queryByText('0 stored')).toBeNull();
+    });
+
+    it('reports an unconfirmed deletion if the connection drops', async () => {
+        const user = userEvent.setup();
+        await mount({ entries: [ENTRY], total: 1 });
+        (authFetch as Mock).mockRejectedValue(new Error('offline'));
+        await user.click(screen.getByRole('button', { name: 'Forget this: [PERSON_1]' }));
+        await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('The deletion could not be confirmed.');
+        expect(screen.getByText('Jan Jansen')).toBeInTheDocument();
     });
 
     it('says so when clear-all is rejected — the dialog closes and the rows stay', async () => {
@@ -392,7 +402,6 @@ describe('TokenVaultSection — paging', () => {
     it('"Show more" asks for the rows after the loaded ones and adds them to the list', async () => {
         const user = userEvent.setup();
         await mount({ entries: [ENTRY], total: 3 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
 
         serve({ entries: [{ ...ENTRY, id: 'e9', token: '[PERSON_9]', value: 'Piet Peters' }], total: 3 });
         await user.click(screen.getByRole('button', { name: 'Show more' }));
@@ -405,10 +414,27 @@ describe('TokenVaultSection — paging', () => {
         expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
     });
 
+    it('continues past a search page without matches and stops on the last page', async () => {
+        const user = userEvent.setup();
+        await mount({ entries: [ENTRY], total: 250 });
+        serve({ entries: [], total: 250, nextOffset: 100 });
+        await user.type(screen.getByLabelText('Search a value or placeholder…'), 'piet');
+        expect(await screen.findByText(/No match in the entries checked so far/, {}, { timeout: 3000 })).toBeInTheDocument();
+        expect(screen.queryByText('Nothing matches that search.')).toBeNull();
+        serve({ entries: [{ ...ENTRY, id: 'e8', value: 'Piet' }], total: 250, nextOffset: 200 });
+        await user.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(await screen.findByText('Piet')).toBeInTheDocument();
+        expect(lastGetUrl()).toContain('offset=100&search=piet');
+        serve({ entries: [], total: 250, nextOffset: null });
+        await user.click(screen.getByRole('button', { name: 'Show more' }));
+        await waitFor(() => expect(lastGetUrl()).toContain('offset=200&search=piet'));
+        expect(await screen.findByText('Piet')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    });
+
     it('drops the answer for an earlier search term that arrives after the current one', async () => {
         const user = userEvent.setup();
         await mount({ entries: [ENTRY], total: 1 });
-        await waitFor(() => expect(gets()).toHaveLength(2), { timeout: 2000 });
 
         let releaseSlow: (res: unknown) => void = () => {};
         const slow = new Promise(resolve => { releaseSlow = resolve; });

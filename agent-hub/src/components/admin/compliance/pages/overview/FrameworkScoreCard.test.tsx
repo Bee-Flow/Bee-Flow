@@ -50,6 +50,13 @@ describe('FrameworkScoreCard — the head and the verification line', () => {
         expect(breakdown.querySelector('.sr-only')!.textContent).toBe('6 checks · 3 passing · 1 attention · 1 failing · 1 n/a');
     });
 
+    it('keeps a high score with a failed check visible as needing attention', () => {
+        renderCard({ score: { score: 97, total: 33, pass: 32, warn: 0, fail: 1, na: 0 } });
+        expect(screen.getByTestId('fw-score-card-ring')).toHaveAttribute('data-score', '97');
+        expect(screen.getByTestId('fw-score-card').dataset.tone).toBe('warning');
+        expect(screen.getByTestId('fw-score-card-headline')).toHaveTextContent('A few items need attention');
+    });
+
     it('prints only the non-zero buckets', () => {
         renderCard({ score: { score: 94, total: 33, pass: 30, warn: 1, fail: 0, na: 2 } });
         expect(screen.getByTestId('fw-score-card-breakdown').querySelector('[aria-hidden="true"]')!.textContent).toBe('1 attention · 30 passing');

@@ -69,7 +69,7 @@ async function turnTierRefusal({ tier, userId, deps = {} }) {
  * The tier a turn runs on, or the refusal to answer instead.
  *
  * @param {{ modelTier?: string|null, message: unknown, tiers: Record<string, any>, userId: string,
- *   userOrgId?: string|null, surface: string, classifyAuto?: boolean,
+ *   userOrgId?: string|null, surface: string, classifyAuto?: boolean, directShieldActive?: boolean,
  *   conversationId?: string|null,
  *   autoEligible?: (key: string) => boolean, deps?: { groupTierGateFor?: Function, classifyWithLLM?: Function,
  *   sticky?: import('./tierStickiness.mts').StickyDeps } }} args
@@ -81,7 +81,7 @@ async function turnTierRefusal({ tier, userId, deps = {} }) {
  * @returns {Promise<{ tier: string, refusal?: undefined } | { refusal: { status: number, code: string, error: string }, tier?: undefined }>}
  */
 async function resolveTurnTier({
-    modelTier, message, tiers, userId, userOrgId = null, surface,
+    modelTier, message, tiers, userId, userOrgId = null, surface, directShieldActive,
     classifyAuto = true, autoEligible = () => true, conversationId = null, deps = {},
 }) {
     let resolvedTier = readRetiredTier(modelTier || DEFAULT_TIER);
@@ -101,7 +101,9 @@ async function resolveTurnTier({
             const { previousTurnTier, stickyTier } = require('./tierStickiness.mts');
             const previous = await previousTurnTier({ conversationId, userId }, deps.sticky);
             const previousTier = previous && pool[previous.tier]?.modelId ? previous.tier : null;
-            const result = await classify(message, pool, { userOrgId, userId, previousTier });
+            const classifierOptions = { userOrgId, userId, previousTier };
+            const result = await classify(message, pool, directShieldActive === undefined
+                ? classifierOptions : { ...classifierOptions, directShieldActive });
             resolvedTier = result.tier;
             if (previous) {
                 const decision = await stickyTier({ previous, classified: result, tiers: pool }, deps.sticky);

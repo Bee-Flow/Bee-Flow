@@ -71,8 +71,9 @@ function makeDeps(over = {}) {
         usage: { logUsage: async (row) => { calls.usage.push(row); } },
         configStore: {
             getConfig: async (key) => ({
-                org_privacy_shield_orgA: { customDataTypes: [{ id: 'cdt_aaaaaaaaaa', method: 'words', words: { values: ['Falcon'], caseSensitive: false, wholeWord: true } }] },
-                org_privacy_shield_orgL: { customSensitiveTerms: ['Heron'] },
+                org_privacy_shield_orgA: { enabled: true, customDataTypes: [{ id: 'cdt_aaaaaaaaaa', method: 'words', words: { values: ['Falcon'], caseSensitive: false, wholeWord: true } }] },
+                org_privacy_shield_orgC: { enabled: true },
+                org_privacy_shield_orgL: { enabled: true, customSensitiveTerms: ['Heron'] },
             }[key] || null),
         },
         log: quiet,
@@ -158,6 +159,20 @@ test('an org without custom_data_types is 403 feature_locked, resolved for the T
         assert.equal(r.body.code, 'feature_locked', path);
     }
     assert.deepEqual(deps._calls.licence[0], { organizationId: 'orgC', userId: 'admin' });
+    assert.equal(deps._calls.chat.length, 0);
+});
+
+test('a disabled policy hides all four editors before any plan, detector or model request', async () => {
+    await start(makeDeps({ configStore: { getConfig: async () => ({ enabled: false }) } }));
+    for (const path of ['/assist/preview', '/assist', '/test', '/tune']) {
+        const body = path.startsWith('/assist')
+            ? { type: TYPE, examples: EXAMPLES, expectLookalikes: [] }
+            : { type: { ...TYPE, tokenKey: 'n', pattern: { source: 'KL-\\d{5}' } }, sentences: [{ id: 'a', text: 'x' }] };
+        const r = await post(path, body);
+        assert.equal(r.status, 404, path);
+    }
+    assert.equal(deps._calls.licence.length, 0);
+    assert.equal(deps._calls.pii.length, 0);
     assert.equal(deps._calls.chat.length, 0);
 });
 

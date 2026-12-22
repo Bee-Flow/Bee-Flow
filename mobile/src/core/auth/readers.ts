@@ -127,6 +127,7 @@ export const readPermissions: (raw: unknown) => PermissionsResponse | null = nul
         betaFeatures: field.optStrArray,
         canUseFeature: field.optRecord<Record<string, boolean>>,
         orgRole: field.optStr,
+        isHomeOrgAdmin: field.optBool,
     }),
 );
 

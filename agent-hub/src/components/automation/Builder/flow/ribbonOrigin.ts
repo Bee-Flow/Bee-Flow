@@ -53,7 +53,7 @@ function paletteIndex() {
     if (paletteIndexCache) return paletteIndexCache;
     const bySection = new Map<string, string>();
     const iconByKind = new Map<string, PaletteIcon>();
-    const groups = buildStepGroups({ mode: 'step', catalog: { flags: { code: true } }, canCreateLayer: false });
+    const groups = buildStepGroups({ mode: 'step', catalog: { flags: { code: true, privacyShield: true } }, canCreateLayer: false });
     const flow = groups.find(g => g.key === 'flow');
     for (const sec of flow?.sections || []) {
         for (const it of sec.items || []) {

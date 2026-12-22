@@ -9,7 +9,7 @@
  * in front of it. That answer is a snapshot of a definition that was five
  * minutes old. This check asks the same question of what is LIVE today — a
  * automation somebody activated in March, whose table has since gained an e-mail
- * column and whose Privacy Shield step somebody removed.
+ * column and whose privacy check step somebody removed.
  *
  * It is the same analyser, deliberately: `core/privacy/dataFlow.js`, which is
  * in core because `playbooks/` and `compliance/` are both features and neither
@@ -220,14 +220,14 @@ function verdict(name, flow) {
         return {
             status: 'fail',
             evidence: record,
-            details: `"${name}" has sent personal data (${kinds}) to ${where} in the last ${EGRESS_WINDOW_DAYS} days, with no Privacy Shield step in front of the step that sent it. This is the egress log, not a reading of the definition.`,
+            details: `"${name}" has sent personal data (${kinds}) to ${where} in the last ${EGRESS_WINDOW_DAYS} days, with no privacy check step in front of the step that sent it. This is the egress log, not a reading of the definition.`,
         };
     }
     if (flow.verdict === dataFlow.VERDICTS.unguarded) {
         return {
             status: 'warn',
             evidence: record,
-            details: `"${name}" can send ${flow.carries.join(', ')} to ${where}, and no Privacy Shield step stands in front of the ${flow.unguardedExits.length} step(s) that send. Add a Guard or Tokenize step before them, or record the recipient in the processing register.`,
+            details: `"${name}" can send ${flow.carries.join(', ')} to ${where}, and no privacy check step stands in front of the ${flow.unguardedExits.length} step(s) that send. Add a Guard or Tokenize step before them, or record the recipient in the processing register.`,
         };
     }
     if (flow.verdict === dataFlow.VERDICTS.unknown) {
@@ -266,7 +266,7 @@ function verdict(name, flow) {
     return {
         status: 'pass',
         evidence: record,
-        details: `"${name}" sends ${flow.carries.join(', ')} to ${where}, and a Privacy Shield step stands in front of every step that sends.`,
+        details: `"${name}" sends ${flow.carries.join(', ')} to ${where}, and a privacy check step stands in front of every step that sends.`,
     };
 }
 

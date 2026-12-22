@@ -63,8 +63,8 @@ describe('dirtyStages', () => {
     });
 
     it('counts the changed fields within a pane', () => {
-        const stages = diff({ dlpEnabled: true, dlpMode: 'block', euModeEnabled: true });
-        expect(stages).toEqual([{ id: 'outbound', count: 3 }]);
+        const stages = diff({ dlpEnabled: true, dlpScope: 'all', dlpMode: 'block', euModeEnabled: true });
+        expect(stages).toEqual([{ id: 'outbound', count: 4 }]);
     });
 
     it('lists several panes in pipeline order, master switch first', () => {
@@ -109,13 +109,12 @@ describe('dirtyStages', () => {
     });
 
     it('ignores fields this screen carries but does not edit', () => {
-        // `piiFailureMode`, `dlpScope`, `attachmentLargeInputPolicy` and a key
+        // `piiFailureMode`, `attachmentLargeInputPolicy` and a key
         // from a future release all ride through a save untouched. If one of
         // them differs, the difference did not come from a control the admin
         // can see, so naming a pane would be a lie.
         expect(diff({
             piiFailureMode: 'fail_open',
-            dlpScope: 'all',
             attachmentLargeInputPolicy: 'fail_closed',
             somethingAddedLater: { deeply: ['nested'] },
         })).toEqual([]);

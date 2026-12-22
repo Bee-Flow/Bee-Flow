@@ -41,7 +41,7 @@ module.exports = {
     'permissions.page_settings': 'Edit Organisation Settings',
     'permissions.page_settings_desc': 'Change branding, legal details, and configuration',
     'permissions.admin_security': 'Security settings',
-    'permissions.admin_security_desc': 'Configure the Privacy Shield, sign-in and access, and manage people',
+    'permissions.admin_security_desc': 'Manage privacy settings, sign-in, access and people',
     'permissions.admin_compliance': 'Compliance Center',
     'permissions.admin_compliance_desc': 'Run and review GDPR / AI Act compliance checks and settings',
     'permissions.admin_monitoring': 'Usage & Monitoring',

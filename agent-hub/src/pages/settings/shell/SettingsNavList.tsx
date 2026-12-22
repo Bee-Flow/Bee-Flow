@@ -1,4 +1,4 @@
-import { ChevronRight, Scale } from 'lucide-react';
+import { ChevronRight, Scale, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { CONSUMER_NAV_ITEMS, NavDivider, NavItem } from './SettingsNav';
@@ -11,6 +11,7 @@ export interface SettingsNavListProps {
     /** The five section rows. */
     rows: NavRow[];
     showComplianceNav: boolean;
+    showShieldNav: boolean;
     complianceBadge: ReactNode;
     /** Org-less cloud account: its plan, privacy, usage, integrations and beta rows (desktop). */
     showConsumerRows: boolean;
@@ -25,9 +26,13 @@ export interface SettingsNavListProps {
  * row opens its section's own page. The profile is shown once, in Account.
  */
 export function SettingsNavList({
-    activeTab, isOrgSubTab, isMobile, rows, showComplianceNav, complianceBadge, showConsumerRows, onNavClick,
+    activeTab, isOrgSubTab, isMobile, rows, showComplianceNav, showShieldNav, complianceBadge, showConsumerRows, onNavClick,
 }: SettingsNavListProps) {
     const { t } = useTranslation();
+    const Icon = showShieldNav ? ShieldCheck : Scale;
+    const privacyLabel = showComplianceNav && showShieldNav
+        ? t('admin_shell.privacy_compliance', 'Privacy & Compliance')
+        : showShieldNav ? t('admin_nav.privacy_shield', 'Privacy Shield') : t('settings.compliance');
     // A phone row leads to a page of its own: a chevron says so.
     const chevron = isMobile ? <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" /> : undefined;
     return (
@@ -47,14 +52,14 @@ export function SettingsNavList({
             {/* Compliance on a phone. A desktop opens it in the admin
                 dashboard, which a phone does not have; the deadline a DPO is
                 chasing does not wait for a laptop. */}
-            {isMobile && showComplianceNav && (
+            {isMobile && (showComplianceNav || showShieldNav) && (
                 <NavItem
-                    id="org_compliance"
-                    label={t('settings.compliance')}
-                    icon={<Scale className="w-[15px] h-[15px] text-[var(--kind-compliance)]" />}
+                    id={showComplianceNav ? 'org_compliance' : 'privacy'}
+                    label={privacyLabel}
+                    icon={<Icon className="w-[15px] h-[15px] text-[var(--kind-compliance)]" />}
                     isActive={false}
                     onClick={onNavClick}
-                    rightSlot={<>{complianceBadge}{chevron}</>}
+                    rightSlot={<>{showComplianceNav && complianceBadge}{chevron}</>}
                     size="lg"
                 />
             )}

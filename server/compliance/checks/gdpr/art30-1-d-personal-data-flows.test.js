@@ -36,7 +36,7 @@ test('an automation that can send personal data with nothing in front of it is a
     const v = CHK._verdict('Klantmailer', flowOf(SENDS, PERSONAL));
     assert.equal(v.status, 'warn');
     assert.match(v.details, /can send email to gmail/);
-    assert.match(v.details, /no Privacy Shield step stands in front/);
+    assert.match(v.details, /no privacy check step stands in front/);
     // Art. 30(1)(d) asks for the categories of RECIPIENTS, and the evidence
     // carries them — 'integration_action' names none.
     assert.deepEqual(v.evidence.destinations, ['gmail']);
@@ -53,7 +53,7 @@ test('a Privacy Shield is a POSITION: one at the end of the automation is not a 
 
     const before = CHK._verdict('Klantmailer', flowOf([step('datatable', { datatableId: 'tbl_1' }), step('guard'), step('integration_action', { tool: 'gmail_compose' })], PERSONAL));
     assert.equal(before.status, 'pass');
-    assert.match(before.details, /a Privacy Shield step stands in front of every step that sends/);
+    assert.match(before.details, /a privacy check step stands in front of every step that sends/);
 });
 
 test('the egress log turns a risk into a record, and that is a failure', () => {

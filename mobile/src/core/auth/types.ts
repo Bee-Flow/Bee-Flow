@@ -144,6 +144,7 @@ export interface PermissionsResponse {
     /** Entitlement map the UI gates features on. */
     canUseFeature?: Record<string, boolean>;
     orgRole?: string;
+    isHomeOrgAdmin?: boolean;
 }
 
 /** /auth/opaque/login/start */

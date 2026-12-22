@@ -132,11 +132,32 @@ describe('hook points (light smoke)', () => {
     // The automation Settings page no longer hosts this block: its AI Act check
     // is the Settings › AI Act section (Builder/settings/AiActSection.tsx).
 
-    it('AdvancedDrawer gains a collapsed "Compliance" section that hosts the agent block', async () => {
+    function renderDrawer(canReviewCompliance: boolean) {
+        const t = (k: string, fb: string) => fb ?? k;
+        return renderWithClient(
+            <AdvancedDrawer
+                {...omitted<ComponentProps<typeof AdvancedDrawer>>()}
+                open
+                onClose={vi.fn()}
+                t={stub<ComponentProps<typeof AdvancedDrawer>['t']>(t)}
+                agent={{ id: 'g1', name: 'Helpdesk', is_published: false }}
+                canReviewCompliance={canReviewCompliance}
+            />,
+        );
+    }
+
+    it('omits the section and the assessment request without review access', () => {
+        renderDrawer(false);
+        expect(screen.queryByText('Compliance')).toBeNull();
+        expect(screen.queryByTestId('compliance-block')).toBeNull();
+        expect(authFetch).not.toHaveBeenCalled();
+    });
+
+    it('offers the agent assessment on demand with review access', async () => {
         const user = userEvent.setup();
         asMock(authFetch).mockResolvedValue(notFound);
-        const t = (k: string, fb: string) => fb ?? k;
-        renderWithClient(<AdvancedDrawer {...omitted<ComponentProps<typeof AdvancedDrawer>>()} open onClose={vi.fn()} t={stub<ComponentProps<typeof AdvancedDrawer>['t']>(t)} agent={{ id: 'g1', name: 'Helpdesk', is_published: false }} />);
+        renderDrawer(true);
+        expect(authFetch).not.toHaveBeenCalled();
         const heading = screen.getByText('Compliance');
         expect(heading).toBeTruthy();
         // Collapsed by default (Behavior is the open section) — expand it.

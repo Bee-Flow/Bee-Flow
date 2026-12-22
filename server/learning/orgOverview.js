@@ -12,7 +12,8 @@ const configStore = require('../stores/configStore');
 const userStore = require('../stores/userStore');
 const { getUserPermissions } = require('../auth/permissions');
 const { resolveCapabilitySet } = require('../core/entitlements/entitlements');
-const { COURSES, buildVisibleByCourse } = require('./courseCatalog');
+const { hasShieldLessons } = require('./visibility');
+const { productCatalog, buildVisibleByCourse } = require('./courseCatalog');
 const { completedCourses, computeEarnedBadges, lessonDone } = require('./completion');
 const { fallback } = require('../utils/bestEffort');
 const { isPlatformOperator } = require('../auth/platformOperator');
@@ -73,8 +74,10 @@ async function buildOrgOverview(orgId) {
     // per-member but Redis-cached, so this is cheap. Falls back to strict
     // all-lessons math per member when a lookup fails.
     let hasFeature = null;
+    let shield = false;
     try {
-        const capSet = await resolveCapabilitySet({ orgId });
+        const [capSet, policy] = await Promise.all([resolveCapabilitySet({ orgId }), hasShieldLessons(orgId)]);
+        shield = policy;
         if (capSet && !capSet.degraded) hasFeature = (id) => capSet.has(id);
     } catch (err) { fallback('learning/orgOverview:buildOrgOverview', err); /* strict fallback */ }
     const visibleByUser = {};
@@ -82,7 +85,7 @@ async function buildOrgOverview(orgId) {
         try {
             const perms = await getUserPermissions(u.id);
             if (Array.isArray(perms) && hasFeature) {
-                visibleByUser[u.id] = buildVisibleByCourse(perms, hasFeature);
+                visibleByUser[u.id] = buildVisibleByCourse(perms, hasFeature, shield);
             }
         } catch (err) { fallback('learning/orgOverview:buildOrgOverview#2', err); /* strict fallback for this member */ }
     }));
@@ -127,7 +130,7 @@ async function buildOrgOverview(orgId) {
     return {
         orgId,
         generatedAt: new Date().toISOString(),
-        courses: COURSES.map((c) => ({ id: c.id, title: c.title, lessonCount: (c.lessonIds || []).length })),
+        courses: productCatalog(shield, !!hasFeature?.('compliance_hub_gdpr')).courses.map((c) => ({ id: c.id, title: c.title, lessonCount: (c.lessonIds || []).length })),
         totals,
         members: rows,
     };

@@ -72,7 +72,7 @@ async function withPhase(send, stage, detail, fn) {
  *
  * @param {PhaseSend} send  the runtime's SSE emitter / onEvent callback
  * @param {string} text    the text about to be scanned
- * @param {{ orgId?: string | null }} [timing]
+ * @param {{ orgId?: string | null, afterMs?: number }} [timing]
  * @returns {{stage:string, onProgress:(progress?: { done?: number, total?: number }) => void, end:() => void}}
  */
 function startPrivacyScanPhase(send, text, timing) {
@@ -82,18 +82,27 @@ function startPrivacyScanPhase(send, text, timing) {
     } catch (err) { fallback('core/agentRuntime/phaseEvents:startPrivacyScanPhase', err); /* scanner unavailable → treat as a single part */ }
     const stage = total > 1 ? 'privacy_scan_large' : 'privacy_scan';
     const startedAt = Date.now();
-    // The detail is the part being worked on, not the count finished — so the
-    // line reads "part 1/6" the moment the first window is sent, and the
-    // multi-part copy is never rendered with an empty placeholder.
-    emitPhase(send, stage, total > 1 ? `1/${total}` : undefined);
+    // A cached or short scan should never flash a status line. Large pastes
+    // still give immediate, numbered progress and keep the stream alive.
+    let shown = total > 1;
+    let ended = false;
+    const timer = shown ? null : setTimeout(() => {
+        if (ended) return;
+        shown = true;
+        emitPhase(send, stage);
+    }, timing?.afterMs ?? 400);
+    if (shown) emitPhase(send, stage, `1/${total}`);
     return {
         stage,
         onProgress: (/** @type {{done?: number, total?: number}} */ { done, total: n } = {}) => {
-            if (n > 1 && done < n) emitPhase(send, stage, `${done + 1}/${n}`);
+            if (!ended && shown && n > 1 && done < n) emitPhase(send, stage, `${done + 1}/${n}`);
         },
         end: () => {
+            if (ended) return;
+            ended = true;
+            if (timer) clearTimeout(timer);
             const ms = Date.now() - startedAt;
-            emitPhaseEnd(send, stage, ms);
+            if (shown) emitPhaseEnd(send, stage, ms);
             if (timing?.orgId) require('../privacy/scanTiming.mts').recordPrivacyCheck(timing.orgId, 'message', ms);
         },
     };

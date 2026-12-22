@@ -16,6 +16,8 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { openOrgSection, visibleOrgSections, type OrgFactsUser, type OrgHubSection, type OrgSectionFacts } from '@/components/admin/organisation/orgSections';
 import { useOrgSectionFacts } from '@/components/admin/organisation/useOrgSectionFacts';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
+import { useEntitlements } from '@/components/licensing/EntitlementsContext';
+import { homeShieldEnabled } from '@/components/licensing/privacyCompliance';
 import { isHomeOrgAdmin } from '@/utils/adminAccess';
 import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef, AdminRailRowView, AdminRailSectionView } from './adminRailRowDef';
 import { ADMIN_TABS, buildAdminRailSections, type AdminTab } from './adminTabs';
@@ -229,6 +231,7 @@ interface AdminRailInput {
 
 /** The rail view model for this viewer: its sides, and the rows each tab with sections shows them. */
 export interface AdminRailModel {
+    sameOrganisation: boolean;
     sections: AdminRailSectionView[];
     rows: VisibleRailRows;
 }
@@ -240,7 +243,13 @@ export function useAdminRail({ user, choice, tabs, isPlatformAdmin, t }: AdminRa
     // The tier as the tab gates read it: a failed licence read keeps the last answer's rows.
     const { hasTier } = useSteadyLicenceTier();
     const hasNextcloudInstances = useHasNextcloudInstances(isPlatformAdmin && tabs.some(tab => tab.id === 'nextcloud-instances'));
+    const entitlements = useEntitlements();
+    const shieldOn = homeShieldEnabled(entitlements, user);
+    // Compliance is home-scoped. The operator's shield editor targets the
+    // explicit selection and may also be used for first-time provisioning.
+    const sameOrganisation = shieldOn && (!isPlatformAdmin || choice.orgId === entitlements.privacyShieldOrgId);
     const viewer: RailGateViewer = {
+        homeShieldEnabled: shieldOn,
         isPlatformAdmin,
         isHomeOrgAdmin: isHomeOrgAdmin(user),
         hasFeature: (feature) => !!hasFeature(feature),
@@ -249,5 +258,5 @@ export function useAdminRail({ user, choice, tabs, isPlatformAdmin, t }: AdminRa
         canManageUsers: canManageUsersOf(user),
     };
     const rows = visibleRailRows(tabs, { org, viewer });
-    return { sections: adminRailView({ tabs: railShownTabs(tabs, viewer), rows, isPlatformAdmin, t }), rows };
+    return { sections: adminRailView({ tabs: railShownTabs(tabs, viewer), rows, isPlatformAdmin, t }), rows, sameOrganisation };
 }

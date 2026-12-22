@@ -2,6 +2,8 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { accessKeys } from '@/core/access';
+
 import { saveShieldDoc } from '../api/endpoints';
 import { ORG_SUMMARY_ROOT, orgShieldKeys } from '../api/keys';
 import { readShieldDoc } from '../api/readers';
@@ -27,6 +29,8 @@ export function useSaveShield(orgId: string | null) {
                 clamped_tier: result.clampedTier,
             });
             queryClient.setQueryData(orgShieldKeys.doc(orgId), stored);
+            void queryClient.invalidateQueries({ queryKey: accessKeys.entitlementsRoot });
+            void queryClient.invalidateQueries({ queryKey: ['chat', 'shield-status'] });
             void queryClient.invalidateQueries({ queryKey: [...ORG_SUMMARY_ROOT, orgId] });
         },
     });

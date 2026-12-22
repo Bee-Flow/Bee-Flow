@@ -7,6 +7,7 @@ const ADMIN: OrgVisibilityInputs = {
     canSeeOrg: true,
     canManageUsers: true,
     canSeeCompliance: true,
+    canSeeShield: true,
     canUseLearning: true,
     isSuperAdmin: false,
     isPlatformAdmin: false,
@@ -56,6 +57,13 @@ describe('visibleOrgSections', () => {
         expect(shown).not.toContain('org_academy');
         expect(shown).not.toContain('org_github_sync');
         expect(shown).not.toContain('org_users');
+    });
+
+    it('leaves unavailable products out independently', () => {
+        expect(ids({ ...ADMIN, canSeeShield: false })).not.toContain('privacy');
+        expect(ids({ ...ADMIN, canSeeShield: false })).toContain('org_compliance');
+        expect(ids({ ...ADMIN, canSeeCompliance: false })).toContain('privacy');
+        expect(ids({ ...ADMIN, canSeeShield: false, canSeeCompliance: false })).not.toContain('org_compliance');
     });
 
     it('shows a DPO who is no org admin only Compliance', () => {

@@ -35,3 +35,9 @@ test('an explicit fail_open (org or global) lets it through, as before', async (
 test('no shield resolved: no policy to apply, the turn continues', async () => {
     assert.equal((await run({})).moderationViolation, null);
 });
+
+test('a personal opt-out still leaves a platform failure policy in force', async () => {
+    const aiConfig = { piiDetectionEnabled: true, piiFailureMode: 'fail_closed' };
+    assert.match(String((await run({ aiConfig })).moderationViolation), /Privacy protection temporarily unavailable/);
+    assert.equal((await run({ aiConfig: { ...aiConfig, piiFailureMode: 'fail_open' } })).moderationViolation, null);
+});

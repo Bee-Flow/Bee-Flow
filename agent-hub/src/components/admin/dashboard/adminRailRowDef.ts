@@ -15,6 +15,7 @@ export interface AdminRailGateContext {
     isPlatformAdmin: boolean;
     /** An organisation admin of their home organisation, as the server tests it (utils/adminAccess). */
     isHomeOrgAdmin: boolean;
+    homeShieldEnabled?: boolean;
     /** The chosen organisation's section facts (organisation/orgSections), when the viewer has the Organisation tab. */
     orgFacts: OrgSectionFacts | null;
     /** A licence feature of the install (LicenseContext.hasFeature). */

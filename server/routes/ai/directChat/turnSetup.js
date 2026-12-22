@@ -19,7 +19,7 @@ const {
     getAIConfig,
     getProviderForModel,
 } = require('../../../core/aiAgent');
-const configStore = require('../../../stores/configStore');
+const { resolveTurnShield } = require('./inputShield');
 const { getAdapter } = require('../../../core/providers');
 const agentStore = require('../../../stores/agentStore');
 const { checkSubscriptionLimits, resolveOrgId } = require('../../../core/entitlements/limits');
@@ -53,32 +53,24 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     const orgIdsForTiers = await resolveOrgIdsForTiers(req);
     // Tier-org: reuse the set when present; else resolve + cache (super-admin /
     // no-direct-org fallback — the getAllGroups path, now memoised per user/~45s).
-    let userOrgForTiers = orgIdsForTiers && orgIdsForTiers.size > 0
+    const userOrgForTiers = orgIdsForTiers && orgIdsForTiers.size > 0
         ? Array.from(orgIdsForTiers)[0]
-        : await resolveEffectiveOrgId(req, { userId });
+        : (await resolveEffectiveOrgId(req, { userId }) || req.session?.user?.organizationId || null);
 
     // Resolve model from tier config — EU-aware base tiers merged with
     // global/org custom tiers via the centralized resolver (getUserTierMap
     // is the single source of truth). The auto-classifier below still only
     // sees the standard tiers (see classifyTiers) so custom tiers can never
     // be auto-selected — they must be explicitly chosen by the user.
-    let tiers = await getUserTierMap({ userOrgId: userOrgForTiers, userId });
-    let disableSearchOnUpload = false;
-    let webSearchGuardPiiCategories = null;
-    if (userOrgForTiers) {
-        const shield = await configStore.getConfig(`org_privacy_shield_${userOrgForTiers}`);
-        if (shield?.enabled) {
-            if (shield.euModeEnabled) {
-                log.info(`[DirectChat] EU mode active for org ${userOrgForTiers}`);
-            }
-            disableSearchOnUpload = !!shield.disableSearchOnUpload;
-            if (disableSearchOnUpload) log.info(`[DirectChat] Org ${userOrgForTiers}: disableSearchOnUpload=true`);
-            if (Array.isArray(shield.webSearchGuardPiiCategories) && shield.webSearchGuardPiiCategories.length > 0) {
-                webSearchGuardPiiCategories = shield.webSearchGuardPiiCategories;
-                log.info(`[DirectChat] Org ${userOrgForTiers}: webSearchGuardPiiCategories=${webSearchGuardPiiCategories.length} categories (monitoring${shield.webSearchGuardEnabled ? ' + blocking' : ' only'})`);
-            }
-        }
-    }
+    const [tiers, { orgShield: shield }] = await Promise.all([
+        getUserTierMap({ userOrgId: userOrgForTiers, userId }),
+        resolveTurnShield(req, { userOrgId: userOrgForTiers, userId }),
+    ]);
+    // The classifier, uploads, search, memory and typed text all use this
+    // resolved (including plan limits) policy for the lifetime of the turn.
+    const disableSearchOnUpload = !!shield?.disableSearchOnUpload;
+    const searchCategories = shield?.webSearchGuardPiiCategories;
+    const webSearchGuardPiiCategories = Array.isArray(searchCategories) && searchCategories.length ? searchCategories : null;
     // A retired tier (`standard`, the Flow tier) from an older client or a
     // stored choice runs on the tier that replaced it.
     let resolvedTier = String(readRetiredTier(modelTier || 'fast'));
@@ -146,6 +138,7 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     const turnTier = await resolveTurnTier({
         modelTier: resolvedTier, message, tiers, userId, userOrgId: userOrgForTiers,
         surface: 'DirectChat', conversationId: conversationId || null,
+        directShieldActive: !!shield?.enabled,
         autoEligible: (k) => !k.startsWith('custom:') && k !== 'swarm',
     });
     if (isAuto) emitPhaseEnd(sse.send, 'tier_classify', Date.now() - classifyStart);

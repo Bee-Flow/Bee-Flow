@@ -11,7 +11,7 @@
  * rail shows no meta, the segmented control no badge), never a "0".
  *
  * Shape (PLAN.md §1.2): { attention_open, last_run:{at,interval_hours},
- * frameworks:{<id>:{score,tone}}, frameworks_summary:{active,candidates,
+ * frameworks:{<id>:{score,tone,open}}, frameworks_summary:{active,candidates,
  * recently_in_force,locked}, dsr:{open,overdue,due_soon}, incidents:{open,
  * next_deadline_at,next_stage,hours_left,vulnerabilities_open}, ropa:{last_reviewed_at},
  * dpia:{todo}, risks:{total,high}, soa:{approved,total,todo}, policies:{total,
@@ -37,7 +37,7 @@ export interface CountPaths {
     setup_step: number;
     'last_run.at': string;
     'last_run.interval_hours': number;
-    frameworks: Record<string, { score?: number; tone?: string } | null | undefined>;
+    frameworks: Record<string, { score?: number; tone?: string; open?: number } | null | undefined>;
     'frameworks_summary.active': number;
     'frameworks_summary.candidates': number;
     'frameworks_summary.recently_in_force': number;

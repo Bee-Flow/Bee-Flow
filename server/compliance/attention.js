@@ -2,25 +2,9 @@
 /**
  * Compliance — "Needs attention": the short list at the top of the Overview.
  *
- * `build(orgId, { limit })` merges two kinds of findings into one ranked list
- * (PLAN.md §1.2 `GET /attention`):
- *
- *   source:'check'    — the latest result of every check of an ACTIVE framework
- *                       that is fail or warn. Action: `auto_fix` when the check
- *                       has an autoFixId, otherwise `open_fix` (its remediation
- *                       link, or the check row in its framework page). The open
- *                       subject rows of a per-source check collapse into ONE
- *                       item (worst status, `meta.subjects` capped, the exact
- *                       count in `meta.subject_count`), and a finding an admin
- *                       acknowledged, accepted or snoozed (findingState.js) is
- *                       left out while it is unchanged.
- *   source:'register' — things a check does not (yet) say but the registers
- *                       do: a DSR overdue / due within 5 days / with an
- *                       unverified identity for > 7 days, an incident clock
- *                       running while no breach recipients are configured, a
- *                       CRA early warning due within 6 h, SoA rows still todo,
- *                       overdue ISMS obligations, an expired AI Act
- *                       attestation. Action: `navigate` to the register.
+ * Check findings are grouped per check. Register findings (deadlines,
+ * incidents, obligations and attestations) use only active frameworks.
+ * A badge can request just the count, without building and sorting a tail.
  *
  * Sort: fail before warn, then severity critical > high > medium > low, then
  * newest first. The first `limit` items are `items`; the rest is summarised as
@@ -187,13 +171,12 @@ async function loadStates(orgId, d) {
 
 /**
  * @param {string} orgId
- * @param {{ limit?: number; deps?: object; now?: number; req?: object; }} opts
+ * @param {Set<string>} active
  * @param {number} nowMs
  */
-async function checkItems(orgId, d, opts, nowMs) {
-    const [latest, active, states] = await Promise.all([
-        d.complianceStore.getLatestPerCheck(orgId),
-        d.frameworkPolicy.activeRegulations(orgId, { req: opts.req || null }),
+async function checkItems(orgId, d, active, nowMs, preloaded) {
+    const [latest, states] = await Promise.all([
+        preloaded ?? d.complianceStore.getLatestPerCheck(orgId),
         loadStates(orgId, d),
     ]);
     const sectionOf = (r) => SECTION_FOR_REGULATION[r] || 'overview';
@@ -310,10 +293,10 @@ function _craEarlyWarning(kind) {
     };
 }
 
-async function incidentFindings(orgId, d, nowMs) {
+async function incidentFindings(orgId, d, nowMs, preloaded) {
     const [rows, settings] = await Promise.all([
         d.incidentStore.listOpenClocks(orgId),
-        d.complianceStore.getSettings(orgId).catch((e) => fallback('compliance/attention:incidentFindings', e, {})),
+        preloaded ?? d.complianceStore.getSettings(orgId).catch((e) => fallback('compliance/attention:incidentFindings', e, {})),
     ]);
     const recipients = Array.isArray(settings?.breach_recipients) ? settings.breach_recipients : [];
     const out = [];
@@ -397,12 +380,12 @@ async function attestationFindings(orgId, d, nowMs) {
         }));
 }
 
-const REGISTER_SOURCES = Object.freeze(/** @type {Array<[string, (...a: any[]) => Promise<any[]>]>} */ ([
-    ['dsr', dsrFindings],
-    ['incidents', incidentFindings],
-    ['soa', soaFindings],
-    ['obligations', obligationFindings],
-    ['ai_act', attestationFindings],
+const REGISTER_SOURCES = Object.freeze(/** @type {Array<[string, (...a: any[]) => Promise<any[]>, string[]]>} */ ([
+    ['dsr', dsrFindings, ['GDPR']],
+    ['incidents', incidentFindings, ['GDPR', 'NIS2', 'CRA', 'DORA']],
+    ['soa', soaFindings, ['ISO27001']],
+    ['obligations', obligationFindings, ['ISO27001']],
+    ['ai_act', attestationFindings, ['AIA']],
 ]));
 
 // ── Assembly ─────────────────────────────────────────────────────────────
@@ -417,25 +400,40 @@ function compare(a, b) {
 
 /**
  * @param {string} orgId
- * @param {{ limit?: number, deps?: object, now?: number, req?: object }} [opts]
+ * @param {{ limit?: number, deps?: object, now?: number, req?: object, countOnly?: boolean,
+ *   latest?: object[] | null, settings?: object | null }} [opts]
  */
 async function build(orgId, opts = {}) {
     const d = makeDeps(opts.deps || {});
     const nowMs = typeof opts.now === 'number' ? opts.now : (typeof d.now === 'function' ? d.now() : Date.now());
     const limit = Math.min(50, Math.max(0, Number.isFinite(+opts.limit) ? Math.trunc(+opts.limit) : 5));
     let complete = true;
+    let total = 0;
     const all = [];
+    let active;
+    try {
+        active = await d.frameworkPolicy.activeRegulations(orgId, { req: opts.req || null });
+    } catch (e) {
+        complete = false;
+        active = new Set();
+        log.warn('[ComplianceAttention] framework settings unavailable:', /** @type {Error} */ (e).name);
+    }
 
     /**
      * @param {string} name
      */
     const run = async (name, fn) => {
-        try { all.push(...await fn()); }
+        try {
+            const rows = await fn();
+            total += rows.length;
+            if (!opts.countOnly) for (const row of rows) all.push(row);
+        }
         catch (e) { complete = false; log.warn(`[ComplianceAttention] ${name} source failed:`, /** @type {Error} */ (e)?.message || e); }
     };
     await Promise.all([
-        run('checks', () => checkItems(orgId, d, opts, nowMs)),
-        ...REGISTER_SOURCES.map(([name, fn]) => run(name, () => fn(orgId, d, nowMs))),
+        active.size && run('checks', () => checkItems(orgId, d, active, nowMs, opts.latest)),
+        ...REGISTER_SOURCES.filter(([, , regs]) => regs.some(reg => active.has(reg)))
+            .map(([name, fn]) => run(name, () => fn(orgId, d, nowMs, opts.settings))),
     ]);
 
     all.sort(compare);
@@ -444,7 +442,7 @@ async function build(orgId, opts = {}) {
     const rest = all.slice(limit);
     return {
         items,
-        total: all.length,
+        total,
         tail: rest.map(i => ({ id: i.id, title: i.title, severity: i.severity, status: i.status })),
         warn_tail_count: rest.filter(i => i.status === 'warn').length,
         fail_tail_count: rest.filter(i => i.status === 'fail').length,

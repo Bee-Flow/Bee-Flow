@@ -114,7 +114,7 @@ const SYSTEM_PERMISSIONS = [
     { id: 'admin_agents_pipeline', name: 'Pipeline', description: 'Admin: Pipeline configuration', group: 'admin' },
     { id: 'admin_components', name: 'Components', description: 'Admin: Component builder', group: 'admin' },
     { id: 'admin_ai_config', name: 'AI Config', description: 'Admin: AI model configuration', group: 'admin' },
-    { id: 'admin_security', name: 'Security settings', description: 'Admin: Privacy Shield, sign-in, people and access', group: 'admin' },
+    { id: 'admin_security', name: 'Security settings', description: 'Admin: privacy settings, sign-in, people and access', group: 'admin' },
     { id: 'admin_monitoring', name: 'Monitoring', description: 'Admin: Usage & cost monitoring', group: 'admin' },
     { id: 'admin_compliance', name: 'Compliance', description: 'Admin: GDPR & AI Act monitoring, DSR, ROPA, audit reports', group: 'admin' },
     { id: 'admin_subscriptions', name: 'Subscriptions', description: 'Admin: Subscription management', group: 'admin' },

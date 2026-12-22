@@ -25,8 +25,8 @@ export default function AdminSearchPlacesSource({ onPlaces }: { onPlaces: (place
     const { isSuperAdmin, checkTabAccess } = useAdminTabAccess(user);
     const choice = useAdminOrg(user, '', { persist: false });
     const tabs = ADMIN_TABS.filter(tab => checkTabAccess(tab));
-    const { sections } = useAdminRail({ user, choice, tabs, isPlatformAdmin: isSuperAdmin, t });
-    const places = adminSearchPlaces(foldAdminPages(sections, t), t);
+    const { sections, sameOrganisation } = useAdminRail({ user, choice, tabs, isPlatformAdmin: isSuperAdmin, t });
+    const places = adminSearchPlaces(foldAdminPages(sections, t, sameOrganisation), t);
     // Handed up when they change (the gates and the organisation's availability arrive one by one).
     const signature = places.map(p => `${p.id}=${p.label}`).join('|');
     const sent = useRef<string | null>(null);

@@ -1,32 +1,9 @@
 // @typecheck
 /**
- * Framework policy — which frameworks are ACTIVE for an organisation.
- *
- * A framework is active when it is enabled AND its licence capability is
- * effective for the org. Two axes, resolved here and nowhere else:
- *
- *   enabled   core frameworks (GDPR, AI Act, ISO 27001) are always on; the
- *             others are opt-in, stored in compliance_settings.enabled_frameworks
- *             (JSONB list of framework ids).
- *   locked    from the entitlement resolver — null when the capability is
- *             effective, 'not_granted' when the plan/licence includes it but the
- *             org has not switched it on, 'ceiling' when it is outside the plan.
- *             A locked framework is shown locked, never hidden.
- *
- * Plus `relevance` ('relevant' | 'not_relevant' | 'unknown') for the frameworks
- * that only apply to some organisations (DORA, Machinery) — stored in
- * compliance_settings.framework_relevance, read by the checks themselves so a
- * 'not_relevant' framework yields not_applicable rows instead of noise.
- *
- * The runner asks `activeRegulations(orgId)` before every sweep: a disabled or
- * locked framework's checks are neither run nor persisted (PLAN.md §1.4). The
- * request path passes `req` so the licence answer is the caller's own (the
- * resolver memoises per session); the runner path has no req and gets the
- * org-level answer, memoised here for 30 s per org.
- *
- * Nothing here decides what a capability id means — that is the entitlement
- * resolver's job; this module only asks it and shapes the 403 body exactly as
- * requireCapability would, so a route can hand the error straight through.
+ * An active framework needs the hub, the framework capability and the
+ * organisation's opt-in (implicit for GDPR, AI Act and ISO 27001). The
+ * request path honours the caller's grants. Background work uses the
+ * organisation's snapshot for up to 30 seconds. Relevance is separate.
  */
 
 const complianceStore = require('../stores/complianceStore');
@@ -37,6 +14,7 @@ const { bestEffort } = require('../utils/bestEffort');
 const MEMO_TTL_MS = parseInt(process.env.COMPLIANCE_POLICY_MEMO_MS || '30000', 10);
 const RELEVANCE_VALUES = Object.freeze(['relevant', 'not_relevant', 'unknown']);
 const CUSTOM_CAPABILITY = 'compliance_hub_custom';
+const HUB_CAPABILITY = 'compliance_hub_gdpr';
 
 // Event names emitted through compliance/events.js (that module owns the bus;
 // it does not need to know these names to relay them — handlers subscribe by
@@ -168,10 +146,6 @@ async function _settings(orgId) {
 
 // ── licence ──────────────────────────────────────────────────────────────
 
-/**
- * One entitlement snapshot per call — every framework's lock reason is read
- * from it, so ten frameworks cost one resolution, not ten.
- */
 async function _snapshot({ orgId, req }) {
     let snap = null;
     try {
@@ -222,19 +196,41 @@ function _lock(snap, capId, reason) {
 
 // ── memo (org-level state; the request path re-reads the licence) ────────
 
-const _memo = new Map(); // orgId → { at, settings, snap }
+// Share a cold read across events, the scheduler and the dashboard. Removing
+// an entry also detaches its pending read, so a save cannot be undone by an
+// older read completing late. A failed resolution is never cached.
+const _memo = new Map();
+const MAX_ORGS = 5000;
 
 /**
  * @param {string} orgId
  */
 async function _orgState(orgId) {
     const hit = _memo.get(orgId);
-    if (hit && Date.now() - hit.at < MEMO_TTL_MS) return hit;
-    const settings = await _settings(orgId);
-    const snap = await _snapshot({ orgId, req: null }); // throws when unavailable — never memoised
-    const entry = { at: Date.now(), settings, snap };
+    if (hit && Date.now() - hit.at < MEMO_TTL_MS) return hit.value;
+    const entry = { at: Date.now(), value: _readOrgState(orgId) };
+    if (hit) _memo.delete(orgId);
+    if (_memo.size >= MAX_ORGS) _memo.delete(_memo.keys().next().value);
     _memo.set(orgId, entry);
-    return entry;
+    try {
+        return await entry.value;
+    } catch (e) {
+        if (_memo.get(orgId) === entry) _memo.delete(orgId);
+        throw e;
+    }
+}
+
+async function _readOrgState(orgId) {
+    // The default bucket describes people *without* an organisation.
+    const snap = await _snapshot({ orgId: orgId === 'default' ? null : orgId, req: null });
+    const enabled = _lockReason(snap, HUB_CAPABILITY) === null;
+    const settings = enabled ? await _settings(orgId) : { enabled: new Set(), relevance: {} };
+    return { settings, snap, enabled };
+}
+
+/** Organisation-level gate for work outside the authenticated API mount. */
+async function isHubActive(orgId) {
+    return !!orgId && (await _orgState(orgId)).enabled;
 }
 
 function invalidate(orgId) {
@@ -283,7 +279,7 @@ async function customUnlocked(orgId, { req = null } = {}) {
     const org = orgId || 'default';
     const state = await _orgState(org);
     const snap = req ? await _snapshot({ orgId: org, req }) : state.snap;
-    return _lockReason(snap, CUSTOM_CAPABILITY) === null;
+    return _lockReason(snap, HUB_CAPABILITY) === null && _lockReason(snap, CUSTOM_CAPABILITY) === null;
 }
 
 /**
@@ -292,9 +288,19 @@ async function customUnlocked(orgId, { req = null } = {}) {
  * @param {string} orgId
  */
 async function activeRegulations(orgId, opts = {}) {
-    const entries = await resolve(orgId, opts);
-    const active = new Set(entries.filter(e => e.enabled && e.locked === null).map(e => e.regulation));
-    if (await customUnlocked(orgId, opts)) active.add(frameworks.CUSTOM_REGULATION);
+    const org = orgId || 'default';
+    const state = await _orgState(org);
+    const snap = opts.req ? await _snapshot({ orgId: org, req: opts.req }) : state.snap;
+    const active = new Set();
+    // A framework entitlement alone does not grant the hub. In particular,
+    // the Enterprise tier can still include ISO after the org disabled the hub.
+    if (_lockReason(snap, HUB_CAPABILITY) !== null) return active;
+    for (const fw of frameworks.listBuiltin()) {
+        if ((fw.core || state.settings.enabled.has(fw.id)) && _lockReason(snap, fw.capability) === null) {
+            active.add(fw.regulation);
+        }
+    }
+    if (_lockReason(snap, CUSTOM_CAPABILITY) === null) active.add(frameworks.CUSTOM_REGULATION);
     return active;
 }
 
@@ -376,6 +382,7 @@ async function setRelevance(orgId, id, relevance, actorId = null, note = null, {
 
 module.exports = {
     resolve,
+    isHubActive,
     activeRegulations,
     customUnlocked,
     setEnabled,

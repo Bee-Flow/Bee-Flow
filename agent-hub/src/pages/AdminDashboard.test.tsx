@@ -36,12 +36,12 @@ beforeEach(() => {
     }));
 });
 
-function renderDashboard({ user = superAdmin, seg1, seg2, license = {}, capabilities = [] }: { user?: object; seg1?: string; seg2?: string; license?: Partial<LicenseValue>; capabilities?: string[] } = {}) {
+function renderDashboard({ user = superAdmin, seg1, seg2, license = {}, capabilities = [], shieldOrg = null, degraded = false }: { shieldOrg?: string | null; degraded?: boolean; user?: object; seg1?: string; seg2?: string; license?: Partial<LicenseValue>; capabilities?: string[] } = {}) {
     const onNavigate = vi.fn();
     const onBack = vi.fn();
     const afterSelect = vi.fn();
     const value = { tier: 'community', deploymentMode: 'self-hosted', serverOverride: false, hasTier: () => false, hasFeature: () => false, ...license } as LicenseValue;
-    const entitlements = { loading: false, degraded: false, error: null, can: (id: string) => capabilities.includes(id), inCeiling: (id: string) => capabilities.includes(id) } as EntitlementsValue;
+    const entitlements = { loading: false, degraded, privacyShieldOrgId: shieldOrg, error: null, can: (id: string) => capabilities.includes(id), inCeiling: (id: string) => capabilities.includes(id) } as EntitlementsValue;
     render(withQueryClient(
         <EntitlementsContext.Provider value={entitlements}>
             <LicenseContext.Provider value={value}>
@@ -265,6 +265,35 @@ describe('AdminDashboard scope groups', () => {
     };
     const enterprise = { tier: 'enterprise', deploymentMode: 'self-hosted' } as const;
     const COMPLIANCE = ['compliance_hub_gdpr'];
+    const home = { ...orgAdmin, isHomeOrgAdmin: true };
+    it.each([
+        { shieldOrg: null, capabilities: [], expected: [] },
+        { shieldOrg: 'org-1', capabilities: [], expected: ['Privacy Shield'] },
+        { shieldOrg: 'org-2', capabilities: COMPLIANCE, expected: ['Compliance'] },
+        { shieldOrg: 'org-1', capabilities: COMPLIANCE, expected: ['Privacy & Compliance'] },
+    ])('only lists the active products for this home organisation ($expected)', ({ shieldOrg, capabilities, expected }) => {
+        renderDashboard({ user: home, seg1: 'people', license: enterprise, capabilities, shieldOrg });
+        expect(pageNames().filter(title => /Privacy|Compliance/.test(title || ''))).toEqual(expected);
+    });
+
+    it('keeps the active tab and both original links when the products are together', async () => {
+        const { onNavigate } = renderDashboard({
+            user: home, seg1: 'security', seg2: 'guardrails', license: enterprise, capabilities: COMPLIANCE, shieldOrg: 'org-1',
+        });
+        expect(within(header()).getByRole('heading', { name: 'Privacy & Compliance' })).toBeVisible();
+        const tabs = within(header());
+        expect(tabs.getByRole('tab', { name: 'Privacy Shield' })).toHaveAttribute('aria-selected', 'true');
+        await userEvent.click(tabs.getByRole('tab', { name: 'Compliance' }));
+        expect(onNavigate).toHaveBeenCalledWith('admin/compliance');
+    });
+
+    it('hides both destinations on a failed entitlement read, including the shield deep link', () => {
+        renderDashboard({ user: home, seg1: 'security', seg2: 'guardrails', capabilities: COMPLIANCE, shieldOrg: 'org-1', degraded: true });
+        expect(pageNames().filter(title => /Privacy|Compliance/.test(title || ''))).toEqual([]);
+        expect(screen.queryByTestId('security-row')).not.toBeInTheDocument();
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('org-privacy-shield'))).toBe(false);
+    });
+
 
     it('gives a platform admin both sides: the organisation and the whole server', async () => {
         const user = userEvent.setup();

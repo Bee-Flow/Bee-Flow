@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
+import EntitlementsContext, { type EntitlementsValue } from '@/components/licensing/EntitlementsContext';
 import ProjectComplianceHint, { tabOfTarget } from './ProjectComplianceHint';
 import { makeFakeApi, reply } from './workspaceTestApi';
 
@@ -22,17 +23,28 @@ const HINT = {
 };
 const BASE = '/api/projects/p1/compliance-hints';
 
-function setup(routes: Record<string, unknown>, props: Partial<React.ComponentProps<typeof ProjectComplianceHint>> = {}) {
+function setup(routes: Record<string, unknown>, props: Partial<React.ComponentProps<typeof ProjectComplianceHint>> = {}, enabled = true) {
     const api = makeFakeApi(routes);
     fetchMock.mockImplementation(api.fetchImpl);
     const onOpenTab = vi.fn();
-    render(withQueryClient(<ProjectComplianceHint projectId="p1" role="owner" onOpenTab={onOpenTab} {...props} />));
+    const value = { can: (id: string) => enabled && id === 'compliance_hub_gdpr' } as EntitlementsValue;
+    render(withQueryClient(
+        <EntitlementsContext.Provider value={value}>
+            <ProjectComplianceHint projectId="p1" role="owner" onOpenTab={onOpenTab} {...props} />
+        </EntitlementsContext.Provider>,
+    ));
     return { api, onOpenTab, user: userEvent.setup() };
 }
 
 beforeEach(() => { fetchMock.mockReset(); });
 
 describe('ProjectComplianceHint', () => {
+    it('sends no request when the organisation does not use compliance', () => {
+        setup({}, {}, false);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('project-compliance-hint')).toBeNull();
+    });
+
     it('shows the one hint with its count, and Review opens the tab it points at', async () => {
         const { onOpenTab, user } = setup({ [`GET ${BASE}`]: { hint: HINT } });
         const strip = await screen.findByTestId('project-compliance-hint');
@@ -90,9 +102,7 @@ describe('ProjectComplianceHint', () => {
         await waitFor(() => expect(api.callsTo('GET', BASE)).toHaveLength(1));
         expect(screen.queryByTestId('project-compliance-hint')).toBeNull();
         fetchMock.mockReset();
-        const failing = makeFakeApi({ [`GET ${BASE}`]: reply(500, { error: 'boom' }) });
-        fetchMock.mockImplementation(failing.fetchImpl);
-        render(withQueryClient(<ProjectComplianceHint projectId="p1" role="owner" />));
+        const { api: failing } = setup({ [`GET ${BASE}`]: reply(500, { error: 'boom' }) });
         await waitFor(() => expect(failing.callsTo('GET', BASE)).toHaveLength(1));
         expect(screen.queryByTestId('project-compliance-hint')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();

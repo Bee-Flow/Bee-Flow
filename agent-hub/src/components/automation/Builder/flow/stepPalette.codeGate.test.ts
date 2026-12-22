@@ -103,7 +103,7 @@ describe('stepPalette — the code step says what the runner would say', () => {
         expect(itemForKey('step:code', { catalog: null })).toBeNull();
         // Every other usage key is untouched by this branch.
         expect(itemForKey('step:loop', stub<Parameters<typeof itemForKey>[1]>({ catalog: catalogWith({}) }))).toBeTruthy();
-        expect(itemForKey('step:guard', stub<Parameters<typeof itemForKey>[1]>({ catalog: catalogWith({ code: false, codeReason: 'runtime' }) }))).toBeTruthy();
+        expect(itemForKey('step:guard', stub<Parameters<typeof itemForKey>[1]>({ catalog: catalogWith({ code: false, codeReason: 'runtime', privacyShield: true }) }))).toBeTruthy();
     });
 
     it('an object-shaped flag cannot open the gate it was widened to close', () => {

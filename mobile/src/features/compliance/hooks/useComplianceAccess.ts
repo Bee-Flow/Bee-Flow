@@ -1,19 +1,16 @@
-/** The hub's gate for a screen: open, pending, denied or locked with the line it shows. */
+import { canEditOrgShield, hasOrgShield, useAccess } from '@/core/access';
 
-import { useAccess } from '@/core/access';
-import { useTranslation } from '@/core/i18n';
-
-import { complianceAccess, lockedHint, type ComplianceAccess } from '../model/access';
+import { complianceAccess, type ComplianceAccess } from '../model/access';
 
 export interface ComplianceGate {
     access: ComplianceAccess;
     open: boolean;
-    hint: string;
+    combined: boolean;
 }
 
 export function useComplianceAccess(): ComplianceGate {
-    const t = useTranslation();
     const snapshot = useAccess();
     const access = complianceAccess(snapshot);
-    return { access, open: access.state === 'open', hint: lockedHint(access, snapshot, t) };
+    const open = access.state === 'open';
+    return { access, open, combined: open && hasOrgShield(snapshot) && canEditOrgShield(snapshot) };
 }

@@ -50,7 +50,7 @@ export function adminSearchPlaces(sides: readonly AdminMenuSide[], t: TranslateF
     }));
     const tabPlaces = pages.filter(page => page.tabs.length > 1).flatMap(page => page.tabs.map((tab): SearchPlace => ({
         id: `admin-tab:${tab.id}`, label: tab.label, where: t('admin_shell.search_where_page', 'Admin · {page}', { page: page.label }),
-        Icon: tab.icon, page: `admin/${tab.id}`, words: [],
+        Icon: tab.icon, page: `admin/${tab.id}`, words: Object.hasOwn(PAGE_WORDS, tab.id) ? PAGE_WORDS[tab.id] : [],
         ...(tab.description ? { description: tab.description } : {}),
     })));
     return [...pagePlaces, ...tabPlaces];

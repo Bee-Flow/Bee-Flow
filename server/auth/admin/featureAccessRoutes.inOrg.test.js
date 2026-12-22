@@ -67,3 +67,15 @@ test('a platform admin changes the organisation named by ?orgId', async () => {
     assert.equal(named.body.orgId, ORG_B);
     assert.equal((await api.call('GET', '/me/active-features', as)).status, 200, 'reading without a named organisation still works');
 });
+
+test('the product flag follows only the home organisation and never includes the stored policy', async () => {
+    const store = require('../../stores/configStore');
+    const read = async () => (await api.call('GET', '/my-entitlements', { user: CROSS })).body;
+    await store.setConfig('org_privacy_shield_' + ORG_A, { enabled: false });
+    await store.setConfig('org_privacy_shield_' + ORG_B, { enabled: true });
+    assert.equal((await read()).privacyShieldOrgId, null);
+    await store.setConfig('org_privacy_shield_' + ORG_A, { enabled: true, piiAllowTerms: ['private-example'] });
+    const on = await read();
+    assert.equal(on.privacyShieldOrgId, ORG_A);
+    assert.ok(!JSON.stringify(on).includes('private-example'));
+});

@@ -53,7 +53,7 @@ async function resolveAndPrewarmShield({ agent, userId, messages, config }, d) {
     return dlpShield;
 }
 
-/** @typedef {{ agent: AgentRow, agentId: string, userId: string, userMessage: string, userAuth?: UserAuth, messageMetadata?: MessageMetadata, tools: ToolDef[], validProjectId: string | null, onEvent: OnEvent, conversation?: ConversationRow }} BuildPromptWithMemoryArgs */
+/** @typedef {{ agent: AgentRow, agentId: string, userId: string, userMessage: string, userAuth?: UserAuth, messageMetadata?: MessageMetadata, tools: ToolDef[], validProjectId: string | null, onEvent: OnEvent, conversation?: ConversationRow, resolvedShield?: Awaited<ReturnType<typeof resolveAndPrewarmShield>>, globalConfig?: AIConfig }} BuildPromptWithMemoryArgs */
 /**
  * MEMORY INTEGRATION and the two system-prompt halves.
  *
@@ -71,7 +71,7 @@ async function resolveAndPrewarmShield({ agent, userId, messages, config }, d) {
  * appended later must pick the right one.
  * @param {BuildPromptWithMemoryArgs} param0
  */
-async function buildPromptWithMemory({ agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation }, d) {
+async function buildPromptWithMemory({ agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation, resolvedShield, globalConfig }, d) {
     const memoryPolicy = await d.resolveMemoryPolicy({
         userId,
         orgId: messageMetadata?.userOrgId || userAuth?.userOrgId || agent.organization_id || null,
@@ -81,7 +81,7 @@ async function buildPromptWithMemory({ agent, agentId, userId, userMessage, user
     });
     // `memoryUsed`: the memories injected this turn, persisted on the assistant message.
     const memoryUsedOut = { items: [] };
-    const memoryContext = await d.resolveMemoryContext({ agent, agentId, userId, userMessage, validProjectId, onEvent, memoryPolicy, usedOut: memoryUsedOut, conversationId: conversation?.id || null });
+    const memoryContext = await d.resolveMemoryContext({ agent, agentId, userId, userMessage, validProjectId, onEvent, memoryPolicy, resolvedShield, globalConfig, usedOut: memoryUsedOut, conversationId: conversation?.id || null });
 
     const isStrictKnowledge = agent.config?.strictKnowledge === true;
     const _promptHalves = await d.withPhase(onEvent, 'building_prompt', null, () =>
@@ -108,25 +108,21 @@ async function hydrateTokenVault(conversation, d) {
     catch (err) { bestEffort('core/agentRuntime/chatStream/preflightSteps:hydrateTokenVault', err); /* hydration is best-effort */ }
 }
 
-/** @typedef {{ agent: AgentRow, messages: ChatMessage[], userMessage: string, globalConfig: AIConfig, onEvent: OnEvent, userId: string, conversation?: ConversationRow, messageMetadata: MessageMetadata, modelToUse: string }} RunGuardrailsPhaseArgs */
+/** @typedef {{ agent: AgentRow, messages: ChatMessage[], userMessage: string, globalConfig: AIConfig, onEvent: OnEvent, userId: string, conversation?: ConversationRow, messageMetadata: MessageMetadata, modelToUse: string, resolvedShield?: Awaited<ReturnType<typeof resolveAndPrewarmShield>> }} RunGuardrailsPhaseArgs */
 /**
  * GUARDRAILS (before KB search — block early).
  * @param {RunGuardrailsPhaseArgs} param0
  */
-function runGuardrailsPhase({ agent, messages, userMessage, globalConfig, onEvent, userId, conversation, messageMetadata, modelToUse }, d) {
-    return d.withPhase(onEvent, 'guardrails', null, () =>
-        // `source` / `isDryRun`: a test turn writes its guardrail rows under
-        // its own source and as a dry run — otherwise a builder's experiment
-        // shows up among the production turns in the org's Privacy Shield
-        // activity (see testChat.js).
-        d.runInputGuardrails({
-            agent, messages, userMessage, globalConfig, onEvent, userId,
-            conversationId: conversation?.id,
-            source: testChatMod.usageSourceFor(messageMetadata, 'agent_stream'),
-            isDryRun: testChatMod.isDryRunTurn(messageMetadata),
-            model: modelToUse,
-        })
-    );
+function runGuardrailsPhase({ agent, messages, userMessage, globalConfig, onEvent, userId, conversation, messageMetadata, modelToUse, resolvedShield }, d) {
+    // PII and DLP each report progress only for slow checks. An outer
+    // phase here would still flash for an inactive or cached policy.
+    return d.runInputGuardrails({
+        agent, messages, userMessage, globalConfig, onEvent, userId, resolvedShield,
+        conversationId: conversation?.id,
+        source: testChatMod.usageSourceFor(messageMetadata, 'agent_stream'),
+        isDryRun: testChatMod.isDryRunTurn(messageMetadata),
+        model: modelToUse,
+    });
 }
 
 /**

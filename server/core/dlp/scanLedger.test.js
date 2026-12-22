@@ -117,6 +117,11 @@ test('the key changes with text, categories, threshold, engine and scope', async
     assert.notStrictEqual(k, scanKey({ ...base, text: 'some texu' }));
     assert.notStrictEqual(k, scanKey({ ...base, categories: ['Person', 'Email'] }));
     assert.notStrictEqual(k, scanKey({ ...base, threshold: 0.8 }));
+    assert.notStrictEqual(k, scanKey({ ...base, threshold: 0.70001 }));
+    assert.strictEqual(
+        scanKey({ ...base, categories: ['Email', 'Person'] }),
+        scanKey({ ...base, categories: ['Person', 'Email'] }),
+    );
     assert.notStrictEqual(k, scanKey({ ...base, engineFingerprint: 'other' }));
     assert.notStrictEqual(k, scanKey({ ...base, scope: 'org:1' }));
     assert.strictEqual(k, scanKey({ ...base }), 'same inputs must be stable');

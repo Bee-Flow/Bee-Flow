@@ -17,6 +17,7 @@ const { installResolveStub } = require('../../testUtils/stubRequire');
 const VERSION = '2026-10-14T09:00:00.000Z';
 const fx = {
     mon: null,
+    resolutions: 0,
     objecting: new Set(),
     objectionCalls: [],
     writes: [],
@@ -36,7 +37,7 @@ const restore = installResolveStub({
         isObjecting: async (userId) => { fx.objectionCalls.push(userId); return fx.objecting.has(userId); },
     },
     '../entitlements/chatMonitoringFlag': {
-        resolveChatMonitoring: async () => fx.mon,
+        resolveChatMonitoring: async () => { fx.resolutions++; return fx.mon; },
     },
 });
 const cs = require('./chatSignals');
@@ -49,6 +50,7 @@ beforeEach(() => {
     cs._resetForTests();
     cs._setNowForTests(() => new Date('2026-10-21T10:00:00.000Z'));   // a Wednesday
     fx.mon = ON;
+    fx.resolutions = 0;
     fx.objecting = new Set();
     fx.objectionCalls = [];
     fx.writes = [];
@@ -223,6 +225,7 @@ test('the DLP outcome table is complete', () => {
     assert.equal(t({ outcome: 'blocked', scanStatus: 'failed' }), 'scan_failed_closed');
     assert.equal(t({ outcome: 'blocked', scanStatus: 'ok', categories: ['Email'] }), 'blocked');
     assert.equal(t({ outcome: 'redacted', scanStatus: 'ok', categories: ['Email'] }), 'protected');
+    assert.equal(t({ outcome: 'redacted', scanStatus: 'failed', categories: ['Email'] }), 'scan_failed_open');
     assert.equal(t({ outcome: 'scan_failed', scanStatus: 'failed' }), 'scan_failed_open');
     assert.equal(t({ outcome: 'allow', scanStatus: 'failed' }), 'scan_failed_open');
     assert.equal(t({ outcome: 'allow', scanStatus: 'ok', categories: ['Email'], override: true }), 'sent_unprotected');
@@ -309,4 +312,17 @@ test('the org key: direct chat under the effective org or "default"; agent turns
     assert.equal(cs.agentTurnTarget({ userId: 'u1', callerOrgId: 'org2', agentOrgId: 'org1' }), null, 'another org could not tell them');
     assert.equal(cs.agentTurnTarget({ userId: 'admin', callerOrgId: null, agentOrgId: 'org1' }), null, 'a super admin (no caller org) is never counted');
     assert.equal(cs.agentTurnTarget({ userId: 'guest_x1', callerOrgId: null, agentOrgId: null }), null, 'an agent without an org is never recorded');
+});
+
+test('turns without a notice, or with an objection, skip policy and database work', async () => {
+    for (const attrs of [{ notice: null }, { notice: 'agent@version' }, { optOut: true }, { dryRun: true }]) {
+        assert.deepEqual(await count(turn(attrs)), []);
+    }
+    assert.equal(fx.resolutions, 0);
+    assert.deepEqual(fx.objectionCalls, []);
+});
+
+test('a missing policy version is never a valid notice', async () => {
+    fx.mon = { ...ON, version: null };
+    assert.deepEqual(await count(turn({ notice: 'direct@null' })), []);
 });

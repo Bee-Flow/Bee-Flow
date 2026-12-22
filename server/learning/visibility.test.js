@@ -17,6 +17,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const Module = require('module');
+const config = require('../testUtils/configRows').useConfigRows();
+test.after(config.restore);
 
 // ── Mock injection ──────────────────────────────────────────────────────
 // visibility.js requires '../auth/permissions' and '../core/entitlements/entitlements';
@@ -58,6 +60,8 @@ const { resolveVisibleByCourse } = require('./visibility');
 const { COURSES, LESSON_GATES } = require('./courseCatalog');
 
 function resetMocks() {
+    config.reset();
+    config.rows.org_privacy_shield_org1 = { enabled: true };
     mockPerms = [];
     mockPermsThrow = false;
     mockPermDegraded = false;
@@ -81,6 +85,36 @@ test("perms ['all'] + every feature → every course fully visible", async () =>
         assert.deepEqual(visibleByCourse[course.id], course.lessonIds,
             `${course.id} must list its full lesson set for an unrestricted user`);
     }
+});
+
+test('the shield policy and compliance capability are independent, including in the training catalogue', async () => {
+    const { productCatalog, CATALOG } = require('./courseCatalog');
+    for (const shield of [true, false]) for (const compliance of [true, false]) {
+        resetMocks();
+        mockPerms = ['all'];
+        config.rows.org_privacy_shield_org1 = { enabled: shield };
+        if (compliance) mockFeatures.add('compliance_hub_gdpr');
+        const { visibleByCourse, degraded } = await resolve();
+        assert.equal(degraded, false);
+        assert.equal(visibleByCourse['course-privacy-everyday'].length > 0, shield);
+        assert.equal(visibleByCourse['course-admin-privacy-shield'].length > 0, shield);
+        const catalog = productCatalog(shield, compliance);
+        assert.equal(catalog.lessonIds.includes('shield-review'), shield);
+        assert.equal(catalog.lessonIds.includes('automation-shield-step'), shield);
+        assert.equal(catalog.courses.some(c => c.id === 'course-admin-privacy-shield'), shield);
+        const complianceId = Object.keys(LESSON_GATES).find(id => LESSON_GATES[id].feature === 'compliance_hub_gdpr');
+        assert.ok(complianceId);
+        assert.equal(catalog.lessonIds.includes(complianceId), compliance);
+        assert.equal(Object.values(visibleByCourse).flat().includes(complianceId), compliance);
+        assert.equal(CATALOG.lessonIds.includes('shield-review'), true, 'the shared catalogue must remain unchanged');
+    }
+});
+
+test('a policy outage cannot make certificates easier to earn', async () => {
+    resetMocks();
+    config.failOn('org_privacy_shield_org1');
+    assert.deepEqual(await resolve(), { visibleByCourse: undefined, degraded: true });
+    config.reset();
 });
 
 test('perms [] + no features → ungated courses visible, fully-gated course empty', async () => {

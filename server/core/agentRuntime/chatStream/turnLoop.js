@@ -353,7 +353,7 @@ function finalizeRound(t, st, { fullResponse, useNativeAdapter, guardrailViolati
         _pendingToolCalls: st.pendingToolCalls,
         _toolHistory: st.toolHistory, _kbSources: t._kbSources, _thinkingParts: st.thinking.parts,
         _thinking: st.thinking.text, conversation: t.conversation,
-        _ut: t._ut, _captureRaw: t._captureRaw, _rawResponseBuffer: t._eventWrapper.getRawResponseBuffer(),
+        dlpShield: t.dlpShield, _ut: t._ut, _captureRaw: t._captureRaw, _rawResponseBuffer: t._eventWrapper.getRawResponseBuffer(),
         _assistantTokenisationInfo, _userPrivacyMeta: t._userPrivacyMeta, userSave: t.userSave,
         durableMessages: t.durableMessages, messages: t.messages, persistDurable: t.persistDurable,
         isEphemeral: t.isEphemeral, agent: t.agent, agentId: t.agentId, userId: t.userId,

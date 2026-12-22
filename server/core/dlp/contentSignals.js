@@ -109,18 +109,20 @@ function makeContentSignals(overrides = {}) {
         let shield = null;
         try {
             shield = await d.resolveShieldFor({ orgId: org || null, userId: null });
-        } catch (e) {
-            log.warn(`[ContentSignals] shield unreadable for ${job.subjectKind} ${job.subjectId}; not scanned: ${/** @type {Error} */ (e)?.message || e}`);
+        } catch {
+            log.warn(`[ContentSignals] policy unreadable for ${job.subjectKind}, scan skipped`);
             return { ok: false, skipped: 'shield_unreadable' };
         }
         if (!_shieldScans(shield)) return { ok: true, skipped: 'shield_off' };
 
         try {
-            const raw = await job.loadText();
-            const text = typeof raw === 'string' ? raw : '';
+            const selected = _categoriesOf(shield);
+            if (selected?.length === 0) return { ok: true, skipped: 'no_categories' };
+            const text = await job.loadText();
+            if (typeof text !== 'string') throw new TypeError('Expected document text');
             const truncated = text.length > MAX_SCAN_CHARS;
             const r = await d.detectWithLedger(truncated ? text.slice(0, MAX_SCAN_CHARS) : text, {
-                categories: _categoriesOf(shield),
+                categories: selected,
                 threshold: Number.isFinite(shield?.piiDetectionConfidenceThreshold) ? shield?.piiDetectionConfidenceThreshold : undefined,
                 scope: 'g',
             });
@@ -136,16 +138,16 @@ function makeContentSignals(overrides = {}) {
                 const kind = d.kindOfCategory(cat);
                 if (kind) kinds.add(kind);
             }
-            const degraded = !!r?.degraded || truncated;
+            const degraded = !Array.isArray(r?.entities) || !!r?.degraded || truncated;
             await store().upsertSignal({ ...base, categories, kinds: [...kinds], mentionCount: mentions, degraded });
             log.info(`[ContentSignals] ${job.subjectKind} ${job.subjectId}: ${mentions} mention(s) in ${Object.keys(categories).length} categor(ies)${degraded ? ', degraded' : ''}`);
             return { ok: true, degraded, mentions };
-        } catch (e) {
-            log.warn(`[ContentSignals] scan of ${job.subjectKind} ${job.subjectId} failed, recorded as unknown: ${/** @type {Error} */ (e)?.message || e}`);
+        } catch {
+            log.warn(`[ContentSignals] scan of ${job.subjectKind} failed, recording an unknown result`);
             try {
                 await store().upsertSignal({ ...base, categories: {}, kinds: [], mentionCount: 0, degraded: true });
-            } catch (e2) {
-                log.warn(`[ContentSignals] could not record the failed scan of ${job.subjectKind} ${job.subjectId}: ${/** @type {Error} */ (e2)?.message || e2}`);
+            } catch {
+                log.warn(`[ContentSignals] could not record the failed scan of ${job.subjectKind}`);
             }
             return { ok: false, degraded: true };
         }

@@ -60,7 +60,7 @@ describe('MonitoringNotice: shown only where counting happens', () => {
     it('renders the line for a chat type the status lists', async () => {
         renderHarness('direct');
         const line = await screen.findByTestId('chat-signals-line');
-        expect(line.textContent).toContain('Your organisation counts how the Privacy Shield handled messages here.');
+        expect(line.textContent).toContain('Your organisation counts how privacy checks handled messages here.');
         expect(line.textContent).toContain('does not keep what you wrote or who wrote it');
     });
 
@@ -86,7 +86,7 @@ describe('MonitoringNotice: shown only where counting happens', () => {
         renderHarness('direct');
         const line = await screen.findByTestId('chat-signals-line');
         expect(line.textContent).toContain('From 14 October 2026, your organisation counts');
-        expect(line.textContent).toContain('which kinds of personal data it found');
+        expect(line.textContent).toContain('which kinds of personal data were found');
     });
 });
 
