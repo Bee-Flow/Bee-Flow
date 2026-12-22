@@ -5,7 +5,7 @@
  *
  * Automated signal: the age span of the activity ledgers
  * (integration_activity_log + guardrail_events). A span of at least six
- * calendar months proves the retention window is honoured; a shorter span
+ * calendar months is evidence of retained rows. A shorter span
  * cannot distinguish "young install" from "purged logs", so it warns (never
  * fails) with the observed span.
  *
@@ -15,10 +15,8 @@
  * every date, so it called the window "demonstrated" when it was not.
  */
 
-const { getOne } = require('../../../db');
+const { guardrails, integrations } = require('../lib/logSignals');
 const { addCalendarMonths } = require('../../../utils/calendarMonths');
-const { LEDGER_ORG_SQL } = require('../../../stores/integrationLocationSql');
-const { isMissingTable } = require('../../../utils/isMissingTable');
 
 const REQUIRED_MONTHS = 6;
 const DAY_MS = 86400 * 1000;
@@ -29,29 +27,6 @@ const DAY_MS = 86400 * 1000;
  */
 function requiredDays(nowMs) {
     return Math.round((nowMs - addCalendarMonths(new Date(nowMs), -REQUIRED_MONTHS).getTime()) / DAY_MS);
-}
-
-// undefined_table / undefined_column: the ledger is not provisioned on this
-// install. Any other SQLSTATE is a FAILED read, and "could not read the logs"
-// must never be reported as "no logs recorded yet".
-
-/**
- * `{ age }` in whole days (null: no rows or not provisioned), plus `failed`
- * (the SQLSTATE) on a failed read. An org-scoped read is the integration
- * ledger's, filtered with LEDGER_ORG_SQL so the 'default' bucket also counts
- * the org-less rows logToolEgress writes for users without an organisation.
- * @param {string} table
- * @param {boolean} orgScoped
- */
-async function _oldestAgeDays(table, orgScoped, orgId) {
-    try {
-        const row = orgScoped
-            ? await getOne(`SELECT EXTRACT(EPOCH FROM (NOW() - MIN(timestamp))) / 86400 AS age FROM ${table} WHERE ${LEDGER_ORG_SQL}`, [orgId])
-            : await getOne(`SELECT EXTRACT(EPOCH FROM (NOW() - MIN(timestamp))) / 86400 AS age FROM ${table}`);
-        return { age: row?.age == null ? null : Math.floor(Number(row.age)) };
-    } catch (e) {
-        return isMissingTable(e) ? { age: null } : { age: null, failed: e?.code || 'unknown' };
-    }
 }
 
 module.exports = {
@@ -69,8 +44,9 @@ module.exports = {
         // Whole days, so the floored ages below compare exactly: a ledger
         // passes once it is at least six calendar months old.
         const minDays = requiredDays(Date.now());
-        const integration = await _oldestAgeDays('integration_activity_log', true, orgId);
-        const guardrail = await _oldestAgeDays('guardrail_events', false, orgId);
+        const [integration, guardrail] = await Promise.all([
+            integrations.oldest(orgId), guardrails.oldest(orgId),
+        ]);
         const integrationAge = integration.age;
         const guardrailAge = guardrail.age;
         const spans = [integrationAge, guardrailAge].filter(v => v != null);
@@ -106,13 +82,13 @@ module.exports = {
             return {
                 status: 'pass',
                 evidence: { ...evidence, ...unread, observed_span_days: maxSpan },
-                details: `Activity logs span ${maxSpan} days — the six-month Art. 26(6) retention window is demonstrated.`,
+                details: `At least one activity log spans ${maxSpan} days, consistent with the six-month Art. 26(6) window. Verify retention for each high-risk system.`,
             };
         }
         return {
             status: 'warn',
             evidence: { ...evidence, observed_span_days: maxSpan },
-            details: `Activity logs span only ${maxSpan} days. If this install is older than that, logs are being purged early — Art. 19/26(6) requires keeping them at least six months (for high-risk systems from 2 Dec 2027; good practice before then).`,
+            details: `Activity logs span only ${maxSpan} days. Check when this organisation began recording activity and whether it keeps logs for at least six months.`,
         };
     },
 };

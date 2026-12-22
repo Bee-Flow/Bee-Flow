@@ -9,82 +9,12 @@
  * evidence. A quiet or empty ledger cannot be distinguished from a young
  * install, so it degrades to warn — never fail — with the observed numbers.
  *
- * The authentication ledger was the missing third. A.8.15 names "successful
- * and rejected system access attempts" first among the events a log shall
- * record, and this check reported a clean pass while the product recorded none
- * of them: sign-ins existed only as an anonymous counter in the metrics
- * pipeline, which cannot answer who signed in, or from where. See
- * auth/loginAudit.js. It uses created_at where the other two use timestamp,
- * hence the column argument on the helpers below.
- *
- * The span query is a parallel implementation of aia/art26-6-log-retention.js
- * (same table scoping: integration log per-org, guardrail log install-wide);
- * kept separate on purpose so the AIA retention check stays self-contained.
- *
- * The org-scoped ledgers (integration and authentication) write a NULL or ''
- * organization_id for rows that belong to no organisation: auth/loginAudit.js
- * does so for org-less accounts, unknown identifiers and throttled attempts.
- * Those rows are the 'default' bucket's, the scope a single-tenant install is
- * filed under, so for that scope _orgWhere includes them. The guardrail log
- * stays install-wide on purpose: rows are only written when a violation
- * happens, so per tenant a clean tenant would read as a dead ledger.
+ * Login counts include only successful, rejected and blocked attempts.
+ * The span of the access audit ledger also includes administrative changes.
  */
-
-const { getOne } = require('../../../db');
+const { authentication, guardrails, integrations } = require('../lib/logSignals');
 
 const ACTIVITY_WINDOW_DAYS = 30;
-
-/**
- * SQL: the row belongs to the org in $1; the 'default' bucket also owns the org-less rows.
- * @param {string} orgId
- */
-function _orgWhere(orgId) {
-    return orgId === 'default'
-        ? "(organization_id = $1 OR organization_id IS NULL OR organization_id = '')"
-        : 'organization_id = $1';
-}
-
-/**
- * @param {string} table
- * @param {boolean} orgScoped
- * @param {string} [timeCol]
- * @param {string} orgId
- */
-async function _oldestAgeDays(table, orgScoped, orgId, timeCol = 'timestamp') {
-    try {
-        const row = orgScoped
-            ? await getOne(`SELECT EXTRACT(EPOCH FROM (NOW() - MIN(${timeCol}))) / 86400 AS age FROM ${table} WHERE ${_orgWhere(orgId)}`, [orgId])
-            : await getOne(`SELECT EXTRACT(EPOCH FROM (NOW() - MIN(${timeCol}))) / 86400 AS age FROM ${table}`);
-        return row?.age == null ? null : Math.floor(Number(row.age));
-    } catch {
-        return null; // table absent on fresh installs
-    }
-}
-
-/**
- * @param {string} table
- * @param {boolean} orgScoped
- * @param {string} [timeCol]
- * @param {string} [where]
- * @param {string} orgId
- */
-async function _recentCount(table, orgScoped, orgId, timeCol = 'timestamp', where = '') {
-    try {
-        const clause = `${timeCol} >= NOW() - INTERVAL '${ACTIVITY_WINDOW_DAYS} days'${where}`;
-        const row = orgScoped
-            ? await getOne(`SELECT COUNT(*)::int AS c FROM ${table} WHERE ${clause} AND ${_orgWhere(orgId)}`, [orgId])
-            : await getOne(`SELECT COUNT(*)::int AS c FROM ${table} WHERE ${clause}`);
-        return row?.c ?? 0;
-    } catch {
-        return null; // table absent on fresh installs
-    }
-}
-
-// The actions auth/loginAudit.js writes. Counted by name rather than by table,
-// because access_audit_log also carries role and membership changes — a busy
-// admin week would otherwise read as "authentication is being logged" while no
-// sign-in had been recorded at all.
-const LOGIN_ACTIONS_SQL = "AND action IN ('login_succeeded', 'login_failed', 'login_blocked')";
 
 module.exports = {
     id: 'ISO27001-A.8.15-logging',
@@ -101,13 +31,14 @@ module.exports = {
     remediationLink: 'admin/monitoring/activity',
     /** @param {string} orgId */
     async evaluate(orgId) {
-        const integrationRecent = await _recentCount('integration_activity_log', true, orgId);
-        const guardrailRecent = await _recentCount('guardrail_events', false, orgId);
-        const authRecent = await _recentCount('access_audit_log', true, orgId, 'created_at', ` ${LOGIN_ACTIONS_SQL}`);
-        const integrationSpan = await _oldestAgeDays('integration_activity_log', true, orgId);
-        const guardrailSpan = await _oldestAgeDays('guardrail_events', false, orgId);
-        const authSpan = await _oldestAgeDays('access_audit_log', true, orgId, 'created_at');
-
+        const [integrationRecent, guardrailRecent, authRecent] = await Promise.all([
+            integrations.recent(orgId, ACTIVITY_WINDOW_DAYS), guardrails.recent(orgId, ACTIVITY_WINDOW_DAYS),
+            authentication.recent(orgId, ACTIVITY_WINDOW_DAYS),
+        ]);
+        const [integration, guardrail, auth] = await Promise.all([
+            integrations.oldest(orgId), guardrails.oldest(orgId), authentication.oldest(orgId),
+        ]);
+        const [integrationSpan, guardrailSpan, authSpan] = [integration.age, guardrail.age, auth.age];
         const evidence = {
             window_days: ACTIVITY_WINDOW_DAYS,
             integration_recent_events: integrationRecent,
@@ -117,6 +48,14 @@ module.exports = {
             guardrail_log_span_days: guardrailSpan,
             access_audit_log_span_days: authSpan,
         };
+
+        if ([integrationRecent, guardrailRecent, authRecent].includes(null)) {
+            return {
+                status: 'warn',
+                evidence: { ...evidence, logs_readable: false },
+                details: 'Recent activity could not be read for all three security ledgers. Verify access before assessing logging.',
+            };
+        }
 
         const integrationActive = (integrationRecent || 0) > 0;
         const guardrailActive = (guardrailRecent || 0) > 0;
@@ -140,7 +79,7 @@ module.exports = {
             status: 'warn',
             evidence,
             details: everLogged
-                ? `The ${quiet.join(' and the ')} recorded nothing in the last ${ACTIVITY_WINDOW_DAYS} days. On a quiet workspace this may be normal, but on an active one it means security events are going unrecorded — verify the ledgers still receive rows.`
+                ? `The ${quiet.join(' and the ')} recorded nothing in the last ${ACTIVITY_WINDOW_DAYS} days. This can be normal when there are no relevant events. Check expected activity before investigating missing records.`
                 : 'None of the three security ledgers has recorded any events yet. Expected on a young install; on an active workspace it means event logging is not wired up.',
         };
     },

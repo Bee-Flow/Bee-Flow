@@ -1,10 +1,10 @@
 // @typecheck strict
 /**
  * GDPR Art. 32 — Access / guardrail logging is active.
- * Passes if at least one guardrail_events row exists in the last 7 days.
+ * Looks for a live event for this organisation in the last seven days.
  */
 
-const { getOne } = require('../../../db');
+const { guardrails } = require('../lib/logSignals');
 
 module.exports = {
     id: 'GDPR-Art32-access-logging',
@@ -19,20 +19,12 @@ module.exports = {
     remediationLink: 'admin/monitoring/activity',
     /** @param {string} orgId */
     async evaluate(orgId) {
-        let count = 0;
-        try {
-            const row = await getOne(`
-                SELECT COUNT(*)::int AS c FROM guardrail_events
-                WHERE timestamp >= NOW() - INTERVAL '7 days'
-                ${orgId ? 'AND organization_id = $1' : ''}
-            `, orgId ? [orgId] : []);
-            count = row?.c || 0;
-        } catch {
-            // Table may not exist yet — treat as warn
+        const count = await guardrails.recent(orgId, 7);
+        if (count === null) {
             return {
                 status: 'warn',
-                evidence: { table_missing: true },
-                details: 'guardrail_events table not available — access logging cannot be confirmed.',
+                evidence: { logs_readable: false },
+                details: 'Recent guardrail activity could not be read for this organisation.',
             };
         }
         const status = count > 0 ? 'pass' : 'warn';
@@ -40,8 +32,8 @@ module.exports = {
             status,
             evidence: { events_last_7d: count },
             details: status === 'pass'
-                ? `${count} guardrail events recorded in the last 7 days — logging is working.`
-                : 'No guardrail events logged in the last 7 days. Verify that Guardrails or DLP are active.',
+                ? `This organisation recorded ${count} live guardrail event(s) in the last 7 days.`
+                : 'No live guardrail events in the last 7 days. Check whether any were expected for this organisation.',
         };
     },
 };
