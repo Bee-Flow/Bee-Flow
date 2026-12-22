@@ -115,6 +115,23 @@ test('block action returns a verdict instead of quietly tokenising', async () =>
     assert.strictEqual(r.tokenMap, null);
 });
 
+test('a partial scan still protects known names when policy allows the turn', async t => {
+    t.mock.method(piiDetection, 'detectPii', async () => ({
+        hasPii: true, entities: [{ offset: 0, length: 8, category: 'Person', label: 'Person Name' }],
+        degraded: true, degradedReason: 'gliner_group_failed:Organisation', engineFingerprint: null,
+    }));
+    const units = ['Tom Smit is here.'];
+    const masked = await composeScan({ units, orgShield: SHIELD });
+    assert.equal(masked.degraded, true);
+    assert.equal(masked.blocked, false);
+    assert.equal(masked.mentions, 1);
+    assert.ok(!masked.units[0].includes('Tom Smit'));
+    const blocked = await composeScan({ units, orgShield: { ...SHIELD, piiDetectionAction: 'block' } });
+    assert.equal(blocked.reason, 'pii');
+    const closed = await composeScan({ units, orgShield: { ...SHIELD, piiFailureMode: 'fail_closed' } });
+    assert.equal(closed.reason, 'degraded');
+});
+
 test('a separator smuggled into a unit cannot desynchronise the split', async () => {
     const r = await composeScan({
         units: [`Tom Smit\x1finjected`, 'Mara Veldkamp'],

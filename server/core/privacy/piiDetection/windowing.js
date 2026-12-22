@@ -96,16 +96,16 @@ function mergeWindowResults(text, parts, coveredChars) {
     let engineFingerprint = null;
     for (const { result } of parts) {
         tierMode = tierMode || result.tierMode || null;
-        // Windows of one scan all hit the same pod class; take the first and
-        // refuse to memoise if any window disagrees (a rolling upgrade).
-        if (engineFingerprint === null) engineFingerprint = result.engineFingerprint || null;
-        else if (result.engineFingerprint && result.engineFingerprint !== engineFingerprint) engineFingerprint = false;
+        // All windows must identify the same engine for the ledger.
+        if (!result.engineFingerprint) engineFingerprint = false;
+        else if (engineFingerprint === null) engineFingerprint = result.engineFingerprint;
+        else if (result.engineFingerprint !== engineFingerprint) engineFingerprint = false;
+        // A tolerated partial failure can still identify uncovered categories.
+        result.degradedCategories?.forEach(c => degradedCategories.add(c));
         if (!result.degraded) continue;
         degraded = true;
         degradedReason = degradedReason || result.degradedReason || null;
-        if (result.degradedCategories) {
-            result.degradedCategories.forEach(c => degradedCategories.add(c));
-        } else {
+        if (!result.degradedCategories?.length) {
             // A window that cannot say WHICH categories it lost means "assume
             // all". One such window poisons the merged scope — narrowing it to
             // the categories the other windows named would claim coverage we
@@ -133,7 +133,7 @@ function mergeWindowResults(text, parts, coveredChars) {
         processedChars: partial ? coveredChars : null,
         totalChars: partial ? text.length : null,
         tierMode,
-        engineFingerprint: engineFingerprint || null,
+        engineFingerprint: degraded || degradedCategories.size ? null : engineFingerprint || null,
     };
     if (customEntities) merged.customEntities = customEntities;
     return merged;

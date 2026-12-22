@@ -231,8 +231,8 @@ async function detectPiiViaCpuModel(text, enabledCategories, confidenceThreshold
         // rather than trusting an under-redacted result (BFSF-269).
         degraded:        !!result.degraded,
         degradedReason:  result.degraded_reason || null,
-        // WHICH categories lost coverage, when the guard can tell (a label
-        // group whose every inference call raised). null/[] means "unknown —
+        // WHICH categories lost coverage in at least one chunk. For a
+        // degraded result, null/[] means "unknown —
         // assume all", which is what an older guard and a partial oversize
         // scan both produce. Never read an empty list as "nothing affected".
         degradedCategories: Array.isArray(result.degraded_categories) && result.degraded_categories.length
@@ -253,6 +253,9 @@ async function detectPiiViaCpuModel(text, enabledCategories, confidenceThreshold
         // did not come from a live, identified guard.
         engineFingerprint: result.engine_fingerprint || null,
     };
+    // A guard may tolerate a partial model failure. The ledger may only
+    // reuse complete scans, even when policy lets the sender proceed.
+    if (out.degraded || out.degradedCategories?.length) out.engineFingerprint = null;
     if (withCustom) {
         // category/label are the cdt id; the caller names them.
         out.customEntities = (Array.isArray(result.custom_entities) ? result.custom_entities : []).map(e => ({

@@ -195,7 +195,9 @@ function degradedSummary(guardRes, ctx) {
     const degraded = !!guardRes?.degraded || customDegraded.size > 0;
     let degradedReason = guardRes?.degraded ? (guardRes.degradedReason || null) : null;
     if (!degradedReason && customDegraded.size) degradedReason = customDegraded.values().next().value || null;
-    return { degraded, degradedReason, degradedCategories: degraded ? affectedCategories(guardRes, ctx) : null };
+    // A tolerated partial scan may still name categories that need a retry.
+    const degradedCategories = degraded ? affectedCategories(guardRes, ctx) : (guardRes?.degradedCategories ?? null);
+    return { degraded, degradedReason, degradedCategories };
 }
 
 /**
