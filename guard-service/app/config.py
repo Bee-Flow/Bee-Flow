@@ -63,13 +63,9 @@ class Settings(BaseSettings):
     # lets a couple of short scans overlap while big ones queue rather than
     # thrash. Extra requests wait on the semaphore (fair FIFO-ish).
     #
-    # This is an ADMISSION knob, not a safety one — do not read it as the thing
-    # that keeps the model single-threaded. It never did: each admitted request
-    # runs detect() in its own asyncio.to_thread worker against the singleton,
-    # so at 2 two threads shared one Rust `tokenizers` instance and raised
-    # "Already borrowed" under load. PiiService._inference_lock is what
-    # serialises the model now (per call, so a long document does not block a
-    # short one for its whole length).
+    # Admission bounds the number of active requests. The model pool owns
+    # the worker-local tokenizers. Global lock mode instead serializes
+    # individual calls to a shared tokenizer.
     pii_max_concurrency: int = 2
     # ONNX Runtime intra-op thread count. 0 = derive from the cgroup CPU quota
     # (app/cpu.py available_cpus()), which is the historical behaviour.
@@ -81,8 +77,7 @@ class Settings(BaseSettings):
     # node pressure those threads thrash a smaller share. If you cannot raise
     # requests.cpu to match limits.cpu, set this to the REQUEST instead.
     #
-    # Also note pii_max_concurrency multiplies it: 2 concurrent scans x N
-    # intra-op threads is the real thread count competing for the quota.
+    # Concurrent requests share the ONNX session and its intra-op pool.
     pii_ort_intra_op_threads: int = 0
     # How the model is protected against concurrent use.
     #
@@ -221,11 +216,9 @@ class Settings(BaseSettings):
     # Blank means the default; anything else unknown stops the pod at startup.
     pii_gate: str = "strict"
 
-    # Treat a PARTIAL label-group failure as degraded. With seven groups over
-    # disjoint category sets, one dead group means a whole slice of categories
-    # is missing while the response otherwise looks clean. Set false to accept
-    # the incomplete result instead (fewer fail-closed blocks on transient ORT
-    # errors, at the cost of silent under-detection).
+    # Mark missing label coverage in any scanned chunk as degraded. False
+    # allows incomplete results through on transient inference failures,
+    # at the cost of silent under-detection. Complete loss still degrades.
     pii_degrade_on_partial_group_failure: bool = True
 
     # ── AI-disclosure classifier (optional, OFF in the default image) ──

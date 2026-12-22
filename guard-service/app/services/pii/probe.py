@@ -22,9 +22,10 @@ from typing import Any
 
 from .cache import _get_inference_semaphore
 from .custom_labels import _CustomSpec
-from .detection import _scan_units, _ScanUnit
+from .inference import _ScanUnit
 from .postprocess import _postprocess_entities
 from .scan_stats import _Timings
+from .scan_units import _scan_units
 from .state import _PiiState
 
 logger = logging.getLogger("guard.pii")

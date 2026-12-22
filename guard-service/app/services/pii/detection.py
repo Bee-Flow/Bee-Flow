@@ -17,10 +17,10 @@ no custom labels every step below is the path it always was.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
-from functools import partial
 
-from .categories import CATEGORY_LABELS, GLINER_LABELS_TO_CATEGORY
+from .categories import GLINER_LABELS_TO_CATEGORY
 from .chunking import (
     _CUSTOM_CHUNK_CHAR_LIMIT,
     _MIN_TEXT_TOKEN_BUDGET,
@@ -28,36 +28,32 @@ from .chunking import (
     _ChunkBudget,
     _overlap_tokens_for,
 )
-from .custom_labels import CUSTOM_SOURCE, _CustomSpec
-from .inference import _MODEL_BATCH_SIZE
+from .custom_labels import _CustomSpec
+from .inference import _Labels
 from .label_groups import _grouped_categories, label_groups
-from .noise import _is_noise_person_org, _is_skippable
+from .noise import _is_skippable
 from .overlaps import _finalise_custom
 from .pass_gate import gate_units, resolve_gate_mode
 from .postprocess import _apply_validators, _postprocess_entities, _precision_filter
 from .scan_policy import configured_regions, resolve_tier_mode
 from .scan_stats import _scan_stats, _Timings
-from .state import _PiiState
-from .thresholds import (
-    _ABSOLUTE_CEIL,
-    _ABSOLUTE_FLOOR,
-    _PER_CATEGORY_THRESHOLD,
-    _UI_DEFAULT_THRESHOLD,
+from .scan_units import (
+    _active_label_groups,
+    _collect_outcomes,
+    _degraded_signal,
+    _failed_groups,
+    _label_map,
+    _scan_units,
+    _SpanCollector,
 )
+from .state import _PiiState
 from .tier_diff import _log_tier_diff
 from .types import JsonDict
 
 logger = logging.getLogger("guard.pii")
 
-# One (label group x chunk slice) forward pass, as queued for the workers. The
-# labels are a list for a shipped group and the {id: prompt} mapping for the
-# custom one (gliner 0.2.29 returns the mapping's KEYS as labels).
-_Labels = list[str] | dict[str, str]
-_ScanUnit = tuple[int, _Labels, float, list[str], list[int], int]
 # (chunks, processed_chars, total_chars) for one chunk list.
 _ChunkPlan = tuple[list[tuple[int, str]], int | None, int | None]
-# What a worker answers: the per-chunk raw spans, or the exception instead.
-_Outcome = tuple[list[list[JsonDict]] | None, Exception | None]
 
 
 @dataclass(frozen=True)
@@ -196,211 +192,6 @@ def _model_categories(scope: _ScanScope) -> set[str]:
     return categories
 
 
-def _active_label_groups(categories: set[str]) -> list[list[str]]:
-    """Per-group label lists intersected with the categories GLiNER is
-    responsible for; a group with no active labels is a wasted model call."""
-    active_groups: list[list[str]] = []
-    for group in label_groups():
-        active = [
-            lbl for lbl in group if GLINER_LABELS_TO_CATEGORY.get(lbl) in categories
-        ]
-        if active:
-            active_groups.append(active)
-    return active_groups
-
-
-def _acceptance_floor(category: str, confidence_threshold: float) -> float:
-    """The per-category floor, shifted by (slider - anchor) so the slider works
-    in both directions while the relative tuning between categories holds.
-    Categories without a tuned entry track the slider directly (BFSF-269)."""
-    tuned = _PER_CATEGORY_THRESHOLD.get(category)
-    if tuned is not None:
-        shifted = tuned + (confidence_threshold - _UI_DEFAULT_THRESHOLD)
-        return min(_ABSOLUTE_CEIL, max(_ABSOLUTE_FLOOR, shifted))
-    return min(_ABSOLUTE_CEIL, max(_ABSOLUTE_FLOOR, confidence_threshold))
-
-
-def _query_threshold(group: _Labels) -> float:
-    """The threshold to QUERY the model with — deliberately not the floor.
-
-    GLiNER's span decoding is greedy and the threshold takes part in it, so a
-    high query threshold changes which spans exist at all (a fitted IBAN floor
-    of 0.92 as the query threshold found 0 of 90 IBANs). Query low; filter per
-    category in ``_SpanCollector.accept``, the one place a floor is applied.
-    """
-    return _ABSOLUTE_FLOOR
-
-
-class _SpanCollector:
-    """Turns raw GLiNER spans (offsets local to their chunk) into accepted
-    entities: the per-category floor, category gating, the Person/Org noise
-    filter and cross-chunk dedup. Runs on the calling thread only.
-
-    With a custom spec, a label the shipped map does not know is looked up in
-    the spec: it is accepted at its own per-request floor, WITHOUT the
-    Person/Org noise filter (a code name is no common noun), and collected into
-    ``custom_entities`` so it never mixes with the built-in candidates."""
-
-    def __init__(
-        self,
-        text: str,
-        categories: set[str],
-        confidence_threshold: float,
-        custom: _CustomSpec | None = None,
-    ) -> None:
-        self._text = text
-        self._categories = categories
-        self._threshold = confidence_threshold
-        self._custom = custom
-        self._seen: set[tuple[int, int, str]] = set()
-        self.entities: list[JsonDict] = []
-        self.custom_entities: list[JsonDict] = []
-
-    def _placed(self, ent: JsonDict, chunk_offset: int) -> tuple[int, int, str]:
-        local_start = int(ent.get("start", 0))
-        local_end = int(ent.get("end", local_start))
-        start = chunk_offset + local_start
-        end = chunk_offset + local_end
-        return start, end, ent.get("text") or self._text[start:end]
-
-    def accept(self, ent: JsonDict, chunk_offset: int) -> None:
-        score = float(ent.get("score", 0))
-        raw_label = (ent.get("label") or "").lower()
-        category = GLINER_LABELS_TO_CATEGORY.get(raw_label)
-        if category is None:
-            if self._custom is not None and self._custom.knows(raw_label):
-                self._accept_custom(raw_label, score, ent, chunk_offset)
-            return
-        if category not in self._categories:
-            return
-        if score < _acceptance_floor(category, self._threshold):
-            return
-
-        start, end, word = self._placed(ent, chunk_offset)
-
-        if category in ("Person", "Organization") and _is_noise_person_org(word):
-            return
-
-        key = (start, end, category)
-        if key in self._seen:
-            return
-        self._seen.add(key)
-
-        self.entities.append(
-            {
-                "text": word,
-                "category": category,
-                "label": CATEGORY_LABELS.get(category, category),
-                "confidence": round(score, 4),
-                "offset": start,
-                "length": end - start,
-                "source": "model",
-            }
-        )
-
-    def _accept_custom(
-        self, label_id: str, score: float, ent: JsonDict, chunk_offset: int
-    ) -> None:
-        if self._custom is None or score < self._custom.floor_for(label_id):
-            return
-        start, end, word = self._placed(ent, chunk_offset)
-        # Ids never equal a shipped category name, so one seen-set serves both.
-        key = (start, end, label_id)
-        if key in self._seen:
-            return
-        self._seen.add(key)
-        self.custom_entities.append(
-            {
-                "text": word,
-                "category": label_id,
-                "label": label_id,
-                "confidence": round(score, 4),
-                "offset": start,
-                "length": end - start,
-                "source": CUSTOM_SOURCE,
-            }
-        )
-
-
-def _scan_units(
-    active_groups: list[_Labels],
-    chunks: list[tuple[int, str]],
-    first_group_idx: int = 0,
-) -> list[_ScanUnit]:
-    """A scan is a queue of independent (label group x chunk slice) passes;
-    small fixed batches keep peak memory bounded per forward pass.
-    ``first_group_idx`` numbers a group queued after others (the custom one)."""
-    chunk_texts = [c for _, c in chunks]
-    chunk_offsets = [off for off, _ in chunks]
-    units: list[_ScanUnit] = []
-    for group_idx, group_labels in enumerate(active_groups, first_group_idx):
-        group_threshold = _query_threshold(group_labels)
-        for i in range(0, len(chunk_texts), _MODEL_BATCH_SIZE):
-            units.append(
-                (
-                    group_idx,
-                    group_labels,
-                    group_threshold,
-                    chunk_texts[i : i + _MODEL_BATCH_SIZE],
-                    chunk_offsets[i : i + _MODEL_BATCH_SIZE],
-                    i,
-                )
-            )
-    return units
-
-
-def _collect_outcomes(
-    units: list[_ScanUnit],
-    outcomes: list[_Outcome],
-    collector: _SpanCollector,
-) -> tuple[dict[int, int], dict[int, int]]:
-    """Feed every successful pass to the collector; count passes per group so
-    a group can be judged failed only when EVERY one of its slices raised."""
-    slices_total: dict[int, int] = {}
-    slices_failed: dict[int, int] = {}
-    for unit, (batched, exc) in zip(units, outcomes, strict=False):
-        group_idx, _labels, _thr, _texts, sub_offsets, _i = unit
-        slices_total[group_idx] = slices_total.get(group_idx, 0) + 1
-        if exc is not None or batched is None:
-            slices_failed[group_idx] = slices_failed.get(group_idx, 0) + 1
-            continue
-        # zip() stops at the shorter side — safe if the batch length differs.
-        for raw, chunk_offset in zip(batched, sub_offsets, strict=False):
-            for ent in raw:
-                collector.accept(ent, chunk_offset)
-    return slices_total, slices_failed
-
-
-def _failed_groups(
-    active_groups: list[_Labels],
-    slices_total: dict[int, int],
-    slices_failed: dict[int, int],
-    label_map: dict[str, str] | None = None,
-) -> tuple[int, set[str]]:
-    """How many groups failed outright, and which categories lost coverage.
-
-    ``label_map`` is the shipped map, merged with the custom ids when the
-    request has any (a NEW dict; the shipped one is never written to), so a
-    dead custom group reports exactly its own ids."""
-    label_map = GLINER_LABELS_TO_CATEGORY if label_map is None else label_map
-    groups_failed = 0
-    failed_categories: set[str] = set()
-    for group_idx, group_labels in enumerate(active_groups):
-        total = slices_total.get(group_idx, 0)
-        if total > 0 and slices_failed.get(group_idx, 0) == total:
-            groups_failed += 1
-            failed_categories.update(
-                label_map[lbl] for lbl in group_labels if lbl in label_map
-            )
-    return groups_failed, failed_categories
-
-
-def _label_map(custom: _CustomSpec | None) -> dict[str, str] | None:
-    if custom is None:
-        return None
-    return {**GLINER_LABELS_TO_CATEGORY, **custom.label_to_category}
-
-
 def _not_ready_envelope(
     load_error: str | None,
     categories: set[str],
@@ -438,33 +229,6 @@ def _narrower(a: int | None, b: int | None) -> int | None:
     if b is None:
         return a
     return min(a, b)
-
-
-def _degraded_signal(
-    groups_attempted: int, groups_failed: int, failed_categories: set[str]
-) -> tuple[bool, str | None]:
-    """Degraded means "this entity list may be incomplete". Every group dead
-    is treated like model-not-ready; one dead group also counts, because the
-    seven groups cover DISJOINT categories, unless the setting says otherwise."""
-    from app.config import settings
-
-    degraded = groups_attempted > 0 and groups_failed == groups_attempted
-    degraded_reason = "gliner_predict_failed" if degraded else None
-    if (
-        not degraded
-        and failed_categories
-        and getattr(settings, "pii_degrade_on_partial_group_failure", True)
-    ):
-        degraded = True
-        degraded_reason = "gliner_group_failed:" + ",".join(sorted(failed_categories))
-        logger.warning(
-            "[PiiService] %d/%d label group(s) failed — marking DEGRADED; "
-            "categories with no coverage: %s",
-            groups_failed,
-            groups_attempted,
-            sorted(failed_categories),
-        )
-    return degraded, degraded_reason
 
 
 class _Detection(_PiiState):
@@ -632,6 +396,7 @@ class _Detection(_PiiState):
         queued last and collected apart, so the built-in candidates are exactly
         what they are without custom labels.
         """
+        prepare_start = time.perf_counter()
         custom = req.custom
         chunks, processed_chars, total_chars = (
             self._chunks_for_scan(req.text, req.scan_char_limit)
@@ -658,7 +423,9 @@ class _Detection(_PiiState):
             total_chars = c_total if total_chars is None else total_chars
 
         timings = _Timings()
+        passes_start = time.perf_counter()
         outcomes, workers = self._run_scan_units(units, timings)
+        passes_end = time.perf_counter()
 
         collector = _SpanCollector(
             req.text, categories, req.confidence_threshold, custom
@@ -703,6 +470,10 @@ class _Detection(_PiiState):
         stats = _scan_stats(
             len(chunks), len(groups), timings, workers if units else 0, skipped
         )
+        # Wall times include waiting for a worker. Summed prediction time
+        # alone cannot tell a slow pass from queueing behind other requests.
+        stats["prepare_ms"] = round((passes_start - prepare_start) * 1000, 1)
+        stats["passes_wall_ms"] = round((passes_end - passes_start) * 1000, 1)
         if custom_chunks is not None:
             stats["custom_chunks"] = len(custom_chunks)
         return (
@@ -801,41 +572,3 @@ class _Detection(_PiiState):
             total_chars = len(text)
             chunks = kept
         return chunks, processed_chars, total_chars
-
-    def _run_scan_unit(self, unit: _ScanUnit, timings: _Timings) -> _Outcome:
-        """One forward pass. Workers do inference ONLY; acceptance stays on the
-        calling thread so the accepted set is independent of completion order."""
-        group_idx, group_labels, group_threshold, sub_texts, _sub_offsets, i = unit
-        try:
-            return self._locked_predict(
-                sub_texts,
-                group_labels,
-                group_threshold,
-                lock_wait_ms=timings.lock_wait_ms,
-                predict_ms=timings.predict_ms,
-            ), None
-        except Exception as exc:  # noqa: BLE001 - a failing custom group is isolated from the rest of the scan
-            # The custom group's labels are admin-written prompts, and an
-            # exception message may quote its input: log only the type there.
-            logger.error(
-                "[PiiService] inference failed (group %d, chunks %d-%d): %s",
-                group_idx,
-                i,
-                i + len(sub_texts),
-                type(exc).__name__ if isinstance(group_labels, dict) else exc,
-            )
-            return None, exc
-
-    def _run_scan_units(
-        self, units: list[_ScanUnit], timings: _Timings
-    ) -> tuple[list[_Outcome], int]:
-        """Fan the passes out over the persistent predict pool when per-thread
-        tokenizers allow it; otherwise walk them one at a time."""
-        run = partial(self._run_scan_unit, timings=timings)
-        pool = getattr(self, "_predict_pool", None)
-        workers = max(
-            1, min(int(getattr(self, "_predict_workers", 1) or 1), len(units))
-        )
-        if pool is not None and workers > 1 and len(units) > 1:
-            return list(pool.map(run, units)), workers
-        return [run(u) for u in units], 1

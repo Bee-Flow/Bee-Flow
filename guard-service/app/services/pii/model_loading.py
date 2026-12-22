@@ -44,6 +44,15 @@ logger = logging.getLogger("guard.pii")
 _DEFAULT_MAX_PREDICT_WORKERS = 4
 
 
+def _pool_capacity(workers: int) -> int:
+    """With fan-out disabled, two admitted chats can still run concurrently."""
+    if workers > 1:
+        return workers
+    from app.config import settings
+
+    return max(1, settings.pii_max_concurrency)
+
+
 class _ModelLoading(_PiiState):
     """``PiiService``'s load/reload and warm-up half. Mixed into the service."""
 
@@ -228,9 +237,9 @@ class _ModelLoading(_PiiState):
                 _old_pool, self._predict_pool = self._predict_pool, None
                 if _old_pool is not None:
                     _old_pool.shutdown(wait=False)
-                if self._predict_workers > 1:
+                if self._lock_mode == "tokenizer":
                     self._predict_pool = ThreadPoolExecutor(
-                        max_workers=self._predict_workers,
+                        max_workers=_pool_capacity(self._predict_workers),
                         thread_name_prefix="pii-predict",
                     )
 
@@ -363,7 +372,7 @@ class _ModelLoading(_PiiState):
         self._prime_workers(sample)
 
     def _prime_workers(self, sample: str) -> None:
-        """Build every worker thread's tokenizer NOW, not inside a user's scan.
+        """Build worker tokenizers during startup.
 
         Each pool thread gets its own tokenizer on first use (see
         _ThreadLocalTokenizer). Parsing a 251k-piece SentencePiece model is not
@@ -380,9 +389,13 @@ class _ModelLoading(_PiiState):
         distinct threads to exist.
         """
         pool = getattr(self, "_predict_pool", None)
-        n = int(getattr(self, "_predict_workers", 1) or 1)
-        if pool is None or n <= 1:
+        if pool is None:
             return
+        n = self._predict_workers
+        if n == 1:
+            # Warm the normal admission slots too. An unusually high
+            # admission limit must not create that many copies at boot.
+            n = min(_pool_capacity(n), _DEFAULT_MAX_PREDICT_WORKERS)
         barrier = threading.Barrier(n, timeout=60)
 
         def _warm(_: Any) -> None:

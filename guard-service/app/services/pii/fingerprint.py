@@ -54,8 +54,8 @@ def _engine_fingerprint() -> str:
     The pass gate is part of it for the same reason: `wide` leaves passes out
     that `strict` runs, so the two can answer the same text differently.
 
-    Memoised: every input is process-constant except the tier and the gate,
-    which are read fresh because a test may patch them.
+    The tier, gate and handling of incomplete chunks are read on every call.
+    Pods that tolerate partial results must never populate stricter caches.
     """
     global _ENGINE_FP_STATIC
     from app.config import settings
@@ -75,7 +75,8 @@ def _engine_fingerprint() -> str:
         )
     tier = resolve_tier_mode()
     patterns = "" if tier == "off" else f"|patterns={_PATTERN_REVISION}"
-    return f"{_ENGINE_FP_STATIC}|tier={tier}|gate={resolve_gate_mode()}{patterns}"
+    strict = int(settings.pii_degrade_on_partial_group_failure)
+    return f"{_ENGINE_FP_STATIC}|tier={tier}|gate={resolve_gate_mode()}{patterns}|strict_chunks={strict}"
 
 
 _ENGINE_FP_STATIC: str | None = None
