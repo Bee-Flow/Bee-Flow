@@ -10,6 +10,7 @@ export interface TrendPeriod {
     waitingForEvent: number;
     timed: number;
     averageMs: number | null;
+    averageElapsedMs?: number | null;
     queueP95Ms: number | null;
     failureStepId: string | null;
     failureStepCount: number;

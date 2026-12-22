@@ -165,6 +165,28 @@ test('spec: a double start with the same lockKey is refused while the first runs
     await BG._settled(later.jobId);
 });
 
+test('parallel starts reserve the last viewer or app place only once', async () => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    s.execute = async () => { await gate; return { ok: true }; };
+    const action = { kind: 'sequence', background: true, steps: [{ kind: 'create_record', tableId: 't' }] };
+    const start = (id) => BG.startBackgroundRun(input(action, { viewer: { id } }), deps());
+    s.limits.perUser = 1;
+    s.limits.perApp = 2;
+    const a = await Promise.all([start('a'), start('a')]);
+    const b = await Promise.all([start('b'), start('c')]);
+    release();
+    await Promise.all([...a, ...b].filter(r => r.ok).map(r => BG._settled(r.jobId)));
+    for (const pair of [a, b]) {
+        assert.equal(pair.filter(r => r.ok).length, 1);
+        assert.equal(pair.find(r => !r.ok).status, 429);
+    }
+    assert.equal(s.executed.length, 2);
+    const next = await start('a');
+    assert.ok(next.ok);
+    await BG._settled(next.jobId);
+});
+
 test('the per-user cap refuses with 429 naming the variable', async () => {
     s.limits.perUser = 1;
     let release;

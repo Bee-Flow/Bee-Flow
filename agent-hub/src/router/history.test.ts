@@ -5,6 +5,13 @@ import { getLocation, navigate, refreshLocation, subscribeLocation, useLocation 
 beforeEach(() => window.history.replaceState(null, '', '/app'));
 
 describe('the history store', () => {
+    it('does not replay the initial link on the first subscription', () => {
+        window.history.replaceState({ hub: true }, '', '/app/d/abcdef12');
+        const initial = getLocation();
+        const { result } = renderHook(() => useLocation());
+        expect(result.current).toBe(initial);
+    });
+
     it('pushes a new address and publishes it', () => {
         const { result } = renderHook(() => useLocation());
         expect(result.current.pathname).toBe('/app');

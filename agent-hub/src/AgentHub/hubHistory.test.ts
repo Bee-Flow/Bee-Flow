@@ -41,7 +41,7 @@ describe('hub addresses', () => {
         expect(window.history.length).toBe(before + 1);
 
         updateAgentUrl(AGENT, CONV, { replace: true });
-        expect(window.location.pathname).toBe('/app/a/a1b2c3d4/c0ffee00');
+        expect(window.location.pathname).toBe(`/app/a/a1b2c3d4/${CONV}`);
         expect(window.history.length).toBe(before + 1);
 
         updateDirectChatUrl(null);
@@ -61,7 +61,7 @@ describe('hub addresses', () => {
         window.history.pushState({ page: 'agents' }, '', '/app');
         const before = window.history.length;
         updateAgentUrl(AGENT, CONV);
-        expect(window.location.pathname).toBe('/app/a/a1b2c3d4/c0ffee00');
+        expect(window.location.pathname).toBe(`/app/a/a1b2c3d4/${CONV}`);
         expect(window.history.length).toBe(before);
     });
 
@@ -141,12 +141,10 @@ describe('restoring the screen of an entry', () => {
         directChatMode: true,
         currentConversationId: null,
         currentDirectConversationId: null,
-        selectAgentKeepingUrl: vi.fn(),
         selectAgent: vi.fn(),
         clearChat: vi.fn(),
         newAgentChat: vi.fn(),
         selectConversation: vi.fn(async () => {}),
-        openDirectChatKeepingUrl: vi.fn(),
         openDirectChat: vi.fn(),
         selectDirectConversation: vi.fn(async () => {}),
         ...over,
@@ -181,9 +179,20 @@ describe('restoring the screen of an entry', () => {
 
     it('the chat already on screen is left as it is', async () => {
         const p = ports({ directChatMode: false, selectedAgentId: AGENT, currentConversationId: CONV });
-        await restoreHubPlace({ kind: 'agent', agent: 'a1b2c3d4', conversation: 'c0ffee00' }, p);
-        expect(p.selectAgentKeepingUrl).not.toHaveBeenCalled();
+        await restoreHubPlace({ kind: 'agent', agent: 'a1b2c3d4', conversation: CONV }, p);
         expect(p.selectConversation).not.toHaveBeenCalled();
+    });
+
+    it('resolves a legacy direct link through the checked detail selector', async () => {
+        const p = ports();
+        await restoreHubPlace({ kind: 'direct', conversation: 'c0ffee00' }, p);
+        expect(p.selectDirectConversation).toHaveBeenCalledWith({ id: 'c0ffee00' }, expect.objectContaining({ replace: true }));
+    });
+
+    it('a pending load is superseded by Back to the conversation that is still displayed', async () => {
+        const p = ports({ currentDirectConversationId: CONV, canWriteConversation: () => false });
+        await restoreHubPlace({ kind: 'direct', conversation: CONV }, p);
+        expect(p.selectDirectConversation).toHaveBeenCalledWith({ id: CONV }, expect.anything());
     });
 
     it('the overlay\'s address changes no chat', async () => {

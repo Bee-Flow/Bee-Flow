@@ -15,6 +15,7 @@ const critical = new Map([
     ['automation-webhook-run-2026-12', 'ALTER TABLE automation_webhook_deliveries ADD COLUMN IF NOT EXISTS run_id'],
     ['automation-run-step-skip-2026-12', 'ALTER TABLE automation_run_steps ADD COLUMN IF NOT EXISTS skipped_reason'],
     ['automation-event-deliveries-2026-12', 'automation_event_receipts'],
+    ['automation-queue-recovery-2026-12', 'ADD COLUMN IF NOT EXISTS queue_input TEXT'],
 ]);
 
 for (const [name, column] of critical) {

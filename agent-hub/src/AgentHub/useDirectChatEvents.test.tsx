@@ -2,30 +2,35 @@
 // then the chat holds the result.
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { setDemoTransport } from '@/utils/helpers';
 import { setCurrentUser } from '@/utils/scopedStorage';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
 import useDirectChatEvents from './useDirectChatEvents';
 
-afterEach(() => { setCurrentUser(null); });
+afterEach(() => { setCurrentUser(null); setDemoTransport(null); });
 
 function hub() {
     const order: string[] = [];
     let messages: ChatMessage[] = [];
     const nothing = vi.fn();
+    const resetChatContext = vi.fn();
+    const setCurrentDirectConversation = vi.fn();
+    const setNotebookContent = vi.fn();
+    const setNotebookLinkedId = vi.fn();
     const resolved = vi.fn(() => Promise.resolve());
     const Hub = () => {
         useDirectChatEvents({
             setChatHistoryMode: nothing, isMobile: false, setSidebarOpen: nothing, setDirectChatMode: nothing, setSelectedAgent: nothing,
-            setCurrentConversation: nothing, setCurrentDirectConversation: nothing,
+            setCurrentConversation: nothing, setCurrentDirectConversation, resetChatContext,
             setMessages: (next) => { messages = typeof next === 'function' ? next(messages) : next; order.push(`messages ${messages.length}`); },
-            setNotebookContent: nothing, setNotebookSelection: nothing, setShowNotebook: nothing, setNotebookLinkedId: nothing,
+            setNotebookContent, setNotebookSelection: nothing, setShowNotebook: nothing, setNotebookLinkedId,
             updateDirectChatUrl: () => { order.push('address'); }, loadDirectConversations: resolved, loadModelTiers: resolved, selectConversation: resolved,
             showChat: () => { order.push('page left'); },
         });
         return null;
     };
     render(<Hub />);
-    return { order, shown: () => messages.map((m) => m.content) };
+    return { order, resetChatContext, setCurrentDirectConversation, setNotebookContent, setNotebookLinkedId, shown: () => messages.map((m) => m.content) };
 }
 
 it('leaves the page on screen, then shows the result in a chat', async () => {
@@ -40,4 +45,18 @@ it('a result without text opens nothing and leaves the page alone', () => {
     const { order } = hub();
     window.dispatchEvent(new CustomEvent('openDirectChatWithContext', { detail: { title: 'Nightly import', content: '' } }));
     expect(order).toEqual([]);
+});
+
+it('clears the previous notebook and direct chat when a result seeds a fresh agent conversation', async () => {
+    setDemoTransport(async () => Response.json({ id: 'agent-one', name: 'Test agent' }));
+    const state = hub();
+    window.dispatchEvent(new CustomEvent('openDirectChatWithContext', {
+        detail: { title: 'Result', content: 'Ready', agentId: 'agent-one' },
+    }));
+    await waitFor(() => expect(state.shown()).toContain('Ready'));
+    expect(state.order).not.toContain('address');
+    expect(state.resetChatContext).toHaveBeenCalledOnce();
+    expect(state.setCurrentDirectConversation).toHaveBeenCalledWith(null);
+    expect(state.setNotebookContent).toHaveBeenCalledWith('');
+    expect(state.setNotebookLinkedId).toHaveBeenCalledWith(null);
 });

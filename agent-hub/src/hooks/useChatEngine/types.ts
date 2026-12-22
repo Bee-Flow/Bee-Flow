@@ -330,6 +330,7 @@ export interface SseEventData {
     paused?: boolean;
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
+    replyId?: string;
     interrupted?: boolean; // `done` of a turn that did its work, then lost its answer (interruptedTurn.endWithCalmLine)
     /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
     holderName?: string | null;

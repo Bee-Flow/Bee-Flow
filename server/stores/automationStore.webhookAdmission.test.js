@@ -97,6 +97,30 @@ test('only one test delivery can consume the address and an aborted insert leave
     }
 });
 
+test('only one replica can recover an admitted webhook and the original sender cannot replay it', { skip: !enabled }, async () => {
+    const { claimQueuedRun } = require('./automationStore/queueRecovery');
+    const { args } = await entry();
+    const run = await store.createRun({
+        ...args, mode: 'live', queueInput: {
+            marker: randomUUID(), runOrgId: null, headers: { 'content-type': 'application/json' },
+            stepId: null, decision: null,
+        },
+    });
+    await pool.query("UPDATE automation_runs SET last_heartbeat_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [run.id]);
+    const claims = await Promise.all([1, 2].map(() => claimQueuedRun(60000, run.id, automationId)));
+    const winners = claims.filter(Boolean);
+    assert.equal(winners.length, 1);
+    assert.equal(winners[0].run.id, run.id);
+    assert.equal(winners[0].attempt, 1);
+    assert.equal(winners[0].headers['content-type'], 'application/json');
+    const start = queueAttempt => store.updateRun(run.id, { status: 'running' }, { status: 'queued', queueAttempt });
+    assert.equal(await start(0), false);
+    assert.equal(await start(1), true);
+    assert.equal(await start(1), false);
+    await assert.rejects(store.createRun(args), { code: 'webhook_replay' });
+    await store.updateRun(run.id, { status: 'success' }, { status: 'running' });
+});
+
 test('a failed insert rolls back nonce and last-seen time, so an identical retry works', { skip: !enabled }, async () => {
     const { hook, args } = await entry();
     await assert.rejects(startGuardedRun(args, async () => { throw new Error('insert refused'); }), /insert refused/);

@@ -46,8 +46,10 @@ const storeStub = {
     },
     getRun: async (id) => { trace.push('getRun'); return runs.get(id) ? { ...runs.get(id) } : null; },
     getAutomation: async () => null,
-    updateRun: async (id, patch) => {
-        Object.assign(runs.get(id) || {}, patch);
+    updateRun: async (id, patch, expected = {}) => {
+        const row = runs.get(id);
+        if (!row || (expected.status && row.status !== expected.status)) return false;
+        Object.assign(row, patch);
         const keys = Object.keys(patch).sort().join(',');
         trace.push(`updateRun:${patch.status || '-'}:${keys}`);
         return true;
@@ -151,6 +153,22 @@ patch(tokenVaultModule, {
         vault.flush = (...a) => { flushedAt.push(trace.length); return realFlush(...a); };
         return vault;
     },
+});
+
+test('a late finalizer preserves the reaper result and publishes no second end event', async t => {
+    const outcome = require('../../automation/runOutcome');
+    t.mock.method(outcome, 'resolveRunOutcome', async () => {
+        Object.assign(runs.get('run-1'), { status: 'error', errorClass: 'RunnerDied' });
+        return { code: 'outcome.success' };
+    });
+    const finished = t.mock.fn();
+    const row = await executeAutomation(automation([SET]), { onRunFinished: finished });
+    assert.strictEqual(row.status, 'error');
+    assert.strictEqual(row.errorClass, 'RunnerDied');
+    assert.strictEqual(row.lastOutput, null);
+    assert.strictEqual(finished.mock.callCount(), 0);
+    assert.ok(!trace.includes('emit:run.finished'));
+    assert.ok(!trace.includes('emit:run.failed'));
 });
 
 const { executeAutomation } = require(path.join(__dirname, 'execution.js'));

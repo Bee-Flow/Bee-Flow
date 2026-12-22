@@ -13,6 +13,7 @@ const log = require('../../telemetry/log');
 // require these objects before a caller can use this store.
 const APPROVAL_DELIVERIES = 'approvals-deliveries-2026-08';
 const DELIVERY_MIGRATIONS = [
+    'automation-queue-recovery-2026-12',
     'automation-form-delivery-2026-12',
     'automation-webhook-run-2026-12',
     'automation-webhook-tests-2026-12',

@@ -75,7 +75,9 @@ router.get('/direct/conversations', requireAuth, async (req, res) => {
 
 router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
-    const conv = await agentStore.getDirectConversation(req.params.id, userId, encryptionOpts(req));
+    const { resolveConversationAccess, resolveConversationLink } = require('../../../stores/agent/conversationAccess');
+    const id = await resolveConversationLink(req.params.id, userId, 'direct');
+    const conv = id ? await agentStore.getDirectConversation(id, userId, encryptionOpts(req)) : null;
     if (!conv) return res.status(404).json({ error: 'Conversation not found' });
     // ── Attached knowledge bases: CHECKED AGAIN, ON EVERY READ ──────
     //
@@ -93,7 +95,6 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
     // around it (./sharedDirectRead.js).
     let payload;
     if (conv.user_id !== userId) {
-        const { resolveConversationAccess } = require('../../../stores/agent/conversationAccess');
         const access = await resolveConversationAccess(conv.id, userId, 'direct');
         if (!access) return res.status(404).json({ error: 'Conversation not found' });
         payload = require('../../../usecases/ai/directChat/sharedDirectRead').directMemberView(conv, access);

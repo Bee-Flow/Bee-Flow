@@ -17,6 +17,7 @@
  * rfc822_message_id over provider_message_id — quietly breaking dedupe forever.
  */
 
+const { createHash } = require('node:crypto');
 const emailFetch = require('../services/email/fetch');
 const { resolveMailboxIdentity, sharedModeFor } = require('./mailboxIdentity');
 // The shipped table shapes live in a leaf module so the editor catalog
@@ -71,11 +72,9 @@ function mailboxWindow(connector, systemArgs) {
     // In THREAD mode the watermark is deliberately not used for the search. A
     // label belongs to a MESSAGE: the reply that lands later carries none, so it
     // matches neither the query nor a watermark that has already moved past the
-    // labelled message. The search therefore re-runs over the whole lookback
-    // window each time and the threads it finds are expanded in full below —
-    // bounded by maxPerRun, and the upsert makes re-seeing a message free. (Outlook
-    // filters this window on lastModifiedDateTime, so a label added later to an older
-    // message is found as long as it was modified inside the window.)
+    // labelled message. Each threaded sweep starts with a lookback window and
+    // checks the conversations it finds for unlabelled replies. Outlook checks
+    // lastModifiedDateTime, so a newly added label can reveal an older message.
     let since = connector.groupIntoThreads ? lookbackIso : (systemArgs.since || null);
     if (!since) since = lookbackIso;
     return { since, max };
@@ -86,7 +85,7 @@ function mailboxWindow(connector, systemArgs) {
  *
  * @param {MailboxConnectorConfig} connector  the `mailbox` connector config
  * @param {Partial<Omit<import('./connectors/runners').ConnectorCtx, 'deps'>> & { deps?: Partial<import('./connectors/session').ConnectorDeps> & { mailboxIdentity?: Partial<import('./mailboxIdentity').Deps> } }} [ctx]
- * @returns {Promise<{rows: object[], grains: Array<{level: unknown, rows}>, meta?: Record<string, unknown>}>}
+ * @returns {Promise<{rows: object[], grains: Array<{level: unknown, rows}>, meta?: Record<string, unknown>, partial?: boolean}>}
  */
 async function runMailboxConnector(connector, ctx = {}) {
     const { app, viewerId = null, systemArgs = {}, deps } = ctx;
@@ -106,35 +105,62 @@ async function runMailboxConnector(connector, ctx = {}) {
     }
 
     const { since, max } = mailboxWindow(connector, systemArgs);
+    const { mailboxPaging, initialMailboxWindow, mailboxPage, threadPages } = /** @type {{
+        mailboxPaging?: boolean, initialMailboxWindow?: boolean, mailboxPage?: import('./mailboxSyncProgress.mts').MailboxWindow,
+        threadPages?: import('./mailboxSyncProgress.mts').ThreadPage[],
+    }} */ (systemArgs);
+    const scope = mailboxPaging ? createHash('sha256').update(JSON.stringify([
+        identity.provider, identity.userId, identity.orgId, identity.mailbox.mode, identity.mailbox.address,
+        connector.folder, connector.query, connector.lookbackDays, max, connector.includeBody, connector.groupIntoThreads,
+    ])).digest('hex') : null;
+    let resume = Boolean(mailboxPage && mailboxPage.scope === scope);
+    let window = mailboxPaging ? resume ? mailboxPage : {
+        since, until: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString(),
+        pageToken: null, initial: initialMailboxWindow, scope,
+    } : null;
+    const readPage = () => emailFetch.listMessages({
+        provider: identity.provider,
+        tokens: identity.tokens,
+        onRefresh: identity.onRefresh,
+        mailbox: identity.mailbox,
+        folder: connector.folder || 'inbox',
+        query: connector.query || '',
+        since: window?.since || since,
+        ...(window ? { until: window.until, pageToken: window.pageToken } : {}),
+        max,
+        includeBody: connector.includeBody !== false,
+    });
     /** @type {{ messages: MailMessage[]; nextPageToken: string | null; }} */
     let listed;
     try {
-        listed = await emailFetch.listMessages({
-            provider: identity.provider,
-            tokens: identity.tokens,
-            onRefresh: identity.onRefresh,
-            mailbox: identity.mailbox,
-            folder: connector.folder || 'inbox',
-            query: connector.query || '',
-            since,
-            max,
-            includeBody: connector.includeBody !== false,
-        });
+        listed = await readPage();
     } catch (err) {
-        throw classifyMailboxError(err, connector);
+        const status = Number(err.status ?? err.statusCode ?? err.response?.status ?? err.code);
+        if (!window?.pageToken || ![400, 410].includes(status)) throw classifyMailboxError(err, connector);
+        // A provider can expire the cursor between syncs. Replay the same
+        // upsert window once, without reusing offsets from a different page.
+        window = { ...window, pageToken: null };
+        resume = false;
+        try { listed = await readPage(); }
+        catch (retryError) { throw classifyMailboxError(retryError, connector); }
     }
 
-    let messages = (listed.messages || []).slice(0, max);
+    let messages = distinctMessages(listed.messages || [], max);
+    const nextMailboxPage = window && listed.nextPageToken ? { ...window, pageToken: listed.nextPageToken } : null;
+    const pagingMeta = window ? { mailboxWindow: window, nextMailboxPage } : {};
 
     // Thread mode: pull in the rest of each conversation the search touched
     // (expandThreads), and know which threads we hold only a slice of.
     let partialThreads = new Set();
     const searchCount = messages.length;
     let nextThreadOffset = 0;
+    /** @type {import('./mailboxSyncProgress.mts').ThreadPage[]} */
+    let nextThreadPages = [];
     if (connector.groupIntoThreads) {
         const { threadOffset } = /** @type {{ threadOffset?: number }} */ (systemArgs);
-        ({ messages, partialThreads, nextThreadOffset } = await expandThreads(messages, identity, connector, {
-            threadOffset,
+        ({ messages, partialThreads, nextThreadOffset, nextThreadPages } = await expandThreads(messages, identity, connector, {
+            threadOffset: mailboxPaging && !resume ? 0 : threadOffset,
+            threadPages: resume ? threadPages : undefined, resume: Boolean(window),
             emailFetch, maxExpansions: MAX_THREAD_EXPANSIONS, maxRows: MAX_MAILBOX_ROWS,
         }));
     }
@@ -147,43 +173,10 @@ async function runMailboxConnector(connector, ctx = {}) {
     const hook = connector.onNewRecord;
     const attachmentRows = dedupeAttachmentRows(listedAttachments, hook?.actionId && hook.target === 'inbound_message' ? messages : []);
 
-    // ── Optional: roll the messages up into conversations ────────────────
-    // With this on, grain 0 becomes one row per CONVERSATION and grain 1 the
-    // messages, each pointing at its conversation through `_parentIndex`. That
-    // is what lets an app's main table be "tickets" and have them appear by
-    // themselves — without it a mailbox only ever fills a flat message log and
-    // something else has to invent the ticket.
     if (connector.groupIntoThreads) {
-        const threads = groupIntoThreads(messages, partialThreads);
-        // Attachments move down a level with their message. This used to compute
-        // attachmentRows and then silently drop them here, so a threaded mailbox
-        // — the support desk — never got attachments at all, whatever
-        // includeAttachmentMeta said. `_parentIndex` is remapped from the
-        // original message order to the position in the regrouped messages
-        // grain, because that is now the parent.
-        const messageIndexBySource = new Map(threads.messages.map((m, i) => [m.provider_message_id, i]));
-        const rebased = [];
-        for (const row of attachmentRows) {
-            const parent = messageIndexBySource.get(messages[row._parentIndex]?.provider_message_id);
-            if (parent === undefined) continue;
-            rebased.push({ ...row, _parentIndex: parent });
-        }
-        return {
-            rows: threads.threads,
-            grains: [
-                { level: 0, rows: threads.threads },
-                { level: 1, rows: threads.messages },
-                { level: 2, rows: rebased },
-            ],
-            meta: {
-                fetched: messages.length,
-                searchCount,
-                nextThreadOffset,
-                threads: threads.threads.length,
-                attachments: rebased.length,
-                mailbox: identity.mailbox.address,
-            },
-        };
+        return threadedMailboxResult(messages, attachmentRows, identity.mailbox.address, {
+            window, pagingMeta, partialThreads, searchCount, nextThreadOffset, nextThreadPages,
+        });
     }
 
     return {
@@ -193,7 +186,65 @@ async function runMailboxConnector(connector, ctx = {}) {
             { level: 1, rows: attachmentRows },
         ],
         // Surfaced in the sync state so an operator can see throughput.
-        meta: { fetched: messages.length, attachments: attachmentRows.length, mailbox: identity.mailbox.address },
+        meta: { ...pagingMeta, fetched: messages.length, attachments: attachmentRows.length, mailbox: identity.mailbox.address },
+    };
+}
+
+/** @param {MailMessage[]} messages @param {number} max */
+function distinctMessages(messages, max) {
+    const seen = new Set();
+    return messages.filter(message => {
+        const id = message.provider_message_id;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    }).slice(0, max);
+}
+
+/**
+ * Roll messages up into conversations and rebase attachment indexes to the message grain.
+ * @param {MailMessage[]} messages
+ * @param {import('./mailboxThreadsAndFiles').AttachmentRow[]} attachmentRows
+ * @param {string} address
+ * @param {{ window: import('./mailboxSyncProgress.mts').MailboxWindow | null, pagingMeta: object,
+ *   partialThreads: Set<string>, searchCount: number, nextThreadOffset: number,
+ *   nextThreadPages: import('./mailboxSyncProgress.mts').ThreadPage[] }} details
+ */
+function threadedMailboxResult(messages, attachmentRows, address, {
+    window, pagingMeta, partialThreads, searchCount, nextThreadOffset, nextThreadPages,
+}) {
+    const threads = groupIntoThreads(messages, partialThreads);
+    // Attachments move down a level with their message. This used to compute
+    // attachmentRows and then silently drop them here, so a threaded mailbox
+    // — the support desk — never got attachments at all, whatever
+    // includeAttachmentMeta said. `_parentIndex` is remapped from the
+    // original message order to the position in the regrouped messages
+    // grain, because that is now the parent.
+    const messageIndexBySource = new Map(threads.messages.map((m, i) => [m.provider_message_id, i]));
+    const rebased = [];
+    for (const row of attachmentRows) {
+        const parent = messageIndexBySource.get(messages[row._parentIndex]?.provider_message_id);
+        if (parent === undefined) continue;
+        rebased.push({ ...row, _parentIndex: parent });
+    }
+    return {
+        rows: threads.threads,
+        ...(window && partialThreads.size ? { partial: true } : {}),
+        grains: [
+            { level: 0, rows: threads.threads },
+            { level: 1, rows: threads.messages },
+            { level: 2, rows: rebased },
+        ],
+        meta: {
+            fetched: messages.length,
+            searchCount,
+            nextThreadOffset,
+            ...(window ? { nextThreadPages, partialThreadCount: partialThreads.size } : {}),
+            ...pagingMeta,
+            threads: threads.threads.length,
+            attachments: rebased.length,
+            mailbox: address,
+        },
     };
 }
 
@@ -226,7 +277,7 @@ function groupIntoThreads(messages, partialThreads = null) {
                 index: byKey.size,
                 complete: !partialThreads || !partialThreads.has(key),
                 firstInboundAt: null,
-                firstOutboundAfterAt: null,
+                outboundTimes: [],
                 thread: {
                     thread_key: key,
                     subject: msg.subject || '(no subject)',
@@ -255,9 +306,7 @@ function groupIntoThreads(messages, partialThreads = null) {
         if (at && msg.direction === 'inbound' && (!entry.firstInboundAt || at < entry.firstInboundAt)) {
             entry.firstInboundAt = at;
         }
-        if (at && msg.direction === 'outbound') {
-            if (!entry.firstOutboundAfterAt || at < entry.firstOutboundAfterAt) entry.firstOutboundAfterAt = at;
-        }
+        if (entry.complete && at && msg.direction === 'outbound') entry.outboundTimes.push(at);
 
         // The customer is whoever wrote IN — never our own outbound address.
         if (msg.direction === 'inbound' && msg.from_email && !t.requester_email) {
@@ -290,10 +339,14 @@ function groupIntoThreads(messages, partialThreads = null) {
                 // Only a thread held in full can be measured. A first-response
                 // time computed over a slice is not "approximate", it is a
                 // different number every run.
-                const { firstInboundAt, firstOutboundAfterAt } = e;
-                if (firstInboundAt && firstOutboundAfterAt && firstOutboundAfterAt > firstInboundAt) {
+                const { firstInboundAt, outboundTimes } = e;
+                let firstReplyAt = null;
+                for (const at of outboundTimes) {
+                    if (firstInboundAt && at > firstInboundAt && (!firstReplyAt || at < firstReplyAt)) firstReplyAt = at;
+                }
+                if (firstInboundAt && firstReplyAt) {
                     e.thread.first_response_secs = Math.round(
-                        (Date.parse(firstOutboundAfterAt) - Date.parse(firstInboundAt)) / 1000,
+                        (Date.parse(firstReplyAt) - Date.parse(firstInboundAt)) / 1000,
                     );
                 }
                 return e.thread;

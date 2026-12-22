@@ -28,7 +28,7 @@
  *   canManage    the owner only (rename / delete / pin / share / unshare)
  */
 
-const { getOne } = require('../../db');
+const { getAll, getOne } = require('../../db');
 
 /** @type {Record<string, string>} */
 const TABLES = {
@@ -163,9 +163,35 @@ async function agentOfConversation(conversationId) {
     return row.agent_id === null || row.agent_id === undefined ? '' : String(row.agent_id);
 }
 
+/**
+ * Resolve a legacy short link in the same scope as a full conversation read.
+ * Ambiguous links and inaccessible conversations have the same outcome.
+ * @param {string} prefix
+ * @param {string} viewerId
+ * @param {'direct'|'agent'} type
+ * @param {string} [agentId]
+ * @returns {Promise<string | null>}
+ */
+async function resolveConversationLink(prefix, viewerId, type, agentId) {
+    if (prefix.length !== 8 || [...prefix].some((char) => !'0123456789abcdef'.includes(char))) return prefix;
+    const table = tableFor(type);
+    const candidates = agentId
+        ? await getAll(`SELECT id FROM ${table} WHERE id LIKE $1 AND agent_id = $2`, [`${prefix}%`, agentId])
+        : await getAll(`SELECT id FROM ${table} WHERE id LIKE $1`, [`${prefix}%`]);
+    let match = null;
+    for (const { id } of candidates) {
+        const access = await resolveConversationAccess(id, viewerId, type);
+        if (!access) continue;
+        if (match) return null;
+        match = id;
+    }
+    return match;
+}
+
 module.exports = {
     tableFor,
     resolveConversationAccess,
+    resolveConversationLink,
     cryptoOptsForConversation,
     agentOfConversation,
 };

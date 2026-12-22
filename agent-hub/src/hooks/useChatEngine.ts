@@ -3,7 +3,7 @@ import { registerStream, releaseStream, detachStream } from './streamRegistry';
 import type { ContentFlusher } from './useChatEngine/contentFlusher';
 import type { ChatAttachment } from './useChatEngine/historyAttachment';
 import { dispatchSSEEvent } from './useChatEngine/sseEvents';
-import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, stoppedMessage, type MemoryWatchInput, type TurnEndDeps } from './useChatEngine/turnEnd';
+import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, stoppedMessage, memoryInputFor, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
@@ -15,7 +15,6 @@ import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
-import { readStoredMemoryFlags } from '../utils/memoryMode';
 
 // Re-exported so the module's public surface is unchanged — the colocated unit
 // tests (and any other consumer) keep importing these from './useChatEngine'.
@@ -25,6 +24,14 @@ export type { UseChatEngineOptions } from './useChatEngine/options';
 
 export type { FormReply } from './useChatEngine/formAnswers';
 
+function postTurn(url: string, payload: Record<string, unknown>, signal: AbortSignal) {
+    return authFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal,
+    });
+}
 
 /**
  * Custom hook that encapsulates the chat messaging engine.
@@ -32,11 +39,6 @@ export type { FormReply } from './useChatEngine/formAnswers';
  * Owns: messages, isLoading, abortController, sendMessage, stopGenerating.
  * Receives agent/conversation context and workspace state via params.
  */
-/** What the memory chip's watch needs to know about a turn (see turnMemoryWatch). */
-function memoryInputFor(getMemoryLock: MemoryWatchInput['getMemoryLock'], isTestChat: boolean, isIncognito: boolean, customEndpoint?: string, pageShared = false): MemoryWatchInput {
-    return { getMemoryLock, isTestChat, isIncognito, customEndpoint, memoryWriteEnabled: () => !pageShared && readStoredMemoryFlags().memoryWriteEnabled };
-}
-
 export default function useChatEngine({
     selectedAgent,
     currentConversation,
@@ -58,6 +60,7 @@ export default function useChatEngine({
     activeSkillIds,
     onSessionSkillsChanged,
     reloadConversation,
+    canSend,
     testChat = null,
     getChatSignalsPayload,
     getMemoryLock,
@@ -227,9 +230,8 @@ export default function useChatEngine({
         };
     }, []);
 
+    const recoveryGeneration = useRef(0);
     const { claimTurn, detachTurn } = useTurnOwner({ abortControllerRef, streamKeyRef, activeFlusherRef, setIsLoading });
-    // --- SSE Event Handlers ---
-
     const handleSSEEvent = useCallback((event: string, data: SseEventData, ids: SseDispatchIds) => {
         // The SSE switch lives in ./useChatEngine/sseEvents.js (verbatim
         // extraction). All state setters/refs are threaded through `ctx`; the
@@ -270,6 +272,7 @@ export default function useChatEngine({
         historyOverride: ChatMessage[] | null = null,
         overrideTier: string | null = null,
     ) => {
+        if (canSend && !canSend()) return;
         const resent = takeResent(resentRef); // the message an edit or a retry sends again, or null
         const formAnswers = takeFormAnswers(formAnswersRef, resent, text);
         const a2uiAction = takeA2uiAction(a2uiActionRef, resent, text);
@@ -287,6 +290,7 @@ export default function useChatEngine({
         setIsLoading(true);
         const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
         const owner = claimTurn(!incognitoTurn && !testChat);
+        const recovery = ++recoveryGeneration.current;
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
@@ -301,7 +305,9 @@ export default function useChatEngine({
             setIsLoading,
             t: () => tRef.current,
             messages: () => messagesRef.current,
-            reloadConversation: () => (incognitoTurn ? undefined : reloadConversationRef.current), // incognito: nothing to recover
+            reloadConversation: incognitoTurn ? undefined : reloadConversationRef.current,
+            recoveryCancelled: () => owner.detached || controller.signal.aborted || recovery !== recoveryGeneration.current,
+            onRecovered: isDirectMode ? id => onDirectConversationCreated?.({ conversationId: id }) : onConversationCreated,
         };
 
         try {
@@ -317,12 +323,7 @@ export default function useChatEngine({
             // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
 
-            const response = await authFetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-                signal: controller.signal
-            });
+            const response = await postTurn(url, payload, controller.signal);
             const skew = noteServerClock(response, turn);
             if (skew !== null) serverSkewMsRef.current = skew;
 
@@ -359,9 +360,10 @@ export default function useChatEngine({
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper, askForms, a2ui]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, onConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper, askForms, a2ui, canSend]);
 
     const stopGenerating = useCallback(() => {
+        recoveryGeneration.current++;
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
@@ -381,26 +383,27 @@ export default function useChatEngine({
 
     /** Send a user message again (an edit or a retry): the conversation cut before it, what it was sent with kept. */
     const resend = useCallback((plan: ResendPlan | null, text: string, overrideTier: string | null, options?: ResendOptions) => {
-        if (isLoading || !plan) return;
+        if (isLoading || !plan || (canSend && !canSend())) return;
         // The cut runs outside the state updater, so the send fires once (React 19 StrictMode runs updaters twice).
         setMessages(plan.truncated);
         setTimeout(() => {
+            if (canSend && !canSend()) return;
             markResendImage(plan.userMsg, options);
             resentRef.current = plan.userMsg;
             sendMessage(text, (plan.userMsg.attachments as ChatAttachment[]) || [], false, plan.truncated, overrideTier);
         }, 50);
-    }, [isLoading, sendMessage]);
+    }, [isLoading, sendMessage, canSend]);
 
     /**
      * Answer a card under an answer (an ask_user card, an A2UI surface's button): its words go to the AI, its answers
      * or its action stay on the message for the chat to draw.
      */
     const answerForm = useCallback((reply: FormReply) => {
-        if (isLoading || !reply?.text) return;
+        if (isLoading || !reply?.text || (canSend && !canSend())) return;
         formAnswersRef.current = (reply.formAnswers as Record<string, unknown> | undefined) ?? null;
         a2uiActionRef.current = (reply.a2uiAction as Record<string, unknown> | undefined) ?? null;
         sendMessage(reply.text, []);
-    }, [isLoading, sendMessage]);
+    }, [isLoading, sendMessage, canSend]);
 
     /** Retry: regenerate the AI response at `messageIndex` (cut it and everything after, send its user message again). */
     const retryMessage = useCallback((messageIndex: number, overrideTier?: string, options?: ResendOptions) => {

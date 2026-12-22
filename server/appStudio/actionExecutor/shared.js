@@ -12,7 +12,6 @@ const { CURRENT_USER_KEYS, seedVariableDefaults } = require('../componentSpecs')
 const { tryEvaluate } = require('../../shared/expr/index.mjs');
 const { applyDerivedVariables } = require('../../shared/appDefinition/variableScopes.mjs');
 const { uploadAuthor } = require('../actionFileAccess.mts');
-const { bestEffort } = require('../../utils/bestEffort');
 
 // Hygiene ceiling on how many column bindings one record write resolves. Far
 // above any real table (dataModel caps fields at 100) — just an abuse guard.
@@ -241,12 +240,10 @@ async function storeStudioAttachment({ app, step, ctx, scope, buffer, contentTyp
     const crypto = require('crypto');
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadFile(key, buffer, contentType);
 
     const { scanBuffer } = require('../../middleware/uploadGuard');
     const verdict = await scanBuffer(buffer);
     if (!verdict.clean) {
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/actionExecutor/shared:storeStudioAttachment', e));
         return { ok: false, error: 'The generated file failed a malware scan and was discarded' };
     }
 
@@ -254,21 +251,15 @@ async function storeStudioAttachment({ app, step, ctx, scope, buffer, contentTyp
     const fieldKey = typeof step.attachToFieldKey === 'string' && step.attachToFieldKey ? step.attachToFieldKey : null;
 
     const studioAppDataStore = require('../../stores/studioAppDataStore');
-    let ledger;
-    try {
-        ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
-            recordId: attachToRecordId || null,
-            ...uploadAuthor(ctx),
-            fieldKey: attachToRecordId ? fieldKey : null,
-            mimeType: contentType,
-            sha256,
-            size: buffer.length,
-        });
-        await studioAppDataStore.setAttachmentScan(ledger.id, app.id, app.userId, { scanned: true, quarantined: false });
-    } catch (e) {
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/actionExecutor/shared:storeStudioAttachment#2', e));
-        throw e;
-    }
+    const ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
+        recordId: attachToRecordId || null,
+        ...uploadAuthor(ctx),
+        fieldKey: attachToRecordId ? fieldKey : null,
+        mimeType: contentType,
+        sha256,
+        size: buffer.length,
+        scanned: true,
+    }, () => storageStore.uploadFile(key, buffer, contentType));
 
     return {
         ok: true,

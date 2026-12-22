@@ -1,13 +1,28 @@
 // @typecheck
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
 const { executeNextcloudMailTool } = require('./nextcloudMailTools');
 const { json, run } = require('./nextcloudToolTestHarness');
+const db = require('../db');
+const redis = db.getRedis();
+redis?.disconnect();
+const shared = new Map();
+// Model Redis CAS over one shared keyspace, without using a running service.
+test.mock.method(db, 'getRedis', () => ({
+    get: async key => shared.get(key) ?? null,
+    eval: async (_script, _count, key, before, after) => {
+        if ((shared.get(key) ?? '') !== before) return 0;
+        if (after) shared.set(key, after);
+        else shared.delete(key);
+        return 1;
+    },
+}));
 
 const call = (name, args, handler) => run(executeNextcloudMailTool, 'nextcloud_mail_' + name, args, handler);
 const row = id => ({ databaseId: id, dateInt: 9000 - id, mailboxId: 2, messageId: '<' + id + '@example.test>',
     from: [{ email: 'A@example.test' }], flags: { seen: false, flagged: false } });
-const move = { mailboxId: 2, destMailboxId: 3, action: 'move' };
+const move = /** @type {const} */ ({ mailboxId: 2, destMailboxId: 3, action: 'move' });
 
 test('move translates the public parameter and never retries a write after an error', async () => {
     const { out, calls } = await call('move', { messageId: 7, destMailboxId: 9 }, async (url, init) => {
@@ -60,7 +75,10 @@ test('preview binds the selection and only confirmed moves are eligible for scop
         if (!init.body) return json(200, url.includes('mailboxId=2') ? source : dest);
         writes.push([url.split('/').at(-2), JSON.parse(init.body).destFolderId]);
         if (url.endsWith('/2/move')) return json(400, { message: 'busy' });
-        dest.push({ ...row(1), databaseId: 777, mailboxId: 3 });
+        if (url.endsWith('/1/move')) {
+            source = source.filter(item => item.databaseId !== 1);
+            dest.push({ ...row(1), databaseId: 777, mailboxId: 3 });
+        }
         return json(200, []);
     }
     const { out: plan } = await call('bulk', move, mail);
@@ -117,7 +135,9 @@ test('flag batches skip unchanged mail and undo restores only the flags Bee Flow
     const writes = [];
     async function mail(url, init) {
         if (!init.body) return json(200, rows);
-        writes.push(JSON.parse(init.body));
+        const payload = JSON.parse(init.body);
+        writes.push(payload);
+        Object.assign(rows[0].flags, payload.flags);
         assert.ok(url.endsWith('/1/flags'));
         return json(200, []);
     }
@@ -139,4 +159,102 @@ test('Mail errors retain only bounded request IDs from headers or the response b
     }
     const { out } = await call('read', { messageId: 7 }, async () => json(400, { reqId: 'bad\nid' }));
     assert.equal(out.requestId, null);
+});
+
+test('undo retries only remaining moves, reconciles a lost response and denies concurrent and foreign claims', async () => {
+    const { bulk, undo } = require('./nextcloudMailBatch.mts');
+    const source = Array.from({ length: 8 }, (_, i) => row(i + 1));
+    const destination = [];
+    const restoredIds = [];
+    let retry = false;
+    let entered, release;
+    const inside = new Promise(resolve => { entered = resolve; });
+    const pass = new Promise(resolve => { release = resolve; });
+    async function fetch(url, init) {
+        if (!init.body) return json(200, url.includes('mailboxId=2') ? source : destination);
+        const id = Number(url.split('/').at(-2));
+        if (JSON.parse(init.body).destFolderId === 3) {
+            const [message] = source.splice(source.findIndex(m => m.databaseId === id), 1);
+            destination.push({ ...message, databaseId: id + 100, mailboxId: 3 });
+            return json(200, []);
+        }
+        if (id === 101) {
+            entered();
+            await pass;
+        }
+        if (!retry && id > 105) return json(400, { message: 'busy' });
+        const [message] = destination.splice(destination.findIndex(m => m.databaseId === id), 1);
+        source.push({ ...message, mailboxId: 2, databaseId: id + 100 });
+        restoredIds.push(id);
+        if (!retry && id === 105) throw Error('Connection closed after provider write');
+        return json(200, []);
+    }
+    const ctx = { userId: 'owner', uid: 'alice', baseUrl: 'https://nc.example.test', authError: 'Auth failed', fetch };
+    const plan = await bulk(move, ctx);
+    assert.ok('planId' in plan);
+    const result = await bulk({ ...move, dryRun: false, planId: plan.planId }, ctx);
+    assert.ok('undoToken' in result && result.undoToken);
+    const { undoToken } = result;
+    const args = { ...move, undoToken };
+    assert.match((await undo(args, { ...ctx, userId: 'other' })).error, /Unknown/);
+    const first = undo(args, ctx);
+    await inside;
+    assert.match((await undo(args, ctx)).error, /progress/);
+    release();
+    const partial = await first;
+    assert.ok('changed' in partial && 'remaining' in partial);
+    assert.equal(partial.changed, 4);
+    assert.equal(partial.remaining, 4);
+    retry = true;
+    const final = await undo(args, ctx);
+    assert.ok('changed' in final && 'success' in final);
+    assert.equal(final.changed, 4);
+    assert.equal(final.success, true);
+    assert.deepEqual(restoredIds.sort(), [101, 102, 103, 104, 105, 106, 107, 108]);
+    assert.match((await undo(args, ctx)).error, /Unknown/);
+});
+
+test('shared receipts span module instances and refuse expired claims', async (t) => {
+    const writer = require('./nextcloudMailUndoReceipt.mts');
+    const readerUrl = pathToFileURL(require.resolve('./nextcloudMailUndoReceipt.mts'));
+    readerUrl.searchParams.set('worker', 'reader');
+    const reader = /** @type {typeof writer} */ (await import(readerUrl.href));
+    assert.notEqual(reader.claimUndo, writer.claimUndo);
+
+    const token = await writer.rememberUndo('scope', ['entry']);
+    assert.ok(token);
+    const claim = await reader.claimUndo(token, 'scope');
+    assert.ok(claim && 'receipt' in claim);
+    assert.deepEqual(claim.receipt.changes, ['entry']);
+    await claim.finish();
+
+    const expiring = await writer.rememberUndo('scope', ['entry']);
+    assert.ok(expiring);
+    t.mock.method(Date, 'now', () => 10 ** 15);
+    assert.equal(await reader.claimUndo(expiring, 'scope'), null);
+});
+
+test('undo of a filtered move from a large inbox needs only the destination', async () => {
+    const source = Array.from({ length: 6000 }, (_, i) => row(i + 1));
+    const dest = [];
+    let unfilteredReads = 0;
+    async function mail(url, opts) {
+        const params = new URL(url).searchParams;
+        if (!opts.body) {
+            if (params.get('mailboxId') === '3') return json(200, dest);
+            if (params.has('filter')) return json(200, source.slice(0, 8));
+            unfilteredReads++;
+            const cursor = Number(params.get('cursor'));
+            return json(200, source.filter(m => !cursor || m.dateInt < cursor).slice(0, 100));
+        }
+        const id = Number(url.split('/').at(-2));
+        if (JSON.parse(opts.body).destFolderId === 3) dest.push({ ...row(id), databaseId: id + 8000, mailboxId: 3 });
+        return json(200, []);
+    }
+    const args = { ...move, query: 'example' };
+    const plan = await call('bulk', args, mail);
+    const { out } = await call('bulk', { ...args, planId: plan.out.planId, dryRun: false }, mail);
+    const result = await call('undo', { ...move, undoToken: out.undoToken }, mail);
+    assert.equal(result.out.changed, 8);
+    assert.equal(unfilteredReads, 0);
 });

@@ -1,6 +1,6 @@
 // Browser-URL sync for the hub: the address mirrors the screen (the Agents
 // overlay, the selected agent and conversation, a direct chat). Uses the first
-// 8 characters of ids for short URLs.
+// 8 characters of the agent id. Conversation addresses carry the full id.
 //
 // A move to another screen is a new history entry, so the browser's Back
 // returns to the screen before it (useHubHistory restores that screen). Only a
@@ -47,7 +47,7 @@ export function isDirectHomeEntry(state: unknown): boolean {
 
 const short = (id: string): string => id.substring(0, 8);
 
-/** The /app form of a hub address with short ids; any other address as it is. */
+/** The /app form of a hub address, preserving its conversation id. */
 export function canonicalHubPath(pathname: string): string {
     if (pathname === '' || pathname === '/') return HUB_HOME_PATH;
     const parts = pathname.split('/').filter(Boolean);
@@ -55,10 +55,10 @@ export function canonicalHubPath(pathname: string): string {
     const kind = parts[offset];
     const id = parts[offset + 1];
     if (!id) return pathname;
-    if (kind === 'd') return `/app/d/${short(id)}`;
+    if (kind === 'd') return `/app/d/${id}`;
     if (kind === 'a' || kind === 'agent') {
         const conversation = parts[offset + 2];
-        return conversation ? `/app/a/${short(id)}/${short(conversation)}` : `/app/a/${short(id)}`;
+        return conversation ? `/app/a/${id}/${conversation}` : `/app/a/${id}`;
     }
     return pathname;
 }
@@ -92,13 +92,13 @@ export function updateAgentUrl(agentId: string | null, conversationId: string | 
         if (!isDirectChatPath(window.location.pathname)) writeHubPath(HUB_HOME_PATH, options);
         return;
     }
-    writeHubPath(conversationId ? `/app/a/${short(agentId)}/${short(conversationId)}` : `/app/a/${short(agentId)}`, options);
+    writeHubPath(conversationId ? `/app/a/${short(agentId)}/${conversationId}` : `/app/a/${short(agentId)}`, options);
 }
 
 /** /app/d/:conversation for a direct chat; /app for none. */
 export function updateDirectChatUrl(convId: string | null, options: HubUrlOptions = {}): void {
     if (!onChatAddress()) return;
-    if (convId) writeHubPath(`/app/d/${short(convId)}`, options);
+    if (convId) writeHubPath(`/app/d/${convId}`, options);
     else writeHubPath(HUB_HOME_PATH, options, DIRECT_HOME_STATE);
 }
 

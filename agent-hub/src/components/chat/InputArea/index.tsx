@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { markImageRequest } from '@/hooks/useChatEngine/imageRequest';
+import { ChatSelectionPending } from '../ChatSelectionPending';
 
 import { AppDef, seedTextForApp } from '../../apps/appCatalog';
 import CoworkComposer from '../../cowork/CoworkComposer';
@@ -197,8 +198,9 @@ const InputArea = ({
     // flipped the switch — everything below falls back to plain chat otherwise.
     const coworkEnabled = !!cowork && !!onCoworkModeChange;
     const inCoworkMode = coworkEnabled && coworkMode === 'cowork';
+    const selectionPending = React.useContext(ChatSelectionPending);
     const handleSend = (event?: React.SyntheticEvent) => {
-        if (!oneSpace.canSend(attachments, event)) return;
+        if (selectionPending || !oneSpace.canSend(attachments, event)) { event?.preventDefault(); return; }
         if (inCoworkMode) {
             // A brief with no text is nothing to run; attachments aren't part
             // of a scheduled run, so they're left alone for the chat send.
@@ -328,7 +330,7 @@ const InputArea = ({
 
     // Nothing typed and nothing attached: Send has no work to do, which is what
     // lets the mic take its place when voice chat is available.
-    const nothingToSend = !input.trim() && (officeOnly || attachments.length === 0);
+    const nothingToSend = selectionPending || (!input.trim() && (officeOnly || attachments.length === 0));
 
     // ── Dictation ────────────────────────────────────────────────────────
     // A ref, not `input` straight from the closure: the transcription comes

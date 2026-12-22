@@ -59,7 +59,7 @@ const ctx = (extra = {}) => ({
 const step = (extra = {}) => ({ kind: 'generate_presentation', slides: { kind: 'formula', expr: 'vars.outline' }, resultVar: 'file', ...extra });
 
 test.beforeEach(() => {
-    renders.length = 0; ledgerCalls.addAttachment.length = 0; ledgerCalls.setAttachmentScan.length = 0;
+    renders.length = 0; ledgerCalls.addAttachment.length = 0;
     pipe.addAttachmentThrows = null; pipe.attachmentQuotaThrows = null; renderThrows = null; degraded = false; pipe.scanClean = true; pipe.storageAvailable = true;
     uploads.length = 0; deletedBlobs.length = 0;
 });
@@ -81,7 +81,7 @@ test('an ai_generate outline becomes a deck and returns the SAME descriptor gene
     assert.strictEqual(renders[0].marking, null);
     assert.strictEqual(uploads.length, 1);
     assert.match(uploads[0].key, /^studio-apps\/owner-1\/app-1\/attachments\/[a-f0-9]{64}$/);
-    assert.strictEqual(ledgerCalls.setAttachmentScan[0].patch.scanned, true);
+    assert.strictEqual(ledgerCalls.addAttachment[0].row.scanned, true);
 });
 
 test('records with title/content columns become one slide per row; a JSON deck is taken as is', async () => {
@@ -125,14 +125,14 @@ test('the pipeline tail is the shared one: a dirty scan discards the blob, a fai
     let r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /malware/);
-    assert.strictEqual(deletedBlobs.length, 1);
+    assert.strictEqual(deletedBlobs.length, 0);
     assert.strictEqual(ledgerCalls.addAttachment.length, 0);
 
     pipe.scanClean = true; deletedBlobs.length = 0;
     pipe.addAttachmentThrows = new Error('ledger down');
     r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false, 'an infrastructure fault is a failed step');
-    assert.strictEqual(deletedBlobs.length, 1, 'the uploaded blob was removed');
+    assert.strictEqual(deletedBlobs.length, 0);
 
     pipe.addAttachmentThrows = null; pipe.storageAvailable = false;
     r = await actionExecutor.executeDataStep(app, model, step(), ctx());

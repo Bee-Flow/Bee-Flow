@@ -75,7 +75,7 @@ async function persistTurn(t, conv) {
     require('../../../usecases/ai/directChat/oneSpaceOffice.mts').markOfficeRow(req, convId, userSave);
     const tokenisationInfo = resolveTokenisationInfo(t);
     // `lengthLimited`: the answer stopped at the output cap, and the notice under it survives a reload.
-    const turnRows = [userSave, { ...buildAssistantRow({ ...t, tokenisationInfo }), ...(t.lengthLimited ? { lengthLimited: true } : {}) }];
+    const turnRows = [userSave, { ...buildAssistantRow({ ...t, tokenisationInfo }), ...(turnMark?.turnId ? { id: turnMark.turnId } : {}), ...(t.lengthLimited ? { lengthLimited: true } : {}) }];
     const anchorId = turnAnchorId(t);
     // Right after the message this turn was asked on: another turn on this
     // conversation may have finished while this one ran (see placeTurnRows).

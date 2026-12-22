@@ -195,7 +195,7 @@ test('a refresh rule that is not an object is refused by name', async () => {
 test('a cron that is not a cron is refused before anything is created', async () => {
     const res = await dispatch({ method: 'POST', url: '/kb1/sources', body: { kind: 'webpage', config: { url: 'https://x.test' }, refresh: { cron: 'daily' } } });
     assert.strictEqual(res.statusCode, 400);
-    assert.strictEqual(res.body.error, 'A refresh schedule is a cron expression of 5 or 6 fields, like "0 7 * * *".');
+    assert.strictEqual(res.body.error, 'A refresh schedule is a valid 5-field cron expression, like "0 7 * * *".');
     assert.ok(res.body.details.some((d) => d.path === 'body.refresh.cron'));
     assert.deepStrictEqual(touched, []);
 });
@@ -230,6 +230,22 @@ test('a blank rename is refused rather than stored as an empty name', async () =
 
 test('a numeric title is refused instead of reaching the store as a number', async () => {
     await refuses({ method: 'PATCH', url: '/kb1/sources/s1', body: { name: 42 } }, 'body.name');
+});
+
+test('cron edits reject extra fields and out-of-range values before writing', async () => {
+    for (const cron of ['0 0 9 * * *', '0 1 1 13 *', '0 9 * 1,13 *', '0 0 31 2 *', '0 0 31 4,6 0-6']) {
+        await refuses({ method: 'PATCH', url: '/kb1/sources/s1', body: { refresh: { cron } } }, 'body.refresh.cron');
+    }
+    await refuses({
+        method: 'PATCH', url: '/kb1/sources/s1', body: { refresh: { cron: '0 9 * * *', tz: 'Mars/Base' } },
+    }, 'body.refresh.tz');
+});
+
+test('refresh dates allow leap days, a matching month or a restricted weekday', async () => {
+    for (const cron of ['0 0 29 2 *', '0 0 31 2,3 *', '0 0 31 2 1']) {
+        const result = await dispatch({ method: 'PATCH', url: '/kb1/sources/s1', body: { refresh: { cron } } });
+        assert.strictEqual(result.statusCode, 200, cron);
+    }
 });
 
 test('a patch key the route does not read is refused rather than answered with 200', async () => {

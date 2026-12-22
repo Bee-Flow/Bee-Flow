@@ -191,3 +191,84 @@ test('the owner adds, marks and deletes their own attachment', async () => {
     assert.strictEqual(await store.deleteAttachment(att.id, 'app-alice', 'alice'), true);
     assert.strictEqual(await one('SELECT 1 FROM studio_app_attachments WHERE id = $1', [att.id]), undefined);
 });
+
+test('retention retries reservations active during the scan or completed before deletion', async () => {
+    const app = 'app-alice';
+    const owner = 'alice';
+    const { id } = await store.addAttachment(app, owner, { scanned: true, sha256: 'reserved' });
+    const stage = read => store.stageRetentionAttachments(app, owner, [id], read);
+    assert.equal(await store.reserveUploads([id], app, owner), true);
+    assert.deepEqual(await stage(async () => new Set()), [id]);
+    await store.releaseUploads([id], app, owner);
+    assert.deepEqual(await stage(async () => {
+        assert.equal(await store.reserveUploads([id], app, owner), true);
+        await store.releaseUploads([id], app, owner);
+        return new Set();
+    }), [id]);
+    assert.ok(await store.getAttachment(id, app, owner));
+    assert.deepEqual(await stage(async () => new Set([id])), []);
+    assert.ok(await store.getAttachment(id, app, owner));
+    assert.deepEqual(await stage(async () => new Set()), []);
+    assert.equal(await store.getAttachment(id, app, owner), null);
+});
+
+test('retention stages only scoped ledger IDs, protects assets and rechecks SHA references', async () => {
+    const sha = 'a'.repeat(64);
+    const otherSha = 'b'.repeat(64);
+    await pg.query(
+        `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, field_key, sha256) VALUES
+         ('retire-alice', 'app-alice', 'alice', NULL, $1),
+         ('asset-alice', 'app-alice', 'alice', 'app:asset', $1),
+         ('retire-bob', 'app-bob', 'bob', NULL, $2),
+         ('invalid-sha', 'app-alice', 'alice', NULL, '../invalid')`,
+        [sha, otherSha],
+    );
+    await store.stageRetentionAttachments('app-alice', 'bob', ['retire-alice'], async () => new Set());
+    await store.stageRetentionAttachments('app-alice', 'alice', ['retire-alice', 'asset-alice', 'retire-bob', 'invalid-sha'], async () => new Set());
+    assert.equal(await store.getAttachment('retire-alice', 'app-alice', 'alice'), null);
+    assert.ok(await store.getAttachment('asset-alice', 'app-alice', 'alice'));
+    assert.ok(await store.getAttachment('retire-bob', 'app-bob', 'bob'));
+    assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'bob', 10), []);
+    const [marker] = await store.listRetentionBlobShas('app-alice', 'alice', 10);
+    assert.equal(marker.sha, sha);
+    const deleted = [];
+    const deleteBlob = async () => { deleted.push(sha); };
+    await store.finalizeRetentionBlob('app-alice', 'bob', sha, marker.revision, deleteBlob);
+    await store.finalizeRetentionBlob('app-alice', 'alice', sha, 'stale-revision', deleteBlob);
+    assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), [marker]);
+    await store.finalizeRetentionBlob('app-alice', 'alice', sha, marker.revision, deleteBlob);
+    assert.deepEqual(deleted, []);
+    assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), []);
+
+    await store.stageRetentionAttachments('app-alice', 'alice', [], async () => new Set());
+    const duplicate = await store.addAttachment('app-alice', 'alice', { sha256: sha });
+    await store.stageRetentionAttachments('app-alice', 'alice', [duplicate.id], async () => new Set());
+    const [retried] = await store.listRetentionBlobShas('app-alice', 'alice', 10);
+    await store.deleteAttachment('asset-alice', 'app-alice', 'alice');
+    await store.finalizeRetentionBlob('app-alice', 'alice', sha, retried.revision, deleteBlob);
+    assert.deepEqual(deleted, [sha]);
+    assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), []);
+});
+
+test('publishing a replacement SHA protects a pending candidate and rolls back a failed publish', async () => {
+    const sha = 'c'.repeat(64);
+    const old = await store.addAttachment('app-alice', 'alice', { sha256: sha });
+    await store.stageRetentionAttachments('app-alice', 'alice', [old.id], async () => new Set());
+    const [marker] = await store.listRetentionBlobShas('app-alice', 'alice', 10);
+    await assert.rejects(store.addAttachment('app-alice', 'alice', { sha256: sha }, async () => {
+        throw new Error('upload interrupted');
+    }), /upload interrupted/);
+    assert.equal(await store.countAttachmentsBySha('app-alice', 'alice', sha), 0);
+    let published = false;
+    await store.addAttachment('app-alice', 'alice', { sha256: sha, scanned: true }, async () => {
+        published = true;
+    });
+    let deleted = false;
+    await store.finalizeRetentionBlob('app-alice', 'alice', marker.sha, marker.revision, async () => {
+        deleted = true;
+    });
+    assert.equal(published, true);
+    assert.equal(deleted, false);
+    assert.equal(await store.countAttachmentsBySha('app-alice', 'alice', sha), 1);
+    assert.deepEqual(await store.listRetentionBlobShas('app-alice', 'alice', 10), []);
+});

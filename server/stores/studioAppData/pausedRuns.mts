@@ -173,3 +173,11 @@ export function makePausedRunQueries(db: Queryable, ready: () => Promise<unknown
 
     return { endPauses, pauseRun, countPaused, getRunById, claimResume, resumeTokenHash, pausedStateOf, listDueWakes, findPausedByWait, requestCancel, cancelRequested };
 }
+
+/** A one-shot decision hit capacity. Wake to re-read the stored decision. */
+export async function retryApprovalWake(client: Queryable, row: ActionRunRow) {
+    if (row.waitKind !== 'approval' || !row.waitRef) return;
+    await client.query(`UPDATE studio_app_action_runs SET wake_at = NOW() + INTERVAL '15 seconds'
+        WHERE id = $1 AND app_id = $2 AND status = 'paused' AND resume_seq = $3
+        AND wait_kind = 'approval' AND wait_ref = $4`, [row.id, row.appId, row.resumeSeq, row.waitRef]);
+}

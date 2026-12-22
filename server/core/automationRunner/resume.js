@@ -248,13 +248,19 @@ async function replayStateForResume(original, automation, fromStepId, { decision
  * @param {string} fromStepId
  * @param {{ decision?: Record<string, unknown> | null, userId?: string | null, rootStepId?: string | null,
  *   triggerHeaders?: Record<string, string> | null, onRunCreated?: ((run: { id?: string }) => unknown) | null,
+ *   queueClaim?: import('../../stores/automationStore/queueRecovery').QueueClaim | null,
  *   waitHandoff?: import('../automationModel/durableWait.mts').WaitHandoff | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   onRunFinished?: ((run: unknown) => unknown) | null, continuesJourney?: boolean, claimFormPage?: boolean }} [options]
  */
-async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null, waitHandoff = null } = {}) {
+async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null, waitHandoff = null, queueClaim = null } = {}) {
     const original = await automationStore.getRun(runId);
     if (!original) throw new Error(`Run ${runId} not found`);
+    if (queueClaim && (original.status !== 'success' || original.id !== queueClaim.run.parentRunId
+        || original.userId !== queueClaim.run.userId || original.automationId !== queueClaim.run.automationId
+        || original.rootRunId !== queueClaim.run.rootRunId || !decision || queueClaim.stepId !== fromStepId)) {
+        throw missingHistory();
+    }
     if (isDurableWait(original.status) || waitHandoff) {
         if (!waitHandoff || original.status !== 'awaiting_' + waitHandoff.kind || original.id !== waitHandoff.id
             || original.awaitingStepId !== fromStepId || waitHandoff.stepId !== fromStepId || formLease || claimFormPage) {
@@ -286,6 +292,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         untilStepId: profile.stopAfterStepId,
         profileOverride: profile,
         parentRunId: runId,
+        ...(queueClaim ? { queueClaim } : {}),
         ...(waitHandoff ? { handoff: waitHandoff } : {}),
         ...(formLease ? { formLease } : {}),
         ...(claimFormPage ? { handoff: { kind: 'form', id: original.id, stepId: fromStepId } } : {}),

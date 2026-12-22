@@ -37,7 +37,7 @@ type NcResponse = { ok: boolean, status: number, headers?: Headers, text: () => 
 export type NcFetch = (url: string, options?: Record<string, unknown>) => Promise<NcResponse>;
 
 /** A response whose body was read once and can be read again. */
-export type ReadResponse = { ok: boolean, status: number, headers?: Headers, text: () => Promise<string>, body: unknown };
+export type ReadResponse = { fromSync?: boolean, ok: boolean, status: number, headers?: Headers, text: () => Promise<string>, body: unknown };
 
 type Mailbox = { baseUrl: string, fetch: NcFetch };
 export type MailSearchArgs = { mailboxId: number | string, query?: string, limit: number, pollAfterId?: number | null };
@@ -167,14 +167,27 @@ function messageTime(row: unknown): number {
     return Number.isFinite(time) ? time : 0;
 }
 
-/**
- * Older Mail versions can return several batches, each sorted newest first.
- * Rank the combined result before applying the limit, preserving provider
- * order for ties and for explicit searches.
- */
-export function messagePage(rows: unknown[], query: string | undefined, limit: number): unknown[] {
-    const ordered = query?.trim() ? rows : [...rows].sort((a, b) => messageTime(b) - messageTime(a));
-    return ordered.slice(0, limit);
+/** Cache searches follow the mailbox sort preference. Sync batches are newest first. */
+export function mailSearchPage(rows: Record<string, unknown>[], {
+    fromSync, limit, cursor, cursorAfterId, cursorOrder,
+}: { fromSync?: boolean, limit: number, cursor?: number, cursorAfterId?: number, cursorOrder?: string }) {
+    const order = cursorOrder || (!fromSync && messageTime(rows[0]) < messageTime(rows.at(-1)) ? 'oldest' : 'newest');
+    const orderFactor = order === 'oldest' ? 1 : -1;
+    const id = (row: Record<string, unknown>) => Number(row.databaseId ?? row.id);
+    const ordered = [...rows].sort((a, b) => orderFactor * (messageTime(a) - messageTime(b)) || id(a) - id(b));
+    const remaining = cursorAfterId == null ? ordered : ordered.filter(row =>
+        orderFactor * (messageTime(row) - Number(cursor)) > 0
+            || (messageTime(row) === Number(cursor) && id(row) > Number(cursorAfterId)));
+    // The server can split a timestamp group in arbitrary ID order. Leave
+    // the last second of a full provider window for a fresh overlapping read.
+    const capped = fromSync ? rows.length === FIRST_PAGE_SIZE || rows.length === 100 : rows.length === 100;
+    const complete = capped ? remaining.filter(row => messageTime(row) !== messageTime(ordered.at(-1))) : remaining;
+    const selected = complete.slice(0, limit);
+    const boundary = selected.at(-1);
+    const more = remaining.length >= limit || capped;
+    const orderChanged = cursorAfterId != null && rows.some(row => orderFactor * (messageTime(row) - Number(cursor)) < 0);
+    return { selected, boundary: more ? boundary : undefined, order, orderChanged,
+        blocked: capped && !selected.length };
 }
 
 function mailboxRequests(args: MailSearchArgs, ctx: Mailbox, filter: string, polling: boolean) {
@@ -199,6 +212,12 @@ function emptySync(response: ReadResponse): boolean {
     return response.ok && response.status !== 202 && messagesOf(response.body)?.length === 0;
 }
 
+async function syncSearchPage(firstPage: boolean, sync: (init: boolean) => Promise<ReadResponse>) {
+    const initial = await sync(!firstPage);
+    const cold = firstPage && isNotCached(initial);
+    return { synced: cold ? await sync(true) : initial, cold };
+}
+
 /**
  * Searches one mailbox. Answers the last response, its body already read
  * (`body`, and `text()` again for the shared error mapping). Throws what the
@@ -213,21 +232,22 @@ export async function fetchMailSearch(
     const wait = opts.wait ?? sleep;
     const filter = toMailFilter(args.query);
     const polling = args.pollAfterId !== undefined;
-    const { sync, cacheRead } = mailboxRequests(args, ctx, filter, polling);
+    // A small UI limit cannot determine the cache order or resolve ties.
+    // Keep the original requested limit for deciding which sync to use.
+    const window = !polling && !filter ? { ...args, limit: 100 } : args;
+    const { sync, cacheRead } = mailboxRequests(window, ctx, filter, polling);
     if (filter) {
         const cached = await retryWhileBusy(cacheRead, delays, wait);
         if (!isNotCached(cached)) return cached;
     }
     const firstPage = !filter && (polling || args.limit <= FIRST_PAGE_SIZE);
-    const initial = await retryWhileBusy(sync(!firstPage), delays, wait);
-    const cold = firstPage && isNotCached(initial);
-    const synced = cold ? await retryWhileBusy(sync(true), delays, wait) : initial;
+    const { synced, cold } = await syncSearchPage(firstPage, init => retryWhileBusy(sync(init), delays, wait));
     // Older versions supply the messages here. Never hide a failed or malformed sync behind a stale cache.
-    if (!emptySync(synced)) return synced;
+    if (!emptySync(synced)) return { ...synced, fromSync: true };
     // An empty incremental poll is authoritative. Reading the default page
     // here would throw away the anchor and could skip a pending change.
     if (polling && !cold) return synced;
     // On a cold first page, request newest first again. GET /messages follows the user's
     // display order, so its first result could be the oldest mail in the inbox.
-    return retryWhileBusy(cold ? sync(false) : cacheRead, delays, wait);
+    return cold ? { ...await retryWhileBusy(sync(false), delays, wait), fromSync: true } : retryWhileBusy(cacheRead, delays, wait);
 }

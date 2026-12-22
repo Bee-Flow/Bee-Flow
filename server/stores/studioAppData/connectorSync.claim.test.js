@@ -181,3 +181,16 @@ test('the due list holds only the syncs of apps on this server\'s engine', async
     assert.deepEqual(await due('sqlite'), [], 'and a server still on SQLite leaves it alone');
     await pg.query(`UPDATE studio_apps SET engine = 'sqlite' WHERE id = 'app-1'`);
 });
+
+test('failed first attempts never promote historical backfill to live actions', async () => {
+    for (let n = 0; n < 2; n++) {
+        const first = await claim();
+        assert.equal(first.lastRunAt, null);
+        await sync.finishSync('app-1', 'conn-1', { status: 'error', errorCode: 'rate_limited', claimToken: first.claimToken });
+        assert.ok((await sync.getSyncState('app-1', 'conn-1')).lastRunAt);
+    }
+    const retry = await claim();
+    assert.equal(retry.lastRunAt, null);
+    await sync.finishSync('app-1', 'conn-1', { status: 'ok', claimToken: retry.claimToken });
+    assert.ok((await claim()).lastRunAt);
+});

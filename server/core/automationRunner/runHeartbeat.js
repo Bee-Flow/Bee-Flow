@@ -95,8 +95,9 @@ function makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId 
 }
 
 function automaticTriggerGuard(automation, run, triggerKind, isResume) {
-    if (isResume || run.parentRunId || run.startedByUserId || !WAITS_FOR_MARKER.has(triggerKind)) return undefined;
-    return { runId: run.id, userId: automation.userId };
+    if (isResume || run.parentRunId || run.startedByUserId) return undefined;
+    if (!WAITS_FOR_MARKER.has(triggerKind) && !(triggerKind === 'incident' && run.queueAttempt)) return undefined;
+    return { runId: run.id, userId: automation.userId, ...(run.queueAttempt ? { queueAttempt: run.queueAttempt } : {}) };
 }
 
 /**
@@ -173,7 +174,7 @@ async function stopQueuedRun(deps, { automation, run, triggerKind, effectiveMode
     const updated = await automationStore.updateRun(run.id, {
         status: 'cancelled', finishedAt: new Date().toISOString(), durationMs,
         error, summary: reason === false ? 'Skipped — this automation was already running.' : error,
-    }, { status: expected });
+    }, { status: expected, ...(run.queueAttempt ? { queueAttempt: run.queueAttempt } : {}) });
     if (updated !== false) {
         await writeRunOutcome(deps, { runId: run.id, status: 'cancelled', cancelReason: reason === false ? 'already_running' : 'cancelled' });
         emitLifecycle('run.started', { triggerKind, mode: effectiveMode, title: automation.title || null, kind: automation.kind || 'automation', version: automation.version });
@@ -191,6 +192,7 @@ async function beginRun(deps, context) {
         if (signal.aborted) return 'cancelled';
         return deps.automationStore.startWithinCapacity({
             automationId: automation.id, runId: run.id, userId: automation.userId, capacity: context.capacity,
+            ...(run.queueAttempt ? { queueAttempt: run.queueAttempt } : {}),
             requireActive: !!automaticTriggerGuard(automation, run, context.triggerKind, context.isResume),
         });
     };
@@ -198,7 +200,7 @@ async function beginRun(deps, context) {
         ? await capacityWait.acquire(automation.id, start, { pollMs: Math.min(CONCURRENT_POLL_MS, 15_000), signal })
         : !signal.aborted && await deps.automationStore.updateRun(run.id, {
             status: 'running', startedAt: new Date().toISOString(),
-        }, { status: 'queued', notCancelled: true });
+        }, { status: 'queued', notCancelled: true, ...(run.queueAttempt ? { queueAttempt: run.queueAttempt } : {}) });
     const acquired = running !== false && running !== 'cancelled' && running !== 'inactive';
     if (acquired && !signal.aborted) return { started: true };
     try {
@@ -254,7 +256,18 @@ function startHeartbeat(deps, { effectiveMode, emitLifecycle, run, touchRunMarke
     return heartbeatTimer;
 }
 
-module.exports = { beginRun, acquireRunMarker, makeLifecycleEmitter, claimRunMarker, makeRunMarkerToucher, startHeartbeat };
+async function announceRun(run, onRunCreated) {
+    // The public form needs the new run id before execution can pause.
+    // Its session bookkeeping must not take a run down with it.
+    if (typeof onRunCreated === 'function') {
+        try { await onRunCreated(run); } catch (e) {
+            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
+        }
+    }
+}
+
+module.exports = {
+    announceRun, beginRun, acquireRunMarker, makeLifecycleEmitter, claimRunMarker, makeRunMarkerToucher, startHeartbeat };
 
 /**
  * @typedef {import('./runSetup').RunAutomation} RunAutomation

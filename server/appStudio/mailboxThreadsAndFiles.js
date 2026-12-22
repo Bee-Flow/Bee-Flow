@@ -54,6 +54,67 @@ function appendReplies(messages, replies, seen, maxRows) {
     return true;
 }
 
+/** @typedef {import('./mailboxSyncProgress.mts').ThreadPage} ThreadPage */
+
+/** @param {number} offset @param {number} count @param {boolean} resume */
+function startThreadOffset(offset, count, resume) {
+    if (resume && offset === -1) return count;
+    return Number.isInteger(offset) && offset >= 0 && offset < count ? offset : 0;
+}
+
+/** @param {Map<string, ThreadPage>} pending @param {ThreadPage | undefined} previous
+ *  @param {string} threadId @param {string} key @param {unknown} error */
+function recoverThreadCursor(pending, previous, threadId, key, error) {
+    if (!previous) return;
+    // A deleted thread is no longer resumable. Restart an expired provider
+    // cursor once, but preserve progress on transient errors.
+    const err = /** @type {{ status?: number, code?: number, response?: { status?: number } }} */ (error);
+    const status = Number(err.status ?? err.response?.status ?? err.code);
+    if (status === 404) pending.delete(threadId);
+    if (status === 400 || status === 410) {
+        if (previous.restarted) pending.delete(threadId);
+        else pending.set(threadId, { threadId, key, token: '', restarted: true });
+    }
+}
+
+/**
+ * @param {MailboxIdentity} identity
+ * @param {MailboxConnectorConfig} connector
+ * @param {{ emailFetch: EmailFetch, max: number, resume: boolean, threadId: string, previous?: ThreadPage }} opts
+ */
+async function readThreadSlice(identity, connector, { emailFetch, max, resume, threadId, previous }) {
+    let truncated = false;
+    /** @type {string | null} */
+    let nextToken = null;
+    const full = await emailFetch.listThreadMessages({
+        provider: identity.provider,
+        tokens: identity.tokens,
+        onRefresh: identity.onRefresh,
+        mailbox: identity.mailbox,
+        threadId,
+        includeBody: connector.includeBody !== false,
+        ...(resume ? { max, pageToken: previous?.token || null,
+            onNextPage: (/** @type {string} */ token) => { nextToken = token; } } : {}),
+        onTruncated: () => { truncated = true; },
+    });
+    return { full, truncated, nextToken };
+}
+
+/**
+ * @param {Map<string, ThreadPage>} pending
+ * @param {string} threadId
+ * @param {string} key
+ * @param {string | null} nextToken
+ * @param {ThreadPage | undefined} previous
+ */
+function rememberThreadCursor(pending, threadId, key, nextToken, previous) {
+    if (nextToken && nextToken !== previous?.token) {
+        pending.set(threadId, { threadId, key, token: nextToken, ...(previous?.restarted ? { restarted: true } : {}) });
+    } else {
+        pending.delete(threadId);
+    }
+}
+
 /**
  * Thread mode: pull in the rest of each conversation the search touched, so an
  * unlabelled reply still lands on its ticket. Deduped by message id, and capped
@@ -72,47 +133,82 @@ function appendReplies(messages, replies, seen, maxRows) {
  * @param {MailMessage[]} messages  the search result
  * @param {MailboxIdentity} identity
  * @param {MailboxConnectorConfig} connector
- * @param {{ emailFetch: EmailFetch, maxExpansions: number, maxRows: number, threadOffset?: number }} opts
- * @returns {Promise<{ messages: MailMessage[], partialThreads: Set<string>, nextThreadOffset: number }>}
+ * @param {{ emailFetch: EmailFetch, maxExpansions: number, maxRows: number, threadOffset?: number, threadPages?: ThreadPage[], resume?: boolean }} opts
+ * @returns {Promise<{ messages: MailMessage[], partialThreads: Set<string>, nextThreadOffset: number, nextThreadPages: ThreadPage[] }>}
  */
-async function expandThreads(messages, identity, connector, { emailFetch, maxExpansions, maxRows, threadOffset = 0 }) {
+async function expandThreads(messages, identity, connector, { emailFetch, maxExpansions, maxRows, threadOffset = 0, threadPages = [], resume = false }) {
     const seen = new Set(messages.map((m) => m.provider_message_id));
     const threadKeyByProviderId = threadKeysByProviderId(messages);
     const partialThreads = new Set(threadKeyByProviderId.values());
     if (messages.length > maxRows) {
         for (const m of messages.slice(maxRows)) if (m.thread_key) partialThreads.add(m.thread_key);
-        return { messages: messages.slice(0, maxRows), partialThreads, nextThreadOffset: 0 };
+        return { messages: messages.slice(0, maxRows), partialThreads, nextThreadOffset: 0, nextThreadPages: [] };
     }
+    const pending = new Map(threadPages.map(page => [page.threadId, page]));
     const threads = [...threadKeyByProviderId];
-    const start = Number.isInteger(threadOffset) && threadOffset >= 0 && threadOffset < threads.length ? threadOffset : 0;
-    const end = Math.min(threads.length, start + maxExpansions);
-    let next = start;
-    while (next < end && messages.length < maxRows) {
-        const [threadId, key] = threads[next++];
-        let truncated = false;
-        try {
-            const full = await emailFetch.listThreadMessages({
-                provider: identity.provider,
-                tokens: identity.tokens,
-                onRefresh: identity.onRefresh,
-                mailbox: identity.mailbox,
-                threadId,
-                includeBody: connector.includeBody !== false,
-                onTruncated: () => { truncated = true; },
-            });
-            if (!appendReplies(messages, full, seen, maxRows)) {
-                // Give a cut thread the full remaining budget next time. If
-                // even the first one cannot fit, keep moving past it.
-                if (next > start + 1) next--;
-                break;
-            }
-            if (!truncated) partialThreads.delete(key);
-        } catch {
-            // Keep the search hits. The next sweep retries the failed read.
-            continue;
-        }
+    const start = startThreadOffset(threadOffset, threads.length, resume);
+    const next = await expandThreadPages(identity, connector, {
+        messages, seen, threads, partialThreads, threadPages, pending,
+        emailFetch, maxExpansions, maxRows, resume, start,
+    });
+    return {
+        messages, partialThreads, nextThreadPages: [...pending.values()],
+        nextThreadOffset: next < threads.length ? next : pending.size ? -1 : 0,
+    };
+}
+
+/**
+ * @typedef {{ messages: MailMessage[], seen: Set<string | undefined>, partialThreads: Set<string>,
+ *   pending: Map<string, ThreadPage>, emailFetch: EmailFetch, maxRows: number, resume: boolean }} ThreadExpansion
+ */
+
+/**
+ * @param {MailboxIdentity} identity
+ * @param {MailboxConnectorConfig} connector
+ * @param {ThreadExpansion} state
+ * @param {{ threadId: string, key: string, previous?: ThreadPage }} page
+ */
+async function appendThreadPage(identity, connector, { messages, seen, partialThreads, pending, emailFetch, maxRows, resume },
+    { threadId, key, previous }) {
+    partialThreads.add(key);
+    try {
+        const { full, truncated, nextToken } = await readThreadSlice(identity, connector, {
+            emailFetch, max: Math.min(maxRows - messages.length, 100), resume, threadId, previous,
+        });
+        if (resume) for (const message of full) message.thread_key = key;
+        if (!appendReplies(messages, full, seen, maxRows)) return false;
+        rememberThreadCursor(pending, threadId, key, nextToken, previous);
+        // A continuation only holds its own slice even on the last page.
+        if (!truncated && !previous) partialThreads.delete(key);
+    } catch (error) {
+        recoverThreadCursor(pending, previous, threadId, key, error);
     }
-    return { messages, partialThreads, nextThreadOffset: next < threads.length ? next : 0 };
+    return true;
+}
+
+/**
+ * @param {MailboxIdentity} identity
+ * @param {MailboxConnectorConfig} connector
+ * @param {ThreadExpansion & { threads: Array<[string, string]>, threadPages: ThreadPage[], start: number, maxExpansions: number }} state
+ */
+async function expandThreadPages(identity, connector, state) {
+    const { messages, threads, threadPages, start, maxExpansions, maxRows } = state;
+    let next = start;
+    let expansions = 0;
+    while (expansions < maxExpansions && messages.length < maxRows) {
+        const previous = threadPages[expansions];
+        if (!previous && next >= threads.length) break;
+        // A provider continuation can fix its page size. Reserve a full page
+        // when resuming Graph so no messages are discarded past the write cap.
+        if (previous && identity.provider === 'outlook' && maxRows - messages.length < 100) break;
+        const [threadId, key] = previous ? [previous.threadId, previous.key] : threads[next++];
+        if (!previous && threadPages.some(page => page.threadId === threadId)) continue;
+        expansions++;
+        if (await appendThreadPage(identity, connector, state, { threadId, key, previous })) continue;
+        if (!previous && next > start + 1) next--;
+        break;
+    }
+    return next;
 }
 
 /**

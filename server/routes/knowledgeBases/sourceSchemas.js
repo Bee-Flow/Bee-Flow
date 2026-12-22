@@ -13,6 +13,7 @@ const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { CREATABLE_KINDS, REFRESH_MODES_BY_KIND, MAX_CRAWL_PAGES } = require('./sourcePolicy');
 const { FIELDS: MEETING_FIELDS } = require('../../core/kb/sources/meetingTag');
+const { parseCron } = require('../../core/scheduling/cron');
 
 const NAME_TEXT = 'A source name must be text.';
 const SourceName = worded(NAME_TEXT).trim().max(200, 'A source name is at most 200 characters.');
@@ -20,7 +21,21 @@ const SourceName = worded(NAME_TEXT).trim().max(200, 'A source name is at most 2
 /** Every mode any kind admits; WHICH kind admits which is policy, not shape. */
 const REFRESH_MODES = Object.freeze([...new Set(Object.values(REFRESH_MODES_BY_KIND).flat())]);
 const MODE_TEXT = `A refresh mode is one of: ${REFRESH_MODES.join(', ')}.`;
-const CRON_TEXT = 'A refresh schedule is a cron expression of 5 or 6 fields, like "0 7 * * *".';
+const CRON_TEXT = 'A refresh schedule is a valid 5-field cron expression, like "0 7 * * *".';
+
+/** @param {string} cron */
+function validCron(cron) {
+    if (!cron) return true;
+    try {
+        const { month, dom, dow } = parseCron(cron);
+        // The scheduler matches a restricted weekday OR a day of the
+        // month. With every weekday enabled, a real calendar date is required.
+        if (dow.size < 7) return true;
+        const earliest = Math.min(...dom);
+        return [...month].some(m => earliest <= new Date(Date.UTC(2000, m, 0)).getUTCDate());
+    }
+    catch { return false; }
+}
 
 /**
  * @param {string} tz
@@ -35,7 +50,7 @@ const knownTimeZone = (tz) => {
 const RefreshRule = z.object({
     mode: z.enum(REFRESH_MODES, { error: () => MODE_TEXT }).optional(),
     cron: worded(CRON_TEXT).trim().max(200, CRON_TEXT)
-        .refine((v) => !v || /^\S+(\s+\S+){4,5}$/.test(v), CRON_TEXT)
+        .refine(validCron, CRON_TEXT)
         .nullish(),
     tz: worded('A time zone must be text.').trim().max(64, 'A time zone is at most 64 characters.')
         .refine(knownTimeZone, { error: (iss) => `Unknown time zone: ${iss.input}` })

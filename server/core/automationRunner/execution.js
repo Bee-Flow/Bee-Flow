@@ -152,17 +152,7 @@ function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
-async function announceRun(run, onRunCreated) {
-    // The public form needs the new run id before execution can pause.
-    // Its session bookkeeping must not take a run down with it.
-    if (typeof onRunCreated === 'function') {
-        try { await onRunCreated(run); } catch (e) {
-            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
-        }
-    }
-}
-
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, seedRows = undefined, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, seedRows = undefined, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false, queueClaim = null } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -179,6 +169,10 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const runPolicy = resolveRunPolicy(automation.definition);
     const session = await resolveUserSession(automation.userId);
     const runOrgId = runOrgFor(automation, session);
+    if (queueClaim && (queueClaim.runOrgId !== runOrgId || queueClaim.run.userId !== automation.userId
+        || queueClaim.run.automationId !== automation.id || queueClaim.run.version !== automation.version)) {
+        throw new HttpError(409, 'run_changed', 'The queued run is no longer available.');
+    }
     // runPolicy.connections = 'caller': whose connections this run uses is
     // decided HERE, once, from the server-side starter, and stored on the run
     // row so a resume keeps it (callerConnections.js).
@@ -210,8 +204,14 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         ? `${engine.INSTANCE_ID}:event:${eventLease.claimId}:${eventLease.id}` : null;
 
     const capacity = profile.holdsMarker && effectiveMode === 'live' && !testRun ? runPolicy.maxConcurrentRuns : undefined;
-    // Create a run row (queued → running).
-    const run = await automationStore.createRun({
+    const wait = handoff?.kind === 'time' || handoff?.kind === 'callback' ? handoff : null;
+    const queueMarker = !testRun && profile.kind === 'production' && (wait || webhookAdmission || eventLease)
+        ? eventMarker || require('node:crypto').randomUUID() : null;
+    const run = queueClaim ? { ...queueClaim.run, queueAttempt: queueClaim.attempt } : await automationStore.createRun({
+        ...(queueMarker ? { queueInput: {
+            marker: queueMarker, runOrgId, headers: triggerHeaders, stepId: wait?.stepId ?? null,
+            decision: wait ? replayState?.[wait.stepId]?.output : null,
+        } } : {}),
         automationId: automation.id,
         version: automation.version,
         userId: automation.userId,
@@ -239,7 +239,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     });
     if (!run) throw new HttpError(409, 'run_changed', 'This wait has ended or the automation changed. Reload the run.');
 
-    await announceRun(run, onRunCreated);
+    await heartbeat.announceRun(run, onRunCreated);
 
     const emitLifecycle = heartbeat.makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId });
 
@@ -255,9 +255,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     // partial or dry run runs alongside a live one and never owns it (RM-12).
     // The scheduler's tick claimed this row (and its due slot) for this run.
     const scheduleClaimed = markerClaimed && triggerKind === 'schedule';
-    // A fresh run id separates successive acquisitions on this process.
-    // The scheduler already stamped its own unique claim in the database.
-    const token = scheduleClaimed ? automation.runningInstanceId : eventMarker || `${engine.INSTANCE_ID}:${run.id}`;
+    const token = scheduleClaimed ? automation.runningInstanceId : queueClaim?.marker || queueMarker || eventMarker || `${engine.INSTANCE_ID}:${run.id}`;
     let ownership;
     try {
         ownership = await heartbeat.claimRunMarker(RUN_DEPS, {
@@ -268,7 +266,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         log.error(`[AutomationRunner] Could not acquire run claim for ${automation.id}: ${/** @type {Error} */ (e).message}`);
         return failRunBeforeSteps(RUN_DEPS, {
             error: { message: 'Could not reserve this automation. No steps ran. Please try again.', errorClass: 'run_claim_failed' },
-            run, heartbeatTimer: null, startedAt, automation, claim: null, emitLifecycle,
+            run, heartbeatTimer: null, startedAt, automation, claim: null, emitLifecycle, expectedStatus: 'queued',
         });
     }
     if (ownership.skipped) return ownership.row;
@@ -277,12 +275,14 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule: schedule?.id ? schedule : null, rootStepId } : null;
     const touchRunMarker = heartbeat.makeRunMarkerToucher(RUN_DEPS, { claim, automation, cancelController });
     let heartbeatTimer = null;
+    let expectedStatus = 'queued';
     let runState, tokenVault, ctx;
     try {
         const entry = await heartbeat.beginRun(RUN_DEPS, {
             automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal, capacity, isResume, touchRunMarker,
         });
         if (!entry.started) return entry.row;
+        expectedStatus = 'running';
         // A suspended account must not start work after a long queue wait.
         if (Date.now() - startedAt >= 1000) await assertOwnerMayRun(automation, triggerKind);
         emitLifecycle('run.started', {
@@ -330,7 +330,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         if (!blocked) log.error(`[AutomationRunner] run ${run.id} of automation ${automation.id} failed during setup: ${error.message}`);
         const failed = await failRunBeforeSteps(RUN_DEPS, {
             error: { message: error.message || String(e), errorClass: blocked ? 'guardrail_blocked' : error.errorClass || 'run_setup_failed' },
-            run, heartbeatTimer, startedAt, automation, claim, emitLifecycle,
+            run, heartbeatTimer, startedAt, automation, claim, emitLifecycle, expectedStatus,
         });
         if (blocked) return failed;
         throw e;
@@ -393,6 +393,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   origin?: string | null,
  *   pausesRequested?: boolean,
  *   profileOverride?: import('../automationModel/runProfile.mts').RunProfile | null,
+ *   queueClaim?: import('../../stores/automationStore/queueRecovery').QueueClaim | null,
  *   markerClaimed?: boolean,
  * }} ExecuteOptions
  */

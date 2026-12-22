@@ -3,6 +3,7 @@ import AgentChatView from './AgentChatView';
 import DirectChatView from './DirectChatView';
 import type { AgentLike } from './useAgentHubData';
 import type { Project } from '../api/queries/projects';
+import { ChatSelectionPending } from '../components/chat/ChatSelectionPending';
 
 type Translate = (key: string, fallback?: string) => string;
 
@@ -217,5 +218,7 @@ function welcome({ t, onCloseSettings, onCloseAgentDesigner, setShowMarketplace,
 
 /** The chat slot's element, called (not mounted) by HubMainContent. */
 export function renderHubChat(props: HubChatContentProps) {
-    return props.selectedAgent ? agentChat(props) : props.directChatMode ? directChat(props) : welcome(props);
+    return <ChatSelectionPending.Provider value={!!props.selectionPending}>
+        {props.selectedAgent ? agentChat(props) : props.directChatMode ? directChat(props) : welcome(props)}
+    </ChatSelectionPending.Provider>;
 }

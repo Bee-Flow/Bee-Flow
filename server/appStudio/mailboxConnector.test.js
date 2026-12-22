@@ -27,7 +27,8 @@ let attachmentMetaByMessage = null; // override per test; null = the default fix
 stub('../services/email/fetch', {
     listMessages: async (p) => {
         listCalls.push(p);
-        if (listError) throw listError;
+        const fault = Array.isArray(listError) ? listError.shift() : listError;
+        if (fault) throw fault;
         return listResult;
     },
     listAttachmentMeta: async (p) => {
@@ -660,6 +661,19 @@ test('a thread with no reply yet reports no response time, not zero', () => {
     assert.ok(!('first_response_secs' in grouped.threads[0]));
 });
 
+test('a proactive message cannot hide the first later reply', () => {
+    const message = (minute, direction) => ({
+        thread_key: 'thread', direction, received_at: `2026-07-01T10:0${minute}:00.000Z`,
+    });
+    const sent = message(0, 'outbound');
+    const received = message(1, 'inbound');
+    const reply = message(2, 'outbound');
+    for (const messages of [[sent, received, reply], [reply, sent, received], [received, reply, sent]]) {
+        assert.strictEqual(mailboxConnector._groupIntoThreads(messages).threads[0].first_response_secs, 60);
+    }
+    assert.ok(!('first_response_secs' in mailboxConnector._groupIntoThreads([sent, received]).threads[0]));
+});
+
 test('inbound hooks keep each delivery even when a sent copy or an earlier message has matching metadata', async () => {
     const pull = async (target) => {
         const common = { thread_key: 'one', has_attachments: true, provider_thread_id: 'p' };
@@ -718,4 +732,95 @@ test('the attachment upsert key is STABLE across runs — never the rotating pro
     assert.ok(!keyOf(second).includes('ROTATED'), 'the rotating token is not the identity');
     // …but the DESCRIPTOR carries the fresh token, so redemption uses one that works.
     assert.strictEqual(second.grains[1].rows[0].file.attachmentId, 'ROTATED-a');
+});
+
+test('a provider thread continuation writes its unlabelled reply into the same partial conversation', async () => {
+    for (const provider of ['gmail', 'outlook']) {
+        const key = provider + ':thread';
+        const labeled = message('search', { provider_thread_id: 'thread', thread_key: key });
+        listResult = { messages: [labeled], nextPageToken: null };
+        threadResult = opts => {
+            if (!opts.pageToken) {
+                opts.onTruncated();
+                opts.onNextPage('next-page');
+                return [labeled, ...Array.from({ length: 99 }, (_, i) => message('page1-' + i))];
+            }
+            assert.equal(opts.pageToken, 'next-page');
+            return [message('unlabelled', { thread_key: 'another-key' })];
+        };
+        const c = connector({ provider, groupIntoThreads: true });
+        const first = await mailboxConnector.runMailboxConnector(c, { app: APP, systemArgs: { mailboxPaging: true } });
+        assert.equal(first.meta.partialThreadCount, 1);
+        assert.equal(first.grains[1].rows.length, 100);
+        const second = await mailboxConnector.runMailboxConnector(c, { app: APP, systemArgs: {
+            mailboxPaging: true, mailboxPage: first.meta.mailboxWindow,
+            threadOffset: first.meta.nextThreadOffset, threadPages: first.meta.nextThreadPages,
+        } });
+        assert.deepEqual(second.rows.map(row => row.thread_key), [key]);
+        assert.deepEqual(second.grains[1].rows.map(row => row.provider_message_id), ['search', 'unlabelled']);
+        assert.deepEqual(second.meta.nextThreadPages, []);
+        assert.equal(second.meta.nextThreadOffset, 0);
+        assert.ok(!('message_count' in second.rows[0]));
+    }
+});
+
+test('a different mailbox filter starts a fresh window and leaves old continuation positions unused', async () => {
+    listResult = { messages: [], nextPageToken: 'old-filter' };
+    const scope = { app: APP, systemArgs: { mailboxPaging: true } };
+    const first = await mailboxConnector.runMailboxConnector(connector({ query: 'label:a' }), scope);
+    await mailboxConnector.runMailboxConnector(connector({ query: 'label:b' }), {
+        app: APP, systemArgs: { ...scope.systemArgs, mailboxPage: first.meta.nextMailboxPage },
+    });
+    assert.equal(listCalls[1].pageToken, null);
+    assert.equal(listCalls[1].query, 'label:b');
+});
+
+test('a rejected mailbox cursor restarts the frozen upsert window once, without stale thread positions', async () => {
+    const c = connector({ groupIntoThreads: true });
+    const read = (systemArgs = {}) => mailboxConnector.runMailboxConnector(c, {
+        app: APP, systemArgs: { mailboxPaging: true, ...systemArgs },
+    });
+    listResult = { messages: [], nextPageToken: 'expired' };
+    const first = await read({ initialMailboxWindow: true });
+    const mailboxPage = first.meta.nextMailboxPage;
+    const progress = { mailboxPage, threadOffset: -1, threadPages: [{ threadId: 'stale', key: 'old', token: 'bad' }] };
+    listError = Object.assign(new Error('busy'), { status: 503 });
+    await assert.rejects(read(progress));
+    assert.equal(listCalls.length, 2);
+    listError = Object.assign(new Error('bad page'), { response: { status: 400 } });
+    await assert.rejects(read(progress));
+    assert.equal(listCalls.length, 4);
+    listError = [Object.assign(new Error('expired'), { status: 410 })];
+    listResult = { messages: [message('new')], nextPageToken: 'fresh' };
+    const replay = await read(progress);
+    assert.deepEqual(listCalls.slice(4).map(p => p.pageToken), ['expired', null]);
+    assert.equal(mailboxPage.pageToken, 'expired');
+    assert.deepEqual(replay.meta.nextMailboxPage, { ...mailboxPage, pageToken: 'fresh' });
+    assert.deepEqual(threadCalls.map(p => p.threadId), ['th-new']);
+});
+
+test('a permanently missing thread releases the window, while a temporary error preserves its continuation', async () => {
+    const c = connector({ groupIntoThreads: true });
+    const read = (systemArgs = {}) => mailboxConnector.runMailboxConnector(c, {
+        app: APP, systemArgs: { mailboxPaging: true, ...systemArgs },
+    });
+    listResult = { messages: [message('old')] };
+    threadResult = opts => { opts.onNextPage('anchor'); opts.onTruncated(); return []; };
+    const first = await read();
+    const params = { mailboxPage: first.meta.mailboxWindow, threadOffset: -1, threadPages: first.meta.nextThreadPages };
+    listResult = { messages: [] };
+    threadError = Object.assign(new Error('busy'), { status: 503 });
+    assert.deepEqual((await read(params)).meta.nextThreadPages, params.threadPages);
+    threadError = Object.assign(new Error('expired'), { status: 410 });
+    const retry = await read(params);
+    assert.equal(retry.meta.nextThreadPages[0].restarted, true);
+    assert.deepEqual((await read({ ...params, threadPages: retry.meta.nextThreadPages })).meta.nextThreadPages, []);
+    threadError = Object.assign(new Error('gone'), { response: { status: 404 } });
+    const next = await read(params);
+    assert.deepEqual(next.meta.nextThreadPages, []);
+    assert.equal(next.meta.nextThreadOffset, 0);
+    threadError = null;
+    threadResult = [];
+    listResult = { messages: [message('new')] };
+    assert.deepEqual((await read()).grains[1].rows.map(r => r.provider_message_id), ['new']);
 });

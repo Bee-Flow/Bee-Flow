@@ -52,6 +52,8 @@ interface HubRoute {
 
 /** Which chat is on screen, and the writers that switch it. */
 interface HubChatSelection {
+    setChatInput: (text: string) => void;
+    agents: AgentLike[];
     selectedAgent: AgentLike | null;
     setSelectedAgent: Dispatch<SetStateAction<AgentLike | null>>;
     directChatMode: boolean;

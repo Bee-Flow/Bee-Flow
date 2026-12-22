@@ -1,7 +1,6 @@
-import type { QueryClient } from '@tanstack/react-query';
-import { projectKeys, type Project } from '../api/queries/projects';
+import type { Project } from '../api/queries/projects';
 import { toast } from '../components/shared/Toast';
-import scopedStorage from '../utils/scopedStorage';
+import { AGENTS_OVERLAY_PATH } from './hubUrl';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -21,15 +20,9 @@ interface ProjectThreadTarget { id: string; type: string; agentId?: string | nul
 export interface HubNavigationDeps {
     t: Translate;
     agents: AgentLike[];
-    projects: Project[];
-    queryClient: QueryClient;
-    activeProjectId: string | null;
     selectedAgent: AgentLike | null;
-    directChatMode: boolean;
     isMobile: boolean;
     setActiveProject: (project: Project | null) => void;
-    setSelectedAgent: (agent: AgentLike | null) => void;
-    setDirectChatMode: (on: boolean) => void;
     setSidebarOpen: (open: boolean) => void;
     closeAllOverlays: (options?: { keepPage?: boolean }) => void;
     closeProjects: () => void;
@@ -38,7 +31,6 @@ export interface HubNavigationDeps {
     handleDirectChat: Fn;
     handleSelectDirectConversation: Fn;
     selectConversation: Fn;
-    loadModelTiers: Fn;
 }
 
 /**
@@ -47,27 +39,9 @@ export interface HubNavigationDeps {
  * sidebar's project entries.
  */
 function createProjectNavigation({
-    t, agents, projects, queryClient, activeProjectId, selectedAgent, directChatMode,
-    setActiveProject, setSelectedAgent, setDirectChatMode,
-    closeAllOverlays, closeProjects, goToProject,
-    handleSelectAgent, handleDirectChat, handleSelectDirectConversation, selectConversation, loadModelTiers,
+    t, agents, setActiveProject, closeAllOverlays, closeProjects, goToProject,
+    handleSelectAgent, handleDirectChat, handleSelectDirectConversation, selectConversation,
 }: HubNavigationDeps) {
-    // The project a workspace page is showing, for the chat context. The list
-    // row is preferred; the page's own detail read covers a list that has not
-    // arrived yet.
-    const projectForContext = (projectId: string | null) => (projectId
-        ? projects.find(p => p.id === projectId) || queryClient.getQueryData(projectKeys.detail(projectId)) || null
-        : null);
-
-    // Opening an existing conversation: the chat context is that conversation's
-    // OWN filing, never what the previous chat left behind. The sidebar row
-    // (`conv.project_id`, the same field the project filter and chip read) is the
-    // source: it is on the row at click time, before the conversation GET returns.
-    // No project_id means the chat is private, so the context is cleared.
-    const adoptConversationProject = (conv: ConversationRow | null | undefined) => {
-        setActiveProject(projectForContext(conv?.project_id ?? conv?.projectId ?? null));
-    };
-
     // Opening a shared thread leaves the project page and lands in the chat
     // itself, with the project as the chat context so its instructions and
     // knowledge apply to whatever the member replies.
@@ -77,21 +51,10 @@ function createProjectNavigation({
             toast.error(t('sidebar.project_thread_agent_unavailable', 'This chat belongs to an agent you cannot open.'));
             return;
         }
-        const project = projectForContext(activeProjectId);
         closeProjects();
         if (agent) {
-            handleSelectAgent(agent);
-            // After handleSelectAgent, which clears the chat context.
-            if (project) setActiveProject(project);
-            selectConversation(agent.id, thread.id);
+            selectConversation(agent.id, thread.id, { agent });
             return;
-        }
-        if (project) setActiveProject(project);
-        if (!directChatMode || selectedAgent) {
-            setDirectChatMode(true);
-            setSelectedAgent(null);
-            scopedStorage.setItem('lastUsedMode', 'direct-chat');
-            loadModelTiers();
         }
         handleSelectDirectConversation({ id: thread.id });
     };
@@ -133,84 +96,37 @@ function createProjectNavigation({
     };
 
     return {
-        adoptConversationProject, openProjectThread, openActiveProject,
+        openProjectThread, openActiveProject,
         onOpenProject, onNewChatInProject, onCreateProject, onBrowseProjects,
     };
 }
 
 /** The sidebar's conversation rows: per agent, direct, and "All chats". */
 function createConversationNavigation({
-    agents, selectedAgent, directChatMode, isMobile,
-    setSelectedAgent, setDirectChatMode, setSidebarOpen, closeAllOverlays,
-    handleSelectDirectConversation, selectConversation, loadModelTiers,
-}: HubNavigationDeps, adoptConversationProject: (conv: ConversationRow | null | undefined) => void) {
-    const onSelectConversation = (conv: ConversationRow) => {
+    selectedAgent, isMobile, setSidebarOpen, closeAllOverlays,
+    handleSelectDirectConversation, selectConversation,
+}: HubNavigationDeps) {
+    const leaveOverlay = () => {
+        // Closing the Agents overlay on its own runs history.back(). Leave it
+        // in place until the successful pick has written its destination.
+        if (window.location.pathname === AGENTS_OVERLAY_PATH) return { onSelected: () => closeAllOverlays() };
         closeAllOverlays();
-        adoptConversationProject(conv);
-        // Switch agent if the conversation belongs to a different one
-        if (conv.agent_id && (!selectedAgent || selectedAgent.id !== conv.agent_id)) {
-            const agent = agents.find(a => a.id === conv.agent_id);
-            if (agent) {
-                setSelectedAgent(agent);
-                setDirectChatMode(false);
-                scopedStorage.setItem('lastUsedAgentId', agent.id);
-                scopedStorage.setItem('lastUsedMode', 'agent');
-            }
-        }
-        selectConversation(conv.agent_id || selectedAgent?.id, conv.id);
+        return undefined;
+    };
+    const onSelectConversation = (conv: ConversationRow) => {
+        const agentId = conv.agent_id || selectedAgent?.id;
+        if (agentId) selectConversation(agentId, conv.id, leaveOverlay());
         if (isMobile) setSidebarOpen(false);
     };
 
     const onSelectDirectConversation = (conv: ConversationRow) => {
-        // Close every overlay before switching to direct chat —
-        // Studio, Agent Wizard, Notebooks, and Webpages were missing
-        // here, so picking a direct chat from history while Studio
-        // was open updated the URL but kept the editor on screen.
-        closeAllOverlays();
-        adoptConversationProject(conv);
-        // Ensure we're in direct chat mode
-        if (!directChatMode) {
-            setDirectChatMode(true);
-            setSelectedAgent(null);
-            scopedStorage.setItem('lastUsedMode', 'direct-chat');
-            loadModelTiers();
-        }
-        handleSelectDirectConversation(conv);
+        handleSelectDirectConversation(conv, leaveOverlay());
         if (isMobile) setSidebarOpen(false);
     };
 
     const onSelectAllChatsConversation = (conv: ConversationRow) => {
-        // Close every overlay before switching context — Studio, Agent
-        // Wizard, Notebooks, Webpages, etc. were all missing here, which
-        // is why clicking a chat from history while Studio was open
-        // appeared to "do nothing": the conversation loaded behind the
-        // Studio overlay. closeAllOverlays() is the single source of
-        // truth for this and matches the per-agent path above.
-        closeAllOverlays();
-        adoptConversationProject(conv);
-        if (conv._source === 'direct') {
-            // Switch to direct chat mode and open the conversation
-            if (!directChatMode) {
-                setDirectChatMode(true);
-                setSelectedAgent(null);
-                loadModelTiers();
-                scopedStorage.setItem('lastUsedMode', 'direct-chat');
-            }
-            handleSelectDirectConversation(conv);
-        } else {
-            // Switch to the agent and open the conversation
-            const agent = agents.find(a => a.id === conv.agent_id);
-            if (agent && (!selectedAgent || selectedAgent.id !== agent.id)) {
-                setSelectedAgent(agent);
-                setDirectChatMode(false);
-                scopedStorage.setItem('lastUsedAgentId', agent.id);
-                scopedStorage.setItem('lastUsedMode', 'agent');
-            } else if (!agent) {
-                setDirectChatMode(false);
-            }
-            selectConversation(conv.agent_id, conv.id);
-        }
-        if (isMobile) setSidebarOpen(false);
+        if (conv._source === 'direct') onSelectDirectConversation(conv);
+        else onSelectConversation(conv);
     };
 
     return { onSelectConversation, onSelectDirectConversation, onSelectAllChatsConversation };
@@ -223,6 +139,5 @@ function createConversationNavigation({
  * of AgentHub.jsx.
  */
 export function createHubNavigation(deps: HubNavigationDeps) {
-    const { adoptConversationProject, ...projectNav } = createProjectNavigation(deps);
-    return { ...projectNav, ...createConversationNavigation(deps, adoptConversationProject) };
+    return { ...createProjectNavigation(deps), ...createConversationNavigation(deps) };
 }

@@ -57,6 +57,35 @@ test('(setup) an in-memory Postgres', async () => {
 
 test.after(async () => { if (pg) await pg.close(); });
 
+test('a deletion receipt is complete or the transaction rolls back', async () => {
+    const engine = engineWith({ rowCap: () => 1 });
+    await engine.exec(OWNER, SCOPE, 'CREATE TABLE purge_files (id TEXT PRIMARY KEY)');
+    await engine.exec(OWNER, SCOPE, "INSERT INTO purge_files VALUES ('a'), ('b')");
+    const deletion = { sql: 'DELETE FROM purge_files RETURNING id', returnDeleted: true };
+    await assert.rejects(engine.batch(OWNER, SCOPE, [deletion]), /row cap/);
+    const [result] = await engine.batch(OWNER, SCOPE, [{ ...deletion, sql: "DELETE FROM purge_files WHERE id = 'a' RETURNING id" }]);
+    assert.equal(result.changes, 1);
+    assert.deepEqual(result.rows, [{ id: 'a' }]);
+});
+
+test('a Postgres purge commits attachment IDs with the row deletion', async () => {
+    const { CREATE_OUTBOX, OUTBOX } = require('./retentionAttachmentOutbox.mts');
+    const engine = engineWith();
+    await engine.exec(OWNER, SCOPE, 'CREATE TABLE retention_files (id TEXT PRIMARY KEY, file JSONB)');
+    await engine.exec(OWNER, SCOPE, 'INSERT INTO retention_files (id, file) VALUES (?, ?::jsonb)', [
+        'r', JSON.stringify({ kind: 'studio_attachment', fileId: 'ledger-file' }),
+    ]);
+    const statements = [
+        { sql: CREATE_OUTBOX },
+        { sql: 'DELETE FROM retention_files RETURNING file', returnDeleted: true, retentionFileFields: ['file'] },
+    ];
+    await assert.rejects(engine.batch(OWNER, SCOPE, [...statements, { sql: 'SELECT * FROM unresolved_table' }]));
+    assert.equal((await engine.query(OWNER, SCOPE, 'SELECT id FROM retention_files')).rows.length, 1);
+    const [, deleted] = await engine.batch(OWNER, SCOPE, statements);
+    assert.deepEqual(deleted, { changes: 1 });
+    assert.deepEqual((await engine.query(OWNER, SCOPE, `SELECT id FROM ${OUTBOX}`)).rows, [{ id: 'ledger-file' }]);
+});
+
 test('an engine without a row cap of its own hands back 10000 rows, whatever the App Studio caps say', async () => {
     const engine = engineWith();
     for (const env of [{}, { STUDIO_APP_MAX_RESULT_ROWS: '0' }, { STUDIO_APP_EXPORT_MAX_ROWS: '0' }, { STUDIO_APP_MAX_RESULT_ROWS: '50000' }]) {

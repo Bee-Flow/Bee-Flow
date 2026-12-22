@@ -16,7 +16,7 @@ const manage = require('./nextcloudMailManage');
 const { bulk, stats, undo } = require('./nextcloudMailBatch.mts');
 const log = require('../telemetry/log');
 const ncClient = require('./nextcloudClient');
-const { cachedMailPage, toMailFilter, fetchMailSearch, messagesOf, messagePage } = require('./nextcloudMailSearch.mts');
+const { cachedMailPage, toMailFilter, fetchMailSearch, messagesOf, mailSearchPage } = require('./nextcloudMailSearch.mts');
 const { pollMessagePage } = require('./nextcloudMailChanges.mts');
 const {
     mailError, normaliseRole, isMailId, hasMessageId, hasMessageBody, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
@@ -103,12 +103,20 @@ async function listMailboxes(args, { baseUrl, fetch: ncFetch, authError }) {
     };
 }
 
+function invalidSearchCursor({ cursor, cursorAfterId, cursorOrder }) {
+    return (cursor != null && !isMailId(cursor))
+        || (cursorAfterId != null && (!isMailId(cursorAfterId) || !isMailId(cursor)
+            || !['oldest', 'newest'].includes(cursorOrder)));
+}
+
 async function searchResponse(args, { baseUrl, fetch: ncFetch, pollAfterId }, limit, query) {
     try {
-        if (args.cursor != null && !isMailId(args.cursor)) return { error: 'Invalid Mail cursor.' };
+        if (invalidSearchCursor(args)) return { error: 'Invalid Mail cursor.' };
+        // Include the boundary second, then discard previously shown IDs.
+        const cursor = Number(args.cursor) + (args.cursorAfterId == null ? 0 : args.cursorOrder === 'oldest' ? -1 : 1);
         return args.cursor != null && pollAfterId === undefined
-            ? await cachedMailPage({ baseUrl, fetch: ncFetch }, args.mailboxId, limit, Number(args.cursor), toMailFilter(query))
-            : await fetchMailSearch({ mailboxId: args.mailboxId, query, limit, pollAfterId }, { baseUrl, fetch: ncFetch });
+            ? await cachedMailPage({ baseUrl, fetch: ncFetch }, args.mailboxId, args.cursorAfterId == null ? limit : 100, cursor, toMailFilter(query))
+            : await fetchMailSearch({ mailboxId: args.mailboxId, query, limit: query && pollAfterId === undefined ? 100 : limit, pollAfterId }, { baseUrl, fetch: ncFetch });
     } catch (e) {
         if (/** @type {Error} */ (e)?.name === 'TimeoutError' || /** @type {Error} */ (e)?.name === 'AbortError') {
             return { error: 'Mail search timed out: the mailbox is large. Narrow it with a query (for example from:, subject: or flags:attachments) and a smaller limit.' };
@@ -129,13 +137,21 @@ async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterI
     if (!rows || !rows.every(hasMessageId)) {
         return { error: 'Unexpected Mail search response. Could not check the messages.' };
     }
-    const selected = pollAfterId === undefined ? messagePage(rows, query, limit)
-        : await pollMessagePage({ mailboxId: args.mailboxId, afterId: pollAfterId, limit, rows, body: res.body }, { baseUrl, fetch: ncFetch });
+    if (pollAfterId !== undefined) {
+        const selected = await pollMessagePage({ mailboxId: args.mailboxId, afterId: pollAfterId, limit, rows, body: res.body }, { baseUrl, fetch: ncFetch });
+        const messages = selected.map(summariseMessage);
+        return { mailboxId: args.mailboxId, count: messages.length, messages };
+    }
+    const { selected, boundary, order, blocked, orderChanged } = mailSearchPage(rows, { ...args, fromSync: res.fromSync, limit });
+    if (orderChanged) return { error: 'Mailbox sort order changed. Restart the search with the same sort order.' };
     const messages = selected.map(summariseMessage);
-    const boundary = pollAfterId === undefined && rows.length >= limit ? rows[limit - 1] : null;
-    const nextCursor = boundary?.dateInt;
-    return { mailboxId: args.mailboxId, count: messages.length, messages,
-        ...(isMailId(nextCursor) ? { nextCursor: Number(nextCursor) } : {}) };
+    return {
+        mailboxId: args.mailboxId, count: messages.length, messages,
+        ...(isMailId(boundary?.dateInt) ? {
+            nextCursor: Number(boundary.dateInt), nextCursorAfterId: Number(boundary.databaseId ?? boundary.id), cursorOrder: order,
+        } : {}),
+        ...(blocked ? { error: 'Too many messages share the same timestamp. Narrow the search to continue.' } : {}),
+    };
 }
 
 /** What nextcloud_mail_read answers for a message body `m`. */
@@ -158,15 +174,22 @@ function readAnswer(m, messageId) {
     };
 }
 
-async function readMail(args, { baseUrl, fetch: ncFetch, authError }) {
-    if (args.messageId == null) return { error: 'messageId is required' };
-    const res = await ncFetch(api(baseUrl, `/messages/${encodeURIComponent(args.messageId)}/body`), {
+function fetchMailBody(messageId, { baseUrl, fetch: ncFetch }) {
+    return ncFetch(api(baseUrl, `/messages/${encodeURIComponent(messageId)}/body`), {
         headers: baseHeaders,
     });
+}
+
+async function mailReadResult(res, messageId, authError) {
     if (!res.ok) return mailError(res, authError, 'read');
     const m = await readJsonSafe(res);
     if (!hasMessageBody(m)) return { error: 'Unexpected Mail response' };
-    return readAnswer(m, args.messageId);
+    return readAnswer(m, messageId);
+}
+
+async function readMail({ messageId }, ctx) {
+    if (messageId == null) return { error: 'messageId is required' };
+    return mailReadResult(await fetchMailBody(messageId, ctx), messageId, ctx.authError);
 }
 
 async function saveAttachment(args, { baseUrl, fetch: ncFetch, authError }) {
@@ -207,23 +230,38 @@ async function setFlags(args, { baseUrl, fetch: ncFetch, authError }) {
     return { success: true, messageId: args.messageId, flags };
 }
 
+async function readThreadPage(rows, offset, ctx) {
+    const messages = [];
+    const missingMessageIds = [];
+    let next = offset;
+    let size = 0;
+    for (const row of rows.slice(offset, offset + 10)) {
+        const id = row.databaseId ?? row.id;
+        const response = await fetchMailBody(id, ctx);
+        next += 1;
+        if (response.status === 404) {
+            missingMessageIds.push(id);
+            continue;
+        }
+        const message = await mailReadResult(response, id, ctx.authError);
+        if ('error' in message) return message;
+        messages.push(message);
+        size += message.body?.length || 0;
+        if (size >= MAX_BODY_BYTES) break;
+    }
+    return {
+        total: rows.length, messages, nextOffset: next < rows.length ? next : null,
+        ...(missingMessageIds.length ? { missingMessageIds } : {}),
+    };
+}
+
 async function thread({ messageId, offset = 0 }, ctx) {
     if (!isMailId(messageId) || !Number.isSafeInteger(offset) || offset < 0) return { error: 'Invalid message or offset.' };
     const result = await manage.request(ctx, 'GET', `/messages/${messageId}/thread`, undefined);
     if ('error' in result) return result;
     const rows = result.data;
     if (!Array.isArray(rows) || !rows.every(hasMessageId)) return { error: 'Unexpected Mail thread.' };
-    const messages = [];
-    let size = 0;
-    for (const row of rows.slice(offset, offset + 10)) {
-        const message = await readMail({ messageId: row.databaseId ?? row.id }, ctx);
-        if ('error' in message) return message;
-        messages.push(message);
-        size += message.body?.length || 0;
-        if (size >= MAX_BODY_BYTES) break;
-    }
-    const next = offset + messages.length;
-    return { total: rows.length, messages, nextOffset: next < rows.length ? next : null };
+    return readThreadPage(rows, offset, ctx);
 }
 
 const HANDLERS = {

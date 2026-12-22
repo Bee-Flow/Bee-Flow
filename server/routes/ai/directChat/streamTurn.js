@@ -279,7 +279,12 @@ function turnSender(res, sse) {
     return (sse ?? openSse(res, { heartbeat: true })).send;
 }
 
-// ─── Streaming Direct Chat ───────────────────────────────────────
+/** @param {Turn} turn @param {ReturnType<typeof turnSender>} send */
+function sendReplyReceipt(turn, send) {
+    if (!turn.incognito && turn.convId) {
+        send('persisted_reply', { conversationId: turn.convId, replyId: turn.turnMark.turnId });
+    }
+}
 
 // Turns per user per minute: every one is a model call. DIRECT_CHAT_RPM sets
 // it (0 = no limit); the default is far above what a person types.
@@ -351,6 +356,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         clientAbort.signal.throwIfAborted();
         if (!(await startTurn(turn, body))) return;
         if (!(await runGates(turn, { message, attachments }))) return;
+        sendReplyReceipt(turn, send);
         // A chat this turn created is named after its first message now, not after a model answered.
         await nameNewChat(turn, { createdThisTurn: !conversationId });
         await compactConversation(turn);

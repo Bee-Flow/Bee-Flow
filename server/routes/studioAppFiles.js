@@ -237,14 +237,8 @@ router.post('/:id/data/attachments', requireAuth, uploadLimiter, validate({ para
     const sha = crypto.createHash('sha256').update(file.buffer).digest('hex');
     const key = attachmentKey(app.userId, app.id, sha);
 
-    // Put the blob, THEN scan. A dirty verdict deletes it and 422s — the
-    // ledger row is only written on a clean scan, so the bytes are never
-    // linked to a record.
-    await storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null);
-
     const scan = await scanBuffer(file.buffer);
     if (!scan.clean) {
-        try { await storageStore.deleteFile(key); } catch (err) { bestEffort('routes/studioAppFiles:anon', err); /* best-effort cleanup */ }
         return res.status(422).json({ error: 'File failed a malware scan', signature: scan.signature || null });
     }
 
@@ -255,10 +249,8 @@ router.post('/:id/data/attachments', requireAuth, uploadLimiter, validate({ para
         mimeType: file.mimetype,
         sha256: sha,
         size: file.size,
-    });
-    // scanned:true — the row exists only because the scan passed.
-    await studioAppDataStore.setAttachmentScan(attachment.id, app.id, app.userId, { scanned: true, quarantined: false })
-        .catch((e) => bestEffort('routes/studioAppFiles:anon#2', e));
+        scanned: true,
+    }, () => storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null));
 
     res.json({
         success: true,

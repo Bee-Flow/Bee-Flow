@@ -195,15 +195,14 @@ export async function startTestJob(plan: Plan): Promise<JobReport | Failure> {
     if (plan.action.kind !== 'sequence') return { error: 'A background test job needs a sequence.' };
     const deps = withDefaults({ store: plan.deps.actionRuns ?? actionRunStore, now: plan.deps.now, runLog: null, budgetsFor: plan.deps.previewBudgets });
     const limits = deps.limits();
-    const busy = await capacityRefusal(app.id, userId, deps.store(), limits);
-    if (busy) return { error: busy.error };
     const jobId = newRunId();
     const definitionVersion = app.definitionVersion ?? null;
     const preview = !!plan.modelSteps;
     const inserted = await deps.store().insertRunningRun({
         id: jobId, appId: app.id, ownerUserId: app.userId, viewerUserId: userId, actionId, origin: preview ? 'mcp' : 'test',
-        draft: true, dryRun: true, definitionVersion, lockKey: preview ? PREVIEW_JOB_LOCK : TEST_JOB_LOCK, instanceId: deps.instanceId, staleMs: limits.staleMs,
+        draft: true, dryRun: true, definitionVersion, lockKey: preview ? PREVIEW_JOB_LOCK : TEST_JOB_LOCK, instanceId: deps.instanceId, staleMs: limits.staleMs, capacity: limits,
     });
+    if (!inserted.ok && inserted.limit) return { error: capacityRefusal(inserted.limit, limits).error };
     if (!inserted.ok) return { error: 'Another test job holds this app. Wait for it to finish.' };
     const input = { app, def, model, actionId, viewer: { id: userId }, role: 'owner', isOwner: true, draft: true, definitionVersion, scope: {} };
     const job = newJob(jobId, input, { ...plan.action, recoverable: false }, deps, limits);

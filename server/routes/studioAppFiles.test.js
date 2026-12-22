@@ -54,10 +54,11 @@ stub('../stores/studioAppStore', {
 });
 stub('../stores/studioAppDataStore', {
     getDataModel: async () => (state.model ? { model: state.model, modelVersion: 1 } : null),
-    addAttachment: async (appId, ownerId, rec) => {
+    addAttachment: async (appId, ownerId, rec, publishBlob) => {
         if (state.addAttachmentThrows) throw state.addAttachmentThrows;
+        await publishBlob?.();
         const id = `att-${attachments.size + 1}`;
-        const row = { id, appId, ownerUserId: ownerId, uploadedByUser: rec.uploadedByUser, recordId: rec.recordId || null, fieldKey: rec.fieldKey || null, mimeType: rec.mimeType, sha256: rec.sha256, size: rec.size, scanned: false, quarantined: false };
+        const row = { id, appId, ownerUserId: ownerId, uploadedByUser: rec.uploadedByUser, recordId: rec.recordId || null, fieldKey: rec.fieldKey || null, mimeType: rec.mimeType, sha256: rec.sha256, size: rec.size, scanned: rec.scanned, quarantined: false };
         attachments.set(id, row);
         return row;
     },
@@ -215,8 +216,8 @@ test('upload quarantine: a dirty scan deletes the blob and 422s with NO ledger r
     const dirty = Buffer.from(`col1,col2\n${EICAR}\n`);
     const r = await dispatch(multipartReq(`/${app.id}/data/attachments`, { filename: 'x.csv', mime: 'text/csv', buffer: dirty }));
     assert.strictEqual(r.statusCode, 422);
-    assert.strictEqual(storage.uploads.length, 1, 'blob was written (then removed)');
-    assert.strictEqual(storage.deletes.length, 1, 'dirty blob deleted');
+    assert.strictEqual(storage.uploads.length, 0, 'dirty bytes never reach storage');
+    assert.strictEqual(storage.deletes.length, 0);
     assert.strictEqual(attachments.size, 0, 'no ledger row on a dirty scan');
 });
 

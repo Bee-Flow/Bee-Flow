@@ -4,6 +4,7 @@
 const { buildUpdate } = require('../lib/sqlBuilder');
 
 const RUN_COLUMNS = {
+    queueInput: 'queue_input', queueMarker: 'queue_marker',
     status: 'status', startedAt: 'started_at', finishedAt: 'finished_at',
     durationMs: 'duration_ms', error: 'error', summary: 'summary',
     // Phase 2 approval flow
@@ -29,10 +30,14 @@ const RUN_COLUMNS = {
 /**
  * @param {string} id
  * @param {Record<string, unknown>} updates
- * @param {{status?: string, stepId?: string|null, notCancelled?: boolean}} [expected]
+ * @param {{status?: string, queueAttempt?: number, stepId?: string|null, notCancelled?: boolean}} [expected]
  */
 function buildRunUpdate(id, updates, expected = {}) {
     const write = { ...updates };
+    if (expected.status === 'queued' && write.status && write.status !== 'queued') {
+        write.queueInput = null;
+        write.queueMarker = null;
+    }
     for (const key of ['outcome', 'profile']) {
         if (write[key] != null) write[key] = JSON.stringify(write[key]);
     }
@@ -43,6 +48,7 @@ function buildRunUpdate(id, updates, expected = {}) {
         where: [
             { col: 'id', value: id },
             ...(expected.status ? [{ col: 'status', value: expected.status }] : []),
+            ...(expected.status === 'queued' ? [{ col: 'queue_attempt', value: expected.queueAttempt ?? 0 }] : []),
             ...(expected.notCancelled ? [{ col: 'cancel_requested', value: false }] : []),
             ...(expected.stepId ? [{ col: 'awaiting_step_id', value: expected.stepId }] : []),
         ],

@@ -68,7 +68,10 @@ function makeReadAgentConversation(deps = {}) {
     return async function readAgentConversation(req, res) {
         const userId = getEffectiveUserId(req);
         const sessionUserId = req.session?.user?.id || null;
-        const { id: agentId, convId } = req.params;
+        const { id: agentId, convId: link } = req.params;
+        const { resolveConversationLink } = require('../../stores/agent/conversationAccess');
+        const convId = await resolveConversationLink(link, sessionUserId || userId, 'agent', agentId);
+        if (!convId) throw notFound('not_found', 'Conversation not found');
 
         // A signed-in caller: decide first, open second.
         if (sessionUserId) {
@@ -98,7 +101,7 @@ function makeReadAgentConversation(deps = {}) {
 
         // The owner (and a guest's own conversation): unchanged.
         const conversation = await getConversationById(convId, req.session?.encryptionKey);
-        if (!conversation || conversation.user_id !== userId) {
+        if (!conversation || conversation.user_id !== userId || String(conversation.agent_id) !== String(agentId)) {
             return res.status(404).json({ error: 'Conversation not found' });
         }
         return res.json(conversation);

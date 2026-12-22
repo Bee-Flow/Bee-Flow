@@ -45,27 +45,32 @@ export interface UseUploadQueue {
 }
 
 type Patch = (id: string, changes: Partial<UploadItem>) => void;
+type QueuedUpload = UploadItem & { target: UploadTarget };
 
 interface Pump {
-    queue: MutableRefObject<UploadItem[]>;
+    signal: AbortSignal;
     inFlight: MutableRefObject<AbortController | null>;
     patch: Patch;
-    target: () => UploadTarget;
     onUploaded: (result: unknown, item: UploadItem) => void;
 }
 
 let nextId = 0;
 
 /** Upload one row, and leave it in exactly one terminal state. */
-async function uploadOne(next: UploadItem, pump: Pump): Promise<void> {
+async function uploadOne({ target, ...next }: QueuedUpload, pump: Pump): Promise<void> {
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    pump.signal.addEventListener('abort', abort);
     pump.inFlight.current = controller;
     pump.patch(next.id, { status: 'uploading', progress: 0, error: null });
     try {
-        const result = await uploadFile<unknown>(pump.target(), next, {
+        const result = await uploadFile<unknown>(target, next, {
             signal: controller.signal,
-            onProgress: (p) => pump.patch(next.id, { progress: p.fraction }),
+            onProgress: (p) => {
+                if (!controller.signal.aborted) pump.patch(next.id, { progress: p.fraction });
+            },
         });
+        if (controller.signal.aborted) return;
         pump.patch(next.id, { status: 'done', progress: 1 });
         pump.onUploaded(result, next);
     } catch (err) {
@@ -78,16 +83,17 @@ async function uploadOne(next: UploadItem, pump: Pump): Promise<void> {
                 : { status: 'error', error: describeError(err).message },
         );
     } finally {
+        pump.signal.removeEventListener('abort', abort);
         pump.inFlight.current = null;
     }
 }
 
 /** The ref and its rendered mirror, with `commit` as the single writer. */
 function useQueueStore() {
-    const [items, setItems] = useState<UploadItem[]>([]);
-    const queue = useRef<UploadItem[]>([]);
+    const [items, setItems] = useState<QueuedUpload[]>([]);
+    const queue = useRef<QueuedUpload[]>([]);
 
-    const commit = useCallback((update: (prev: UploadItem[]) => UploadItem[]) => {
+    const commit = useCallback((update: (prev: QueuedUpload[]) => QueuedUpload[]) => {
         const next = update(queue.current);
         queue.current = next;
         setItems(next);
@@ -102,40 +108,43 @@ function useQueueStore() {
 }
 
 /**
- * The sequential pump. It reads the target and callback through refs (the
- * latest-value pattern): tearing it down on every parent render would abort
- * an upload in progress.
+ * The sequential pump keeps each file's original destination and reads the
+ * current completion callback without interrupting an upload on rerenders.
  */
 function useQueuePump(
     store: ReturnType<typeof useQueueStore>,
-    target: UploadTarget,
     onUploaded: ((result: unknown, item: UploadItem) => void) | undefined,
 ) {
     const { queue, patch } = store;
     const inFlight = useRef<AbortController | null>(null);
     const running = useRef(false);
+    const lifetime = useRef<AbortController | null>(null);
     const callback = useRef(onUploaded);
-    const targetRef = useRef(target);
     useEffect(() => {
         callback.current = onUploaded;
-        targetRef.current = target;
     });
 
-    useEffect(() => () => inFlight.current?.abort(), []);
+    useEffect(() => {
+        const controller = new AbortController();
+        lifetime.current = controller;
+        return () => controller.abort();
+    }, []);
 
     const pump = useCallback(async () => {
-        if (running.current) return;
+        const signal = lifetime.current?.signal;
+        if (!signal || signal.aborted || running.current) return;
         running.current = true;
         const deps: Pump = {
-            queue,
+            signal,
             inFlight,
-            patch,
-            target: () => targetRef.current,
+            patch: (id, changes) => {
+                if (!signal.aborted) patch(id, changes);
+            },
             onUploaded: (result, item) => callback.current?.(result, item),
         };
         const queued = () => queue.current.find((it) => it.status === 'queued');
         try {
-            for (let next = queued(); next; next = queued()) await uploadOne(next, deps);
+            for (let next = queued(); next && !signal.aborted; next = queued()) await uploadOne(next, deps);
         } finally {
             running.current = false;
         }
@@ -150,13 +159,14 @@ export function useUploadQueue(
 ): UseUploadQueue {
     const store = useQueueStore();
     const { items, queue, commit } = store;
-    const { pump, inFlight } = useQueuePump(store, target, opts.onUploaded);
+    const { pump, inFlight } = useQueuePump(store, opts.onUploaded);
 
     const add = useCallback(
         (files: UploadFile[]) => {
             if (files.length === 0) return;
-            const rows: UploadItem[] = files.map((f) => ({
+            const rows: QueuedUpload[] = files.map((f) => ({
                 ...f,
+                target: { ...target },
                 id: `up-${(nextId += 1)}`,
                 status: 'queued',
                 progress: 0,
@@ -165,7 +175,7 @@ export function useUploadQueue(
             commit((prev) => [...prev, ...rows]);
             void pump();
         },
-        [commit, pump],
+        [commit, pump, target],
     );
 
     const retry = useCallback(

@@ -47,6 +47,7 @@ export interface ChatTurn {
     /** The turn was closed on screen (busy state ended, message no longer streaming): once, however it ended. */
     closed?: boolean;
     conversationId: string | undefined;
+    persistedReply?: { conversationId: string; replyId: string };
     /** ISO time the memory chip asks "what did this turn save since". */
     startedAt: string;
 }
@@ -151,9 +152,17 @@ function privatePageEvent(turn: ChatTurn, event: string, raw: SseEventData, hand
     return false;
 }
 
+function noteReply(turn: ChatTurn, raw: SseEventData, handlers: TurnStreamHandlers) {
+    if (!handlers.incognito && typeof raw?.conversationId === 'string' && typeof raw?.replyId === 'string'
+        && (!turn.conversationId || turn.conversationId === raw.conversationId)) {
+        turn.persistedReply ??= { conversationId: raw.conversationId, replyId: raw.replyId };
+    }
+}
+
 /** Book-keep one event on the turn, then dispatch it. */
 export function applyTurnEvent(turn: ChatTurn, event: string, raw: SseEventData, handlers: TurnStreamHandlers): void {
     if (privatePageEvent(turn, event, raw, handlers)) return;
+    if (event === 'persisted_reply') return noteReply(turn, raw, handlers);
     const data = handlers.incognito ? incognitoEvent(event, raw) : raw;
     if (!data) return;
     if (WORK_EVENTS.has(event)) turn.producedWork = true;

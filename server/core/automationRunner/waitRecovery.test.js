@@ -80,6 +80,37 @@ test('date wait survives losing the worker, consumes a due timer once and restor
     assert.equal((await runs.getRunsInChain(paused.id)).length, 2);
 });
 
+test('a crash just after callback admission resumes the same child and preserves its decision', async () => {
+    const { claimQueuedRun } = require('../../stores/automationStore/queueRecovery');
+    const { restartQueued } = require('./queueRecovery');
+    const paused = await run('lost-after-commit', callback, 'live', {
+        ...after, fields: { approved: field('steps.wait.output.data.approved') },
+    });
+    const { token } = (await rotate(req(paused.id), makeRes())).body;
+    const original = database.storeStub.createRun;
+    let child;
+    try {
+        database.storeStub.createRun = async args => {
+            child = await original(args);
+            throw new Error('test worker stopped after commit');
+        };
+        await assert.rejects(resumeCallback(paused.id, token, { approved: true }), /stopped after commit/);
+    } finally {
+        database.storeStub.createRun = original;
+    }
+    assert.equal(child.status, 'queued');
+    assert.equal(await resumeCallback(paused.id, token, {}), false);
+    await database.pg.query("UPDATE automation_runs SET last_heartbeat_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [child.id]);
+    const claim = await claimQueuedRun(60000, child.id, child.automationId);
+    assert.ok(claim);
+    await restartQueued(claim);
+    assert.equal((await childOf(paused.id)).id, child.id);
+    const steps = await runs.getRunSteps(child.id);
+    assert.deepEqual(steps.filter(s => s.stepId === 'after').map(s => s.output.approved), [true]);
+    assert.equal((await runs.getRunsInChain(paused.id)).length, 2);
+    assert.equal(await claimQueuedRun(0, child.id, child.automationId), null);
+});
+
 test('callback tokens rotate once per leg, guard the transaction, and never enter history', async () => {
     const paused = await run('durable-callback', callback, 'live', { ...after, fields: { approved: field('steps.wait.output.data.approved') } });
     assert.equal(paused.status, 'awaiting_callback', paused.error);

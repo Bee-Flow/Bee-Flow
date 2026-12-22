@@ -93,6 +93,35 @@ test('a capped queue refreshes its heartbeat, rechecks cancellation and ignores 
     assert.equal((await statusOf('next')).status, 'running');
 });
 
+test('a late vault flush cannot overwrite data after the reaper closes the run', async () => {
+    const { getRunTokenMap, saveRunTokenMap } = require('./runs');
+    await seedRun('stale', 'running', { startedAgo: 3600 });
+    const saved = { '[person_1]': 'Synthetic fixture' };
+    assert.equal(await saveRunTokenMap('stale', saved), true);
+    assert.deepEqual((await reapStuckRuns(WINDOWS)).map(({ id }) => id), ['stale']);
+    assert.equal(await saveRunTokenMap('stale', { '[person_1]': 'Late synthetic fixture' }), false);
+    assert.deepEqual(await getRunTokenMap('stale'), saved);
+});
+
+test('cancelling a queued run closes it immediately and makes one queue place available', async () => {
+    const { requestCancelRun } = require('./runs');
+    const { requireQueueSpace } = require('./runCapacity');
+    await seedRun('running', 'running', { startedAgo: 3600, heartbeatAgo: 1 });
+    await pg.exec(`
+        INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind, mode, status, started_at)
+        SELECT 'queue-' || i, 'auto-1', 1, 'u1', 'webhook', 'live', 'queued', NOW() - INTERVAL '1 hour'
+        FROM generate_series(1, 100) AS i
+    `);
+    const check = () => requireQueueSpace(require('./core').pool, { capacity: 1, automationId: 'auto-1' });
+    await assert.rejects(check, { code: 'automation_queue_full' });
+    assert.equal((await requestCancelRun('running')).status, 'running');
+    await assert.rejects(check, { code: 'automation_queue_full' });
+    assert.equal((await requestCancelRun('queue-1')).status, 'cancelled');
+    assert.equal(await requestCancelRun('queue-1'), null);
+    await check();
+    assert.ok(!(await reapStuckRuns(WINDOWS)).some(({ id }) => id === 'queue-1'));
+});
+
 test('a saved lower cap and a paused trigger are checked again at admission', async () => {
     const { startWithinCapacity } = require('./runCapacity');
     const attempt = () => startWithinCapacity({ runId: 'waiting', automationId: 'auto-1', userId: 'u1', capacity: 3, requireActive: true });
@@ -103,4 +132,45 @@ test('a saved lower cap and a paused trigger are checked again at admission', as
     await pg.exec('UPDATE automations SET is_active = FALSE');
     assert.equal(await attempt(), 'inactive');
     assert.equal((await statusOf('waiting')).status, 'queued');
+});
+
+test('a queued delivery has one successor, late starts and late cancellation writes lose', async () => {
+    const { saveQueueInput, claimQueuedRun, recoverableRuns } = require('./queueRecovery');
+    const { updateRun, getRun } = require('./runs');
+    const { startWithinCapacity } = require('./runCapacity');
+    const { pool } = require('./core');
+    await pg.exec("UPDATE automations SET is_active = TRUE, last_status = 'running', running_instance_id = 'old'");
+    await seedRun('admitted', 'queued', { startedAgo: 3600 });
+    await saveQueueInput(pool, 'admitted', {
+        automationId: 'auto-1', userId: 'u1', version: 1, mode: 'live',
+        queueInput: { marker: 'old', runOrgId: null, headers: { 'x-example': 'receipt-only' }, stepId: null, decision: null },
+    });
+    const window = WINDOWS.queuedStaleAfterMs;
+    assert.equal(JSON.stringify(await getRun('admitted')).includes('receipt-only'), false);
+    assert.deepEqual(await reapStuckRuns(WINDOWS), []);
+    assert.deepEqual((await recoverableRuns(window)).map(r => r.id), ['admitted']);
+    const claim = await claimQueuedRun(window, 'admitted', 'auto-1');
+    assert.equal(claim.headers['x-example'], 'receipt-only');
+    assert.equal(await claimQueuedRun(window, 'admitted', 'auto-1'), null);
+    assert.equal(await updateRun('admitted', { status: 'cancelled' }, { status: 'queued' }), false);
+    const start = queueAttempt => startWithinCapacity({ runId: 'admitted', automationId: 'auto-1', userId: 'u1', capacity: 1, requireActive: true, queueAttempt });
+    assert.equal(await start(0), 'cancelled');
+    assert.equal(await start(claim.attempt), true);
+    assert.equal(await start(claim.attempt), 'cancelled');
+    assert.equal((await pg.query("SELECT queue_input FROM automation_runs WHERE id='admitted'")).rows[0].queue_input, null);
+    await pg.exec("UPDATE automation_runs SET last_heartbeat_at = NOW() - INTERVAL '1 hour'");
+    assert.equal(await claimQueuedRun(window, 'admitted', 'auto-1'), null);
+    assert.equal((await reapStuckRuns(WINDOWS)).length, 1);
+});
+
+test('a queued wait is never reopened after a change of organisation', async () => {
+    const { saveQueueInput, claimQueuedRun } = require('./queueRecovery');
+    await seedRun('moved', 'queued', { startedAgo: 3600 });
+    await saveQueueInput(require('./core').pool, 'moved', {
+        automationId: 'auto-1', userId: 'u1', version: 1, mode: 'live',
+        queueInput: { marker: 'first', runOrgId: null, headers: null, stepId: 'step', decision: { resumedAt: '2026-01-01' } },
+    });
+    await pg.exec("UPDATE automations SET organization_id = 'another'");
+    assert.equal(await claimQueuedRun(WINDOWS.queuedStaleAfterMs, 'moved', 'auto-1'), null);
+    assert.equal((await reapStuckRuns(WINDOWS)).length, 1);
 });

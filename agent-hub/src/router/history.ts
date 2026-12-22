@@ -80,7 +80,9 @@ function onPopState(event: PopStateEvent): void {
 export function subscribeLocation(listener: Listener): () => void {
     if (listeners.size === 0) {
         window.addEventListener('popstate', onPopState);
-        current = readLocation();
+        // Keep the render snapshot when the browser hasn't moved. A new
+        // object here would replay the initial link as a navigation.
+        getLocation();
     }
     listeners.add(listener);
     return () => {

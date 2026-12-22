@@ -337,12 +337,12 @@ const AgentHub = ({
         conversationStarted, handleVoiceTurnComplete,
         agentAttachedSkillIds,
         messagesEndRef, messagesContainerRef, shouldForceScrollRef, openAtLatest,
-        selectConversation,
+        selectConversation, selectDirectConversation, beginSelection, cancelSelection, canWriteConversation, resetChatContext, selectionPending,
     } = useAgentHubData({
         user,
         route: { initialAgentId, initialConversationId, initialDirectConvId },
         chat: {
-            selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
+            agents, selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode, setChatInput,
             currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
             selectedTier, setSelectedTier, activeProject: activeProjectLive, coworkMode, setCoworkMode,
             // The projects may not have arrived yet at startup: a bare id stands in until activeProjectLive reads the row.
@@ -381,6 +381,7 @@ const AgentHub = ({
         setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
         updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation,
         showChat: () => closeAllOverlays(),
+        beginSelection, resetChatContext: () => { resetChatContext(); setChatInput(''); },
     });
 
     // A restored selectedTier the server does not return (a beta revoked, a retired tier) falls back so reads like
@@ -461,7 +462,7 @@ const AgentHub = ({
         refreshAgents, selectConversation, loadDirectConversations, loadModelTiers,
         onNavigate,
         confirm,
-        openAtLatest,
+        selectDirectConversation, cancelSelection, canWriteConversation,
         clearActiveProject: () => setActiveProject(null), setChatInput,
     });
     // A chat Edit in Documents made for a file and left without a word goes.
@@ -494,10 +495,11 @@ const AgentHub = ({
         onSelectConversation, onSelectDirectConversation, onSelectAllChatsConversation,
         onOpenProject, onNewChatInProject, onCreateProject, onBrowseProjects,
     } = createHubNavigation({
-        t, agents, projects, queryClient, activeProjectId, selectedAgent, directChatMode, isMobile,
-        setActiveProject, setSelectedAgent, setDirectChatMode, setSidebarOpen,
-        closeAllOverlays, closeProjects, goToProject,
-        handleSelectAgent, handleDirectChat, handleSelectDirectConversation, selectConversation, loadModelTiers,
+        t, agents, selectedAgent, isMobile,
+        setActiveProject, setSidebarOpen,
+        closeAllOverlays, closeProjects,
+        goToProject: (...args) => { cancelSelection(); goToProject(...args); },
+        handleSelectAgent, handleDirectChat, handleSelectDirectConversation, selectConversation,
     });
 
 
@@ -522,7 +524,7 @@ const AgentHub = ({
                         }
                     }}
                     onDelete={() => {
-                        setSelectedAgent(null);
+                        handleSelectAgent(null);
                         setDesignMode(false);
                         refreshAgents();
                     }}
@@ -556,7 +558,7 @@ const AgentHub = ({
                 toggleSidebar={toggleSidebar}
                 onNewChat={handleNewChat}
                 selectedAgent={selectedAgent}
-                onClearSelection={() => setSelectedAgent(null)}
+                onClearSelection={() => handleSelectAgent(null)}
                 favorites={favorites}
                 agents={agents}
                 groupedConversations={getGroupedConversations()}
@@ -634,7 +636,7 @@ const AgentHub = ({
                         canUseWebpagesSide, webpageButtonRef, webpageButtonRefDirect, sidePanelWebpageId, closeWebpagePanel,
                         webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
                         messagesContainerRef, messagesEndRef, shouldForceScrollRef, messages, chatInput, setChatInput,
-                        sendMessage, stopGenerating, isLoading, activeSkillIds, agentAttachedSkillIds, handleToggleSkill,
+                        sendMessage, stopGenerating, isLoading, selectionPending, activeSkillIds, agentAttachedSkillIds, handleToggleSkill,
                         handleVoiceTurnComplete, coworkComposer, currentConversation, retryMessage, editAndRegenerate, answerForm,
                         modelTiers, selectedTier, setSelectedTier, renderSidePanels, activeProjectLive, openActiveProject, chatSignals,
                         directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
