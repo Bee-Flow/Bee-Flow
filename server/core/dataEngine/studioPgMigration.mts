@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { migrationPolicy } from '../../stores/lib/businessRules/lifecycle.mts';
 import { beforeSqlitePlan, carrySubmissions, installPg } from '../../stores/lib/appRuleTransactions.mts';
 import { envInt } from '../../utils/envNumber.mts';
-import { copyTable, copyJunctions } from './studioPgMigrationCopy.mts';
+import { copyTable, copyJunctions, copyRetentionOutbox } from './studioPgMigrationCopy.mts';
 import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount, ValueProblem } from './studioPgMigrationCopy.mts';
 import { createSchemaObjects, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
@@ -298,20 +298,17 @@ async function flipEngine(w: Work): Promise<void> {
 async function moveLocked(w: Work, row: AppRow, opts: MigrateOpts): Promise<void> {
     const loaded = await loadModelLocked(w);
     const schema = `app_${w.appId}`;
-    if (!loaded || physicalTables(loaded.model).length === 0) {
-        // Nothing to copy, but the app moves all the same: on a Postgres server an app marked
-        // sqlite could never get its first table.
-        w.result.reason = 'no tables to copy';
-        await createEmptySchema(w.client, schema);
-        if (loaded) await stampSchema(w.client, loaded.version);
-        return flipEngine(w);
-    }
-    const blob = await sourceBlob(w, row, opts);
+    const hasTables = !!loaded && physicalTables(loaded.model).length > 0;
+    const blob = hasTables || Number(row.db_size) > 0 || row.db_sha256
+        ? await sourceBlob(w, row, opts)
+        : null;
     await createEmptySchema(w.client, schema);
     const db = blob ? w.deps.openSqlite(blob.path) : null;
     try {
-        await moveData(w, loaded, db);
-        await stampSchema(w.client, loaded.version);
+        if (hasTables) await moveData(w, loaded, db);
+        else w.result.reason = 'no tables to copy';
+        await copyRetentionOutbox(w.client, db);
+        if (loaded) await stampSchema(w.client, loaded.version);
         await flipEngine(w);
     } finally {
         if (db) { try { db.close(); } catch (err) { telemetryLog.debug('studio pg migration: sqlite close', err); } }

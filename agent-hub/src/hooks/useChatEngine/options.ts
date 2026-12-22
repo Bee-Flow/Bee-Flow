@@ -86,7 +86,8 @@ export interface UseChatEngineOptions {
      * SSE connection drops mid/post-stream). Omitted → the interrupted notice
      * is shown as before.
      */
-    reloadConversation?: () => Promise<ChatMessage[] | null | undefined>;
+    canSend?: () => boolean;
+    reloadConversation?: (conversationId: string) => Promise<ChatMessage[] | null | undefined>;
     testChat?: TestChatMode | null;
     /**
      * Chat signals: the fields to add to a turn on a counted endpoint (the

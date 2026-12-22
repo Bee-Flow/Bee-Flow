@@ -22,7 +22,7 @@ process.env.NODE_ENV = 'test';
 let clock = Date.parse('2026-01-01T00:00:00Z');
 const tick = () => new Date((clock += 1000)).toISOString();
 
-const tables = { studio_apps: [], studio_app_versions: [], studio_app_attachments: [] };
+const tables = { studio_apps: [], studio_app_versions: [], studio_app_attachments: [], studio_app_retention_blobs: [] };
 
 const ROW_DEFAULTS = {
     studio_apps: () => {
@@ -183,6 +183,10 @@ function query(sql, params = []) {
     if (/^DELETE\b/i.test(s)) return doDelete(s, params);
     // The schema asks whether a table exists before its one-time copy: here it always does.
     if (/^SELECT\s+to_regclass\(/i.test(s)) return { rows: [{ fresh: false }], rowCount: 1 };
+    if (/^SELECT\b.*FROM studio_app_attachments[\s\S]*\bUNION ALL\b/i.test(s)) {
+        const rows = s.split(/\s+UNION ALL\s+/i).flatMap(select => doSelect(select, params).rows);
+        return { rows, rowCount: rows.length };
+    }
     if (/^SELECT\b/i.test(s)) return doSelect(s, params);
     throw new Error(`fake db: unsupported SQL: ${s.slice(0, 100)}`);
 }
@@ -233,6 +237,7 @@ function resetTables() {
     tables.studio_apps = [];
     tables.studio_app_versions = [];
     tables.studio_app_attachments = [];
+    tables.studio_app_retention_blobs = [];
     purge.resets = [];
     purge.deletedKeys = [];
     purge.storageAvailable = true;
@@ -348,7 +353,6 @@ test('deleteStudioApp PURGES the data: per-app database + attachment objects + l
         { id: 'att_1', app_id: app.id, owner_user_id: 'alice', sha256: 'aaa' },
         { id: 'att_2', app_id: app.id, owner_user_id: 'alice', sha256: 'bbb' },
     );
-
     await store.deleteStudioApp(app.id, 'alice');
 
     assert.deepStrictEqual(purge.resets, [`alice:${app.id}`], 'the per-app database is dropped through the engine facade');

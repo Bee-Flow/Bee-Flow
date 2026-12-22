@@ -11,6 +11,7 @@ function actions(given: Partial<UseAgentHubActionsArgs>) {
     const args = new Proxy(given, {
         get: (target, key) => {
             if (key in target) return target[key as keyof UseAgentHubActionsArgs];
+            if (key === 'canWriteConversation') return () => true;
             if (!stubs.has(key)) stubs.set(key, vi.fn());
             return stubs.get(key);
         },
@@ -44,6 +45,16 @@ describe('a direct chat that went away by itself (an untouched new file left beh
         const { result, stub } = actions({ directChatMode: true, currentDirectConversation: { id: 'kept' } });
         act(() => result.current.handleDirectConversationGone('x2'));
         expect(stub('setCurrentDirectConversation')).not.toHaveBeenCalled();
+        expect(stub('setMessages')).not.toHaveBeenCalled();
+    });
+
+    it('does not clear a draft or supersede an in-flight selection when the old chat disappears', () => {
+        const { result, stub } = actions({
+            directChatMode: true, currentDirectConversation: { id: 'old' }, canWriteConversation: () => false,
+        });
+        act(() => result.current.handleDirectConversationGone('old'));
+        expect(stub('cancelSelection')).not.toHaveBeenCalled();
+        expect(stub('setChatInput')).not.toHaveBeenCalled();
         expect(stub('setMessages')).not.toHaveBeenCalled();
     });
 });

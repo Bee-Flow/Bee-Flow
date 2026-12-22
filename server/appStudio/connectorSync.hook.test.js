@@ -178,3 +178,91 @@ test('hook: not on a connector\'s first run, which fills the lookback window wit
     assert.equal(res.inserted, 4, 'the rows are still written');
     assert.equal(res.hook, undefined);
 });
+
+test('mailbox resumes a failed search page without moving the watermark or replaying inserts', async () => {
+    const since = '2026-10-19T10:00:00.000Z';
+    const until = '2026-10-19T11:00:00.000Z';
+    const tied = '2026-10-19T10:41:00.000Z';
+    const newest = '2026-10-19T10:55:00.000Z';
+    const arrived = '2026-10-19T11:01:00.000Z';
+    for (const total of [101, 250]) {
+        const c = mailbox({ groupIntoThreads: false, onNewRecord: HOOK, sync: {
+            tableId: MESSAGES.id, mode: 'upsert', keyField: 'id', incremental: { field: 'received_at' },
+        } });
+        const h = harness(null);
+        let claim = { watermark: since, lastRunAt: since, claimToken: 'claim' };
+        const written = new Map();
+        const hooks = [];
+        const offsets = [];
+        let fail = true;
+        h._deps.claimSync = async () => claim;
+        h._deps.touchSync = async () => true;
+        h._deps.finishSync = async (_a, _c, result) => {
+            if (result.status === 'ok') claim = { ...claim, watermark: result.watermark, threadProgress: result.threadProgress };
+            return true;
+        };
+        h._deps.query = async (_o, _a, _sql, keys) => ({
+            rows: keys.filter(id => written.has(id)).map(k => ({ id: written.get(k), k })),
+        });
+        h._deps.writeRecordBatch = async (_a, _m, _t, rows) => rows.map(({ ext_id }) => {
+            assert.ok(!written.has(ext_id));
+            const id = 'record-' + ext_id;
+            written.set(ext_id, id);
+            return id;
+        });
+        h._deps.runNewRecordHook = async (_app, _model, _connector, news) => {
+            hooks.push(...news.message.map(row => row.values.ext_id));
+        };
+        h._deps.runConnector = async (_c, { systemArgs }) => {
+            assert.equal(systemArgs.mailboxPaging, true);
+            const nextWindow = systemArgs.since === newest;
+            const window = systemArgs.mailboxPage || {
+                since: systemArgs.since, until: nextWindow ? '2026-10-19T12:00:00.000Z' : until, pageToken: null,
+            };
+            const offset = Number(window.pageToken || 0);
+            offsets.push(offset);
+            if (offset === 100 && fail) {
+                fail = false;
+                throw Error('provider is busy');
+            }
+            if (!nextWindow) assert.deepEqual([window.since, window.until], [since, until]);
+            const rows = nextWindow ? [{ id: 'new', received_at: arrived }] : Array.from({
+                length: Math.min(100, total - offset),
+            }, (_, i) => ({ id: 'm' + (i + offset), received_at: i + offset === 0 ? newest : tied }));
+            if (offset && !nextWindow) rows.push({ id: 'm0', received_at: newest });
+            const nextMailboxPage = offset + 100 < total && !nextWindow
+                ? { ...window, pageToken: String(offset + 100) } : null;
+            return { rows, meta: { mailboxWindow: window, nextMailboxPage } };
+        };
+        await connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps });
+        assert.equal(claim.watermark, since);
+        await assert.rejects(() => connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps }), /busy/);
+        assert.equal(claim.threadProgress.window.pageToken, '100');
+        do {
+            await connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps });
+        } while (claim.threadProgress.window);
+        assert.equal(claim.watermark, newest);
+        assert.equal(written.size, total);
+        await connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps });
+        assert.equal(claim.watermark, arrived);
+        assert.deepEqual(offsets, total === 101 ? [0, 100, 100, 0] : [0, 100, 100, 200, 0]);
+        assert.equal(hooks.length, total + 1);
+        assert.equal(new Set(hooks).size, total + 1);
+    }
+});
+
+test('initial page two dispatches only live replies, once, across the next sweep', async () => {
+    const until = '2026-10-19T10:00:00.000Z';
+    const rows = ['2026-10-18T10:00:00Z', '2026-10-19T10:03:00Z'].map((received_at, i) =>
+        ({ id: 'm' + i, received_at, direction: 'inbound', _parentIndex: 0 }));
+    const events = [];
+    for (const initial of [true, false]) {
+        const run = { meta: { searchCount: 1, mailboxWindow: { initial, until } }, grains: [
+            { level: 0, rows: [{ id: 't1', subject: 'Initial' }] }, { level: 1, rows },
+        ] };
+        const h = harness(run, initial ? [] : ['t1', 'm0', 'm1']);
+        h._deps.runNewRecordHook = async (_a, _m, _c, news) => events.push(...news.message.map(r => r.values.ext_id));
+        await connectorSync.syncConnector(app, MODEL, mailbox({ onNewRecord: HOOK }), { _deps: h._deps });
+    }
+    assert.deepEqual(events, ['m1']);
+});

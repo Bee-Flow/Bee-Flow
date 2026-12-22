@@ -1,9 +1,11 @@
+import { readStoredMemoryFlags } from '../../utils/memoryMode';
 /**
  * Phase 3 of a chat turn: how it ends. A completed turn, a refused one, a
  * stream that ended without `done` or threw, and the recovery poll that swaps
  * the persisted reply in after a drop.
  */
 import type { Dispatch, SetStateAction } from 'react';
+import { hasRenderableContent } from '../../utils/messageShape';
 import { logger } from '../../utils/logger';
 import type { TranslateFn } from '../useTranslation';
 import { summarizeWorkItem } from './workSummary';
@@ -20,8 +22,9 @@ export interface TurnEndDeps {
     t: () => TranslateFn;
     /** Current conversation (messagesRef.current at call time). */
     messages: () => ChatMessage[];
-    /** Current recovery loader (reloadConversationRef.current at call time). */
-    reloadConversation: () => (() => Promise<ChatMessage[] | null | undefined>) | undefined;
+    reloadConversation?: (conversationId: string) => Promise<ChatMessage[] | null | undefined>;
+    recoveryCancelled?: () => boolean;
+    onRecovered?: (conversationId: string) => void;
 }
 
 /** The server (or a proxy in front of it) refused the turn before any stream began. */
@@ -172,26 +175,27 @@ function abnormalEnd(message: ChatMessage, turn: ChatTurn, interrupted: boolean,
  * the interrupted notice stays if recovery never yields a saved reply.
  */
 export async function recoverPersistedReply(
-    assistantMsgId: string,
-    reload: () => Promise<ChatMessage[] | null | undefined>,
-    deps: Pick<TurnEndDeps, 'setMessages' | 'messages'>,
+    turn: Pick<ChatTurn, 'assistantMsgId' | 'persistedReply'>,
+    deps: Pick<TurnEndDeps, 'setMessages' | 'messages' | 'reloadConversation' | 'recoveryCancelled' | 'onRecovered'>,
 ): Promise<void> {
-    const stillOurs = () => {
-        const c = deps.messages();
-        const l = c[c.length - 1];
-        return !!(l && l.id === assistantMsgId && l.isInterrupted);
+    const { persistedReply } = turn;
+    const { reloadConversation, recoveryCancelled } = deps;
+    if (!persistedReply || !reloadConversation) return;
+    const ownsMessages = (messages: ChatMessage[]) => {
+        const last = messages.at(-1);
+        return !recoveryCancelled?.() && last?.id === turn.assistantMsgId && last.isInterrupted;
     };
-    for (const d of RECOVERY_DELAYS_MS) {
-        await new Promise(r => setTimeout(r, d));
-        if (!stillOurs()) return;
+    for (const delay of RECOVERY_DELAYS_MS) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (!ownsMessages(deps.messages())) return;
         let reloaded;
-        try { reloaded = await reload(); } catch { continue; }
-        if (!Array.isArray(reloaded) || reloaded.length === 0) continue;
-        const lastReload = reloaded[reloaded.length - 1];
-        if (lastReload && lastReload.role === 'assistant' && String(lastReload.content || '').trim()) {
-            if (stillOurs()) deps.setMessages(reloaded);
-            return;
-        }
+        try { reloaded = await reloadConversation(persistedReply.conversationId); } catch { continue; }
+        if (!ownsMessages(deps.messages())) return;
+        if (!reloaded?.some(message => message.id === persistedReply.replyId
+            && message.role === 'assistant' && hasRenderableContent(message))) continue;
+        deps.setMessages(current => ownsMessages(current) ? reloaded : current);
+        deps.onRecovered?.(persistedReply.conversationId);
+        return;
     }
 }
 
@@ -208,14 +212,11 @@ export async function recoverPersistedReply(
  * (BFSF-221), and start the recovery poll.
  */
 export function finishAbnormally(turn: ChatTurn, deps: TurnEndDeps, disconnected = false): void {
-    const interrupted = disconnected || turn.producedWork || !!turn.contentRef.current?.trim();
+    const interrupted = disconnected || !!turn.persistedReply || turn.producedWork || !!turn.contentRef.current?.trim();
     patchMessage(deps, turn.assistantMsgId, m => abnormalEnd(m, turn, interrupted, deps.t(), disconnected));
     deps.setIsLoading(false);
 
-    const reload = deps.reloadConversation();
-    if (interrupted && typeof reload === 'function') {
-        void recoverPersistedReply(turn.assistantMsgId, reload, deps);
-    }
+    if (interrupted) void recoverPersistedReply(turn, deps);
 }
 
 /**
@@ -257,4 +258,9 @@ export function finishWithError(e: unknown, turn: ChatTurn, deps: TurnEndDeps): 
         console.error("Chat error", err);
         finishAbnormally(turn, deps, err instanceof TurnDisconnected);
     }
+}
+
+/** What the memory chip's watch needs to know about a turn (see turnMemoryWatch). */
+export function memoryInputFor(getMemoryLock: MemoryWatchInput['getMemoryLock'], isTestChat: boolean, isIncognito: boolean, customEndpoint?: string, pageShared = false): MemoryWatchInput {
+    return { getMemoryLock, isTestChat, isIncognito, customEndpoint, memoryWriteEnabled: () => !pageShared && readStoredMemoryFlags().memoryWriteEnabled };
 }

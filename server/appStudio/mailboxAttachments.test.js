@@ -15,7 +15,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { transactionAttachmentId } = require('../stores/lib/studioAttachmentObject.mts');
+const { transactionAttachmentId } = require('../utils/studioAttachmentObject.mts');
 
 function stub(path, exports) {
     const filename = require.resolve(path);
@@ -41,8 +41,9 @@ stub('../stores/studioAppDataStore', {
     getAttachment: async (id) => state.ledger.get(id) || null,
     listAttachments: async () => [...state.ledger.values()],
     countAttachments: async () => state.ledger.size,
-    addAttachment: async (appId, ownerId, row) => {
-        const rec = { id: `att_${state.ledger.size + 1}`, ...row, mimeType: row.mimeType, scanned: false, quarantined: false };
+    addAttachment: async (appId, ownerId, row, publishBlob) => {
+        await publishBlob?.();
+        const rec = { id: `att_${state.ledger.size + 1}`, ...row, mimeType: row.mimeType, scanned: row.scanned, quarantined: false };
         state.ledger.set(rec.id, rec);
         return rec;
     },

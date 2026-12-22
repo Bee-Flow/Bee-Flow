@@ -37,9 +37,14 @@ if [[ "$service" == server ]]; then
             assert.ok(major > 7 || (major === 7 && minor >= 1), `Expected cross-spawn >=7.1.0, found ${version}`);
         '\''
         node -e '\''const a=require("assert/strict");a.equal(process.version,"v22.23.5");a.equal(require("/usr/local/lib/node_modules/npm/package.json").version,"12.2.1");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/brace-expansion/package.json").version,"5.0.12");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/package.json").version,"4.3.0");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version,"6.29.1");const vm=require("isolated-vm");const isolate=new vm.Isolate({memoryLimit:16});a.equal(isolate.createContextSync().evalSync("6*7"),42);isolate.dispose();'\''
+        # The production npm supports component installs without npm init.
+        test -z "$(find /usr/local/lib/node_modules/npm -type d \( -name promzard -o -name init-package-json \) -print)"
         npm --version
+        npm install --help >/dev/null
+        npm ci --help >/dev/null
         docker --version | grep -Fq "version 29.10.2,"
-        docker buildx version
+        docker buildx version | grep -F "v0.38.0 0dbe87f36ed472fe36b6796c3f70b4210a731fc5"
+        test "$(cat /usr/local/share/buildx-docker-imports)" = github.com/docker/docker/pkg/namesgenerator
     '
 elif [[ "$service" == classify || "$service" == guard ]]; then
     # The Python services share the server's Debian base advisories, so they
@@ -57,7 +62,17 @@ elif [[ "$service" == classify || "$service" == guard ]]; then
         if python -c "import pip" 2>/dev/null; then echo "Unexpected advisory entry point: pip" >&2; exit 1; fi
         # The libraries the service cannot start without, so a runtime
         # library lost to a purge fails here and not at a customer.
-        if [ "$SERVICE" = guard ]; then python -c "import torch, onnxruntime, gliner"; else python -c "import torch, sklearn, gliclass"; fi
+        if [ "$SERVICE" = guard ]; then
+            test ! -e /usr/bin/lslogins
+            ! command -v lslogins >/dev/null 2>&1 || exit 1
+            python -c "import importlib.util, pathlib, torch, onnxruntime, gliner
+if importlib.util.find_spec(\"_sqlite3\") is not None:
+    raise SystemExit(\"Unexpected SQLite extension in Guard\")
+if \"libsqlite3.so\" in pathlib.Path(\"/proc/self/maps\").read_text():
+    raise SystemExit(\"Guard loaded system SQLite\")"
+        else
+            python -c "import torch, sklearn, gliclass"
+        fi
     '
 elif [[ "$service" == office-render ]]; then
     # The document converter runs as node, carries no package manager and no Java, has the hardened profile

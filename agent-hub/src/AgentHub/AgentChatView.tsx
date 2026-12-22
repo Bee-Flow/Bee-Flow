@@ -300,7 +300,7 @@ const AgentChatView = ({
                                                 shieldApplies
                                                 onNavigate={onNavigate}
                                             >
-                                                <InputArea {...composerProps} />
+                                                <InputArea key={currentConversation?.id ?? selectedAgent.id} {...composerProps} />
                                             </WelcomeScreen>
                                         </EmptyChatState>
                                     ) : (
@@ -337,7 +337,7 @@ const AgentChatView = ({
                                 {messages.length > 0 && isReadOnlySharedChat(currentConversation) && <SharedChatReadOnly />}
                                 {messages.length > 0 && !isReadOnlySharedChat(currentConversation) && (
                                     <div className="w-full flex flex-col shrink-0">
-                                        <InputArea {...composerProps} />
+                                        <InputArea key={currentConversation?.id ?? selectedAgent.id} {...composerProps} />
                                     </div>
                                 )}
                             </div>

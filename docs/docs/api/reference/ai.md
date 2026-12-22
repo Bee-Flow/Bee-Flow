@@ -711,7 +711,7 @@ No request schema.
 
 ### `GET /ai/direct/conversations/:id`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · the handler also checks who the caller is
 
 No request schema.
 

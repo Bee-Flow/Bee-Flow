@@ -23,7 +23,8 @@ const { bestEffort } = require('../../utils/bestEffort');
  *      uses (`automation/cron.nextRunAt`) — so a schedule an editor accepted
  *      is one this can actually compute. Skipped while a streak of failures
  *      is running: cron says "every Monday at six", and honouring that after
- *      four failures means four more failures a week apart.
+ *      four failures means four more failures a week apart. A provider
+ *      retry deadline, when supplied, sets a lower bound for the next cron slot.
  *   3. Otherwise an interval, widened by the failure streak.
  *
  * Pure and clock-injectable: `fromTs` is a parameter, so every boundary here
@@ -76,15 +77,20 @@ function nextRunFor(schedule, fromTs = Date.now(), {
     floorMinutes = 0,
 } = {}) {
     const s = isPlainObject(schedule) ? schedule : null;
-    const retryFloor = Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? fromTs + retryAfterMs : 0;
+    const hasRetryAfter = Number.isFinite(retryAfterMs) && retryAfterMs > 0;
+    const minimumMs = Math.max(floorMinutes * 60_000, hasRetryAfter ? retryAfterMs : 0);
 
-    if (s && typeof s.cron === 'string' && s.cron && !consecutiveErrors) {
+    if (s && typeof s.cron === 'string' && s.cron && (!consecutiveErrors || hasRetryAfter)) {
         try {
-            const iso = require('./cron').nextRunAt(s.cron, s.tz || undefined, fromTs);
-            if (iso) {
-                return retryFloor && Date.parse(iso) < retryFloor
-                    ? new Date(retryFloor).toISOString()
-                    : iso;
+            // nextRunAt searches strictly after its origin. Allow a slot at
+            // the minimum while excluding the occurrence just consumed.
+            const origin = fromTs + Math.max(0, minimumMs - 1);
+            const { nextRunAt } = require('./cron');
+            // Each search spans 366 days. Overlap consecutive windows so
+            // leap days (including the gap across 2100) stay on schedule.
+            for (let year = 0; year <= 8; year++) {
+                const iso = nextRunAt(s.cron, s.tz || undefined, origin + year * 365 * 86_400_000);
+                if (iso) return iso;
             }
         } catch (err) { bestEffort('core/scheduling/nextRun:nextRunFor', err); /* an uncomputable cron falls through to the interval */ }
     }
@@ -93,7 +99,7 @@ function nextRunFor(schedule, fromTs = Date.now(), {
         ? Math.max(floorMinutes, s.everyMinutes)
         : defaultMinutes;
     const minutes = backoffMinutes(base, consecutiveErrors);
-    return new Date(Math.max(fromTs + minutes * 60_000, retryFloor)).toISOString();
+    return new Date(fromTs + Math.max(minutes * 60_000, minimumMs)).toISOString();
 }
 
 module.exports = { nextRunFor, backoffMinutes, MAX_BACKOFF_MINUTES, MAX_DOUBLINGS };

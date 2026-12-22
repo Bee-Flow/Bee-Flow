@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildSidePanelPayload } from './sidePanelPayload';
-import { updateAgentUrl, updateDirectChatUrl } from './hubUrl';
+import { AGENTS_OVERLAY_PATH, updateAgentUrl, updateDirectChatUrl } from './hubUrl';
 import useChatScroll from './useChatScroll';
 import useHubStartup from './useHubStartup';
 import useIncognitoSession, { useIncognitoControls } from './useIncognitoSession';
-import useSelectConversation from './useSelectConversation';
+import { conversationSelectors } from './useSelectConversation';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import { fileSelectionExtras, fileSelectionPayload } from './sideFileTurn';
 import useChatSignals from '../components/chat/chatSignals/useChatSignals';
 import useChatEngine from '../hooks/useChatEngine';
 import { chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from '../hooks/useChatEngine/turnEndpoint';
 import { DEFAULT_AGENT_EMOJI, pickAgentAvatar } from '../utils/agentAvatar';
+import scopedStorage from '../utils/scopedStorage';
 import { generateMessageId } from '../utils/helpers';
 import { memoryLockOf } from '../utils/memoryMode';
 import { hasRenderableContent, normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
@@ -22,6 +23,34 @@ import type { UseAgentHubDataArgs } from './useAgentHubData.types';
 import { RefusedError } from '../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 export type { IdRef, AgentLike, HubUser } from './useAgentHubData.types';
+
+function useSelectionState(openingLink: boolean) {
+    const selectionGeneration = useRef(0);
+    // The mobile composer mounts before the catalogue resolves the initial link.
+    const [settledGeneration, settleSelection] = useState(openingLink ? -1 : 0);
+    const [selectionPending, setSelectionPending] = useState(openingLink);
+    const canWriteConversation = useCallback(() => selectionGeneration.current === settledGeneration, [settledGeneration]);
+    const selectionVersion = useCallback(() => selectionGeneration.current, []);
+
+    const begin = (detachTurn: () => void) => {
+        const generation = ++selectionGeneration.current;
+        setSelectionPending(true);
+        detachTurn();
+        const current = () => selectionGeneration.current === generation;
+        return { current, finish: () => {
+            if (!current()) return;
+            settleSelection(generation);
+            setSelectionPending(false);
+        } };
+    };
+    return { begin, canWriteConversation, selectionVersion, selectionPending };
+}
+
+function useSignalsPayload(chatSignals: ReturnType<typeof useChatSignals>) {
+    const chatSignalsPayloadRef = useRef(chatSignals.payloadFor);
+    useEffect(() => { chatSignalsPayloadRef.current = chatSignals.payloadFor; }, [chatSignals.payloadFor]);
+    return useCallback((surface: ChatSignalsTurnSurface) => chatSignalsPayloadRef.current?.(surface) ?? null, []);
+}
 
 // The chat core of AgentHub: the chat engine wiring (chat signals, the
 // notebook / webpage / skills payloads a turn carries), the voice turns that
@@ -35,7 +64,7 @@ const useAgentHubData = ({
 }: UseAgentHubDataArgs) => {
     const { initialAgentId, initialConversationId, initialDirectConvId } = route;
     const {
-        selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
+        agents, selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
         currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
         selectedTier, setSelectedTier, activeProject, coworkMode, setCoworkMode, adoptProject,
     } = chat;
@@ -81,14 +110,17 @@ const useAgentHubData = ({
         })),
         agentId: selectedAgent?.id,
     });
-    const chatSignalsPayloadRef = useRef(chatSignals.payloadFor);
-    useEffect(() => { chatSignalsPayloadRef.current = chatSignals.payloadFor; }, [chatSignals.payloadFor]);
-    const getChatSignalsPayload = useCallback((surface: ChatSignalsTurnSurface) => chatSignalsPayloadRef.current?.(surface) ?? null, []);
+    const getChatSignalsPayload = useSignalsPayload(chatSignals);
     // Lets the engine skip the "Remembered" lookup when memory is paused or off for the org.
     const getMemoryLock = useCallback(() => memoryLockOf(user), [user]);
 
+    const { begin, canWriteConversation, selectionVersion, selectionPending } = useSelectionState(
+        !!(initialDirectConvId || initialAgentId),
+    );
+
     // Chat engine hook — owns messages, isLoading, sendMessage, stopGenerating
     const { messages, setMessages, isLoading, sendMessage, stopGenerating, detachTurn, retryMessage, editAndRegenerate, answerForm } = useChatEngine({
+        canSend: canWriteConversation,
         selectedAgent,
         currentConversation: directChatMode ? currentDirectConversation : currentConversation,
         onConversationCreated: useCallback((conversationId) => {
@@ -200,9 +232,7 @@ const useAgentHubData = ({
         // was dead code exactly where it matters most. The server persists the
         // finished reply even when the SSE connection dies, so this turns an
         // "interrupted" notice into the real answer without a page reload.
-        reloadConversation: useCallback(async () => {
-            const convId = directChatMode ? currentDirectConversation?.id : currentConversation?.id;
-            if (!convId) return null;
+        reloadConversation: useCallback(async (convId: string) => {
             const agentId = selectedAgent?.id;
             if (!directChatMode && !agentId) return null;
             let res: Response;
@@ -219,7 +249,7 @@ const useAgentHubData = ({
             return normalizeLoadedMessages<ChatMessage & ShapedMessage>(raw)
                 .filter(m => m.role !== 'tool' && m.role !== 'system' && hasRenderableContent(m))
                 .map(({ toolCall, isStreaming, ...clean }) => clean);
-        }, [directChatMode, currentDirectConversation?.id, currentConversation?.id, selectedAgent?.id]),
+        }, [directChatMode, selectedAgent?.id]),
         getChatSignalsPayload,
         getMemoryLock,
         incognito: incognitoSession,
@@ -284,16 +314,36 @@ const useAgentHubData = ({
         return Array.isArray(ids) ? ids : [];
     }, [selectedAgent]);
 
-    const selectConversation = useSelectConversation({
-        setCurrentConversation, setMessages: replaceMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
-        detachTurn,
+    const beginSelection = () => begin(detachTurn);
+    const { selectConversation, selectDirectConversation, cancelSelection } = conversationSelectors({
+        beginSelection,
+        restoreAddress: () => {
+            if (window.location.pathname === AGENTS_OVERLAY_PATH) return;
+            if (directChatMode) updateDirectChatUrl(currentDirectConversation?.id ?? null, { replace: true });
+            else updateAgentUrl(selectedAgent?.id ?? null, currentConversation?.id ?? null, { replace: true });
+        },
+        findAgent: id => selectedAgent?.id === id ? selectedAgent : agents.find(agent => agent.id === id),
+        setConversationMode: (agent, id, initial) => {
+            const same = agent ? !directChatMode && agent.id === selectedAgent?.id && id === currentConversation?.id
+                : directChatMode && id === currentDirectConversation?.id;
+            if (!same && !initial) chat.setChatInput('');
+            if (agent) setCurrentDirectConversation(null);
+            else setCurrentConversation(null);
+            setSelectedAgent(agent);
+            setDirectChatMode(!agent);
+            scopedStorage.setItem('lastUsedMode', agent ? 'agent' : 'direct-chat');
+            if (agent) scopedStorage.setItem('lastUsedAgentId', agent.id);
+        },
+        setCurrentConversation, setCurrentDirectConversation, setDirectChatKBIds,
+        setDirectSessionSkills, setDirectActivatedSessionSkillIds, setDirectCompletedSessionSkillIds, setSelectedTier,
+        setMessages: replaceMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
+        adoptProject, openAtLatest,
     });
     useHubStartup({
         initialAgentId, initialConversationId, initialDirectConvId,
-        selectedAgent, setSelectedAgent, setDirectChatMode,
-        setCurrentConversation, setCurrentDirectConversation, setSelectedTier, setDirectChatKBIds,
-        setMessages: replaceMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-        openAtLatest, adoptProject, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
+        selectedAgent, setSelectedAgent, setDirectChatMode, selectionVersion, canWriteConversation, cancelSelection,
+        refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
+        selectConversation, selectDirectConversation,
     });
 
     return {
@@ -305,7 +355,16 @@ const useAgentHubData = ({
         conversationStarted, handleVoiceTurnComplete,
         agentAttachedSkillIds,
         messagesEndRef, messagesContainerRef, shouldForceScrollRef, openAtLatest,
-        selectConversation,
+        selectConversation, selectDirectConversation, beginSelection, cancelSelection,
+        canWriteConversation, selectionPending,
+        resetChatContext: () => {
+            adoptProject?.(null);
+            setDirectChatKBIds([]);
+            setDirectSessionSkills([]);
+            setDirectActivatedSessionSkillIds([]);
+            setDirectCompletedSessionSkillIds([]);
+            setSelectedTier('auto');
+        },
     };
 };
 

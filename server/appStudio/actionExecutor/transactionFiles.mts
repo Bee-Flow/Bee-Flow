@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inTestWorld } from '../../utils/testWorld.mts';
-import { isTransactionAttachment } from '../../stores/lib/studioAttachmentObject.mts';
+import { isTransactionAttachment } from '../../utils/studioAttachmentObject.mts';
 import { attachmentsOf } from '../recordUploads.mts';
 import { signedInActor } from '../visitorIdentity.mts';
 import { splitFileSubmission } from '../transactionFileRules.mts';

@@ -14,6 +14,7 @@
  * deadline is off.
  */
 
+const { attachmentIds, enqueueAttachments } = require('./retentionAttachmentOutbox.mts');
 const { captureAfter, enforceSqlite } = require('./appRuleTransactions.mts');
 const { actorFor } = require('./businessRules/actor.mts');
 const { assertPageStatement } = require('./sqliteStatementGuard');
@@ -99,6 +100,16 @@ function runResult(r) {
  * @typedef {{ name: string, type: string, notnull: number, dflt_value: unknown, pk: number }} TableInfoRow
  */
 
+/** @param {SqliteDb} db @param {string[]} [fileFields] */
+function deletionReceipt(db, rows, rowCap, fileFields) {
+    if (rows.length > rowCap) throw new Error('Deletion receipt exceeds the row cap');
+    if (!fileFields) return { changes: rows.length, rows };
+    for (const { sql, params } of enqueueAttachments(attachmentIds(fileFields, rows))) {
+        db.prepare(sql).run(...params);
+    }
+    return { changes: rows.length };
+}
+
 /** @type {Record<string, (db: SqliteDb, ...args: any[]) => unknown>} */
 const STATEMENT_OPS = {
     /**
@@ -165,14 +176,17 @@ const STATEMENT_OPS = {
     batch(db, statements, rowCap = DEFAULT_STATEMENT_ROW_CAP, actor = null, captures = undefined) {
         if (actor) return enforceSqlite(db, actor, after => STATEMENT_OPS.batch(db, statements, rowCap, null, after));
         validateBatch(statements, 'batch');
-        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], expectChanges?: boolean, captureAfter?: string }[]} */ stmts) => {
+        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], returnDeleted?: boolean, retentionFileFields?: string[], expectChanges?: boolean, captureAfter?: string }[]} */ stmts) => {
             const results = [];
             for (let i = 0; i < stmts.length; i++) {
                 const s = stmts[i];
                 validateSql(s?.sql);
                 const params = normalizeParams(s?.params);
                 const stmt = db.prepare(s.sql);
-                if (stmt.readonly) {
+                if (s.returnDeleted === true) {
+                    if (!stmt.reader || !/^DELETE\s/i.test(s.sql)) throw new Error('Expected DELETE RETURNING');
+                    results.push(deletionReceipt(db, stmt.all(...params), rowCap, s.retentionFileFields));
+                } else if (stmt.readonly) {
                     const read = () => stmt.all(...params).slice(0, rowCap);
                     const snapshot = { rows: read() };
                     captureAfter(captures, s.captureAfter, () => { snapshot.rows = read(); });

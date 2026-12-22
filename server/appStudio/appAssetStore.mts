@@ -27,8 +27,7 @@ export interface AssetView { id: string; ref: string; mime: string; size: number
 type Ledger = {
     listAttachments: (appId: string, ownerId: string) => Promise<AssetRow[]>;
     getAttachment: (id: string, appId: string, ownerId: string) => Promise<AssetRow | null>;
-    addAttachment: (appId: string, ownerId: string, row: { fieldKey: string; mimeType: string; sha256: string; size: number }) => Promise<AssetRow>;
-    setAttachmentScan: (id: string, appId: string, ownerId: string, s: { scanned: boolean; quarantined: boolean }) => Promise<unknown>;
+    addAttachment: (appId: string, ownerId: string, row: { fieldKey: string; mimeType: string; sha256: string; size: number; scanned: boolean }, publishBlob: () => Promise<unknown>) => Promise<AssetRow>;
     deleteAttachment: (id: string, appId: string, ownerId: string) => Promise<boolean>;
     countAttachmentsBySha: (appId: string, ownerId: string, sha256: string) => Promise<number>;
 };
@@ -109,23 +108,20 @@ export async function assertAssetQuota(app: AssetApp, size: number): Promise<voi
 }
 
 /**
- * Store `bytes` (already sniffed as `mime`) as an asset: put, scan, then the ledger row.
- * A dirty scan removes the blob and is refused with a 422; the bytes are never linked.
+ * Store `bytes` (already sniffed as `mime`) as an asset after a clean scan.
  */
 export async function storeAsset(app: AssetApp, bytes: Buffer, mime: string): Promise<AssetView> {
     if (!storage().isAvailable()) throw new HttpError(503, 'storage_unavailable', 'File storage is not available');
     await assertAssetQuota(app, bytes.length);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const key = keyOf(app, sha256);
-    await storage().uploadFile(key, bytes, mime);
     const { scanBuffer } = nodeRequire('../middleware/uploadGuard.js') as { scanBuffer: (b: Buffer) => Promise<{ clean: boolean }> };
     const verdict = await scanBuffer(bytes);
     if (!verdict.clean) {
-        if ((await ledger().countAttachmentsBySha(app.id, app.userId, sha256)) === 0) await storage().deleteFile(key).catch((e: unknown) => bestEffort('appStudio/appAssetStore:dirty-blob', e));
         throw new HttpError(422, 'scan_failed', 'The file failed a malware scan and was refused.');
     }
-    const row = await ledger().addAttachment(app.id, app.userId, { fieldKey: ASSET_FIELD_KEY, mimeType: mime, sha256, size: bytes.length });
-    await ledger().setAttachmentScan(row.id, app.id, app.userId, { scanned: true, quarantined: false });
+    const row = await ledger().addAttachment(app.id, app.userId, { fieldKey: ASSET_FIELD_KEY, mimeType: mime, sha256, size: bytes.length, scanned: true },
+        () => storage().uploadFile(key, bytes, mime));
     return { id: row.id, ref: assetRef(row.id), mime, size: bytes.length, createdAt: row.createdAt, usedBy: { draft: [], published: [] } };
 }
 

@@ -40,7 +40,7 @@ function Metrics({ data }: { data: Trends }) {
     const metrics = [
         [t('automation_trends.started', 'Runs started'), current.total, before.total],
         [t('automation_trends.failure_rate', 'Failure rate'), rate(current.rate, locale), rate(before.rate, locale)],
-        [t('automation_trends.duration', 'Average duration'), time(current.average), time(before.average)],
+        [t('automation_trends.duration', 'Average processing time'), time(current.average), time(before.average)],
         [t('automation_trends.waiting', 'Waiting for people'), current.waiting, before.waiting],
     ] as const;
     return (
@@ -89,6 +89,18 @@ function WaitingCells({ row, at }: { row: AutomationTrend; at: string }) {
     );
 }
 
+function ProcessingCell({ current, previous }: AutomationTrend) {
+    const { t } = useTranslation();
+    return (
+        <td className={CELL}>
+            <Pair value={time(current?.averageMs)} previous={time(previous?.averageMs)} worse={increased(current?.averageMs, previous?.averageMs)} />
+            {current?.averageElapsedMs != null && <div className={SUB}>
+                {t('automation_trends.elapsed_value', 'Average total time: {time}', { time: time(current.averageElapsedMs) })}
+            </div>}
+        </td>
+    );
+}
+
 function TrendRow({ row, at, open }: { row: AutomationTrend; at: string; open: OpenEditor }) {
     const { current, previous, title, automationId } = row;
     return (
@@ -100,9 +112,7 @@ function TrendRow({ row, at, open }: { row: AutomationTrend; at: string; open: O
             </th>
             <td className={CELL}><Pair value={current?.total ?? 0} previous={previous?.total ?? 0} /></td>
             <FailureCell {...row} />
-            <td className={CELL}>
-                <Pair value={time(current?.averageMs)} previous={time(previous?.averageMs)} worse={increased(current?.averageMs, previous?.averageMs)} />
-            </td>
+            <ProcessingCell {...row} />
             <td className={CELL}><Pair value={time(current?.queueP95Ms)} previous={time(previous?.queueP95Ms)} /></td>
             <WaitingCells row={row} at={at} />
             <td className="max-w-48 px-3 py-3 align-top text-left break-all">
@@ -117,7 +127,7 @@ function Comparison({ data, open }: { data: Trends; open: OpenEditor }) {
     const [order, setOrder] = useState<TrendsOrder>('volume');
     const columns = [
         t('automation_trends.name', 'Automation'), t('automation_trends.started', 'Runs started'),
-        t('automation_trends.failure_rate', 'Failure rate'), t('automation_trends.duration', 'Average duration'),
+        t('automation_trends.failure_rate', 'Failure rate'), t('automation_trends.duration', 'Average processing time'),
         t('automation_trends.queue_p95', 'Queue wait (p95)'), t('automation_trends.waiting', 'Waiting for people'),
         t('automation_trends.queue_now', 'Queued now'), t('automation_trends.step', 'Most frequent failed step'),
     ];
@@ -149,7 +159,7 @@ function Comparison({ data, open }: { data: Trends; open: OpenEditor }) {
                 </table>
             </div>
             <p className={SUB}>
-                {t('automation_trends.method', 'Days use UTC. Failure rates count failed runs among finished runs, including partial results. Durations add recorded execution time across resumptions, excluding gaps for replies. 95% of finished runs waited this long or less in the queue. Queued now includes older work still waiting.')}
+                {t('automation_trends.method', 'Days use UTC. Failure rates count failed runs among finished runs, including partial results. Processing time adds the time each leg ran. Where timestamps are missing, the recorded duration is used. Total elapsed time includes queue waits and pauses. 95% of finished runs waited this long or less in the queue. Queued now includes older work still waiting.')}
             </p>
         </>
     );

@@ -19,7 +19,7 @@ const path = require('path');
 const log = require('../telemetry/log');
 const { s3ClientConfig } = require('./storageClientConfig');
 const { createUploadFileFromPath } = require('./storageUploadFromPath');
-const { attachmentObjectName } = require('./lib/studioAttachmentObject.mts');
+const { attachmentObjectName } = require('../utils/studioAttachmentObject.mts');
 const { bestEffort, fallback, ignoreGone } = require('../utils/bestEffort');
 
 const BUCKET = process.env.S3_BUCKET || 'beeflow-media';

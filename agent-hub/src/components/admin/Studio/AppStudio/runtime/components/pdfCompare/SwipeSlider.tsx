@@ -3,15 +3,28 @@ import { clampPercent } from './pdfCompareMath';
 
 /** The draggable divider of swipe mode: a pointer-draggable and arrow-key accessible slider. */
 export default function SwipeSlider({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
-    const lineRef = useRef<HTMLDivElement>(null);
-    const dragging = useRef(false);
+    const drag = useRef<{ id: number; offset: number } | null>(null);
 
-    const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
-        const host = lineRef.current?.parentElement;
-        if (!host) return;
-        const rect = host.getBoundingClientRect();
-        if (rect.width > 0) onChange(clampPercent(((e.clientX - rect.left) / rect.width) * 100));
-    };
+    function begin(e: PointerEvent<HTMLDivElement>) {
+        if (!e.isPrimary || e.button !== 0 || drag.current) return;
+        const line = e.currentTarget;
+        const rect = line.getBoundingClientRect();
+        // Keep the grab point fixed, including when the thumb is at either page edge.
+        line.setPointerCapture?.(e.pointerId);
+        drag.current = { id: e.pointerId, offset: e.clientX - rect.left - rect.width / 2 };
+    }
+    function move(e: PointerEvent<HTMLDivElement>) {
+        const active = drag.current;
+        if (!active || active.id !== e.pointerId) return;
+        const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+        if (!rect?.width) return;
+        const x = e.clientX - rect.left;
+        const next = x <= 0 ? 0 : x >= rect.width ? 100 : (x - active.offset) * 100 / rect.width;
+        onChange(clampPercent(next));
+    }
+    function end(e: PointerEvent<HTMLDivElement>) {
+        if (drag.current?.id === e.pointerId) drag.current = null;
+    }
     const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
         const step = e.shiftKey ? 10 : 2;
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); onChange(clampPercent(value - step)); }
@@ -22,7 +35,6 @@ export default function SwipeSlider({ value, onChange, label }: { value: number;
     const pos = { left: `${value}%` };
     return (
         <div
-            ref={lineRef}
             role="slider"
             tabIndex={0}
             aria-label={label}
@@ -31,11 +43,12 @@ export default function SwipeSlider({ value, onChange, label }: { value: number;
             aria-valuemax={100}
             aria-valuenow={Math.round(value)}
             onKeyDown={onKey}
-            onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); fromPointer(e); }}
-            onPointerMove={(e) => { if (dragging.current) fromPointer(e); }}
-            onPointerUp={() => { dragging.current = false; }}
-            onPointerCancel={() => { dragging.current = false; }}
-            className="group absolute bottom-0 top-0 z-10 -ml-3 flex w-6 cursor-ew-resize touch-none justify-center outline-none"
+            onPointerDown={begin}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            onLostPointerCapture={end}
+            className="group absolute bottom-0 top-0 z-10 -ml-3 flex w-6 cursor-ew-resize touch-none select-none justify-center outline-none"
             style={pos}
             data-pdf-slider="true"
         >

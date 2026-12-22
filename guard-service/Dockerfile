@@ -118,6 +118,12 @@ RUN echo "os patch ${OS_PATCH_DATE}" && apt-get update && apt-get upgrade -y \
     && python -m pip install --no-cache-dir setuptools==84.0.0 \
     && python -m pip uninstall -y pip
 
+# Guard has no database. Debian's liblastlog2 still needs libsqlite3.
+# Drop its CLI consumer and CPython's SQLite extension after model export
+# so the inference runtime cannot open SQLite files or use FTS5.
+RUN rm -f /usr/bin/lslogins \
+    && rm /usr/local/lib/python3.12/lib-dynload/_sqlite3*.so
+
 COPY . .
 
 # Image identity, surfaced in the engine fingerprint that callers key their

@@ -43,7 +43,8 @@ test('transaction uploads retain their checksum but have a private object per le
     assert.equal(name(a), name(await read(a, owner)));
     const prefix = `studio-apps/${owner}/${app}/attachments/`;
     assert.ok(name(a).startsWith(prefix));
-    assert.match(name(a).slice(prefix.length), /^[a-f0-9]{64}$/);
+    assert.equal(name(a).slice(prefix.length), a.id);
+    assert.match(a.id, /^txf_/);
     assert.equal(new Set([name(shared), name(a), name(b)]).size, 3);
     assert.equal(await store.countAttachmentsBySha(app, owner, sha), 1);
     assert.equal(await store.countAttachmentsBySha(app, owner, sha, a.id), 1);

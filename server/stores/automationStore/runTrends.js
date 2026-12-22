@@ -10,17 +10,30 @@ const LIVE = `r.mode = 'live' AND NOT COALESCE(r.is_test, FALSE)
     AND (r.run_profile->>'origin') IS DISTINCT FROM 'builder_step'`;
 
 // Start time assigns a journey to a period. Its last leg supplies the outcome.
-// Sum recorded processing time across legs, leaving out the gap while a human
-// fills in a form or approves a request. Missing measurements stay unknown.
+// Timestamped legs measure processing from admission to completion. Resuming
+// a wait may advance the parent's finished_at, so cap that measurement by the
+// duration recorded when its worker stopped, after removing admission wait.
+// When legacy rows lack timestamps, use their recorded duration.
+// Journey elapsed time includes admission waits and gaps between legs.
 const JOURNEYS = `
     legs AS (
         SELECT h.automation_id, h.id AS journey, h.period, l.id AS leg,
                ${reportedStatusSql('l')} AS outcome,
                ROW_NUMBER() OVER (PARTITION BY h.id ORDER BY l.started_at DESC NULLS LAST, l.id DESC) AS position,
-               CASE WHEN COUNT(l.duration_ms) OVER journey = COUNT(*) OVER journey
+               CASE WHEN BOOL_AND(l.finished_at IS NOT NULL AND l.started_at IS NOT NULL AND l.finished_at >= l.started_at) OVER journey
+                    THEN SUM(LEAST(
+                        EXTRACT(EPOCH FROM (l.finished_at - l.started_at)) * 1000,
+                        CASE WHEN l.queue_attempt = 0 AND l.duration_ms IS NOT NULL AND l.created_at <= l.started_at
+                             THEN GREATEST(0, l.duration_ms - EXTRACT(EPOCH FROM (l.started_at - l.created_at)) * 1000)
+                             ELSE l.duration_ms END
+                    )) OVER journey
+                    WHEN COUNT(l.duration_ms) OVER journey = COUNT(*) OVER journey
                     THEN SUM(l.duration_ms) OVER journey END AS duration_ms,
                CASE WHEN BOOL_AND(l.started_at IS NOT NULL AND l.started_at >= l.created_at) OVER journey
-                    THEN SUM(EXTRACT(EPOCH FROM (l.started_at - l.created_at)) * 1000) OVER journey END AS queue_ms
+                    THEN SUM(EXTRACT(EPOCH FROM (l.started_at - l.created_at)) * 1000) OVER journey END AS queue_ms,
+               CASE WHEN BOOL_AND(l.finished_at IS NOT NULL AND l.created_at IS NOT NULL AND l.finished_at >= l.created_at) OVER journey
+                    THEN EXTRACT(EPOCH FROM (MAX(l.finished_at) OVER journey - MIN(l.created_at) OVER journey)) * 1000
+                    END AS elapsed_ms
           FROM heads h
           JOIN automation_runs l ON COALESCE(l.root_run_id, l.id) = h.id
                AND l.automation_id = h.automation_id AND l.user_id = h.user_id
@@ -60,6 +73,7 @@ const METRICS = `
             'waitingForEvent', COUNT(*) FILTER (WHERE outcome IN ('awaiting_time', 'awaiting_callback')),
             'timed', COUNT(duration_ms) FILTER (WHERE completed),
             'averageMs', ROUND(AVG(duration_ms) FILTER (WHERE completed)),
+            'averageElapsedMs', ROUND(AVG(elapsed_ms) FILTER (WHERE completed)),
             'queueP95Ms', ROUND(percentile_disc(0.95) WITHIN GROUP (ORDER BY queue_ms) FILTER (WHERE completed)),
             'failureStepId', f.step_id, 'failureStepCount', COALESCE(f.hits, 0)
         ) AS stats

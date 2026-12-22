@@ -731,6 +731,9 @@ declare namespace DbRow {
         outcome_json: Json | null;
         parent_run_id: string | null;
         pii_token_map: Json | null;
+        queue_attempt: number;
+        queue_input: string | null;
+        queue_marker: string | null;
         root_run_id: string | null;
         root_step_id: string | null;
         run_profile: Json | null;
@@ -4097,6 +4100,13 @@ declare namespace DbRow {
         table_def: Json | null;
         table_id: string;
         table_key: string;
+    }
+    /** Row of `studio_app_retention_blobs`. */
+    interface StudioAppRetentionBlobs {
+        app_id: string;
+        owner_user_id: string;
+        revision: string;
+        sha256: string;
     }
     /** Row of `studio_app_speed_decisions`. */
     interface StudioAppSpeedDecisions {

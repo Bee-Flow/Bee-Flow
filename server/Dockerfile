@@ -110,6 +110,8 @@ RUN set -eu; \
 
 # Buildx 0.38.0 with patched archive handling and x/net (GO-2026-7051/7052).
 # Compile both Go binaries with the same patched standard library.
+# CVE-2026-92543: the legacy Docker module may supply only its name
+# generator. Record the packages actually used after all Go overrides.
 FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS buildx-build
 RUN apk add --no-cache git
 WORKDIR /src
@@ -122,6 +124,9 @@ RUN git init -q . \
     && go get github.com/containerd/containerd/v2@v2.4.2 \
     && go get github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
+    && CGO_ENABLED=0 go list -mod=mod -deps ./cmd/buildx > /tmp/buildx-packages \
+    && grep -E '^github[.]com/docker/docker(/|$)' /tmp/buildx-packages > /tmp/buildx-docker-imports \
+    && test "$(cat /tmp/buildx-docker-imports)" = github.com/docker/docker/pkg/namesgenerator \
     && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.38.0 -X github.com/docker/buildx/version.Revision=0dbe87f36ed472fe36b6796c3f70b4210a731fc5' -o /out/docker-buildx ./cmd/buildx
 
 # TypeScript 7.0.2's npm binary embeds Go 1.26.4 and x/text 0.38.0.
@@ -192,16 +197,21 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=buildx-build /out/docker-buildx /usr/libexec/docker/cli-plugins/docker-buildx
+COPY --from=buildx-build /tmp/buildx-docker-imports /usr/local/share/buildx-docker-imports
 
 # The runtime uses npm for administrator-authorized component installs.
 # Update its bundled dependency tree independently of the pinned Node runtime.
 # npm 12.2.1 bundles http-cache-semantics 4.3.0 (CVE-2026-93748) and
-# brace-expansion 5.0.12; only undici still needs the patch.
+# brace-expansion 5.0.12. Keep the undici patch. Components use install
+# and ci. Omit the unused npm init template engine (CVE-2026-127109).
 RUN npm install --global npm@12.2.1 --no-audit --no-fund \
     && npm install --prefix /tmp/npm-security-patches --ignore-scripts --no-save --no-package-lock --no-audit --no-fund undici@6.29.1 \
     && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
     && cp -a /tmp/npm-security-patches/node_modules/. /usr/local/lib/node_modules/npm/node_modules/ \
-    && rm -rf /tmp/npm-security-patches
+    && rm -rf /tmp/npm-security-patches \
+    && rm -rf /usr/local/lib/node_modules/npm/node_modules/init-package-json \
+              /usr/local/lib/node_modules/npm/node_modules/promzard \
+    && npm --version
 
 RUN if ! getent group "$DOCKER_GID" >/dev/null; then groupadd -g "$DOCKER_GID" docker; fi \
     && usermod -aG "$(getent group "$DOCKER_GID" | cut -d: -f1)" node

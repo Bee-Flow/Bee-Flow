@@ -19,6 +19,7 @@
  */
 
 const automationStore = require('../../stores/automationStore');
+const { emitRunClosed } = require('../runEventBus');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
 const ACTIVE_RUNS = new Map();
@@ -48,6 +49,9 @@ async function requestCancel(runId) {
     const ctrl = ACTIVE_RUNS.get(runId);
     if (ctrl) {
         try { ctrl.abort(); } catch (err) { bestEffort('core/automationRunner/cancellation:requestCancel#2', err); /* abort is idempotent */ }
+    }
+    if (updated?.status === 'cancelled') {
+        emitRunClosed(updated, { status: 'cancelled', summary: updated.summary });
     }
     return updated;
 }

@@ -38,6 +38,15 @@ test('a cron schedule is resolved with the automation scheduler’s own parser',
     assert.ok(Date.parse(iso) > FROM, 'and must be in the future');
 });
 
+test('cron slots obey the floor for mailbox and scheduled web refreshes', () => {
+    for (const [floorMinutes, expected] of /** @type {const} */ ([[1, '10:01'], [2, '10:02'], [15, '10:15']])) {
+        assert.strictEqual(nextRunFor({ cron: '* * * * *', tz: 'UTC' }, FROM, { floorMinutes }), `2026-08-03T${expected}:00.000Z`);
+    }
+    const rule = { cron: '3,17,42 * * * *', tz: 'UTC' };
+    assert.strictEqual(nextRunFor(rule, FROM, { floorMinutes: 15 }), '2026-08-03T10:17:00.000Z');
+    assert.strictEqual(nextRunFor(rule, FROM, { floorMinutes: 15, retryAfterMs: 20 * 60_000, consecutiveErrors: 1 }), '2026-08-03T10:42:00.000Z');
+});
+
 test('an uncomputable cron falls through to the interval rather than throwing', () => {
     // A hand-edited or migrated cron must not stop a source refreshing.
     assert.strictEqual(
@@ -92,4 +101,16 @@ test('a nonsense Retry-After is ignored rather than producing an invalid date', 
         const iso = nextRunFor({ everyMinutes: 10 }, FROM, { retryAfterMs: bad });
         assert.strictEqual(iso, '2026-08-03T10:10:00.000Z', `retryAfterMs ${String(bad)}`);
     }
+});
+
+test('a stored legacy month list still runs in January until edited', () => {
+    const cron = '0 9 * 1,13 *';
+    assert.throws(() => require('./cron').parseCron(cron));
+    assert.equal(nextRunFor({ cron, tz: 'UTC' }, FROM), '2027-01-01T09:00:00.000Z');
+});
+
+test('a leap-day refresh waits for the next real occurrence, including non-leap centuries', () => {
+    const schedule = { cron: '0 9 29 2 *', tz: 'UTC' };
+    assert.equal(nextRunFor(schedule, FROM), '2028-02-29T09:00:00.000Z');
+    assert.equal(nextRunFor(schedule, Date.parse('2096-02-29T09:00:00Z')), '2104-02-29T09:00:00.000Z');
 });

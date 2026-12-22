@@ -340,6 +340,14 @@ test('every shipped family is answered whole by one call, within the builder\'s 
     }
 });
 
+test('submission options have their own family and can still be looked up by name', () => {
+    const names = ['transaction.groupRows', 'transaction.prepareFiles'];
+    const { extensions, note } = applyInspectCatalog({ family: 'transactionFields' });
+    assert.deepEqual(Object.keys(extensions), names);
+    assert.equal(note, undefined);
+    assert.deepEqual(applyInspectCatalog({ extensions: names }).extensions, extensions);
+});
+
 // ── Tool calls: accepted, and a rejection carries the entry ─────────────────
 
 const draft = () => ({ userId: 'u1', def: emptyDefinition('Extensions'), dataModel: { tables: [] }, datasetIds: [] });

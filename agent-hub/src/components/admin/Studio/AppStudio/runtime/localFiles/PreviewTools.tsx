@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize, ZoomIn, ZoomOut, RotateCcw, Scan } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, ZoomIn, ZoomOut, RotateCcw, Scan, Pencil } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { View } from './PagePreview';
 import { Control } from './controls';
@@ -12,6 +12,8 @@ interface Tools {
     setView: (mode: View) => void;
     zoom: number;
     setZoom: (percent: number) => void;
+    drawingInCompare: boolean;
+    toggleDrawing: () => void;
     edit?: (regions: Region[]) => void;
 }
 
@@ -54,7 +56,7 @@ function Zoom({ zoom, setZoom }: Tools) {
 
 export default function PreviewTools(props: Tools) {
     const { t } = useTranslation();
-    const { item, index, edit } = props;
+    const { item, index, edit, view, drawingInCompare, toggleDrawing } = props;
     const { regions, scan } = item.pages[index];
     const last = regions.map(r => r.kind !== 'cover').lastIndexOf(true);
     return <>
@@ -68,6 +70,8 @@ export default function PreviewTools(props: Tools) {
         <div className="bfa-pdf_redaction_editor__tools flex flex-wrap items-center justify-between gap-1 px-3 py-2">
             <Modes {...props} />
             <div className="flex items-center gap-1">
+                {view === 'swipe' && edit && <Control intent={drawingInCompare ? 'primary' : 'bare'} aria-pressed={drawingInCompare}
+                    hint={t('studio_files.draw_mask', 'Draw mask')} onClick={toggleDrawing}><Pencil size={15} /></Control>}
                 {edit && <Control disabled={last < 0} intent="bare" hint={t('studio_files.undo', 'Remove last region')}
                     onClick={() => edit(regions.filter((_, n) => n !== last))}><RotateCcw size={15} /></Control>}
                 <Zoom {...props} />

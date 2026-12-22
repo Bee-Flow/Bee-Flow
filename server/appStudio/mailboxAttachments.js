@@ -31,7 +31,7 @@ const crypto = require('crypto');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const storageStore = require('../stores/storageStore');
-const { attachmentObjectName } = require('../stores/lib/studioAttachmentObject.mts');
+const { attachmentObjectName } = require('../utils/studioAttachmentObject.mts');
 const rlsGateway = require('./rlsGateway');
 const queryCompiler = require('./queryCompiler');
 const studioAppQuota = require('./studioAppQuota');
@@ -44,7 +44,6 @@ const {
 const { resolveMailboxIdentity } = require('./mailboxIdentity');
 const emailFetch = require('../services/email/fetch');
 const { viewerMayReadAttachment } = require('./attachmentAccess');
-const { bestEffort } = require('../utils/bestEffort');
 const { providerFailure, materializeErrorBody } = require('./mailboxProviderFailure.mts');
 const { proposeMimeFromName } = require('./attachmentSniff.mts');
 const { textOnlyKind, inlineTextDescriptor } = require('./mailTextAttachment.mts');
@@ -342,23 +341,14 @@ async function materializeAttachment(app, model, {
         || (CAD_CANONICAL_MIMES.has(mime) && GENERIC_MIMES.has(storedMime) ? mime : storedMime);
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadFile(key, buffer, storedMime);
-
-    let ledger;
-    try {
-        ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
-            recordId,
-            fieldKey,
-            mimeType: storedMime,
-            sha256,
-            size: buffer.length,
-        });
-        await studioAppDataStore.setAttachmentScan(ledger.id, app.id, app.userId, { scanned: true, quarantined: false });
-    } catch (err) {
-        // Do not leave an orphan blob behind a failed ledger write.
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/mailboxAttachments:materializeAttachment', e));
-        throw err;
-    }
+    const ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
+        recordId: recordId,
+        fieldKey: fieldKey,
+        mimeType: storedMime,
+        sha256,
+        size: buffer.length,
+        scanned: true,
+    }, () => storageStore.uploadFile(key, buffer, storedMime));
 
     const next = studioDescriptor({ ...ledger, size: buffer.length }, {
         name: filename || descriptor.name,
@@ -515,21 +505,14 @@ async function storeDerivedFile(app, { buffer, name, recordId, fieldKey, allowAr
 
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadFile(key, buffer, mime);
-    let ledger;
-    try {
-        ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
-            recordId: recordId || null,
-            fieldKey: fieldKey || null,
-            mimeType: mime,
-            sha256,
-            size: buffer.length,
-        });
-        await studioAppDataStore.setAttachmentScan(ledger.id, app.id, app.userId, { scanned: true, quarantined: false });
-    } catch (err) {
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/mailboxAttachments:storeDerivedFile', e));
-        throw err;
-    }
+    const ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
+        recordId: recordId || null,
+        fieldKey: fieldKey || null,
+        mimeType: mime,
+        sha256,
+        size: buffer.length,
+        scanned: true,
+    }, () => storageStore.uploadFile(key, buffer, mime));
     return studioDescriptor({ ...ledger, size: buffer.length }, { name: cleanName, mime });
 }
 

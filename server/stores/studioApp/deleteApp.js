@@ -8,7 +8,7 @@ const { dep } = require('./deps');
 const { guardOf, inTx } = require('./shared');
 const { mapAppRow } = require('./rowMappers');
 const { storeError } = require('../lib/storeError');
-const { attachmentObjectName } = require('../lib/studioAttachmentObject.mts');
+const { attachmentObjectName } = require('../../utils/studioAttachmentObject.mts');
 
 const log = dep('log');
 
@@ -143,11 +143,13 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
         log.error(`[StudioAppStore] delete ${id}: purge of the app's SQLite file FAILED: ${/** @type {Error} */ (e).message}`);
     }
 
-    // 2. Attachment objects (content-addressed) + their ledger rows.
+    // 2. Attachment objects, including files already staged for retention cleanup.
     try {
         const storageStore = dep('storageStore')();
         const rows = await io.db.getAll(
-            `SELECT id, sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2`,
+            `SELECT id, sha256 FROM studio_app_attachments WHERE app_id = $1 AND owner_user_id = $2
+             UNION ALL
+             SELECT NULL AS id, sha256 FROM studio_app_retention_blobs WHERE app_id = $1 AND owner_user_id = $2`,
             [id, ownerId],
         );
         if (storageStore.isAvailable()) {

@@ -1,12 +1,10 @@
-import { normalizeLoadedMessages } from '../utils/messageShape';
 import scopedStorage from '../utils/scopedStorage';
-import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
 import type { SetStateAction } from 'react';
 import type { ConversationRow } from './useConversationMeta';
 import type { AgentLike } from './useAgentHubData';
 import type { UseAgentHubActionsArgs } from './useAgentHubActions.types';
-import { ApiError, RefusedError } from '../api/mutate';
-import { apiFetch, apiRequest, apiUrl } from '@/api/typedRequest';
+import { ApiError } from '../api/mutate';
+import { apiFetch, apiRequest } from '@/api/typedRequest';
 import useHubHistory from './useHubHistory';
 import { spokenInOnServer } from './directChatSpokenIn';
 
@@ -29,18 +27,19 @@ const useAgentHubActions = ({
     refreshAgents, selectConversation, loadDirectConversations, loadModelTiers,
     onNavigate,
     confirm,
-    openAtLatest,
+    selectDirectConversation, cancelSelection, canWriteConversation,
     clearActiveProject, setChatInput,
 }: UseAgentHubActionsArgs) => {
     // --- Actions ---
 
-    // `writeUrl: false` is Back or Forward to a conversation of this agent: that address is already there.
-    const selectAgentScreen = (agent: AgentLike | null, writeUrl: boolean) => {
+    const handleSelectAgent = (agent: AgentLike | null) => {
+        cancelSelection();
         closeAllOverlays();
         setChatInput('');
         setSelectedAgent(agent);
         setDesignMode(false);
         setDirectChatMode(false);
+        setCurrentDirectConversation(null);
         // A fresh chat with an agent is not in a project unless the caller
         // sets one AFTER this call (the state updates are applied in order).
         clearActiveProject();
@@ -60,15 +59,14 @@ const useAgentHubActions = ({
         if (agent) {
             scopedStorage.setItem('lastUsedAgentId', agent.id);
             scopedStorage.setItem('lastUsedMode', 'agent');
-            if (writeUrl) updateAgentUrl(agent.id, null);
-        } else if (writeUrl) {
+            updateAgentUrl(agent.id, null);
+        } else {
             updateAgentUrl(null, null);
         }
     };
-    const handleSelectAgent = (agent: AgentLike | null) => selectAgentScreen(agent, true);
 
-    // `writeUrl: false` is Back or Forward to a direct conversation: that address is already there.
-    const openDirectChatScreen = (writeUrl: boolean) => {
+    const handleDirectChat = () => {
+        cancelSelection();
         setChatInput('');
         setDirectChatMode(true);
         setSelectedAgent(null);
@@ -98,47 +96,11 @@ const useAgentHubActions = ({
         scopedStorage.setItem('lastUsedMode', 'direct-chat');
         loadDirectConversations();
         loadModelTiers();
-        if (writeUrl) updateDirectChatUrl(null);
+        updateDirectChatUrl(null);
     };
-    const handleDirectChat = () => openDirectChatScreen(true);
 
-    const handleSelectDirectConversation = async (conv: { id: string }) => {
-        try {
-            const res = await apiRequest('GET /ai/direct/conversations/{id}', { params: { id: conv.id } }).catch((err: unknown) => {
-                if (err instanceof RefusedError) return null;
-                throw err;
-            });
-            if (res) {
-                const data = await res.json();
-                if (conv.id !== currentDirectConversation?.id) setChatInput('');
-                setCurrentDirectConversation(data);
-                setDirectSessionSkills(Array.isArray(data.sessionSkills) ? data.sessionSkills : []);
-                setDirectActivatedSessionSkillIds(Array.isArray(data.activatedSessionSkillIds) ? data.activatedSessionSkillIds : []);
-                setDirectCompletedSessionSkillIds(Array.isArray(data.completedSessionSkillIds) ? data.completedSessionSkillIds : []);
-                // What this chat is grounded on is the SERVER's answer, re-authorised
-                // on this read — never what the previous conversation left in state. A
-                // missing field means none: the composer then shows an empty pill, which
-                // is only honest because the list itself came back.
-                setDirectChatKBIds(Array.isArray(data.knowledgeBaseIds) ? data.knowledgeBaseIds : []);
-                // normalizeLoadedMessages handles both the deleted-placeholder
-                // marking AND lifting legacy string thinking into the canonical
-                // thinkingParts shape the UI expects. A picked chat opens at
-                // its latest message (BFSF-453). A chat without messages has no
-                // latest one: scrolling there hid the notice that says so
-                // behind the bar above it.
-                if ((data.messages || []).length > 0) openAtLatest();
-                setMessages(normalizeLoadedMessages(data.messages || []));
-                if (data.model_tier) setSelectedTier(data.model_tier);
-                updateDirectChatUrl(conv.id);
-
-                // Fetch notebook content — always swap to match the selected conversation
-                await loadWorkspaceNotebook(
-                    apiUrl('GET /ai/direct/conversations/{id}/workspace', { params: { id: conv.id } }),
-                    { setNotebookLinkedId, setNotebookContent, setShowNotebook },
-                    { logLabel: 'Failed to fetch direct notebook' },
-                );
-            }
-        } catch (e) { console.error('Failed to load direct conversation:', e); }
+    const handleSelectDirectConversation = async (conv: { id: string }, url?: Parameters<typeof selectDirectConversation>[1]) => {
+        await selectDirectConversation(conv.id, url);
     };
 
     // A direct chat that no longer exists (deleted here, or gone with its untouched new file): it leaves the chat
@@ -146,7 +108,8 @@ const useAgentHubActions = ({
     const handleDirectConversationGone = (convId: string) => {
         setDirectConversations(prev => prev.filter(c => c.id !== convId));
         setAllAgentConversations(prev => prev.filter(c => c.id !== convId));
-        if (currentDirectConversation?.id === convId) {
+        if (directChatMode && currentDirectConversation?.id === convId && canWriteConversation()) {
+            cancelSelection();
             setChatInput('');
             setCurrentDirectConversation(null);
             setMessages([]);
@@ -169,6 +132,7 @@ const useAgentHubActions = ({
     const handleDropUntouchedDirectConversation = async (convId: string) => !(await spokenInOnServer(convId)) && handleDeleteDirectConversation(convId);
 
     const handleNewChat = () => {
+        cancelSelection();
         closeAllOverlays();
         setChatInput('');
         clearActiveProject();
@@ -230,7 +194,7 @@ const useAgentHubActions = ({
             }
             setConversations(prev => prev.filter(c => c.id !== convId));
             setAllAgentConversations(prev => prev.filter(c => c.id !== convId));
-            if (currentConversation?.id === convId) {
+            if (!directChatMode && currentConversation?.id === convId && canWriteConversation()) {
                 handleNewChat();
             }
             return true;
@@ -243,7 +207,6 @@ const useAgentHubActions = ({
     const handleSearchResultSelect = (result: { kind?: string; id: string; agent_id: string }) => {
         setShowSearch(false);
         if (result.kind === 'direct') {
-            setDirectChatMode(true);
             handleSelectDirectConversation({ id: result.id });
             return;
         }
@@ -251,7 +214,8 @@ const useAgentHubActions = ({
         if (!selectedAgent || selectedAgent.id !== result.agent_id) {
             const agent = agents.find(a => a.id === result.agent_id);
             if (agent) {
-                handleSelectAgent(agent);
+                selectConversation(agent.id, result.id, { agent });
+                return;
             }
         }
         // Open conversation
@@ -306,9 +270,7 @@ const useAgentHubActions = ({
             });
             if (res) {
                 // If this was the currently selected agent, deselect it
-                if (selectedAgent?.id === agentId) {
-                    setSelectedAgent(null);
-                }
+                if (selectedAgent?.id === agentId && canWriteConversation()) handleSelectAgent(null);
                 refreshAgents();
             }
         } catch (err) {
@@ -317,6 +279,7 @@ const useAgentHubActions = ({
     };
 
     const saveNotebook = async (content: SetStateAction<string>, nbId?: string | null) => {
+        if (!canWriteConversation()) return;
         setNotebookContent(content); // Optimistic update
 
         // If a new notebook ID was provided, persist it
@@ -374,12 +337,11 @@ const useAgentHubActions = ({
         directChatMode: !!directChatMode,
         currentConversationId: currentConversation?.id ?? null,
         currentDirectConversationId: currentDirectConversation?.id ?? null,
-        selectAgentKeepingUrl: (agent) => selectAgentScreen(agent, false),
+        canWriteConversation,
         selectAgent: handleSelectAgent,
         clearChat: () => handleSelectAgent(null),
         newAgentChat: handleNewChat,
         selectConversation,
-        openDirectChatKeepingUrl: () => openDirectChatScreen(false),
         openDirectChat: handleDirectChat,
         selectDirectConversation: handleSelectDirectConversation,
     });

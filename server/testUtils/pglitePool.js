@@ -36,7 +36,8 @@ function asPgResult(res, sql = '') {
     const r = Array.isArray(res) ? (res[res.length - 1] || {}) : (res || {});
     const rows = r.rows || [];
     const fields = r.fields || [];
-    const command = fields.length > 0 ? 'SELECT' : String(sql).trim().split(/\s+/)[0].toUpperCase();
+    const verb = String(sql).trim().split(/\s+/)[0].toUpperCase();
+    const command = fields.length > 0 && verb !== 'DELETE' ? 'SELECT' : verb;
     const rowCount = fields.length > 0
         ? rows.length
         : (typeof r.affectedRows === 'number' ? r.affectedRows : 0);

@@ -209,17 +209,25 @@ async function assertNoticeAcknowledged(deps, automation, callerUserId) {
  *
  * @returns {Promise<any>} the failed run row
  */
-async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt, automation, claim, emitLifecycle }) {
+async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt, automation, claim, emitLifecycle, expectedStatus = 'running' }) {
     const { automationStore, clearRunCancellation } = deps;
     clearRunCancellation(run.id);
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     const errorClass = error.errorClass || ERROR_CLASS;
-    await automationStore.updateRun(run.id, {
+    const changed = await automationStore.updateRun(run.id, {
         status: 'error', finishedAt: new Date().toISOString(),
         durationMs: Date.now() - startedAt,
         error: error.message, errorClass,
         summary: `Failed: ${error.message}`,
-    }).catch((e) => log.warn(`[AutomationRunner] could not mark run ${run.id} failed: ${e.message}`));
+    }, { status: expectedStatus, ...(run.queueAttempt ? { queueAttempt: run.queueAttempt } : {}) }).catch((e) => {
+        log.warn(`[AutomationRunner] could not mark run ${run.id} failed: ${e.message}`);
+        return false;
+    });
+    if (!changed) {
+        const row = await automationStore.getRun(run.id).catch(() => run);
+        await releaseMarker(deps, { automation, claim, runStatus: row?.status || 'error', finishedAt: new Date().toISOString() });
+        return withLastOutput(row, null);
+    }
     await writeRunOutcome(deps, {
         runId: run.id, status: 'error', definition: automation.definition,
         error: { message: error.message, errorClass },

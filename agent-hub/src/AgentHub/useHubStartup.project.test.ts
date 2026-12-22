@@ -13,27 +13,11 @@ function startup(args: Partial<StartupArgs>) {
     const asyncNoop = vi.fn(async () => undefined);
     renderHook(() => useHubStartup({
         initialAgentId: null, initialConversationId: null, initialDirectConvId: null,
-        selectedAgent: null, setSelectedAgent: noop, setDirectChatMode: noop,
-        setCurrentConversation: noop, setCurrentDirectConversation: noop, setSelectedTier: noop, setDirectChatKBIds: noop,
-        setMessages: noop, setNotebookContent: noop, setNotebookSelection: noop, setShowNotebook: noop, setNotebookLinkedId: noop,
-        openAtLatest: noop, refreshAgents: vi.fn(async () => []), loadConversations: asyncNoop, loadDirectConversations: asyncNoop,
-        loadLabels: asyncNoop, loadModelTiers: asyncNoop, selectConversation: asyncNoop,
+        selectedAgent: null, setSelectedAgent: noop, setDirectChatMode: noop, cancelSelection: noop,
+        selectionVersion: () => 0, canWriteConversation: () => true, refreshAgents: vi.fn(async () => []), loadConversations: asyncNoop, loadDirectConversations: asyncNoop,
+        loadLabels: asyncNoop, loadModelTiers: asyncNoop, selectConversation: asyncNoop, selectDirectConversation: asyncNoop,
         ...args,
     }));
-}
-
-// A chat opened from its address is filed where it was filed: its project is the chat
-// context again, or none, never what was left over from before.
-
-const ROW = { id: 'd1234567-aaaa', title: 'Budget', project_id: 'p1' };
-
-function open(adoptProject: (id: string | null) => void, row: typeof ROW | (Omit<typeof ROW, 'project_id'> & { project_id: null })) {
-    stubRecordingFetch(({ url }) => {
-        if (url.includes('/ai/direct/conversations/')) return jsonResponse({ ...row, messages: [], model_tier: 'auto' });
-        if (url.includes('/ai/direct/conversations')) return jsonResponse([row]);
-        return jsonResponse([]);
-    });
-    startup({ initialDirectConvId: 'd1234567', adoptProject });
 }
 
 beforeEach(() => { localStorage.clear(); scopedStorage.setCurrentUser('u1'); });
@@ -52,22 +36,23 @@ it('opens an empty composer for an explicit Nextcloud draft without replacing th
     expect(scopedStorage.getItem('defaultAgentId')).toBe('ag1');
 });
 
-describe('opening a chat from its address', () => {
-    it('makes the project it is filed in the chat context', async () => {
-        const adoptProject = vi.fn();
-        open(adoptProject, ROW);
-        await waitFor(() => expect(adoptProject).toHaveBeenCalledWith('p1'));
-    });
-
-    it('clears the context for a chat that is not filed in a project', async () => {
-        const adoptProject = vi.fn();
-        open(adoptProject, { ...ROW, project_id: null });
-        await waitFor(() => expect(adoptProject).toHaveBeenCalledWith(null));
-    });
+it('passes a full direct link to the detail selector even when the personal list is empty', async () => {
+    const selectDirectConversation = vi.fn(async () => {});
+    startup({ initialDirectConvId: 'd1234567-0000-4000-8000-000000000001', selectDirectConversation });
+    await waitFor(() => expect(selectDirectConversation).toHaveBeenCalledWith(
+        'd1234567-0000-4000-8000-000000000001', expect.objectContaining({ replace: true }),
+    ));
 });
 
 describe('opening an agent that is gone from its address', () => {
     afterEach(() => { window.history.replaceState(null, '', '/'); });
+
+    it('releases the initial send guard only after replacing an unresolved agent link', async () => {
+        window.history.replaceState(null, '', '/app/a/nonsense/chat');
+        const cancelSelection = vi.fn(() => window.location.pathname);
+        startup({ initialAgentId: 'nonsense', initialConversationId: 'chat', refreshAgents: async () => null, cancelSelection });
+        await waitFor(() => expect(cancelSelection).toHaveReturnedWith('/app'));
+    });
 
     it('opens the composer and no longer names the agent in the address', async () => {
         window.history.replaceState(null, '', '/app/a/nonsense');

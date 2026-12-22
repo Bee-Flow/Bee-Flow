@@ -80,9 +80,6 @@
   "appStudio/actionExecutor/documentStep.js": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "appStudio/actionExecutor/emailDraftStep.mts": {
@@ -7696,7 +7693,7 @@
   },
   "routes/studioAppPublic.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "routes/studioApps/appImport.js": {

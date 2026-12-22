@@ -1,119 +1,154 @@
-import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { fetchAgentConversation } from '../api/queries/hubDataFetches';
-import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
-import type { ChatMessage } from '../hooks/useChatEngine/types';
+import { loadWorkspaceNotebook, type NotebookSetters } from '../api/workspaceNotebook';
+import { RefusedError } from '../api/mutate';
+import { apiRequest, apiUrl } from '@/api/typedRequest';
+import { type ChatMessage } from '../hooks/useChatEngine/types';
 import { hasRenderableContent, normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
-import { updateAgentUrl } from './hubUrl';
-import type { IdRef } from './useAgentHubData.types';
-import { apiUrl } from '@/api/typedRequest';
+import type { SessionSkill } from '../components/skills/sessionSkillState';
+import { updateAgentUrl, updateDirectChatUrl, type HubUrlOptions } from './hubUrl';
+import type { AgentLike, IdRef } from './useAgentHubData.types';
 
-interface SelectConversationArgs {
-    setCurrentConversation: Dispatch<SetStateAction<IdRef | null>>;
-    setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
-    setNotebookContent: Dispatch<SetStateAction<string>>;
-    setShowNotebook: Dispatch<SetStateAction<boolean>>;
-    setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
-    /** Open the loaded conversation at its latest message (BFSF-453). */
-    openAtLatest: () => void;
-    /** Let go of a turn still streaming in the chat on screen (useChatEngine). */
-    detachTurn?: () => void;
+interface ConversationDetail extends IdRef {
+    id: string;
+    project_id?: string | null;
+    model_tier?: string;
+    messages?: (ChatMessage & ShapedMessage)[] | string;
+    knowledgeBaseIds?: string[];
+    sessionSkills?: SessionSkill[];
+    activatedSessionSkillIds?: string[];
+    completedSessionSkillIds?: string[];
 }
 
-/**
- * Open one agent conversation: the conversation GET, its notebook, then the
- * cleaned messages. Owns the generation counter that keeps a slow answer for
- * an earlier click from landing on top of a later one.
- */
-export default function useSelectConversation({
-    setCurrentConversation, setMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest, detachTurn,
-}: SelectConversationArgs) {
-    // Generation counter for selectConversation — same guard as
-    // NotebooksPage.selectNotebook. Two sequential awaits (the conversation
-    // GET, then the workspace GET) mean a slow response for conversation A can
-    // land AFTER the user has already clicked B, and every setter below then
-    // re-applies A on top of B: the messages, the URL, the notebook pane and
-    // the sidebar highlight (which derives from currentConversation). The click
-    // on B is silently lost, and the next send — plus saveNotebook's PUT —
-    // goes to whichever id won the race. Every write is gated on still being
-    // the newest selection.
-    const selectConvGenRef = useRef(0);
-    // A new selection: the chat on screen is being replaced, so a turn still streaming there lets
-    // go now, before its `done` could name its conversation in the one being opened.
-    const startSelection = () => {
-        detachTurn?.();
-        return ++selectConvGenRef.current;
-    };
+interface Selection {
+    current: () => boolean;
+    finish: () => void;
+}
 
-    // Load Messages when Conversation Selected
-    const selectConversation = async (agentId: string, convId: string) => {
-        const gen = startSelection();
-        const isStale = () => selectConvGenRef.current !== gen;
-        try {
-            const res = await fetchAgentConversation(agentId, convId);
-            if (isStale()) return;
-            if (res.ok) {
-                const data = await res.json();
-                if (isStale()) return;
-                setCurrentConversation(data);
-                updateAgentUrl(agentId, data.id);
+interface SelectionOptions extends HubUrlOptions {
+    onSelected?: () => void;
+    missing?: () => void;
+    unavailable?: () => void;
+    initial?: boolean;
+    agent?: AgentLike;
+}
 
-                // Fetch notebook content — always swap to match the selected conversation
-                if (agentId && data.id) {
-                    // The setters are wrapped rather than checked afterwards:
-                    // loadWorkspaceNotebook applies them itself, so this is the
-                    // only place a newer selection can be honoured.
-                    await loadWorkspaceNotebook(
-                        apiUrl('GET /agents/{id}/conversations/{convId}/workspace', { params: { id: agentId, convId: data.id } }),
-                        {
-                            setNotebookLinkedId: (v) => { if (!isStale()) setNotebookLinkedId(v); },
-                            setNotebookContent: (v) => { if (!isStale()) setNotebookContent(v); },
-                            setShowNotebook: (v) => { if (!isStale()) setShowNotebook(v); },
-                        },
-                        { logLabel: 'Failed to fetch notebook' },
-                    );
-                    if (isStale()) return;
-                }
-                let parsedMessages: (ChatMessage & ShapedMessage)[] = [];
-                if (typeof data.messages === 'string') {
-                    parsedMessages = JSON.parse(data.messages);
-                } else {
-                    parsedMessages = data.messages || [];
-                }
+interface SelectionPorts extends NotebookSetters {
+    beginSelection: () => Selection;
+    restoreAddress: () => void;
+    setConversationMode: (agent: AgentLike | null, id: string, initial?: boolean) => void;
+    findAgent: (id: string) => AgentLike | undefined;
+    setCurrentConversation: (detail: IdRef) => void;
+    setCurrentDirectConversation: (detail: IdRef) => void;
+    setDirectChatKBIds: (ids: string[]) => void;
+    setDirectSessionSkills: (skills: SessionSkill[]) => void;
+    setDirectActivatedSessionSkillIds: (ids: string[]) => void;
+    setDirectCompletedSessionSkillIds: (ids: string[]) => void;
+    setSelectedTier: (tier: string) => void;
+    setMessages: (messages: ChatMessage[]) => void;
+    setNotebookSelection: (content: string) => void;
+    adoptProject?: (id: string | null) => void;
+    openAtLatest: () => void;
+}
 
-                // Canonicalise FIRST: normalizeLoadedMessages flattens block content
-                // to text (BFSF-307), so everything below can assume a string.
-                parsedMessages = normalizeLoadedMessages<ChatMessage & ShapedMessage>(parsedMessages);
-
-                // Filter out tool messages and empty messages - only show user and assistant with content
-                // `system` is dropped too: chatStream injects a tool-loop nudge as a
-                // system turn, and MessageItem only special-cases user/tool, so a
-                // persisted system row renders as an assistant bubble.
-                parsedMessages = parsedMessages.filter(m =>
-                    m.role !== 'tool' && m.role !== 'system' && hasRenderableContent(m)
-                );
-
-                // Strip streaming-only progress fields — these are only relevant during live chat
-                parsedMessages = parsedMessages.map(m => {
-                    const { toolCall, isStreaming, ...clean } = m;
-                    // Strip raw tool-call JSON blocks from content (e.g. { "action": "generate_image", ... })
-                    if (clean.content && typeof clean.content === 'string' && clean.role === 'assistant') {
-                        clean.content = clean.content.replace(/\{\s*"action":\s*"[^"]*"\s*,\s*"action_input":\s*"[^"]*"(?:\s*\}\s*,\s*"thought":\s*"[^"]*"\s*\}|\s*\})/g, '').trim();
-                    }
-                    return clean;
-                });
-
-
-                // Remove messages that became empty after cleanup
-                parsedMessages = parsedMessages.filter(m => m.role === 'user' || hasRenderableContent(m));
-                if (isStale()) return;
-                // A loaded conversation opens at its latest message (BFSF-453).
-                openAtLatest();
-                setMessages(parsedMessages);
+function conversationMessages(raw: ConversationDetail['messages'], agentId: string | undefined) {
+    const rows = typeof raw === 'string' ? JSON.parse(raw) : raw || [];
+    const messages = normalizeLoadedMessages<ChatMessage & ShapedMessage>(rows);
+    if (!agentId) return messages;
+    return messages.filter(m => m.role !== 'tool' && m.role !== 'system' && hasRenderableContent(m))
+        .map(({ toolCall, isStreaming, ...clean }) => {
+            if (clean.role === 'assistant' && typeof clean.content === 'string') {
+                clean.content = clean.content.replace(/\{\s*"action":\s*"[^"]*"\s*,\s*"action_input":\s*"[^"]*"(?:\s*\}\s*,\s*"thought":\s*"[^"]*"\s*\}|\s*\})/g, '').trim();
             }
-        } catch (err) {
-            console.error("Failed to load conversation", err);
+            return clean;
+        })
+        .filter(m => m.role === 'user' || hasRenderableContent(m));
+}
+
+async function readNotebook(id: string, agentId?: string) {
+    const workspaceUrl = agentId
+        ? apiUrl('GET /agents/{id}/conversations/{convId}/workspace', { params: { id: agentId, convId: id } })
+        : apiUrl('GET /ai/direct/conversations/{id}/workspace', { params: { id: id } });
+    const notebook = { id: null as string | null, content: '', show: false };
+    await loadWorkspaceNotebook(workspaceUrl, {
+        setNotebookLinkedId: id => { notebook.id = id; },
+        setNotebookContent: content => { notebook.content = content; },
+        setShowNotebook: show => { notebook.show = show; },
+    });
+    return notebook;
+}
+
+function publishSelection(ports: SelectionPorts, data: ConversationDetail,
+    context: { agentId?: string; agent?: AgentLike | null; url?: SelectionOptions; messages: ChatMessage[];
+        notebook: Awaited<ReturnType<typeof readNotebook>> }) {
+    const { agent, agentId, url, messages, notebook } = context;
+    ports.setConversationMode(agent ?? null, data.id, url?.initial);
+    if (agentId) {
+        ports.setCurrentConversation(data);
+        updateAgentUrl(agentId, data.id, url);
+    } else {
+        ports.setCurrentDirectConversation(data);
+        ports.setDirectChatKBIds(data.knowledgeBaseIds ?? []);
+        ports.setDirectSessionSkills(data.sessionSkills ?? []);
+        ports.setDirectActivatedSessionSkillIds(data.activatedSessionSkillIds ?? []);
+        ports.setDirectCompletedSessionSkillIds(data.completedSessionSkillIds ?? []);
+        ports.setSelectedTier(data.model_tier || 'auto');
+        updateDirectChatUrl(data.id, url);
+    }
+    ports.adoptProject?.(data.project_id ?? null);
+    if (messages.length) ports.openAtLatest();
+    ports.setMessages(messages);
+    ports.setNotebookSelection('');
+    ports.setNotebookLinkedId(notebook.id);
+    ports.setNotebookContent(notebook.content);
+    ports.setShowNotebook(notebook.show);
+    url?.onSelected?.();
+}
+
+function unavailable(status: number | undefined, url?: SelectionOptions) {
+    if (status === 404 && url?.missing) url.missing();
+    else url?.unavailable?.();
+}
+
+function selectionFailure(error: unknown, url?: SelectionOptions) {
+    if (!(error instanceof RefusedError)) console.error('Failed to load conversation', error);
+    unavailable(error instanceof RefusedError ? error.status : undefined, url);
+}
+
+function targetAgent(ports: SelectionPorts, agentId?: string, url?: SelectionOptions) {
+    return agentId ? url?.agent ?? ports.findAgent(agentId) : null;
+}
+
+/** Read the detail and workspace, then publish the whole selection together. */
+export function conversationSelectors(ports: SelectionPorts) {
+    const select = async (id: string, agentId?: string, options?: SelectionOptions) => {
+        const path = window.location.pathname;
+        const url = {
+            unavailable: () => { if (window.location.pathname === path) ports.restoreAddress(); },
+            ...options,
+        };
+        const { current, finish } = ports.beginSelection();
+        try {
+            const agent = targetAgent(ports, agentId, url);
+            if (agentId && !agent) return unavailable(undefined, url);
+            const response = agentId
+                ? await fetchAgentConversation(agentId, id)
+                : await apiRequest('GET /ai/direct/conversations/{id}', { params: { id } });
+            if (!current()) return;
+            if (!response.ok) return unavailable(response.status, url);
+            const data: ConversationDetail = await response.json();
+            if (!current()) return;
+            const messages = conversationMessages(data.messages, agentId);
+            const notebook = await readNotebook(data.id, agentId);
+            if (current()) publishSelection(ports, data, { agentId, agent, url, messages, notebook });
+        } catch (error) {
+            if (current()) selectionFailure(error, url);
+        } finally {
+            finish();
         }
     };
-
-    return selectConversation;
+    return {
+        cancelSelection: () => ports.beginSelection().finish(),
+        selectConversation: (agentId: string, id: string, url?: SelectionOptions) => select(id, agentId, url),
+        selectDirectConversation: (id: string, url?: SelectionOptions) => select(id, undefined, url),
+    };
 }

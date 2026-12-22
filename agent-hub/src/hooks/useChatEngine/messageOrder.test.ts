@@ -59,8 +59,12 @@ describe('the saved conversation swapped in after a dropped stream', () => {
             { id: 's5', role: 'user', content: 'third question', timestamp: '2026-10-28T09:59:00.000Z' },
             { id: 's6', role: 'assistant', content: 'third answer', timestamp: '2026-10-28T09:59:30.000Z' },
         ];
-        const deps: Pick<TurnEndDeps, 'setMessages' | 'messages'> = { setMessages, messages: () => state.messages };
-        const done = recoverPersistedReply('a-live', async () => reloaded, deps);
+        const deps: Pick<TurnEndDeps, 'setMessages' | 'messages' | 'reloadConversation'> = {
+            setMessages, messages: () => state.messages, reloadConversation: async () => reloaded,
+        };
+        const done = recoverPersistedReply({
+            assistantMsgId: 'a-live', persistedReply: { conversationId: 'c1', replyId: 's4' },
+        }, deps);
         await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]);
         await done;
         expect(state.messages.map(m => m.id)).toEqual(['s1', 's2', 's3', 's4', 's5', 's6']);

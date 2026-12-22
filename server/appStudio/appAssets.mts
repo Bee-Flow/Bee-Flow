@@ -23,6 +23,7 @@
  */
 
 import { settingValue } from '../config/serverSettings/current.mts';
+import { ASSET_FIELD_KEY } from '../stores/lib/retentionAttachmentOutbox.mts';
 import { createRequire } from 'node:module';
 import { sniffMime } from './attachmentSniff.mts';
 import { cssAssetIds } from './appCss.mts';
@@ -34,7 +35,7 @@ const { isAssetRef } = nodeRequire('./componentSpecs/valueTypes.js') as { isAsse
 export { isAssetRef };
 
 /** The attachment-ledger field key of an app asset. */
-export const ASSET_FIELD_KEY = 'app:asset';
+export { ASSET_FIELD_KEY };
 export const ASSET_PREFIX = 'asset:';
 /** The schema version a definition that refers to an asset needs. */
 export const ASSET_REF_SINCE = 3;

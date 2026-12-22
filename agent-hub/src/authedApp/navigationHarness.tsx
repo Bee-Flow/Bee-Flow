@@ -42,7 +42,10 @@ export interface BootOptions {
 const PROJECT = { id: 'p1', name: 'Onboarding', permission: 'owner', kind: 'workspace', icon: '📁', color: '#22c55e' };
 
 // Records that do not exist (a page at their address shows its not-found state).
-const MISSING = ['/api/automation/form/tok1', '/runtime', '/api/automation/approvals/apr1', '/agents/ag1', '/api/cowork/cw1'];
+const MISSING = [
+    '/api/automation/form/tok1', '/runtime', '/api/automation/approvals/apr1', '/agents/ag1', '/api/cowork/cw1',
+    '/ai/direct/conversations/gone',
+];
 
 // Answers by pathname suffix, ahead of the session defaults below.
 const ANSWERS: Record<string, unknown> = {

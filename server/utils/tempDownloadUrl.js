@@ -11,6 +11,7 @@
  */
 
 const crypto = require('crypto');
+const { isTransactionAttachment } = require('./studioAttachmentObject.mts');
 
 const HMAC_SECRET = process.env.SESSION_SECRET;
 if (!HMAC_SECRET || HMAC_SECRET.length < 32) {
@@ -39,18 +40,16 @@ function hasTraversal(key) {
 // Keys eligible for temp (HMAC-signed, unauthenticated) downloads:
 //   - `transcription-tmp/`                          — audio for Azure Whisper batch
 //   - `users/{userId}/attachments|uploads/`         — images uploaded for AI inference
-//   - `studio-apps/{owner}/{app}/attachments/{sha}` — App Studio attachments handed
-//     to automations by an app_trigger run (appStudio/actionExecutor.js); the
-//     sha256 segment is strict so only content-addressed attachment blobs (never
-//     data.db or other app objects) can be minted.
+//   - `studio-apps/{owner}/{app}/attachments/{name}` — App Studio attachments.
+//     The last segment must be a SHA-256 digest or a transaction file ID.
 /**
  * @param {string} key
  */
 function isTempDownloadKey(key) {
     if (hasTraversal(key)) return false;
-    return key.startsWith('transcription-tmp/')
-        || /^users\/[^/]+\/(attachments|uploads)\//.test(key)
-        || /^studio-apps\/[^/]+\/[^/]+\/attachments\/[a-f0-9]{64}$/.test(key);
+    if (key.startsWith('transcription-tmp/') || /^users\/[^/]+\/(attachments|uploads)\//.test(key)) return true;
+    const name = /^studio-apps\/[^/]+\/[^/]+\/attachments\/([^/]+)$/.exec(key)?.[1];
+    return !!name && (/^[a-f0-9]{64}$/.test(name) || isTransactionAttachment(name));
 }
 
 /**

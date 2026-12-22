@@ -120,7 +120,7 @@ function makeDeps({ sessions = {}, users, groups = ['g-c'], httpOk = true } = {}
         automationStore: {
             // The one-time notice: acknowledged for everything unless a test says otherwise.
             getCallerNoticeAck: async () => ack.items,
-            updateRun: async (id, patch) => { calls.updateRun.push({ id, patch }); },
+            updateRun: async (id, patch) => { calls.updateRun.push({ id, patch }); return true; },
             updateAutomation: async () => {},
             releaseAutomation: async (id) => { calls.released.push(id); },
             getRun: async (id) => ({ id, status: 'error' }),
@@ -135,6 +135,22 @@ const gate = (deps, extra = {}) => applyCallerOnly(deps, {
     ...extra,
 });
 const failedWith = (deps) => deps.calls.updateRun[0]?.patch.errorClass;
+
+test('a late connection refusal cannot replace a cancelled run or announce a second outcome', async () => {
+    const deps = makeDeps({ sessions: { [CALLER]: sessionWith(CALLER, []) } });
+    const events = [];
+    const writes = [];
+    deps.automationStore.updateRun = async (_id, _patch, expected) => { writes.push(expected); return false; };
+    deps.automationStore.getRun = async id => ({ id, status: 'cancelled' });
+    const result = await gate(deps, { failCtx: {
+        run: { id: 'r1' }, heartbeatTimer: null, startedAt: Date.now(), automation,
+        claim: { token: 'lease' }, emitLifecycle: event => events.push(event),
+    } });
+    assert.deepEqual(writes, [{ status: 'running' }]);
+    assert.equal(result.failedRow.status, 'cancelled');
+    assert.equal(result.failedRow.refusal, undefined);
+    assert.deepEqual(events, []);
+});
 
 test('caller with the connection: identity carries session, org, groups and role, loaded from the CALLER id only', async () => {
     const deps = makeDeps({ sessions: { [CALLER]: sessionWith(CALLER, ['google']), [OWNER]: sessionWith(OWNER, ['google']) } });

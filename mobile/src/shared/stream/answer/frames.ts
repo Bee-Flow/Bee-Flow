@@ -6,7 +6,7 @@
  * (investigations, conversation ids, access, how `content_replace` behaves).
  */
 
-import type { FrameAdapter } from '../chatFrameReducer';
+import { IGNORE, type FrameAdapter } from '../chatFrameReducer';
 import { dlpAttachmentPreview, dlpPreview, imageAdded, toolEnded, toolPending, toolPendingCleared, toolStarted } from '../handlers';
 import type { AnswerParts, DlpDecision, TurnImage } from '../types';
 import { audioAdded, draftAdded, fileAdded, kbSourcesMerged, mapEmbedded, toolConfirmed, videoAdded, webResultsAdded } from './media';
@@ -28,6 +28,9 @@ export type AnswerTurn = AnswerParts & { text: string; images: TurnImage[]; dlpD
 
 export const ANSWER_FRAMES: FrameAdapter<AnswerTurn> = {
     content: answerText,
+    // This web recovery hint identifies a future persisted reply. It does
+    // not acknowledge completion or change the phone's conversation ID.
+    persisted_reply: IGNORE,
 
     thinking: thinkingDelta,
     thinking_start: thinkingPartStarted,

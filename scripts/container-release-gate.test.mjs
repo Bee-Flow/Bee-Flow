@@ -112,7 +112,7 @@ test('the Noble feed discrepancy only covers the patched browser packages for on
     assert.equal(check(patched, '2026-12-17', false), 2);
 });
 
-test('the two December FTS5 reviews cover only the verified server while Debian has no fix', () => {
+test('FTS5 reviews require separate server and Guard checks while Debian has no fix', () => {
     for (const id of ['CVE-2026-154739', 'CVE-2026-154740']) {
         const ref = image.replace('/guard@', '/server@');
         const finding = { Severity: 'HIGH', VulnerabilityID: id, PkgName: 'libsqlite3-0', InstalledVersion: '3.46.1-7+deb13u2' };
@@ -123,10 +123,36 @@ test('the two December FTS5 reviews cover only the verified server while Debian 
             return inspectContainer(scan, target, accepted, date, { runtimeVerified, debianTracker }).unreviewed;
         };
         assert.equal(check(), 0, id);
-        for (const mismatch of [{ target: image }, { user: 'root' }, { runtimeVerified: false }, { status: null },
+        const guard = { target: image, user: 'app', date: '2026-12-22' };
+        assert.equal(check(guard), 0, id);
+        assert.equal(check({ ...guard, date: '2026-12-21' }), 1, id);
+        assert.equal(check({ ...guard, target: image.replace('/guard@', '/classify@') }), 1, id);
+        assert.equal(check({ ...guard, target: ref }), 1, id);
+        assert.equal(check({ ...guard, user: 'node' }), 1, id);
+        for (const mismatch of [{ user: 'root' }, { runtimeVerified: false }, { status: null },
             { change: { InstalledVersion: 'other' } }, { change: { PkgName: 'other' } }, { date: '2027-01-04' },
             { status: { ...noDsa, fixed_version: 'fixed' } }, { status: { status: 'open' } }]) {
+            assert.equal(check({ ...guard, ...mismatch }), 1, id);
             assert.equal(check(mismatch), 1, id);
         }
+    }
+});
+
+test('the Buildx name generator review only covers the checked server plugin', () => {
+    const target = 'usr/libexec/docker/cli-plugins/docker-buildx';
+    const server = image.replace('/guard@', '/server@');
+    const finding = { Severity: 'HIGH', VulnerabilityID: 'CVE-2026-92543',
+        PkgName: 'github.com/docker/docker', InstalledVersion: 'v28.5.2+incompatible' };
+    const check = ({ ref = server, user = 'node', path = target, change = {}, runtimeVerified = true, day = '2026-12-22' } = {}) => {
+        const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: user } } },
+            Results: [{ Class: 'os-pkgs' }, { Target: path, Class: 'lang-pkgs', Vulnerabilities: [{ ...finding, ...change }] }] };
+        return inspectContainer(scan, ref, accepted, day, { runtimeVerified }).unreviewed;
+    };
+    assert.equal(check(), 0);
+    for (const mismatch of [{ ref: image }, { path: 'usr/bin/docker' }, { path: 'usr/bin/dockerd' },
+        { user: 'root' }, { runtimeVerified: false }, { day: '2026-12-21' }, { day: '2026-12-31' },
+        { change: { PkgName: 'github.com/moby/moby/v2' } }, { change: { InstalledVersion: 'other' } },
+        { change: { PkgName: 'promzard', VulnerabilityID: 'CVE-2026-127109', InstalledVersion: '4.0.0' } }]) {
+        assert.equal(check(mismatch), 1);
     }
 });

@@ -21,6 +21,7 @@ const storage = useLocalStorage();
 
 const router = require('./storageProxy');
 const { generateTempDownloadUrl, resolveTempDownloadKey } = require('../utils/tempDownloadUrl');
+const { transactionAttachmentId } = require('../utils/studioAttachmentObject.mts');
 
 const SHA = 'a'.repeat(64);
 const ATTACHMENT_KEY = `studio-apps/owner-1/app-1/attachments/${SHA}`;
@@ -31,6 +32,8 @@ const ATTACHMENT_KEY = `studio-apps/owner-1/app-1/attachments/${SHA}`;
         const url = generateTempDownloadUrl(ATTACHMENT_KEY, 60);
         assert.ok(url.includes('/api/storage/tmp/'), 'absolute tmp URL');
         assert.ok(url.includes(encodeURIComponent(ATTACHMENT_KEY)), 'key embedded');
+        const transactionKey = `studio-apps/owner-1/app-1/attachments/${transactionAttachmentId()}`;
+        assert.strictEqual(resolveTempDownloadKey(generateTempDownloadUrl(transactionKey, 60)), transactionKey);
         // Existing prefixes keep working.
         generateTempDownloadUrl('transcription-tmp/whatever.wav', 60);
         generateTempDownloadUrl('users/u1/attachments/img.png', 60);
@@ -43,6 +46,7 @@ const ATTACHMENT_KEY = `studio-apps/owner-1/app-1/attachments/${SHA}`;
             'studio-apps/owner-1/app-1/data.db',                                  // the app DB, never
             `studio-apps/owner-1/app-1/attachments/${'A'.repeat(64)}`,           // uppercase ≠ sha256 hex
             'studio-apps/owner-1/app-1/attachments/deadbeef',                     // too short
+            'studio-apps/owner-1/app-1/attachments/txf_deadbeef',                 // malformed transaction file ID
             `studio-apps/owner-1/app-1/attachments/${SHA}/extra`,                // extra segment
             `studio-apps/owner-1/attachments/${SHA}`,                             // missing app segment
             `webpages/owner-1/app-1/attachments/${SHA}`,                          // wrong root

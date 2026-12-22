@@ -96,7 +96,7 @@ test.beforeEach(async () => {
         { id: 'r2', cad_bestand: 'b.step', aantal: 5, x: 'ignore-me', created_at: '2026-09-01T00:00:00.000Z' },
     ]);
     ledgerCalls.addAttachment.length = 0;
-    ledgerCalls.setAttachmentScan.length = 0;
+
     pipe.addAttachmentThrows = null;
     pipe.attachmentQuotaThrows = null;
     uploads.length = 0;
@@ -130,8 +130,7 @@ test('generate_file: renders the portal profile into real CSV bytes and a bare d
         rowCount: 2,
     });
     // …and the ledger row was marked scanned (three consumers key off it).
-    assert.strictEqual(ledgerCalls.setAttachmentScan.length, 1);
-    assert.deepStrictEqual(ledgerCalls.setAttachmentScan[0].patch, { scanned: true, quarantined: false });
+    assert.strictEqual(ledgerCalls.addAttachment[0].row.scanned, true);
 });
 
 test('generate_file: the rows binding really goes through stepDataSource (compiled SELECT)', async () => {
@@ -213,9 +212,8 @@ test('generate_file: a dirty scan deletes the blob and refuses a ledger row', as
 
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /scan/i);
-    assert.strictEqual(uploads.length, 1, 'the blob was uploaded before the verdict');
-    assert.strictEqual(deletedBlobs.length, 1, 'and deleted after it');
-    assert.strictEqual(deletedBlobs[0], uploads[0].key, 'the same blob, healed');
+    assert.strictEqual(uploads.length, 0, 'dirty bytes never reach storage');
+    assert.strictEqual(deletedBlobs.length, 0);
     assert.strictEqual(ledgerCalls.addAttachment.length, 0, 'a dirty file never gets a ledger row');
 });
 
@@ -243,9 +241,8 @@ test('generate_file: a failed ledger write deletes the blob (no orphans) and fai
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /^The generate file step could not finish because of an internal error \(reference [0-9a-f]{8}\)\.$/, 'an internal fault names the step and a reference, never its own text');
     assert.strictEqual(r.code, 'internal');
-    assert.strictEqual(uploads.length, 1);
-    assert.strictEqual(deletedBlobs.length, 1, 'the blob does not outlive its ledger row');
-    assert.strictEqual(deletedBlobs[0], uploads[0].key);
+    assert.strictEqual(uploads.length, 0);
+    assert.strictEqual(deletedBlobs.length, 0);
 });
 
 // ── formats + names ──────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import type { ConversationRow } from './useConversationMeta';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
 import type { SessionSkill } from '../components/skills/sessionSkillState';
+import type { conversationSelectors } from './useSelectConversation';
 import type { ConfirmOptions } from '../components/shared/useConfirm';
 
 export interface UseAgentHubActionsArgs {
@@ -43,12 +44,14 @@ export interface UseAgentHubActionsArgs {
     updateAgentUrl: (agentId: string | null, conversationId: string | null) => void;
     updateDirectChatUrl: (convId: string | null) => void;
     refreshAgents: () => void;
-    selectConversation: (agentId: string, convId: string) => Promise<void>;
+    selectConversation: ReturnType<typeof conversationSelectors>['selectConversation'];
+    selectDirectConversation: ReturnType<typeof conversationSelectors>['selectDirectConversation'];
+    cancelSelection: () => void;
+    canWriteConversation: () => boolean;
     loadDirectConversations: () => Promise<void>;
     loadModelTiers: () => Promise<void>;
     onNavigate?: (value: string) => void;
     confirm: (opts?: ConfirmOptions | null) => Promise<boolean>;
-    openAtLatest: () => void;
     clearActiveProject: () => void;
     setChatInput: Dispatch<SetStateAction<string>>;
 }

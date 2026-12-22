@@ -297,6 +297,7 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {
+      "mailboxPaging": true,
       "since": "2026-02-10T00:00:00.000Z"
      },
      "trace": false,
@@ -9203,6 +9204,13 @@
     ]
    ],
    [
+    "query",
+    "owner-1",
+    "app-1",
+    "SELECT id FROM \"_retention_attachment_outbox\" ORDER BY id LIMIT 5000",
+    []
+   ],
+   [
     "finishSync",
     "app-1",
     "conn_ab12cd",
@@ -9389,6 +9397,13 @@
     ]
    ],
    [
+    "query",
+    "owner-1",
+    "app-1",
+    "SELECT id FROM \"_retention_attachment_outbox\" ORDER BY id LIMIT 5000",
+    []
+   ],
+   [
     "finishSync",
     "app-1",
     "conn_ab12cd",
@@ -9521,6 +9536,13 @@
    [
     "console.error",
     "[ConnectorSync] RETENTION GAP on app-1/conn_ab12cd: emails keep data past 7 days"
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "SELECT id FROM \"_retention_attachment_outbox\" ORDER BY id LIMIT 5000",
+    []
    ],
    [
     "finishSync",

@@ -1,8 +1,8 @@
 /**
- * Threaded mailbox upserts re-read the search window on every run. Only
- * expansion advances. Keep the date watermark and the ownership of a sync
- * unchanged, and store no message content or provider IDs in the cursor.
+ * A threaded mailbox distinguishes direct search hits from replies discovered
+ * during backfill. Keep that cutoff stable while resuming a mailbox window.
  */
+import type { MailboxProgress, MailboxWindow } from './mailboxSyncProgress.mts';
 import type { SyncRun } from './connectorSync.js';
 import type { NewRecords } from './mailboxNewRecordHook.mts';
 import { fallback } from '../utils/bestEffort.js';
@@ -12,7 +12,7 @@ type Grain = { rows?: Row[] };
 type Grains = Grain[] | null;
 type Progress = { offset: number; startedAt: string };
 
-export function threadSweep({ connector, sync, claim }: SyncRun): Progress | null {
+export function threadSweep({ connector, sync, claim }: SyncRun): MailboxProgress | null {
     if (connector.kind !== 'mailbox' || !connector.groupIntoThreads) return null;
     // A replacement discards the prior pass. It cannot safely rotate its rows.
     if ([sync, ...(sync.children || [])].some(t => t.mode === 'replace' || !t.keyField)) return null;
@@ -26,7 +26,7 @@ export function threadSweep({ connector, sync, claim }: SyncRun): Progress | nul
  * following threads. Store it as history. Only direct search hits and replies
  * that arrived since the initial sweep are new work. Keep indexes relative
  * to the original message grain for both attachments and hook records. */
-export function expandedHistory(progress: Progress | null, searchCount: unknown, grains: Grains): Set<number> {
+export function expandedHistory(progress: MailboxProgress | null, searchCount: unknown, grains: Grains): Set<number> {
     const history = new Set<number>();
     if (!progress || typeof searchCount !== 'number' || !Number.isInteger(searchCount) || searchCount < 0) return history;
     const before = Date.parse(progress.startedAt);
@@ -49,9 +49,18 @@ export function importGrains(grains: Grains, history: Set<number>): Grains {
  * successful sync intact. The first run populates the entire lookback. */
 export async function newRecordHook(
     { app, model, connector, claim, deps }: SyncRun, news: NewRecords, messageIds: Array<string | null>, history: Set<number>,
+    { window, grains }: { window?: MailboxWindow; grains?: Grains },
 ) {
-    if (connector.kind !== 'mailbox' || !connector.onNewRecord || (claim && !claim.lastRunAt)) return null;
-    if (history.size) {
+    if (connector.kind !== 'mailbox' || !connector.onNewRecord) return null;
+    if (window?.initial) {
+        // Search is frozen, but a thread may already contain replies received
+        // after the initial cutoff. Their first insertion is their only event.
+        const cutoff = Date.parse(window.until);
+        const fresh = new Set(messageIds.filter((_, i) => Date.parse(String(grains?.[1]?.rows?.[i]?.received_at)) >= cutoff));
+        news = { thread: [], message: news.message.filter(row => fresh.has(row.id)) };
+        if (!news.message.length) return null;
+    } else if (claim && !claim.lastRunAt) return null;
+    else if (history.size) {
         const old = new Set([...history].map(i => messageIds[i]));
         news = { ...news, message: news.message.filter(row => !old.has(row.id)) };
     }

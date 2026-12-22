@@ -218,7 +218,7 @@ const OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE = {
         sample: { count: 2, mailboxes: [{ id: 3, name: 'INBOX', displayName: 'Inbox', unreadMessages: 4, specialRole: 'inbox' }, { id: 4, name: 'Archive', displayName: 'Archive', unreadMessages: 0, specialRole: 'archive' }] },
     },
     nextcloud_mail_search: {
-        shape: { mailboxId: 'integer', count: 'integer', nextCursor: 'integer|undefined', messages: `array of ${MAIL_SUMMARY}` },
+        shape: { mailboxId: 'integer', count: 'integer', nextCursor: 'integer|undefined', nextCursorAfterId: 'integer|undefined', cursorOrder: 'string|undefined', messages: `array of ${MAIL_SUMMARY}` },
         sample: { mailboxId: 3, count: 1, messages: [SAMPLE_MAIL] },
         echo: { mailboxId: 'mailboxId' },
     },
@@ -257,7 +257,7 @@ const OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE = {
         sample: { planId: 'preview', count: 1, senders: [{ sender: 'bob@example.com', count: 1 }] },
     },
     nextcloud_mail_undo: {
-        shape: { success: 'boolean', changed: 'integer', failures: 'array', skipped: 'integer' },
+        shape: { success: 'boolean', changed: 'integer', failures: 'array', skipped: 'integer', remaining: 'integer|undefined' },
         sample: { success: true, changed: 1, failures: [], skipped: 0 },
     },
     nextcloud_mail_thread: {

@@ -1,38 +1,12 @@
 import { useEffect, useEffectEvent, useRef, type Dispatch, type SetStateAction } from 'react';
-import { RefusedError } from '../api/mutate';
 import { ncDraftSurface } from '@/utils/ncDraft';
-import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
-import type { ChatMessage } from '../hooks/useChatEngine/types';
-import { normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
 import scopedStorage from '../utils/scopedStorage';
 import { MISSING_CHAT_PATH } from '../authedApp/appRoutes';
 import { navigate } from '../router/history';
 import { AGENTS_OVERLAY_PATH, updateAgentUrl, updateDirectChatUrl, urlNamesAgent } from './hubUrl';
-import type { AgentLike, IdRef } from './useAgentHubData.types';
-import { apiRequest, apiUrl } from '@/api/typedRequest';
+import type { AgentLike } from './useAgentHubData.types';
+import type { conversationSelectors } from './useSelectConversation';
 import { fetchLastUsedChat, saveLastUsedChat, type LastUsedChat } from '@/api/lastUsedChat';
-
-// The multi-step flows behind the hub's startup: which chat to open, and how a
-// short conversation id from the address becomes a full one. They read inside
-// the startup effects on purpose (and so stay on the fetch-in-effect list):
-// each step decides the next from the last answer and writes several pieces of
-// hub state in order.
-
-type Conversation = { id: string; project_id?: string | null };
-
-/** The id in `convs` that `prefix` names: the full id, or the 8-character form the URL carries. */
-function matchByPrefix(convs: Conversation[], prefix: string): Conversation | undefined {
-    return convs.find((c): boolean => c.id === prefix || c.id.startsWith(prefix));
-}
-
-/** The JSON answer of a checked GET; null when the server refused it. */
-async function getJsonOrNull<T>(pending: Promise<Response>): Promise<T | null> {
-    const res = await pending.catch((err: unknown) => {
-        if (err instanceof RefusedError) return null;
-        throw err;
-    });
-    return res ? res.json() as Promise<T> : null;
-}
 
 /** What the stored preferences say the hub should open on, for an address that names nothing. */
 export interface StoredStart {
@@ -111,63 +85,13 @@ export function useRememberLastChat(selectedAgentId: string | null, directChatMo
     }, [selectedAgentId, directChatMode]);
 }
 
-/** The setters the direct-conversation restore writes. */
-interface DirectRestorePorts {
-    setCurrentDirectConversation: Dispatch<SetStateAction<IdRef | null>>;
-    setDirectChatKBIds: Dispatch<SetStateAction<string[]>>;
-    setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
-    setSelectedTier: Dispatch<SetStateAction<string>>;
-    setNotebookContent: Dispatch<SetStateAction<string>>;
-    setShowNotebook: Dispatch<SetStateAction<boolean>>;
-    setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
-    openAtLatest: () => void;
-    /** The chat context is the conversation's own filing: its project, or none. */
-    adoptProject?: (projectId: string | null) => void;
+function localStart(addressNamesChat: boolean) {
+    if (addressNamesChat) return null;
+    return ncDraftSurface() ? COMPOSER : storedStart();
 }
 
-/** Open the direct conversation /d/:prefix names: its detail, its knowledge bases, its messages, its notebook. */
-async function restoreDirectConversation(prefix: string, ports: DirectRestorePorts): Promise<void> {
-    try {
-        const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /ai/direct/conversations'));
-        if (!convs) return;
-        const match = matchByPrefix(convs, prefix);
-        // A link to a chat that was deleted: an empty new chat would look like the chat lost its messages.
-        if (!match) { navigate(MISSING_CHAT_PATH, { replace: true, state: {} }); return; }
-        const detailData = await getJsonOrNull<IdRef & { knowledgeBaseIds?: unknown; messages?: (ChatMessage & ShapedMessage)[]; model_tier?: string }>(
-            apiRequest('GET /ai/direct/conversations/{id}', { params: { id: match.id } }),
-        );
-        if (!detailData) return;
-        ports.setCurrentDirectConversation(detailData);
-        ports.adoptProject?.(match.project_id ?? null);
-        // The knowledge bases this chat is grounded on come from the detail GET
-        // and nowhere else: the server re-checks access on every read, so its
-        // list is the authorised one and a missing field means none rather than
-        // "keep what the previous chat had".
-        ports.setDirectChatKBIds(Array.isArray(detailData.knowledgeBaseIds) ? detailData.knowledgeBaseIds : []);
-        // normalizeLoadedMessages also marks policy-removed messages as deleted.
-        // A restored chat opens at its latest message (BFSF-453).
-        ports.openAtLatest();
-        ports.setMessages(normalizeLoadedMessages(detailData.messages || []));
-        if (detailData.model_tier) ports.setSelectedTier(detailData.model_tier);
-        updateDirectChatUrl(match.id, { replace: true });
-        await loadWorkspaceNotebook(
-            apiUrl('GET /ai/direct/conversations/{id}/workspace', { params: { id: match.id } }),
-            { setNotebookLinkedId: ports.setNotebookLinkedId, setNotebookContent: ports.setNotebookContent, setShowNotebook: ports.setShowNotebook },
-            { logLabel: 'Failed to fetch direct notebook from URL:' },
-        );
-    } catch (e) { console.error('Failed to load direct conversation from URL:', e); }
-}
-
-/** The full id of the agent conversation /a/:agent/:prefix names, or undefined. */
-export async function findAgentConversation(agentId: string, prefix: string): Promise<string | undefined> {
-    const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /agents/{id}/conversations', { params: { id: agentId } }));
-    return convs ? matchByPrefix(convs, prefix)?.id : undefined;
-}
-
-/** The full id of the direct conversation /d/:prefix names, or undefined. */
-export async function findDirectConversation(prefix: string): Promise<string | undefined> {
-    const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /ai/direct/conversations'));
-    return convs ? matchByPrefix(convs, prefix)?.id : undefined;
+function resolveAgent(agents: AgentLike[], id: string | null | undefined) {
+    return id ? agents.find(agent => agent.id === id || agent.id.startsWith(id)) : undefined;
 }
 
 interface HubStartupArgs {
@@ -177,23 +101,29 @@ interface HubStartupArgs {
     selectedAgent: AgentLike | null;
     setSelectedAgent: Dispatch<SetStateAction<AgentLike | null>>;
     setDirectChatMode: Dispatch<SetStateAction<boolean>>;
-    setCurrentConversation: Dispatch<SetStateAction<IdRef | null>>;
-    setCurrentDirectConversation: Dispatch<SetStateAction<IdRef | null>>;
-    setSelectedTier: Dispatch<SetStateAction<string>>;
-    setDirectChatKBIds: Dispatch<SetStateAction<string[]>>;
-    setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
-    setNotebookContent: Dispatch<SetStateAction<string>>;
-    setNotebookSelection: Dispatch<SetStateAction<string>>;
-    setShowNotebook: Dispatch<SetStateAction<boolean>>;
-    setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
-    openAtLatest: () => void;
-    adoptProject?: (projectId: string | null) => void;
+    selectionVersion: () => number;
+    canWriteConversation: () => boolean;
+    cancelSelection: () => void;
     refreshAgents: () => Promise<AgentLike[] | null>;
     loadConversations: (agentId: string) => Promise<void>;
     loadDirectConversations: () => Promise<void>;
     loadLabels: () => Promise<void>;
     loadModelTiers: () => Promise<void>;
-    selectConversation: (agentId: string, convId: string) => Promise<void>;
+    selectConversation: ReturnType<typeof conversationSelectors>['selectConversation'];
+    selectDirectConversation: ReturnType<typeof conversationSelectors>['selectDirectConversation'];
+}
+
+function initialAddress(agent?: AgentLike) {
+    const target = window.location.pathname;
+    return {
+        initial: true, replace: true, agent,
+        missing: () => navigate(MISSING_CHAT_PATH, { replace: true, state: {} }),
+        unavailable: () => {
+            if (window.location.pathname !== target) return;
+            if (agent) updateAgentUrl(agent.id, null, { replace: true });
+            else updateDirectChatUrl(null, { replace: true });
+        },
+    };
 }
 
 /**
@@ -207,12 +137,9 @@ interface HubStartupArgs {
 export default function useHubStartup({
     initialAgentId, initialConversationId, initialDirectConvId,
     selectedAgent, setSelectedAgent, setDirectChatMode,
-    setCurrentConversation, setCurrentDirectConversation, setSelectedTier, setDirectChatKBIds,
-    setMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-    openAtLatest, adoptProject, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
+    selectionVersion, canWriteConversation, cancelSelection, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
+    selectConversation, selectDirectConversation,
 }: HubStartupArgs) {
-    const pendingConversationId = useRef(initialConversationId);
-
     const openDirectChat = useEffectEvent(() => {
         setDirectChatMode(true);
         loadDirectConversations();
@@ -223,74 +150,63 @@ export default function useHubStartup({
     // Load the agents, then open the starting chat. The URL takes priority over
     // the stored preferences; a browser with nothing stored asks the server
     // (in parallel with the agents) where this person left off.
+    const selectInitialAgent = useEffectEvent((agents: AgentLike[], targetId: string) => {
+        const agent = resolveAgent(agents, targetId);
+        if (!agent) {
+            // Replace the stale address before enabling the empty composer.
+            if (targetId === initialAgentId) updateDirectChatUrl(null, { replace: true });
+            openDirectChat();
+            if (initialAgentId) cancelSelection();
+            return;
+        }
+        setSelectedAgent(agent);
+        setDirectChatMode(false);
+        if (initialConversationId) void selectConversation(agent.id, initialConversationId, initialAddress(agent));
+        else if (initialAgentId) cancelSelection();
+    });
     const runStartup = useEffectEvent(async () => {
+        const version = selectionVersion();
         const addressNamesChat = !!(initialAgentId || initialDirectConvId);
         // A Nextcloud action opens its own empty chat, leaving the person's
         // preferred agent and previously open conversation out of the draft.
-        const local = addressNamesChat ? null : ncDraftSurface() ? COMPOSER : storedStart();
+        const local = localStart(addressNamesChat);
         const remote = local && !local.known ? fetchLastUsedChat() : null;
         const data = await refreshAgents();
-        if (!data) return;
+        if (version !== selectionVersion()) return;
+        if (!data && !addressNamesChat) return;
         loadLabels(); // Always load labels on init
 
         let targetId = initialAgentId;
         if (local) {
             const start = await settleStart(local, remote);
+            if (version !== selectionVersion()) return;
             if (start.direct) openDirectChat();
             else targetId = start.agentId;
         }
 
         // Auto-load direct chat conversation from URL /d/:convId
         if (initialDirectConvId) {
-            setDirectChatMode(true);
-            loadModelTiers();
-            loadLabels();
-            loadDirectConversations().then(() => restoreDirectConversation(initialDirectConvId, {
-                setCurrentDirectConversation, setDirectChatKBIds, setMessages, setSelectedTier,
-                setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest, adoptProject,
-            }));
-            scopedStorage.setItem('lastUsedMode', 'direct-chat');
-        }
-        const targetAgent = targetId ? data.find(a => a.id === targetId || a.id.startsWith(targetId)) : undefined;
-        if (targetAgent) setSelectedAgent(targetAgent);
-        // An agent that is gone (or no longer shared) is no reason for an
-        // empty screen: the composer instead.
-        else if (targetId && !initialDirectConvId) {
-            // An address that named the gone agent must not keep saying so over the composer.
-            if (targetId === initialAgentId) updateDirectChatUrl(null, { replace: true });
             openDirectChat();
+            void selectDirectConversation(initialDirectConvId, initialAddress());
+            scopedStorage.setItem('lastUsedMode', 'direct-chat');
+            return;
         }
+        if (targetId) selectInitialAgent(data ?? [], targetId);
     });
     useEffect(() => { runStartup(); }, []);
 
-    // An agent picked (or none): load its conversations, then either open the
-    // conversation the address names (once) or put the agent in the address.
-    const openAgentConversationFromUrl = useEffectEvent(async (agent: AgentLike) => {
-        await loadConversations(agent.id);
-        const prefix = pendingConversationId.current;
-        if (prefix) {
-            pendingConversationId.current = null; // only once
-            const convId = await findAgentConversation(agent.id, prefix);
-            if (convId) selectConversation(agent.id, convId);
-        } else if (!/^\/app\/(?:documents|projects|tasks)(?:\/|$)/.test(window.location.pathname)
-            && window.location.pathname !== AGENTS_OVERLAY_PATH
-            && !urlNamesAgent(window.location.pathname, agent.id)) {
-            // A stored default agent initializes behind the member library, the
-            // projects, Tasks and the Agents overlay too: keep those addresses intact. An address
-            // that already names this agent (Back to one of its chats) stays.
-            updateAgentUrl(agent.id, null, { replace: true });
-        }
+    const writeAgentAddress = useEffectEvent((agentId: string, version: number) => {
+        if (selectedAgent?.id !== agentId || version !== selectionVersion() || !canWriteConversation()
+            || /^\/app\/(?:documents|projects|tasks)(?:\/|$)/.test(window.location.pathname)
+            || window.location.pathname === AGENTS_OVERLAY_PATH || urlNamesAgent(window.location.pathname, agentId)) return;
+        updateAgentUrl(agentId, null, { replace: true });
     });
-    const clearConversation = useEffectEvent(() => {
-        setMessages([]);
-        setCurrentConversation(null);
-        setNotebookContent('');
-        setNotebookSelection('');
-        setShowNotebook(false);
-        setNotebookLinkedId(null);
+    const loadAgentChats = useEffectEvent(async (agent: AgentLike) => {
+        const version = selectionVersion();
+        await loadConversations(agent.id);
+        writeAgentAddress(agent.id, version);
     });
     useEffect(() => {
-        if (selectedAgent) openAgentConversationFromUrl(selectedAgent);
-        else clearConversation();
+        if (selectedAgent) void loadAgentChats(selectedAgent);
     }, [selectedAgent]);
 }

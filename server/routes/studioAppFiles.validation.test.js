@@ -38,7 +38,8 @@ const MOCKS = {
     },
     '../stores/studioAppDataStore': {
         getDataModel: async () => ({ model: { tables: [] } }),
-        addAttachment: async (appId, ownerId, rec) => {
+        addAttachment: async (appId, ownerId, rec, publishBlob) => {
+            await publishBlob?.();
             touched.push({ what: 'addAttachment', args: [appId, ownerId, rec] });
             return { id: 'att-1', recordId: rec.recordId, fieldKey: rec.fieldKey, mimeType: rec.mimeType, size: rec.size, sha256: rec.sha256 };
         },

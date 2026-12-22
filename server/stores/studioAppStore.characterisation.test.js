@@ -55,6 +55,7 @@ const tables = {
         { app_id: 'app-1', owner_user_id: 'u1', sha256: 'aa' },
         { app_id: 'app-1', owner_user_id: 'u1', sha256: 'bb' },
     ],
+    studio_app_retention_blobs: [],
     studio_apps: [
         appRow(),
         appRow({ id: 'app-2', user_id: 'u2', is_published: true, shared_groups: '["g1"]', project_id: 'p1', updated_at: '2026-01-02T00:00:00.000Z' }),
@@ -74,6 +75,10 @@ const scrub = (v) => JSON.parse(JSON.stringify(v ?? null).replace(/\b(scr|sec)_[
 
 const rec = (ch) => async (sql, params = []) => {
     TRACE.push({ ch, sql: norm(sql), params: scrub(params) });
+    if (/^SELECT\b.*FROM studio_app_attachments[\s\S]*\bUNION ALL\b/i.test(sql)) {
+        const rows = sql.split(/\s+UNION ALL\s+/i).flatMap(select => mock.dispatch(select, params).rows);
+        return { rows, rowCount: rows.length };
+    }
     return mock.dispatch(String(sql), params);
 };
 const client = {
@@ -122,7 +127,10 @@ crypto.randomBytes = (n) => Buffer.alloc(n, 7);
 test.after(() => { crypto.randomUUID = realUUID; crypto.randomBytes = realRandomBytes; });
 
 const store = require('./studioAppStore');
-require('./studioApp/deps').install({ mayUseSharedApps: async () => true });
+require('./studioApp/deps').install({
+    mayUseSharedApps: async () => true,
+    reportState: () => ({ forgetAppReports: async (...args) => note('reportState.forgetAppReports')(...args) }),
+});
 
 const results = {};
 async function capture(name, fn) {

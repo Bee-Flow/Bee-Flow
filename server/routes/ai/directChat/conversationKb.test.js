@@ -75,6 +75,11 @@ const MOCKS = {
     '../../../core/tools/sessionSkillRuntime': { bootstrapSessionSkills: async () => [] },
     // Who a non-owner reader is to a shared thread: their project role.
     '../../../stores/agent/conversationAccess': {
+        resolveConversationLink: async (id, viewerId, type) => {
+            assert.strictEqual(type, 'direct');
+            if (id !== 'abcdef12') return id;
+            return fx.conversations.c1.sharedViewers?.includes(viewerId) ? 'c1' : null;
+        },
         resolveConversationAccess: async (id, viewerId) => {
             const conv = fx.conversations[id];
             if (!conv || !conv.sharedViewers?.includes(viewerId)) return null;
@@ -292,6 +297,7 @@ test('the unfiltered column never rides along beside the filtered answer', async
     fx.conversations.c1.knowledge_base_ids = ['kb-a', 'kb-gone'];
     fx.usable = ['kb-a'];
     const res = await dispatch({ method: 'GET', url: '/direct/conversations/c1', session: ALICE });
+    assert.strictEqual(res.statusCode, 200);
     assert.ok(!('knowledge_base_ids' in res.body), 'the raw column must not be shipped');
     assert.ok(!JSON.stringify(res.body).includes('kb-gone'), 'a dropped base must appear nowhere in the payload');
 });
@@ -321,6 +327,19 @@ function sharedThread() {
         sessionSkills: [{ id: 's1' }], meta: { sessionSkills: [{ id: 's1' }] },
     });
 }
+
+test('a short link only returns the shared projection to an authorised viewer', async () => {
+    reset();
+    sharedThread();
+    const url = '/direct/conversations/abcdef12';
+    const denied = await dispatch({ method: 'GET', url, session: { user: { id: 'outsider' } } });
+    assert.strictEqual(denied.statusCode, 404);
+    assert.deepStrictEqual(denied.body, { error: 'Conversation not found' });
+    const viewer = await dispatch({ method: 'GET', url, session: BOB });
+    assert.strictEqual(viewer.statusCode, 200);
+    assert.strictEqual(viewer.body.readOnly, true);
+    assert.ok(!('workspace_content' in viewer.body));
+});
 
 test('a project viewer reads a shared thread as a read-only projection', async () => {
     reset();

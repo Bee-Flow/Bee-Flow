@@ -36,7 +36,7 @@ export type TieredTables = Pick<SpecHub, 'COMPONENT_SPECS' | 'STYLE_KNOBS' | 'AC
 export const EXTENSION_FAMILIES = Object.freeze([
     'componentTypes', 'props', 'itemKeys', 'styleKnobs', 'enumValues',
     'screenKeys', 'sectionKeys', 'nodeKeys', 'themeKeys', 'designKeys', 'navKeys',
-    'stepKinds', 'fileSteps', 'stepFields', 'actionKinds', 'actionFields', 'bindingKinds', 'topLevelKeys', 'variableKeys', 'data',
+    'stepKinds', 'fileSteps', 'stepFields', 'transactionFields', 'actionKinds', 'actionFields', 'bindingKinds', 'topLevelKeys', 'variableKeys', 'data',
 ] as const);
 export type ExtensionFamily = typeof EXTENSION_FAMILIES[number];
 
@@ -187,7 +187,8 @@ function fieldItems(table: 'component' | 'step' | 'action', owner: string, field
     for (const [key, spec] of Object.entries(fields || {})) {
         if (!spec || typeof spec !== 'object') continue;
         if (isExtensionSince(spec.since)) {
-            out.push({ family: fieldFamily, name: `${owner}.${key}`, description: text(spec.description), ownerTable: table, owner, key });
+            const submission = table === 'step' && owner === 'transaction' && (key === 'groupRows' || key === 'prepareFiles');
+            out.push({ family: submission ? 'transactionFields' : fieldFamily, name: `${owner}.${key}`, description: text(spec.description), ownerTable: table, owner, key });
             continue;
         }
         for (const value of extensionValues(spec)) {

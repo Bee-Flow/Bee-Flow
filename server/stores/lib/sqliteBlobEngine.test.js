@@ -357,6 +357,10 @@ test('batch: mixed read/write, limits', async (t) => {
     ]);
     assert.strictEqual(res[0].changes, 1);
     assert.deepStrictEqual(res[2].rows, [{ v: 'one' }, { v: 'two' }]);
+    const [receipt] = await engine.batch(OWNER, id, [
+        { sql: 'DELETE FROM bt WHERE v = ? RETURNING v', params: ['one'], returnDeleted: true },
+    ]);
+    assert.deepStrictEqual(receipt, { changes: 1, rows: [{ v: 'one' }] });
     await assert.rejects(engine.batch(OWNER, id, []), /non-empty statements array/);
     await assert.rejects(
         engine.batch(OWNER, id, Array.from({ length: 501 }, () => ({ sql: 'SELECT 1' }))),

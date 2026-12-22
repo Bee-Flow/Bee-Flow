@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useLocation } from '../router/history';
-import { AGENTS_OVERLAY_PATH, canonicalHubPath, HUB_HOME_PATH, isDirectHomeEntry } from './hubUrl';
-import { findAgentConversation, findDirectConversation } from './useHubStartup';
+import { AGENTS_OVERLAY_PATH, canonicalHubPath, HUB_HOME_PATH, isDirectHomeEntry, updateAgentUrl, updateDirectChatUrl } from './hubUrl';
+import { MISSING_CHAT_PATH } from '../authedApp/appRoutes';
+import { navigate } from '../router/history';
+import type { conversationSelectors } from './useSelectConversation';
 import type { AgentLike } from './useAgentHubData.types';
 
 /**
@@ -42,39 +44,50 @@ export interface HubHistoryPorts {
     directChatMode: boolean;
     currentConversationId: string | null;
     currentDirectConversationId: string | null;
-    /** Select an agent with a new chat, leaving the address as it is (a conversation of it follows). */
-    selectAgentKeepingUrl: (agent: AgentLike) => void;
     selectAgent: (agent: AgentLike) => void;
     /** No agent and no chat chosen. */
     clearChat: () => void;
     newAgentChat: () => void;
-    selectConversation: (agentId: string, convId: string) => Promise<void>;
-    /** Open the direct chat with nothing chosen, leaving the address as it is. */
-    openDirectChatKeepingUrl: () => void;
+    selectConversation: ReturnType<typeof conversationSelectors>['selectConversation'];
+    canWriteConversation?: () => boolean;
     openDirectChat: () => void;
-    selectDirectConversation: (conv: { id: string }) => Promise<void>;
+    selectDirectConversation: (conv: { id: string }, options?: Parameters<HubHistoryPorts['selectConversation']>[2]) => Promise<void>;
+}
+
+// Back/Forward changes the address before the detail is known. A failed
+// read leaves the existing composer and notebook on screen. Put their
+// address back before the selection releases the send guard.
+function addressOptions(ports: HubHistoryPorts) {
+    const target = window.location.pathname;
+    return {
+        replace: true,
+        missing: () => navigate(MISSING_CHAT_PATH, { replace: true, state: {} }),
+        unavailable: () => {
+            if (window.location.pathname !== target) return;
+            if (ports.directChatMode) updateDirectChatUrl(ports.currentDirectConversationId, { replace: true });
+            else if (ports.selectedAgentId) updateAgentUrl(ports.selectedAgentId, ports.currentConversationId, { replace: true });
+            else navigate(HUB_HOME_PATH, { replace: true, state: { hub: true } });
+        },
+    };
 }
 
 async function restoreAgentChat(place: { agent: string; conversation: string | null }, ports: HubHistoryPorts): Promise<void> {
-    const agent = ports.agents.find((a) => a.id.startsWith(place.agent));
-    if (!agent) return;
+    const matches = ports.agents.filter(a => a.id.startsWith(place.agent));
+    const agent = matches.find(a => a.id === place.agent) ?? (matches.length === 1 ? matches[0] : undefined);
+    if (!agent) return addressOptions(ports).unavailable();
     const sameAgent = !ports.directChatMode && ports.selectedAgentId === agent.id;
     if (!place.conversation) {
         if (!sameAgent) ports.selectAgent(agent);
-        else if (ports.currentConversationId) ports.newAgentChat();
+        else if (ports.currentConversationId || ports.canWriteConversation?.() === false) ports.newAgentChat();
         return;
     }
-    if (sameAgent && ports.currentConversationId?.startsWith(place.conversation)) return;
-    if (!sameAgent) ports.selectAgentKeepingUrl(agent);
-    const convId = await findAgentConversation(agent.id, place.conversation);
-    if (convId) await ports.selectConversation(agent.id, convId);
+    if (sameAgent && ports.currentConversationId === place.conversation && ports.canWriteConversation?.() !== false) return;
+    await ports.selectConversation(agent.id, place.conversation, { ...addressOptions(ports), agent });
 }
 
 async function restoreDirectChat(conversation: string, ports: HubHistoryPorts): Promise<void> {
-    if (ports.directChatMode && ports.currentDirectConversationId?.startsWith(conversation)) return;
-    if (!ports.directChatMode) ports.openDirectChatKeepingUrl();
-    const convId = await findDirectConversation(conversation);
-    if (convId) await ports.selectDirectConversation({ id: convId });
+    if (ports.directChatMode && ports.currentDirectConversationId === conversation && ports.canWriteConversation?.() !== false) return;
+    await ports.selectDirectConversation({ id: conversation }, addressOptions(ports));
 }
 
 /** Open the screen `place` names; nothing when it is already on screen. */
@@ -82,9 +95,9 @@ export async function restoreHubPlace(place: HubPlace, ports: HubHistoryPorts): 
     if (place.kind === 'agents') return;
     if (place.kind === 'home') {
         if (place.direct) {
-            if (ports.directChatMode && !ports.currentDirectConversationId) return;
+            if (ports.directChatMode && !ports.currentDirectConversationId && ports.canWriteConversation?.() !== false) return;
             ports.openDirectChat();
-        } else if (ports.selectedAgentId || ports.currentDirectConversationId) {
+        } else if (ports.selectedAgentId || ports.currentDirectConversationId || ports.canWriteConversation?.() === false) {
             ports.clearChat();
         }
         return;

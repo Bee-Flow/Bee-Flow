@@ -8,7 +8,7 @@ const local = real ? null : require('../../testUtils/pglitePool').usePglitePool(
 const { pool, initDB } = require('./core');
 const { createRun, updateRun } = require('./runs');
 const { incidentOptions, setIncidentHandler, claimIncidents, finalizeExpiredIncidents } = require('./incidents');
-const { reapExpiredApprovals } = require('./automations');
+const { reapExpiredApprovals, reapStuckAutomations, markRunning, releaseAutomation } = require('./automations');
 const { continueOnExpiredBranches } = require('../../core/automationRunner/approvalExpiry.mts');
 const { dispatchIncident } = require('../../core/automationRunner/scheduler/incidents');
 
@@ -193,5 +193,36 @@ test('a terminal approval expiry can be reported immediately, or after a lost re
         const [job] = await claimIncidents(1);
         assert.equal(job.lease.id, id);
         assert.ok(await createRun(request(job)));
+    }
+});
+
+test('recovery of an admitted incident requires its original handler route', async t => {
+    const { claimQueuedRun } = require('./queueRecovery');
+    const link = await pair(t);
+    for (const removed of [false, true]) {
+        const failed = await finish(link);
+        const [job] = await claimIncidents(1);
+        const marker = randomUUID();
+        const args = request(job);
+        args.eventLease.marker = marker;
+        const child = await createRun({
+            ...args, triggerPayload: { automationId: link.source, runId: failed.id },
+            queueInput: { marker, runOrgId: link.org, headers: null, stepId: null, decision: null },
+        });
+        if (removed) await setIncidentHandler(link.source, link.owner, null);
+        await pool.query("UPDATE automation_runs SET last_heartbeat_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [child.id]);
+        await pool.query("UPDATE automations SET running_started_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [link.target]);
+        const reaped = await reapStuckAutomations({ staleAfterMs: 60000 });
+        assert.ok(!reaped.some(row => row.id === link.target));
+        const claim = await claimQueuedRun(60000, child.id, link.target);
+        assert.equal(claim?.run.id ?? null, removed ? null : child.id);
+        assert.equal(await releaseAutomation(link.target, marker, { lastStatus: 'success' }), false);
+        if (claim) {
+            assert.equal(await markRunning(link.target, randomUUID()), false);
+            assert.equal(await markRunning(link.target, claim.marker,
+                { runId: child.id, userId: link.owner, queueAttempt: claim.attempt }), true);
+            assert.equal(await releaseAutomation(link.target, claim.marker, { lastStatus: 'success' }), true);
+        }
+        await updateRun(child.id, { status: 'success' }, { status: 'queued', queueAttempt: 1 });
     }
 });
