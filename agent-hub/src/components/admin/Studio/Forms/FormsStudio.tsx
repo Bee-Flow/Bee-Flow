@@ -6,6 +6,7 @@ export { formLiveness, publicFormPath, canOpenAutomation, readFormsPayload } fro
 import NewFormDialog from './NewFormDialog';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import useRelativeTime from '@/hooks/useRelativeTime';
+import useCopyToClipboard from '@/hooks/useCopyToClipboard';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import EmptyState from '@/components/shared/EmptyState';
 import { kindColorVar, kindTint } from '@/components/shared/kindColors';
@@ -100,26 +101,22 @@ function StatusPill({ form, t }: StatusPillProps) {
 }
 
 function CopyLinkButton({ form, t, onError }: CopyLinkButtonProps) {
-    const [copied, setCopied] = useState(false);
+    const { copy, copied } = useCopyToClipboard();
     const path = publicFormPath(form);
     if (!path) return null;
-    const copy = async () => {
+    const copyLink = async () => {
         // The absolute address, not the `/f/<token>` path the API sends: this
         // link is pasted into an e-mail or a website, where a bare path means
         // nothing.
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
-        try {
-            await navigator.clipboard.writeText(`${origin}${path}`);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-        } catch {
+        if (!await copy(`${origin}${path}`)) {
             onError({ text: t('forms.studio.copy_failed', 'Could not copy the link — your browser refused clipboard access.'), retry: false });
         }
     };
     return (
         <button
             type="button"
-            onClick={copy}
+            onClick={copyLink}
             className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]"
             data-testid="form-copy-link"
         >

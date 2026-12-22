@@ -32,7 +32,7 @@ function NoPreview({ item }: { item?: FileItem }) {
     </div>;
 }
 
-function Notice({ page, drawing }: { page: Sheet; drawing: boolean }) {
+function Notice({ page, drawing }: { page: Sheet; drawing?: View }) {
     const { t } = useTranslation();
     function instruction() {
         if (page.ocr === 'unavailable') return issueText(t, 'ocr');
@@ -47,7 +47,8 @@ function Notice({ page, drawing }: { page: Sheet; drawing: boolean }) {
         {page.regions.some(r => r.kind === 'cover') && <span>
             {t('studio_files.covered', 'Existing redaction and rectangle annotations stay covered. Check that the copy keeps the details you need.')}
         </span>}
-        {drawing && <span>{t('studio_files.draw', 'Drag to mark an area. Select a mark to remove it.')}</span>}
+        {drawing === 'regions' && <span>{t('studio_files.draw', 'Drag to mark an area. Select a mark to remove it.')}</span>}
+        {drawing === 'swipe' && <span>{t('studio_files.draw_compare', 'Drag to mask an area on the copy. Turn off Draw mask to pan by touch.')}</span>}
     </div>;
 }
 
@@ -92,21 +93,45 @@ function ReviewActions({ node, item, index, jump, loaded }: EditorProps & { load
     </div>;
 }
 
+function useReviewView(initial: unknown) {
+    const [view, setView] = useState<View>(() => initialView(initial));
+    const [drawingInCompare, setDrawingInCompare] = useState(false);
+    const [copyPainted, setCopyPainted] = useState<boolean>();
+    const [zoom, setZoom] = useState(0);
+    const [loaded, setLoaded] = useState(false);
+
+    const showsCopy = view === 'copy' || view === 'swipe';
+    const ready = loaded && (!showsCopy || copyPainted === true);
+    const copyFailed = showsCopy && copyPainted === false;
+    const drawing = view === 'regions' || (view === 'swipe' && drawingInCompare) ? view : undefined;
+    function changeView(next: View) {
+        if (view === next) return;
+        setDrawingInCompare(false);
+        if (!showsCopy) setCopyPainted(undefined);
+        setView(next);
+    }
+    function showEdit() {
+        if (view !== 'swipe') changeView('regions');
+    }
+    return {
+        view, changeView, showEdit, drawing, drawingInCompare, zoom, setZoom, loaded, setLoaded,
+        ready, copyFailed, setCopyPainted, toggleDrawing: () => setDrawingInCompare(on => !on),
+    };
+}
+
 function ReviewPage(props: EditorProps) {
     const { node, item, index } = props;
     const { state, active, queue, notify } = useFileQueue(node);
-    const [view, setView] = useState<View>(() => initialView(node.props?.view));
-    const [zoom, setZoom] = useState(0);
-    const [loaded, setLoaded] = useState(false);
+    const viewport = useReviewView(node.props?.view);
     const [error, setError] = useState('');
     const { t } = useTranslation();
     const sheet = item.pages[index];
-    const editable = loaded && active && item.stage !== 'approved';
+    const editable = viewport.ready && active && item.stage !== 'approved';
     const templates = editable && node.props?.allowTemplates !== false;
     function change(next: Region[]) {
         try {
             queue.edit(item, index, next);
-            setView('regions');
+            viewport.showEdit();
             setError('');
             notify();
         } catch (e) { setError(failureText(t, e)); }
@@ -114,20 +139,25 @@ function ReviewPage(props: EditorProps) {
     function apply() {
         try {
             const added = queue.apply(item, state.template.map(box => ({ ...box, page: index + 1 })));
-            if (added) { setView('regions'); notify(); }
+            if (added) {
+                viewport.showEdit();
+                notify();
+            }
             setError('');
             return added;
         } catch (e) { setError(failureText(t, e)); return 0; }
     }
     const edit = editable ? change : undefined;
+    const { view, changeView, drawingInCompare, toggleDrawing, zoom, setZoom, loaded, setLoaded, copyFailed, setCopyPainted } = viewport;
     return <>
-        <PreviewTools {...props} {...{ view, setView, zoom, setZoom, edit }} />
-        <PagePreview file={item.file} loaded={setLoaded} {...{ sheet, index, view, zoom, edit }} />
+        <PreviewTools {...props} {...{ view, zoom, setZoom, edit, drawingInCompare, toggleDrawing }} setView={changeView} />
+        <PagePreview file={item.file} loaded={setLoaded} onCopyPaint={setCopyPainted} {...{ sheet, index, view, zoom, edit, drawingInCompare }} />
+        {copyFailed && <span role="alert" className="px-3 text-xs">{issueText(t, 'render')}</span>}
         {error && <span className="px-3 text-xs" role="alert">{error}</span>}
-        <Notice page={sheet} drawing={!!edit && view === 'regions'} />
+        <Notice page={sheet} drawing={editable ? viewport.drawing : undefined} />
         {loaded && <PageDetails sheet={sheet} edit={edit} showText={node.props?.showText !== false}
             template={state.template} save={templates ? () => queue.saveTemplate(sheet.regions) : undefined} apply={templates ? apply : undefined} />}
-        <ReviewActions {...props} loaded={loaded} />
+        <ReviewActions {...props} loaded={viewport.ready} />
     </>;
 }
 

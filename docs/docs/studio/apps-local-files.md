@@ -31,7 +31,7 @@ pages too. If recognition fails and the page still renders, mark it by hand.
 
 - In **Regions**, draw a rectangle to add it. Select a mark to remove it. You can also enter coordinates
   as percentages of the page, or mark a result in **Page text**.
-- **Copy** shows the erased areas. **Compare** has a movable divider, also controlled by the arrow keys.
+- **Copy** shows the erased areas. **Compare** opens with the clean copy fully visible. Move the divider or use the arrow keys to reveal the original. Turn on **Draw mask** to add a mask without leaving Compare. Turn it off to pan by touch.
   Redaction and rectangle annotations are treated as existing covers, including an outline-only
   rectangle. Check the copy before approval to avoid losing content you want to keep.
 - **Approve page** advances to the next unchecked page. At least one region in the document and approval

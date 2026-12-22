@@ -31,6 +31,8 @@
         "studio_files.download_files_help": "Bewaar één bestand of download een selectie als ZIP.",
         "studio_files.download_originals": "Originelen als ZIP ({count})",
         "studio_files.draw": "Sleep om een gebied te markeren. Selecteer een markering om deze te verwijderen.",
+        "studio_files.draw_compare": "Sleep om een gebied op de kopie af te schermen. Zet Masker tekenen uit om te verschuiven met aanraking.",
+        "studio_files.draw_mask": "Masker tekenen",
         "studio_files.drop": "Sleep bestanden hierheen",
         "studio_files.editor": "PDF-gebieden wissen",
         "studio_files.editor_help": "Controleer en wis gemarkeerde gebieden in PDF’s, ook in scans.",

@@ -15,6 +15,8 @@ interface PreviewProps {
     view: View;
     zoom: number;
     loaded: (success: boolean) => void;
+    drawingInCompare: boolean;
+    onCopyPaint: (success: boolean) => void;
     edit?: (regions: Region[]) => void;
 }
 
@@ -28,7 +30,7 @@ function point(e: PointerEvent<HTMLDivElement>): Drag {
     return { x: (e.clientX - rect.x) / rect.width, y: (e.clientY - rect.y) / rect.height, id: e.pointerId };
 }
 
-function Drawing({ sheet, edit }: Pick<PreviewProps, 'sheet' | 'edit'>) {
+function Drawing({ sheet, edit, showRegions }: Pick<PreviewProps, 'sheet' | 'edit'> & { showRegions: boolean }) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState<Box | null>(null);
     const start = useRef<Drag | null>(null);
@@ -37,19 +39,23 @@ function Drawing({ sheet, edit }: Pick<PreviewProps, 'sheet' | 'edit'>) {
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = point(e);
     }
-    function clear() { start.current = null; setDraft(null); }
+    function clear(e: PointerEvent<HTMLDivElement>) {
+        if (start.current?.id !== e.pointerId) return;
+        start.current = null;
+        setDraft(null);
+    }
     function draw(e: PointerEvent<HTMLDivElement>, end: boolean) {
         const a = start.current;
         if (!a || e.pointerId !== a.id || !edit) return;
         const b = point(e);
         const box = rectangle(a.x, a.y, b.x, b.y);
         if (!end) { setDraft(box); return; }
-        clear();
+        clear(e);
         if (box && box.width * sheet.width >= .5 && box.height * sheet.height >= .5) edit([...sheet.regions, { ...box, kind: 'manual' }]);
     }
     return <div data-drawing={!!edit} className="absolute inset-0 data-[drawing=true]:cursor-crosshair data-[drawing=true]:touch-none"
         onPointerDown={begin} onPointerMove={e => draw(e, false)} onPointerUp={e => draw(e, true)} onPointerCancel={clear} onLostPointerCapture={clear}>
-        {sheet.regions.map((r, i) => r.kind === 'cover' ? null :
+        {showRegions && sheet.regions.map((r, i) => r.kind === 'cover' ? null :
             <button type="button" className="bfa-pdf_redaction_editor__region absolute cursor-pointer border border-[var(--error)] bg-[var(--error)]/25 hover:bg-[var(--error)]/40 focus-visible:outline-2 focus-visible:outline-black"
                 key={i} style={position(r)} disabled={!edit} aria-label={t('studio_files.delete_region', 'Remove region {number}', { number: i + 1 })}
                 onClick={() => edit?.(sheet.regions.filter((_, n) => n !== i))} />)}
@@ -57,23 +63,33 @@ function Drawing({ sheet, edit }: Pick<PreviewProps, 'sheet' | 'edit'>) {
     </div>;
 }
 
-function CopyLayer({ canvas, regions, view }: { canvas: HTMLCanvasElement; regions: readonly Region[]; view: View }) {
-    const { t } = useTranslation();
-    const [split, setSplit] = useState(50);
+interface CopyProps {
+    canvas: HTMLCanvasElement;
+    regions: readonly Region[];
+    split: number;
+    onCopyPaint: PreviewProps['onCopyPaint'];
+}
+
+function CopyLayer({ canvas, regions, split, onCopyPaint }: CopyProps) {
     const ref = useRef<HTMLCanvasElement>(null);
     useLayoutEffect(() => {
         const copy = ref.current;
         if (!copy) return;
-        const ctx = copy.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(canvas, 0, 0);
-        paint(copy, regions);
-    }, [canvas, regions]);
-    const clip = view === 'swipe' ? { clipPath: 'inset(0 0 0 ' + split + '%)' } : undefined;
-    return <>
-        <canvas aria-hidden="true" ref={ref} style={clip} width={canvas.width} height={canvas.height} className="absolute inset-0 h-full w-full bg-white" />
-        {view === 'swipe' && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
-    </>;
+        try {
+            const ctx = copy.getContext('2d');
+            if (!ctx) throw new Error('Canvas context unavailable');
+            ctx.drawImage(canvas, 0, 0);
+            paint(copy, regions);
+            onCopyPaint(true);
+        } catch {
+            // Clear any original pixels copied before the mask failed to paint.
+            copy.width = canvas.width;
+            onCopyPaint(false);
+        }
+    }, [canvas, regions, onCopyPaint]);
+    const clipPath = 'inset(0 0 0 ' + split + '%)';
+    return <canvas aria-hidden="true" ref={ref} style={{ clipPath }} width={canvas.width} height={canvas.height}
+        className="absolute inset-0 h-full w-full bg-white" />;
 }
 
 function usePreview({ file, index, sheet, loaded }: PreviewProps) {
@@ -109,16 +125,24 @@ function usePreview({ file, index, sheet, loaded }: PreviewProps) {
 export default function PagePreview(props: PreviewProps) {
     const { t } = useTranslation();
     const { host, canvas, failure } = usePreview(props);
-    const { sheet, view, zoom, edit } = props;
+    const { sheet, view, zoom, edit, drawingInCompare, onCopyPaint } = props;
+    const [split, setSplit] = useState(0);
+    const comparison = view === 'swipe';
+    const showCopy = comparison || view === 'copy';
+    const copySplit = comparison ? split : 0;
+    const showDrawing = view === 'regions' || (comparison && drawingInCompare && !!edit);
     const size = { width: zoom ? zoom + '%' : 'min(100%, ' + (60 * sheet.width / sheet.height) + 'dvh)' };
     return <div className="bfa-pdf_redaction_editor__page max-h-[68dvh] min-h-36 overflow-auto overscroll-contain bg-[var(--bg-tertiary)] p-3">
         {!canvas && <div role="status" className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-secondary)]">
             {failure ? issueText(t, 'render') : <><LoaderCircle className="motion-safe:animate-spin" size={16} />{t('studio_files.rendering', 'Rendering page…')}</>}
         </div>}
         <div className="relative mx-auto bg-white shadow-sm" style={size}>
-            <div ref={host} />
-            {canvas && view === 'regions' && <Drawing sheet={sheet} edit={edit} />}
-            {canvas && (view === 'swipe' || view === 'copy') && <CopyLayer canvas={canvas} regions={sheet.regions} view={view} />}
+            <div ref={host} className={showCopy && copySplit === 0 ? 'invisible' : undefined} />
+            {canvas && <>
+                {showCopy && <CopyLayer canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={onCopyPaint} />}
+                {showDrawing && <Drawing sheet={sheet} edit={edit} showRegions={view === 'regions'} />}
+                {comparison && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
+            </>}
         </div>
     </div>;
 }
