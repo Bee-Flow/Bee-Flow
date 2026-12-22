@@ -1557,6 +1557,77 @@
       "references": [
         "https://security-tracker.debian.org/tracker/CVE-2026-154740"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2026-12-30",
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-92543",
+      "package": "github.com/docker/docker",
+      "versions": [
+        "v28.5.2+incompatible"
+      ],
+      "scanTarget": "usr/libexec/docker/cli-plugins/docker-buildx",
+      "reason": "The advisory concerns Docker Engine registry connections. The pinned Buildx client uses only the random name generator from the flagged module.",
+      "reachability": "After resolving all module overrides, the server build requires exactly github.com/docker/docker/pkg/namesgenerator from that module in the Buildx dependency graph. The runtime check verifies that list, the Buildx revision and the absence of dockerd. The separate host daemon must run Docker Engine 29.8.2 or later.",
+      "references": [
+        "https://github.com/moby/moby/security/advisories/GHSA-7cfq-22r6-qp73",
+        "https://github.com/docker/buildx/blob/0dbe87f36ed472fe36b6796c3f70b4210a731fc5/vendor/modules.txt"
+      ]
+    },
+    {
+      "images": [
+        "guard"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-154739",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build or DSA for FTS5 position lists on large pages. Guard has no SQLite storage or full-text search.",
+      "reachability": "Debian retains the library for liblastlog2. The image removes lslogins and the CPython SQLite extension after model export. The runtime check requires an unprivileged user, no SQLite CLI, no lslogins and no _sqlite3 extension. It imports the model stack and rejects a mapped libsqlite3.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-154739"
+      ]
+    },
+    {
+      "images": [
+        "guard"
+      ],
+      "reviewedAt": "2026-12-22",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-154740",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build or DSA for FTS5 prefix index merging. Guard has no SQLite storage or full-text search.",
+      "reachability": "Debian retains the library for liblastlog2. The image removes lslogins and the CPython SQLite extension after model export. The runtime check requires an unprivileged user, no SQLite CLI, no lslogins and no _sqlite3 extension. It imports the model stack and rejects a mapped libsqlite3.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-154740"
+      ]
     }
   ]
 }
