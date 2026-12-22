@@ -74,17 +74,22 @@ export function useConsumerEnabledApps() {
     });
 }
 
+// A failed read is a distinct UI state. Keep transport details out of the
+// console and never offer invented settings for the next save.
+async function readPrivacySetting<T>(url: string): Promise<T | null> {
+    try {
+        const res = await authFetch(url);
+        return res.ok ? await res.json() : null;
+    } catch {
+        return null;
+    }
+}
+
 /** GET /api/org-privacy-shield/user/me: the stored config (null when it cannot be read). */
 export function useConsumerShieldConfig<C>() {
     return useQuery<(C & { implicitDefault?: boolean }) | null, Error>({
         queryKey: consumerKeys.shield,
-        queryFn: async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/api/org-privacy-shield/user/me`);
-                if (res.ok) return await res.json();
-            } catch { /* The settings page offers a retry without exposing request details. */ }
-            return null;
-        },
+        queryFn: () => readPrivacySetting<C & { implicitDefault?: boolean }>(`${API_BASE}/api/org-privacy-shield/user/me`),
         ...READ,
     });
 }
@@ -93,13 +98,7 @@ export function useConsumerShieldConfig<C>() {
 export function useConsumerGuardStatus<G>() {
     return useQuery<G | null, Error>({
         queryKey: consumerKeys.guardStatus,
-        queryFn: async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/api/org-privacy-shield/user/guard-status`);
-                if (res.ok) return await res.json();
-            } catch { /* A missing status is unknown. */ }
-            return null;
-        },
+        queryFn: () => readPrivacySetting<G>(`${API_BASE}/api/org-privacy-shield/user/guard-status`),
         ...READ,
     });
 }
