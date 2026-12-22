@@ -7,15 +7,19 @@
 import { parse } from '@babel/parser';
 import type { CallExpression, Node } from '@babel/types';
 import { homeOf, importProblem, localImportProblem } from '../../../shared/appCode/build.mjs';
-import { problem, ProjectError, type Project } from './project.mts';
+import { problem, ProjectError, type Diagnostic, type Project } from './project.mts';
 
-type Source = { project: Project; file: string };
+type Source = { project: Project; file: string; topLevelAwait?: Diagnostic };
 const TS = ['@ts-nocheck', '@ts-ignore', '@ts-expect-error', '@jsxImportSource', 'sourceMappingURL='];
 const GLOB_OPTIONS = new Map([['eager', 'BooleanLiteral'], ['import', 'StringLiteral'], ['caseSensitive', 'BooleanLiteral']]);
 
-function fail(src: Source, node: Node, message: string, code = 'BF2001'): never {
+function atNode(src: Source, node: Node, message: string, code?: string): Diagnostic {
     const d = problem(src.file, message, code);
-    throw new ProjectError({ ...d, line: node.loc?.start.line ?? 1, col: (node.loc?.start.column ?? 0) + 1 });
+    return { ...d, line: node.loc?.start.line ?? 1, col: (node.loc?.start.column ?? 0) + 1 };
+}
+
+function fail(src: Source, node: Node, message: string, code?: string): never {
+    throw new ProjectError(atNode(src, node, message, code));
 }
 
 function gateSpec(src: Source, node: Node, spec: string): void {
@@ -104,12 +108,21 @@ function checkNode(src: Source, node: Node, parent?: Node, grandparent?: Node): 
     }
 }
 
-function walk(src: Source, node: Node, parent?: Node, grandparent?: Node): void {
+function usesAwait(node: Node) {
+    return node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await);
+}
+
+function walk(src: Source, node: Node, parent?: Node, grandparent?: Node, moduleScope = true): void {
     checkNode(src, node, parent, grandparent);
-    for (const child of Object.values(node)) {
+    if (moduleScope && usesAwait(node)) {
+        src.topLevelAwait ??= atNode(src, node, 'Top-level await is unsupported in app code. Move it into an async function or handler.');
+    }
+    for (const [key, child] of Object.entries(node)) {
         if (!child || typeof child !== 'object') continue;
+        // A computed method name is evaluated in the enclosing scope.
+        const childModuleScope = moduleScope && !(key === 'body' && 'async' in node && node.async);
         for (const value of Array.isArray(child) ? child : [child]) {
-            if (value && typeof value.type === 'string') walk(src, value as Node, node, parent);
+            if (value && typeof value.type === 'string') walk(src, value as Node, node, parent, childModuleScope);
         }
     }
 }
@@ -146,8 +159,13 @@ function checkFile(src: Source, code: string): void {
     }
 }
 
-export function checkSources(project: Project): void {
+export function checkSources(project: Project): Map<string, Diagnostic> {
+    const topLevelAwait = new Map<string, Diagnostic>();
     for (const [file, text] of Object.entries(project.files)) {
-        if (file.endsWith('.tsx') || file.endsWith('.ts')) checkFile({ project, file }, text);
+        if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue;
+        const src: Source = { project, file };
+        checkFile(src, text);
+        if (src.topLevelAwait) topLevelAwait.set(file, src.topLevelAwait);
     }
+    return topLevelAwait;
 }

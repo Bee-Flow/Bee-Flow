@@ -49,7 +49,7 @@ function assetProblem(file: string, text: string): string | null {
 }
 
 /** Query syntax, control characters, hidden paths and Vite virtual ids are never file names. */
-function projectPath(file: unknown): file is string {
+export function projectPath(file: unknown): file is string {
     if (typeof file !== 'string' || !file || file.length > 200) return false;
     if ([...file].some((c) => c < ' ' || '\\?:#%*<>|"'.includes(c))) return false;
     return file.split('/').every((s) => s && !s.startsWith('.') && !s.endsWith('.'));

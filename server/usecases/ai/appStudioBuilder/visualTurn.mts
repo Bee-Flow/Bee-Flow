@@ -16,6 +16,7 @@ import { draftEvent } from './draftEvent.mts';
 import { sayTurnLine, sendTurnLine } from './turnLine.mts';
 import { noteTestRun } from './testReport.mts';
 import { draftResult } from './buildAnswer.mts';
+import { buildFailure, settleCodeChange, sourceKey } from './buildRepair.mts';
 import type { BuilderTurn, TurnDraft } from './turnClosing.js';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -80,10 +81,9 @@ export function prepareVisualCall(ctx: GateContext, name: string, args: Obj, def
 }
 
 function changeKey(name: string, args: Obj) {
-    const key = name === 'app_code_edit' || name === 'app_code_write' ? 'source' : name;
     const a = isObject(args) ? args : {};
     const action = isObject(a.action) ? a.action.id : undefined;
-    return [key, a.path ?? a.nodeId ?? a.actionId ?? action ?? a.id ?? a.screenId ?? a.tableId ?? a.name ?? ''].join(':');
+    return [name, a.path ?? a.nodeId ?? a.actionId ?? action ?? a.id ?? a.screenId ?? a.tableId ?? a.name ?? ''].join(':');
 }
 
 function noteTest(turn: BuilderTurn, draft: VisualDraft, name: string, args: Obj, r: Obj) {
@@ -142,14 +142,19 @@ export function noteVisualCall(turn: BuilderTurn, wrap: TurnDraft, call: Tool, r
     if (name === 'app_code_render') notePreview(draft, wrap.def, args, r);
     if (noteTest(turn, draft, name, args, r)) return;
     if (!mutating && name !== 'app_finalize') return;
-    const key = changeKey(name, args);
+    const key = sourceKey(wrap, name, args, r) ?? changeKey(name, args);
     if (r.error) draft.errors.set(key, name === 'app_finalize' ? 'invalid' : r.reason === 'structure' ? 'structure' : 'refused');
+    else if (name.startsWith('app_code_')) settleCodeChange(draft, key, r, wrap.def);
     else draft.errors.delete(key);
 }
 
-export function stopVisualTurn(wrap: TurnDraft) {
+export function stopVisualTurn(wrap: TurnDraft, turn: BuilderTurn, name: string) {
     const draft = visualDraft(wrap);
-    if (draft) draft.stopped = true;
+    if (!draft || draft.stopped) return;
+    // Keep the repeat limit intact. Capture the reason before stopping
+    // invalidates access to this turn's proposed files.
+    if (['app_code_component', 'app_code_edit', 'app_code_write'].includes(name)) turn.buildFailure = buildFailure(wrap);
+    draft.stopped = true;
 }
 
 /** Never leave a failed proposal as the input of an autosave or continuation. */
@@ -178,8 +183,9 @@ function pendingChecks(draft: VisualDraft) {
 }
 
 function incomplete(turn: BuilderTurn, ctx: TurnContext, draft: VisualDraft): Refusal | undefined {
-    if (turn.clientGone || ctx.failed || turn.persistBroken || draft.stopped) return 'interrupted';
+    if (turn.clientGone || ctx.failed || turn.persistBroken) return 'interrupted';
     if (turn.reviewQuestions || (turn.heldChange && !draft.internalOnly) || turn.proposedPlan) return 'held';
+    if (draft.stopped) return turn.buildFailure ? 'refused' : 'interrupted';
     const pending = pendingChecks(draft);
     if (pending) return pending;
     if (!turn.lastFinalized && !turn.modelEndedTurn && !draft.internalOnly) return 'interrupted';
@@ -277,6 +283,7 @@ export async function finishVisualTurn(turn: BuilderTurn, ctx: TurnContext): Pro
 }
 
 async function rejectProposal(turn: BuilderTurn, ctx: TurnContext, draft: VisualDraft, issue: Refusal) {
+    if (issue === 'refused') turn.buildFailure ??= buildFailure(ctx.draftWrap);
     discardVisualTurn(turn, ctx.draftWrap);
     if (issue === 'conflict') turn.persistBroken = true;
     const message = await sayTurnLine(ctx.locale, { key: 'studio_visual_turn.' + issue });

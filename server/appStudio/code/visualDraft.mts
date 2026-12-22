@@ -28,6 +28,7 @@ export type VisualDraft = {
     checked: Map<string, { revision?: number; release?: string; status: string; control?: number; component?: string; asked?: boolean }>;
     renders: Map<string, VisualRender>;
     repairs: number;
+    buildRepairs?: number;
     failedReview?: string;
     structureAsked?: boolean;
     steps: Set<number>;

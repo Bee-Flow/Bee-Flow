@@ -49,6 +49,7 @@ const { allowsBuild } = require('./workMode.mts');
  *   contextWindow?: import('./turnRecord.mts').TurnMeasurements['contextWindow'],
  *   modelUsage?: import('./studioUsage.mts').ModelUsage,
  *   canCorrect?: true,
+ *   buildFailure?: import('./buildRepair.mts').BuildFailure,
  *   testRun?: import('./testReport.mts').TurnTestRun|null,
  *   lastPhaseIndex: number|null,
  *   lastValidation: { ok?: boolean, errors?: unknown[], warnings?: unknown[] }|null,
@@ -205,7 +206,7 @@ async function persistTurnSnapshot(turn, {
                 // The reply with its step rows and what it changed, so a reload shows them (./turnRecord.mts).
                 ...[assistantEntry(proseParts, turn, start, draftWrap.def)].filter((e) => e !== null),
             ];
-            /** @type {{ sessionId: string | null | undefined, appId: string, messages: Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }>, lastValidation: unknown, summary: string, updatedAt: string, lastTier: string, todos?: unknown, brief?: string, designBrief?: string, approvedPlan?: unknown, pendingPlan?: unknown, continueToken?: string, reviewQuestions?: unknown, questionsMeta?: unknown, heldChange?: unknown, testReport?: string }} */
+            /** @type {{ sessionId: string | null | undefined, appId: string, messages: Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }>, lastValidation: unknown, summary: string, updatedAt: string, lastTier: string, todos?: unknown, brief?: string, designBrief?: string, approvedPlan?: unknown, pendingPlan?: unknown, continueToken?: string, reviewQuestions?: unknown, questionsMeta?: unknown, heldChange?: unknown, testReport?: string, buildFailure?: import('./buildRepair.mts').BuildFailure }} */
             const snapshotBody = {
                 sessionId: draftWrap.builderSessionId,
                 appId: draftWrap.appId,
@@ -244,6 +245,7 @@ async function persistTurnSnapshot(turn, {
             // The [TEST REPORT] of this turn: the next turn reads it as a machine note (./testReport.mts).
             const testReport = renderTestReport(turn);
             if (testReport) snapshotBody.testReport = testReport;
+            if (turn.canCorrect && turn.buildFailure) snapshotBody.buildFailure = turn.buildFailure;
             // Uncapped here; the store evicts from the HEAD in whole
             // blocks when the snapshot is over size, so the prefix the
             // model saw survives between evictions (the automation builder's

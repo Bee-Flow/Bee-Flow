@@ -17,6 +17,7 @@ type Request<T> = {
     anchor: number;
     requested: number;
     opened?: string;
+    repairing?: boolean;
 };
 type Item = { messages: Message[]; size: number };
 const toolSizes = new WeakMap<object, number>();
@@ -56,12 +57,15 @@ function tokens(tools: readonly unknown[]) {
 /** Only an especially tight window needs to page the tools. The index is
  * stable for this role. Reading an exact schema pins that tool on the next
  * request. The server continues to check the original role's menu. */
-function page<T>(all: T[], available: number, opened?: string) {
+function page<T>(all: T[], available: number, opened?: string, repairing?: boolean) {
     const byName = new Map(all.map(tool => [nameOfTool(tool), tool]));
     if (!byName.has(GUIDE)) return { tools: all, index: '' };
     const index = '\n\nTools available on demand via app_inspect_catalog {components:["tool:app_tool_name"]}. '
         + 'Look up one exact name to make it callable on the next request. ' + [...byName.keys()].join(', ');
-    const priority = new Set([...PRIORITY, ...byName.keys()]);
+    // Keep the repair instructions executable on a paged menu. Selection
+    // remains a subset of the tools the current role may call.
+    const repair = repairing ? [GUIDE, 'app_code_read', 'app_code_edit', 'app_code_component', 'app_code_types'] : [];
+    const priority = new Set([...repair, ...PRIORITY, ...byName.keys()]);
     // Keep an identical opening menu across ordinary follow-ups. Reserve
     // space for the tool requested by the model and append it at the end,
     // leaving the common prefix in the same order.
@@ -96,7 +100,7 @@ function selectMenu<T>(request: Request<T>, available: number) {
     // question from reshuffling the menu and invalidating provider caches.
     const cap = Math.min(available, Math.floor(plan.inputLimit * 0.62));
     const pageSize = cap > 1024 ? Math.floor(cap / 512) * 512 : cap;
-    return page(modelMenu(tools, 'minimal'), pageSize, opened);
+    return page(modelMenu(tools, 'minimal'), pageSize, opened, request.repairing);
 }
 
 /** Group previous conversation turns by user and in-progress rounds by

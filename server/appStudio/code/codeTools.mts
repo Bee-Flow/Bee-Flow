@@ -1,8 +1,6 @@
 /**
- * The AI builder tools for an app's code components (builderTools/tools/app_code_*.js): list, read,
- * write, edit and delete the files of the code tree, declare a component's schema, build, show the
- * types a component is checked against, turn a react_block into a code component, make a code
- * screen (./codeScreen.mts) and draw one component on its own (./codeRender.mts).
+ * Studio's code tools manage versioned sources and component declarations,
+ * build proposals, create screens and render individual components.
  *
  * Every tool refuses with a sentence while code components are off (codePolicy.mts) and while the
  * app is not saved yet (the code is stored next to the app, by its id). Each change to a file or a
@@ -10,8 +8,8 @@
  * carries the build with its first diagnostics: fix them and change the file again.
  */
 
-import { SourceEditFailure } from '../../utils/sourceEdits.mts';
-import { editProjectText, RANGE_HINT } from './projectEdits.mts';
+import { isDeepStrictEqual } from 'node:util';
+import { expiredRepair, REPAIR_HINT, readProjectFile, prepareProjectEdit, refusedEditPath, rememberRejection, repairedBatch, repairDefinition, repairReminder, settleRepair } from './projectRepair.mts';
 import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
 import { adoptCanonical, ops, unknownAction, UNKNOWN_ACTION_HINT } from '../builderTools/blockToolShared.mts';
 import { buildAndPin, captureCodePart, codeFileProblem, defaultCodeStore, writeCodeFile, type WriteResult, type CodeCtx, type BuildReport } from './codeTree.mts';
@@ -38,8 +36,6 @@ import { mockProblems, valueProblems } from './componentValues.mts';
 type Obj = Record<string, unknown>;
 export type CodeToolWrap = { def: Obj; appId?: string | null; orgId?: string | null; userId?: string; dataModel?: unknown };
 type ToolError = { error: string; _fixHint?: string };
-
-const READ_LINES_MAX = 400;
 
 const fail = (error: string, fixHint?: string): ToolError => (fixHint ? { error, _fixHint: fixHint } : { error });
 const argsOf = (args: unknown): Obj => (isObject(args) ? args : {});
@@ -81,9 +77,14 @@ async function rebuilt(wrap: CodeToolWrap, extra: Obj = {}, budgetTaken = false)
 
 type Guarded = (wrap: CodeToolWrap, a: Obj) => Promise<Obj>;
 const visualProject = (wrap: CodeToolWrap) => !!visualDraft(wrap) || visualDeclarations(wrap.def).length > 0;
-const guarded = (fn: Guarded) => async (wrap: CodeToolWrap, args: unknown): Promise<Obj> => {
-    try { return (await refusal(wrap)) || await fn(wrap, argsOf(args)); }
-    catch (error) {
+const guarded = (fn: Guarded, scope?: 'repair') => async (wrap: CodeToolWrap, args: unknown): Promise<Obj> => {
+    try {
+        const a = argsOf(args);
+        const off = await refusal(wrap);
+        if (off) return off;
+        if (a.repairId !== undefined && !scope) return fail('Only app_code_read, app_code_types and app_code_edit accept repairId.');
+        return await fn(wrap, a);
+    } catch (error) {
         if (error instanceof OutdatedProject) return fail(error.message);
         throw error;
     }
@@ -96,21 +97,13 @@ export const listCode = guarded(async (wrap, a) => {
     const pin = isObject(wrap.def.code) ? wrap.def.code : {};
     const build = typeof pin.build === 'string' ? await store.getBuild(wrap.appId as string, pin.build) : null;
     return {
+        ...repairReminder(wrap),
         ...projectMap(files, wrap.def, a),
         build: build ? { buildId: build.buildId, status: build.status, diagnostics: build.diagnostics.slice(0, 20) } : null,
     };
 });
 
-export const readCode = guarded(async (wrap, a) => {
-    const path = str(a.path);
-    const file = await proposalFiles(wrap).readFile(wrap.appId as string, path);
-    if (!file) return fail(`No file ${JSON.stringify(path)}.`, 'app_code_list shows the files there are.');
-    const lines = file.text.split('\n');
-    const from = Math.max(1, Number.isInteger(a.from) ? Number(a.from) : 1);
-    const to = Math.min(lines.length, Number.isInteger(a.to) ? Number(a.to) : from + READ_LINES_MAX - 1, from + READ_LINES_MAX - 1);
-    const text = lines.slice(from - 1, to).map((l, i) => `${from + i}| ${l}`).join('\n');
-    return { path, version: file.fileVersion, lines: lines.length, from, to, editHint: RANGE_HINT, text };
-});
+export const readCode = guarded(readProjectFile, 'repair');
 
 const splitModule = (error: string) => ({ ...fail(error, STRUCTURE_GUIDE), reason: 'structure' });
 
@@ -119,15 +112,21 @@ async function propose(wrap: CodeToolWrap, def: Obj, edits: ProjectEdit[], extra
     const over = await buildRefusal(wrap.userId);
     if (over) return fail(over);
     const out = await proposeProject({ ...ctxOf(wrap), def, store: proposalFiles(wrap) }, edits, origin);
-    if (!out.ok && out.structure) return splitModule(out.error);
-    if (!out.ok) return {
-        ...fail(out.error, buildHint(out.build, 'No changes were applied. Check the diagnostics and the current files, correct the proposal and submit it as a whole.')),
-        build: out.build,
-    };
+    if (!out.ok) {
+        const rejectedPath = refusedEditPath(extra, out);
+        if (out.structure) return { ...splitModule(out.error), rejectedPath };
+        const repair = rememberRejection(wrap, extra, out.build, out.rejected);
+        const hint = repair ? REPAIR_HINT : 'No changes were applied. Check the diagnostics and the current files, correct the proposal and submit it as a whole.';
+        return { ...fail(out.error, buildHint(out.build, hint)), ...repair, rejectedPath, build: out.build };
+    }
     const file = out.files.find(f => f.path === extra.path);
     const result = adoptCanonical(wrap, { ...def, code: out.pin }, { ...extra, build: out.build, version: file?.fileVersion });
     const draft = visualDraft(wrap);
-    if (draft && !result.error) draft.files = out.files;
+    if (draft && !result.error) {
+        draft.files = out.files;
+        if (out.writtenFiles.length) result.writtenFiles = out.writtenFiles;
+        settleRepair(wrap);
+    }
     return result;
 }
 
@@ -147,28 +146,30 @@ async function writeAndBuild(wrap: CodeToolWrap, path: string, text: string, exp
 export const writeCode = guarded(async (wrap, a) => {
     const problem = codeFileProblem(a.path, a.text);
     if (problem) return fail(problem);
+    const expected = versionArg(a.version);
+    if (a.version !== undefined && expected === undefined) {
+        return fail('Supply the active file version or 0 to create a file.', 'Read the active file without repairId. Rejected versions require app_code_edit with repairId.');
+    }
     const files = extraFiles(a.files, str(a.path));
     if (!files) return fail('Supply at most 64 additional files, each with a path, text and optional version.');
-    return writeAndBuild(wrap, str(a.path), str(a.text), versionArg(a.version), files);
+    return writeAndBuild(wrap, str(a.path), str(a.text), expected, files);
 });
 
 export const editCode = guarded(async (wrap, a) => {
     const path = str(a.path);
-    const file = await proposalFiles(wrap).readFile(wrap.appId as string, path);
-    if (!file) return fail(`No file ${JSON.stringify(path)}.`, 'Create it with app_code_write.');
-    const expected = versionArg(a.version);
-    if (expected !== undefined && expected !== file.fileVersion) return fail(`The file is at version ${file.fileVersion}, not ${expected}; nothing was changed.`, 'Read it again with app_code_read.');
-    let text: string;
-    try {
-        text = editProjectText(file.text, a.edits, path, expected);
-    } catch (e) {
-        if (e instanceof SourceEditFailure) return fail(e.message, e.fixHint);
-        throw e;
+    const edit = await prepareProjectEdit(wrap, path, a);
+    if ('error' in edit) return edit;
+    if (a.repairId !== undefined) {
+        if (a.files !== undefined && (!Array.isArray(a.files) || a.files.length)) return fail('Edit one rejected file at a time with repairId. The original related files are already included.');
+        const batch = await repairedBatch(wrap, a.repairId, path, edit.text);
+        if (!batch) return expiredRepair();
+        const result = await propose(wrap, batch.def, batch.edits, batch.target);
+        return { ...result, repairTarget: { path: batch.target.path, component: batch.target.component } };
     }
     const files = extraFiles(a.files, path);
     if (!files) return fail('Supply at most 64 related modules with path, text and optional version.');
-    return writeAndBuild(wrap, path, text, file.fileVersion, files);
-});
+    return writeAndBuild(wrap, path, edit.text, edit.fileVersion, files);
+}, 'repair');
 
 export const deleteCode = guarded(async (wrap, a) => {
     const path = str(a.path);
@@ -201,7 +202,9 @@ function withRenamedProp(def: Obj, name: string, rename: unknown): { def: Obj } 
  */
 async function newComponent(wrap: CodeToolWrap, next: Obj, name: string, a: Obj): Promise<Obj> {
     const all = declarations(next);
-    if (Object.hasOwn(all, name)) return fail(`${name} is already declared.`, 'Use app_code_read and app_code_edit for the existing file. Omit source to edit the schema.');
+    if (Object.hasOwn(all, name)) {
+        return { ...fail(`${name} is already declared.`, 'Use app_code_read and app_code_edit for the existing file. Omit source to edit the schema.'), reason: 'already_declared' };
+    }
     if (a.remove || a.renameProp || a.entry || a.public) return fail('Use source only to create a new internal component with its default entry. Make any other change separately.');
     if (typeof a.source !== 'string' || !a.source.trim()) return fail('source is the full TSX entry with a default export.');
     const { decl, hints } = cleanDecl(name, { ...a, visual: true });
@@ -211,6 +214,16 @@ async function newComponent(wrap: CodeToolWrap, next: Obj, name: string, a: Obj)
     if (!files || files.some(f => f.version !== 0)) return fail('Provide up to 64 new files with path and text. Existing files are unchanged.');
     next.codeComponents = { ...all, [name]: decl };
     return propose(wrap, next, [{ path, text: a.source, version: 0 }, ...files], { component: name, path, schema: decl });
+}
+
+async function proposeSchema(wrap: CodeToolWrap, next: Obj, name: string, rawFiles: unknown) {
+    const before = componentDecl(wrap.def, name);
+    const schema = componentDecl(next, name);
+    const files = extraFiles(rawFiles, str(schema?.entry));
+    if (!files) return fail('Check the additional files and their versions.');
+    const result = await propose(wrap, next, files, { component: name, schema });
+    if (before && !result.error && !isDeepStrictEqual(before, componentDecl(wrap.def, name))) result.schemaChanged = true;
+    return result;
 }
 
 export const declareComponent = guarded(async (wrap, a) => {
@@ -232,27 +245,24 @@ export const declareComponent = guarded(async (wrap, a) => {
         all[name] = decl;
     }
     next.codeComponents = all;
-    if (visualProject(wrap)) {
-        const decl = all[name];
-        const files = extraFiles(a.files, isObject(decl) ? str(decl.entry) : '');
-        if (!files) return fail('Check the additional files and their versions.');
-        return propose(wrap, next, files, { component: name, schema: all[name] ?? null });
-    }
+    if (visualProject(wrap)) return proposeSchema(wrap, next, name, a.files);
     wrap.def = next;
     return rebuilt(wrap, { component: name, schema: all[name] ?? null });
 });
 
 export const buildCode = guarded(async (wrap) => visualProject(wrap)
-    ? propose(wrap, wrap.def, [], {}) : rebuilt(wrap));
+    ? propose(wrap, wrap.def, [], repairReminder(wrap)) : rebuilt(wrap));
 
 export const componentTypes = guarded(async (wrap, a) => {
-    const all = declarations(wrap.def);
+    const definition = a.repairId === undefined ? wrap.def : repairDefinition(wrap, a.repairId);
+    if (!definition) return expiredRepair();
+    const all = declarations(definition);
     const name = str(a.component);
     if (name && !isObject(all[name])) return fail(`No component ${JSON.stringify(name)} is declared.`, 'Declare it first with app_code_component.');
     const components = name ? { [name]: all[name] } : all;
     await refreshVendorSettings(true);
-    return { types: codeComponentEnvTypes({ components, dataModel: wrap.dataModel, definition: wrap.def }), modules: frameModules() };
-});
+    return { types: codeComponentEnvTypes({ components, dataModel: wrap.dataModel, definition }), modules: frameModules() };
+}, 'repair');
 
 // ── app_code_promote_block ─────────────────────────────────────────────────────────────────
 

@@ -37,6 +37,7 @@ const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStud
 const { startComponentReview, componentReviewNote } = require('../../../usecases/ai/appStudioBuilder/componentReview.mts');
 const { noteTestRun } = require('../../../usecases/ai/appStudioBuilder/testReport.mts');
 const { structureRepairNote, visualRepairNote } = require('../../../appStudio/builderTools/visualPreview.mts');
+const { buildRepairNote } = require('../../../usecases/ai/appStudioBuilder/buildRepair.mts');
 const { overDataBudget } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 const log = require('../../../telemetry/log');
 
@@ -170,11 +171,11 @@ async function afterTools(turn, ctx, ls, mutatedThisIter) {
  */
 async function requestReview(turn, ctx, ls, reply) {
     if (turn.iter + 1 >= ctx.iterationBudget || turn.heldChange || turn.persistBroken) return false;
-    const structure = structureRepairNote(ctx.draftWrap);
-    if (!turn.builtThisTurn && !structure) return false;
-    const review = structure ? null : componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
-    const checks = structure ? null : await visualRepairNote(ctx.draftWrap, result => noteTestRun(turn, 'app_run_tests', result));
-    const note = structure || [review, checks].filter(Boolean).join('\n');
+    const repair = structureRepairNote(ctx.draftWrap) || buildRepairNote(ctx.draftWrap);
+    if (!turn.builtThisTurn && !repair) return false;
+    const review = repair ? null : componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
+    const checks = repair ? null : await visualRepairNote(ctx.draftWrap, result => noteTestRun(turn, 'app_run_tests', result));
+    const note = repair || [review, checks].filter(Boolean).join('\n');
     if (!note) return false;
     if (reply) ctx.messages.push({ role: 'assistant', content: reply.content, ...(reply.thinking.length ? { thinking: reply.thinking } : {}) });
     ctx.messages.push({ role: 'user', content: note });

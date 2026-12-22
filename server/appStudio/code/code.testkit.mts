@@ -14,6 +14,13 @@ import { createRequire } from 'node:module';
 const nodeRequire = createRequire(import.meta.url);
 type Obj = Record<string, unknown>;
 
+/** Generate import declarations for the in-memory app. Its module paths
+ * resolve against the test project, independently of the server package. */
+export function appSource(imports: Record<string, string>, body: string): string {
+    const lines = Object.entries(imports).map(([binding, specifier]) => `import ${binding} from ${JSON.stringify(specifier)};`);
+    return [...lines, body].join('\n');
+}
+
 export const ORDERS_MODEL: Obj = Object.freeze({
     tables: [
         { id: 'tbl_orders', key: 'orders', name: 'Orders', fields: [

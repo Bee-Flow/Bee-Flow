@@ -13,7 +13,7 @@
 
 import { joinTreePath, localImportProblem } from '../../shared/appCode/build.mjs';
 
-export type Specifier = { spec: string; line: number; col: number };
+export type Specifier = { spec: string; line: number; col: number; offset: number };
 
 const isIdentChar = (c: string): boolean => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '$';
 const isSpace = (c: string): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
@@ -89,7 +89,7 @@ export function importSpecifiers(text: string): Specifier[] {
         const comment = commentEnd(text, i);
         if (comment >= 0) {
             const pragma = pragmaSpec(text.slice(i, comment));
-            if (pragma) out.push({ spec: pragma, ...position(text, i) });
+            if (pragma) out.push({ spec: pragma, offset: i, ...position(text, i) });
             i = comment;
             continue;
         }
@@ -98,7 +98,7 @@ export function importSpecifiers(text: string): Specifier[] {
             const end = literalEnd(text, i, c);
             const body = text.slice(i + 1, end - 1);
             // A template literal with a substitution names no module the compiler resolves.
-            if (namesModule(tokens) && !(c === '`' && body.includes('${'))) out.push({ spec: body, ...position(text, i) });
+            if (namesModule(tokens) && !(c === '`' && body.includes('${'))) out.push({ spec: body, offset: i, ...position(text, i) });
             tokens.push('"');
             i = end;
             continue;

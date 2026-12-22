@@ -12,7 +12,7 @@ import { ENTRY, homeOf, joinTreePath, projectImport } from '../../../shared/appC
 import { assetMedia, asAssetUrl } from '../projectFiles.mts';
 import { prepareVisualFiles } from '../visualSource.mts';
 import { checkSources } from './sourceGate.mts';
-import { problem, ProjectError, type Files, type ViteInput, type ViteOutput } from './project.mts';
+import { problem, ProjectError, type Diagnostic, type Files, type ViteInput, type ViteOutput } from './project.mts';
 
 const BASE = normalizePath(process.cwd());
 const ROOT = BASE + '/app';
@@ -69,7 +69,7 @@ function moduleSource(input: ViteInput, graph: Graph, id: string): string {
     return source;
 }
 
-function plugin(input: ViteInput, graph: Graph, out: ViteOutput): Plugin {
+function plugin(input: ViteInput, graph: Graph, out: ViteOutput, topLevelAwait: ReadonlyMap<string, Diagnostic>): Plugin {
     const visit = (id: string, seen: Set<string>) => {
         if (seen.has(id)) return;
         seen.add(id);
@@ -95,7 +95,14 @@ function plugin(input: ViteInput, graph: Graph, out: ViteOutput): Plugin {
         },
         load(id) {
             const file = graph.files.get(id);
-            if (file && file !== ENTRY) out.transformed.push(file);
+            if (file && file !== ENTRY) {
+                const diagnostic = topLevelAwait.get(file);
+                if (diagnostic) {
+                    out.diagnostics.push(diagnostic);
+                    throw new ProjectError(diagnostic);
+                }
+                out.transformed.push(file);
+            }
             return moduleSource(input, graph, id);
         },
         generateBundle() {
@@ -129,7 +136,7 @@ function recordError(error: unknown, graph: Graph, out: ViteOutput): void {
 }
 
 export async function buildProject(input: ViteInput): Promise<ViteOutput> {
-    checkSources(input);
+    const topLevelAwait = checkSources(input);
     const visual = prepareVisualFiles(input.files, input.components);
     const out: ViteOutput = { chunks: {}, maps: {}, imports: {}, transformed: [], styles: [], catalog: '', diagnostics: visual.diagnostics };
     if (out.diagnostics.length) return out;
@@ -139,7 +146,7 @@ export async function buildProject(input: ViteInput): Promise<ViteOutput> {
         const result = await build({
             configFile: false, envDir: false, publicDir: false, root: ROOT, logLevel: 'silent',
             mode: 'production', css: { postcss: { plugins: [] } }, server: { hmr: false },
-            plugins: [plugin({ ...input, files: visual.files }, graph, out), react()],
+            plugins: [plugin({ ...input, files: visual.files }, graph, out, topLevelAwait), react()],
             build: {
                 lib: { entry: ENTRY_ID, formats: ['cjs'], fileName: () => 'entry.js' },
                 write: false, sourcemap: 'hidden', target: 'es2022', modulePreload: false,

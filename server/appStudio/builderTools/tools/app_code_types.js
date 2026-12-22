@@ -8,6 +8,7 @@ module.exports = {
     schema: {
         "type": "object",
         "properties": {
+            "repairId": require('../projectModuleSchema.mts').repairIdSchema,
             "component": {
                 "type": "string",
                 "description": "The component name."

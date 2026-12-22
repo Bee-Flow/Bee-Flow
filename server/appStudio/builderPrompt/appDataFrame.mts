@@ -20,6 +20,9 @@ export const APP_DATA_TOOLS: ReadonlySet<string> = new Set([
     'app_query_data', 'app_update_records', 'app_read_document', 'app_search_documents', 'app_dry_run',
     // Placed component ids and declared event names in the builder's wiring review.
     'app_code_screen', 'app_code_render', 'app_code_read',
+    // Compiler diagnostics can quote arbitrary source text and file names.
+    'app_code_list', 'app_code_component', 'app_code_types', 'app_code_write', 'app_code_edit', 'app_code_build',
+    'app_code_import', 'app_code_delete', 'app_code_promote_block',
     'app_list_tests', 'app_run_tests', 'app_upsert_test', 'app_save_test', 'app_propose_expectation', 'app_propose_baseline', 'app_inspect_impact', 'app_propose_test_data', 'app_upsert_test_data',
     'app_query_measures', 'app_preview_analysis', 'app_upsert_dataset', 'app_upsert_measure_dataset',
     // The warehouse's sources: what a source holds, through warehouse/aiDataPayload.mts.

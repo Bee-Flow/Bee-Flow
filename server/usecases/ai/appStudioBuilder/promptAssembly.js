@@ -23,6 +23,7 @@ const { TOOL_SCHEMAS } = require('../../../appStudio/builderTools');
 const { codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote } = require('../../../appStudio/code/builderMenu.mts');
 const { measureToolMenu } = require('../../../appStudio/builderPrompt/measuresMenu.mts');
 const { recipeToolsForTurn, recipeToolMenu } = require('../../../appStudio/warehouse/recipeMenu.mts');
+const { previousBuildNote } = require('./buildRepair.mts');
 const { renderLanguageNote } = require('./languageNote.mts');
 const { systemPrefixFingerprint, toolSetFingerprint, toolBytesFingerprint } = require('../../../core/llm/promptCacheStability');
 const { sanitizeHistory, keptHistory, CONFIRMATION_PREFIX, TEST_REPORT_PREFIX } = require('./turnLoop');
@@ -47,6 +48,12 @@ function lastTestReport(priorSnapshot, canRun) {
     const note = priorSnapshot?.testReport;
     if (!canRun || typeof note !== 'string' || !note.startsWith(TEST_REPORT_PREFIX)) return null;
     return note.slice(0, 4000);
+}
+
+/** @param {TurnPromptOptions} opts @param {boolean} canEdit */
+function lastBuildFailure(opts, canEdit) {
+    if (!canEdit || opts.agentKind) return null;
+    return previousBuildNote(opts.priorSnapshot?.buildFailure, opts.draftWrap);
 }
 
 /**
@@ -160,7 +167,7 @@ function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
  *   modelId: string,
  *   resolvedTier: string,
  *   draftWrap: import('../../../appStudio/builderTools').BuilderDraft & { _documentDiscoveryRequired?: boolean },
- *   priorSnapshot?: { messages?: Array<{ role?: string, content?: unknown }>, pendingPlan?: { plan?: unknown }, approvedPlan?: unknown, reviewQuestions?: unknown, questionsMeta?: unknown, testReport?: unknown }|null,
+ *   priorSnapshot?: { messages?: Array<{ role?: string, content?: unknown }>, pendingPlan?: { plan?: unknown }, approvedPlan?: unknown, reviewQuestions?: unknown, questionsMeta?: unknown, testReport?: unknown, buildFailure?: unknown }|null,
  *   isApproval?: boolean,
  *   planApproval?: { planId?: string, action: 'approve', plan?: unknown },
  *   planMode?: string,
@@ -325,7 +332,9 @@ async function assembleTurnPrompt(opts) {
             ? [dataTurn.focusNote, renderLanguageNote(personLanguage), dataTurn.workModeNote, confirmationNote, imageNote]
             : [focusDraft(renderDraftStateNote(draftWrap.def, draftWrap), contextPlan, editorContext, assignedScreens), ...designTurnNotes,
                 ownerNote,
-                codeNote, renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
+                codeNote, renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote,
+                lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')),
+                lastBuildFailure(opts, toolNameSet.has('app_code_edit')), imageNote],
         userTurnContent,
     });
     const { messages } = composed;

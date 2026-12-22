@@ -53,7 +53,8 @@ export function recordStep(turn: StepTurn, event: Obj): void {
     }
     if (typeof event.error === 'string' && event.error) step.error = event.error.slice(0, 300);
     if (step.error && event.errorSaid === true) step.errorSaid = true;
-    if (typeof event.arguments === 'string' && event.arguments.length <= MAX_ARGS) step.arguments = event.arguments;
+    // Source fragments and temporary repair ids belong to the live turn only.
+    if (!step.name.startsWith('app_code_') && typeof event.arguments === 'string' && event.arguments.length <= MAX_ARGS) step.arguments = event.arguments;
     steps.push(step);
 }
 

@@ -65,7 +65,7 @@ function components(def: unknown, files: Files): Record<string, string> {
 export function checkSource(entries: Record<string, string>): string {
     const lines = ["import type { ComponentType } from 'react';"];
     Object.keys(entries).sort().forEach((name, i) => {
-        const spec = `./${entries[name].replace(/\.tsx?$/, '')}`;
+        const spec = `./${entries[name]}`;
         lines.push(`import C${i} from ${JSON.stringify(spec)};`);
         const props = name === '__bfRoot' ? '{ children: import("react").ReactNode; screen: string; screenId: string }' : name + 'Props';
         lines.push(`export const _${name}: ComponentType<${props}> = C${i};`);

@@ -198,7 +198,7 @@ function renderEditorContextNote(context, { recipeTools = true, editableDef = nu
     // "Bewerken" on a measure in the data view: the measure the request is about.
     if (context.measureId) lines.push(`measure to change: ${context.measureId} (app_get_data_model lists it; change it with app_upsert_measure, check it with app_query_measures)`);
     // "Bewerken" on a code file in the Code panel: the file the request is about.
-    if (context.filePath) lines.push(`code file to change: ${context.filePath} (read it with app_code_read, change it with app_code_write, then app_code_build)`);
+    if (context.filePath) lines.push(`code file to change: ${context.filePath} (read with app_code_read, use that version in app_code_edit or app_code_write and check the returned build. If it fails, follow its repairId)`);
     // "Bewerken" in the source panel: the source the request is about.
     if (context.sourceId) lines.push(`source to change: ${context.sourceId} (app_get_data_model { view: "object", object } shows it; look with app_inspect_source, change it with app_upsert_source, try it with app_run_data_job { mode: "trial" })`);
     lines.push(...tableLines(context, recipeTools));
