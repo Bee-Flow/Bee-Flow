@@ -25,7 +25,7 @@ interface ShieldMessage {
 }
 
 /** What a save resolves to, for the caller that wants to react to it. */
-interface ShieldSaveResult {
+export interface ShieldSaveResult {
     ok: boolean;
     error?: string;
     clamped?: string[];

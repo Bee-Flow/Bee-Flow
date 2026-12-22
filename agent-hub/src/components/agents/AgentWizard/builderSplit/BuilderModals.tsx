@@ -16,6 +16,7 @@ interface Props {
     s: ReturnType<typeof useBuilderState>;
     actions: ReturnType<typeof useEditorActions>;
     save: ReturnType<typeof useAgentSave>;
+    canReviewCompliance: boolean;
     schedulesAllowed: boolean;
     refreshAgentSchedules: () => Promise<unknown> | void;
     handleVersionRestore: () => Promise<void>;
@@ -28,7 +29,7 @@ interface Props {
  * Every dialog and drawer of the agent editor (BuilderSplit), each rendered
  * only while its flag in the editor state is set. State stays in the parent.
  */
-export default function BuilderModals({ t, s, actions, save, schedulesAllowed, refreshAgentSchedules, handleVersionRestore, mountedRef, onDocCountChange, toolChooser }: Props) {
+export default function BuilderModals({ t, s, actions, save, canReviewCompliance, schedulesAllowed, refreshAgentSchedules, handleVersionRestore, mountedRef, onDocCountChange, toolChooser }: Props) {
     const { agent, name, knowledgeBaseIds } = s;
     return (
         <>
@@ -94,6 +95,7 @@ export default function BuilderModals({ t, s, actions, save, schedulesAllowed, r
                 />
             )}
             <AdvancedDrawer
+                canReviewCompliance={canReviewCompliance}
                 open={s.advancedOpen}
                 onClose={() => s.setAdvancedOpen(false)}
                 t={t}

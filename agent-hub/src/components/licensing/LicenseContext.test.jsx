@@ -61,7 +61,8 @@ describe('LicenseContext', () => {
     it('drops both products immediately while a different organisation is loading', async () => {
         let current;
         function Access() {
-            current = useEntitlements();
+            const access = useEntitlements();
+            React.useEffect(() => { current = access; }, [access]);
             return null;
         }
         global.fetch = mockFetch({ entitlements: {

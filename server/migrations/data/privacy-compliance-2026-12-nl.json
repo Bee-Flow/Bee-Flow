@@ -212,5 +212,43 @@
       "Open de automatisering en zet een Privacy Shield-stap vóór de uitgaande stap, of leg de ontvanger vast in het verwerkingsregister."
     ],
     "now": "Controleer persoonsgegevens vóór de verzendstap van de automatisering en leg de ontvangers vast in het verwerkingsregister."
+  },
+  "member_settings.placeholders_hint": {
+    "was": [
+      "Voor welk echt gegeven elke plaatshouder van Privacy Shield staat."
+    ],
+    "now": "Bekijk welke persoonsgegevens bij je plaatshouders horen."
+  },
+  "member_settings.vault_desc": {
+    "was": [
+      "Als Privacy Shield een naam of nummer voor Bee verbergt, bewaart het hier welke vervanging ervoor stond, zodat dezelfde persoon altijd dezelfde vervanging krijgt. Alleen jij kunt dit zien."
+    ],
+    "now": "Als een naam of nummer voor Bee wordt verborgen, kan dezelfde plaatshouder opnieuw worden gebruikt. Alleen jij kunt deze lijst zien."
+  },
+  "vault.empty_hint": {
+    "was": [
+      "Items verschijnen hier zodra Privacy Shield een persoonlijk detail in een van je gesprekken verbergt."
+    ],
+    "now": "Hier verschijnt een vermelding zodra een persoonsgegeven in een gesprek is vervangen door een plaatshouder."
+  },
+  "permissions.admin_security_desc": {
+    "was": [
+      "Het Privacy Shield, inloggen en toegang instellen, en mensen beheren"
+    ],
+    "now": "Privacy, inloggen, toegang en personen beheren"
+  },
+  "vault.description": {
+    "was": [
+      "Wanneer Privacy Shield een persoonlijk detail voor de AI verbergt, wordt hier bewaard welke plaatshouder voor welke waarde stond. Door de lijst te bewaren krijgt dezelfde persoon of hetzelfde bedrijf in elk gesprek dezelfde plaatshouder. Alleen jij kunt dit zien.",
+      "Wanneer Privacy Shield een persoonlijk detail voor Bee verbergt, wordt hier bewaard welke plaatshouder voor welke waarde stond. Door de lijst te bewaren krijgt dezelfde persoon of hetzelfde bedrijf in elk gesprek dezelfde plaatshouder. Alleen jij kunt dit zien."
+    ],
+    "now": "Hier zie je welke gegevens in je gesprekken door welke plaatshouders zijn vervangen. Zo kan dezelfde persoon of hetzelfde bedrijf steeds dezelfde plaatshouder krijgen. Alleen jij kunt deze lijst zien."
+  },
+  "knowledge.sources.privacy_note": {
+    "was": [
+      "Wie deze kennisbank mag zien, ziet ook waaruit de AI citeert. Bronnen met persoonsgegevens worden automatisch door Privacy Shield gemarkeerd.",
+      "Wie deze kennisbank mag zien, ziet ook waaruit Bee citeert. Bronnen met persoonsgegevens worden automatisch door Privacy Shield gemarkeerd."
+    ],
+    "now": "Wie toegang heeft tot deze kennisbank, ziet ook wat Bee eruit citeert. Controleer bronnen op persoonsgegevens voordat je ze deelt."
   }
 }

@@ -71,7 +71,7 @@ export default {
     "chat_monitoring.dpia_none": "No DPIA recorded",
     "chat_monitoring.dpia_record": "Record the DPIA",
     "chat_monitoring.dpia_expires_hint": "Without an end date, a DPIA counts as current for one year.",
-    "chat_monitoring.dpia_hint": "The DPIA should also cover: any separate logs of data protected or blocked per user, the views per person in Usage & Monitoring, the project hints that read scan results for project team chats, and that totals can point to individuals in small groups.",
+    "chat_monitoring.dpia_hint": "Include any separate logs of data protected or blocked per user, individual views in Usage & Monitoring and project hints based on team chat scans in the DPIA. In small groups, totals can identify individuals.",
     "chat_monitoring.dpia_external": "We keep the DPIA outside Bee Flow",
     "chat_monitoring.dpia_ref": "DPIA reference",
     "chat_monitoring.dpia_at": "DPIA date",

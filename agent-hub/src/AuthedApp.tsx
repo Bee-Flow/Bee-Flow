@@ -168,11 +168,7 @@ function App() {
         // must not bleed through. Skip the initial null→X set and benign profile
         // patches (same identity). Logout (X→null) is handled in handleLogout.
         const identity = identityKey(user);
-        if (shouldResetCache(_prevIdentityRef.current, identity)) {
-            queryClient.clear();
-            // An account or organisation switch can leave isAuthenticated true.
-            window.dispatchEvent(new Event('beeflow:auth-changed'));
-        }
+        if (shouldResetCache(_prevIdentityRef.current, identity)) queryClient.clear();
         _prevIdentityRef.current = identity;
     });
     useEffect(() => { return runUserEffect(); }, [user?.id, user?.organizationId, user?.orgId]);
@@ -253,14 +249,12 @@ function App() {
         if (pendingRedirect) { adoptLegacyChatsLocation(window.location); navigateToPage(pendingRedirect, { replace: true }); }
     }, [pendingRedirect, navigateToPage]);
 
-    // Tell the (above-auth-boundary) EntitlementsProvider to re-resolve whenever
-    // auth flips — login/logout/bootstrap all run through setIsAuthenticated, so
-    // one effect keyed on it covers every transition. Without this the provider's
-    // pre-login snapshot (401 → empty) persists and every capability-gated UI
-    // (Studio Webpages tab, etc.) stays hidden after login.
+    // A user or organisation switch can leave isAuthenticated true. Refresh
+    // the above-auth providers after clearing the previous identity's cache.
+    const identity = identityKey(user);
     useEffect(() => {
         window.dispatchEvent(new Event('beeflow:auth-changed'));
-    }, [isAuthenticated]);
+    }, [isAuthenticated, identity]);
 
     const handleLogin = async (userData: AuthedUser, recoveryKey?: string) => {
         // Hydrate from /auth/user + /auth/my-permissions exactly like a page

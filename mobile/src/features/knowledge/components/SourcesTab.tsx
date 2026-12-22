@@ -49,7 +49,7 @@ export function SourcesTab({ kbId, canManage, onAdd }: { kbId: string; canManage
                 ListHeaderComponent={
                     <View style={styles.head}>
                         <Text variant="caption" tone="tertiary">
-                            {t('knowledge.sources.privacy_note', 'Whoever may see this knowledge base also sees what the AI quotes from it. Sources containing personal data are marked by Privacy Shield automatically.')}
+                            {t('knowledge.sources.privacy_note', 'People with access to this knowledge base can see what Bee quotes from it. Check sources for personal data before sharing.')}
                         </Text>
                     </View>
                 }

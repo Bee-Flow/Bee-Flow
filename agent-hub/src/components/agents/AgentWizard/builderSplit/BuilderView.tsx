@@ -3,6 +3,8 @@ import AgentEditorHeader, { AGENT_TAB_IDS } from './AgentEditorHeader';
 import BuilderChatPanel from './BuilderChatPanel';
 import BuilderMain from './BuilderMain';
 import BuilderModals from './BuilderModals';
+import { useComplianceAvailable } from '@/components/licensing/privacyCompliance';
+import { checkPermission, type PermissionUser } from '@/hooks/usePermissionCheck';
 import { LimitWarningBanner } from './BuilderTabPanels';
 import type { Ref } from '@/api/agentSaveTypes';
 import type { NavigateFn, HeaderExtras } from './editorTypes';
@@ -26,7 +28,7 @@ interface Props {
     ro: boolean;
     headerRo: boolean;
     rel: (dateLike: RelativeTimeInput) => string;
-    user: unknown;
+    user: PermissionUser | null;
     locale: string | undefined;
     onNavigate: NavigateFn;
     onBack: () => void;
@@ -60,6 +62,7 @@ interface Props {
  * button must stay in view. Everything comes in as props; no state here.
  */
 export default function BuilderView(p: Props) {
+    const complianceOn = useComplianceAvailable();
     const { t, ro, s, actions, save, boot, derived } = p;
     return (
         <div className="flex flex-col h-full min-h-0">
@@ -144,6 +147,7 @@ export default function BuilderView(p: Props) {
             </div>
 
             <BuilderModals
+                canReviewCompliance={complianceOn && checkPermission(p.user, 'admin_compliance')}
                 t={t} s={s} actions={actions} save={save} schedulesAllowed={p.schedules.schedulesAllowed}
                 refreshAgentSchedules={p.schedules.refreshAgentSchedules} handleVersionRestore={p.handleVersionRestore}
                 mountedRef={p.mountedRef} onDocCountChange={p.onDocCountChange} toolChooser={p.toolChooser}

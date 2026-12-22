@@ -13,6 +13,7 @@ import type { EditorAgent } from '../builderSplit/editorTypes';
 // Behavior toggles, Embed/Bubble config, Version History. Replaces the
 // previous `···` overflow menu by surfacing all three behind a single gear.
 interface AdvancedDrawerProps {
+    canReviewCompliance: boolean;
     open: boolean;
     onClose: () => void;
     t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
@@ -38,6 +39,7 @@ interface AdvancedDrawerProps {
 
 export default function AdvancedDrawer({
     open,
+    canReviewCompliance,
     onClose,
     t,
     agent,
@@ -135,7 +137,7 @@ export default function AdvancedDrawer({
                             <VersionHistory agentId={agent.id} onRestore={onVersionRestore} />
                         </CollapsibleSection>
                     )}
-                    {agent?.id && (
+                    {agent?.id && canReviewCompliance && (
                         <CollapsibleSection
                             title={t('compliance.ladder_section_title', 'Compliance')}
                             open={openSection === 'compliance'}

@@ -103,7 +103,7 @@ export default function SetupDpia(props: SetupSectionProps) {
             {form.dpia_external && <ExternalDpia {...props} />}
             <ConsultationDates {...props} />
             <p className={HINT_CLASS} data-testid="cm-dpia-hint">
-                {t('chat_monitoring.dpia_hint', 'The DPIA should also cover: any separate logs of data protected or blocked per user, the views per person in Usage & Monitoring, the project hints that read scan results for project team chats, and that totals can point to individuals in small groups.')}
+                {t('chat_monitoring.dpia_hint', 'Include any separate logs of data protected or blocked per user, individual views in Usage & Monitoring and project hints based on team chat scans in the DPIA. In small groups, totals can identify individuals.')}
             </p>
         </div>
     );

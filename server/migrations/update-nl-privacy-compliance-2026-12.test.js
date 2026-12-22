@@ -3,7 +3,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { applyNl } = require('./update-nl-privacy-compliance-2026-12');
 const wording = require('./data/privacy-compliance-2026-12-nl.json');
-const english = { ...require('../i18n/defaults/en/chat_monitoring'), ...require('../i18n/defaults/en/compliance') };
+const english = {
+    ...require('../i18n/defaults/en/chat_monitoring'),
+    ...require('../i18n/defaults/en/compliance'),
+    ...require('../i18n/defaults/en/member_settings'),
+    ...require('../i18n/defaults/en/vault'),
+    ...require('../i18n/defaults/en/knowledge'),
+    ...require('../i18n/defaults/en/permissions'),
+};
 
 test('only shipped wording is updated, local changes survive and the update is idempotent', () => {
     const fresh = applyNl({});

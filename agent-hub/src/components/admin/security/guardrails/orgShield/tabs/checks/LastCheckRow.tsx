@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { Checkbox } from '@/ui/fields';
@@ -13,6 +14,8 @@ import type { ChecksFields, TranslateFn } from './checksTypes';
  * it once the check is on.
  */
 export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: boolean; t: TranslateFn }) {
+    const scopeId = useId();
+    const reviewId = useId();
     return (
         <ToggleCard
             title={t('privacy_compliance.dlp_title', 'Check before sending')}
@@ -23,8 +26,9 @@ export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: bo
         >
             {f.dlpEnabled && (
                 <div className="flex flex-col gap-3">
-                    <label className="flex items-start gap-2.5 cursor-pointer">
+                    <label htmlFor={scopeId} className="flex items-start gap-2.5 cursor-pointer">
                         <Checkbox
+                            id={scopeId}
                             checked={f.dlpScope === 'all'}
                             onChange={e => f.setDlpScope(e.target.checked ? 'all' : 'external')}
                             disabled={readOnly}
@@ -51,8 +55,9 @@ export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: bo
                             { value: 'block', label: t('admin.shield_dlp_mode_block_short', 'Do not send'), description: t('admin.shield_dlp_mode_block_desc', 'Stop the message and ask the person to take the personal data out first.') },
                         ]}
                     />
-                    <label className="flex items-start gap-2.5 cursor-pointer">
+                    <label htmlFor={reviewId} className="flex items-start gap-2.5 cursor-pointer">
                         <Checkbox
+                            id={reviewId}
                             checked={f.dlpAlwaysReview}
                             onChange={e => f.setDlpAlwaysReview(e.target.checked)}
                             disabled={readOnly}

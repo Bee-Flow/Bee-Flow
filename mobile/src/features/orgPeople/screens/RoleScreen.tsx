@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { describeError } from '@/core/api/errors';
+import { can, useAccess } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { QueryScreen, useConfirmLeave } from '@/shared/patterns';
 import { Group, GroupedScroll, NoteRow, SaveBar, ScreenHeader, SettingRow, useToast } from '@/shared/ui';
@@ -30,12 +31,16 @@ function RoleBody({ roleId, data, holders }: { roleId: string; data: OrgRoles; h
     const save = useSaveRolePermissions();
     const [draft, setDraft] = useState<string[] | null>(null);
 
+    const compliance = can(useAccess(), 'compliance_hub_gdpr');
+    const visible = (id: string) => compliance || id !== 'admin_compliance';
+    // Keep saved permissions in the draft even while the product is hidden.
     const rows = editableRows(roleId, data.roles, data.editablePermissions);
     const saved = rows.filter((r) => r.granted).map((r) => r.id);
     const current = draft ?? saved;
     const dirty = draft !== null && !sameSet(draft, saved);
     useConfirmLeave(dirty);
-    const withEditor = rows.length > 0;
+    const choices = rows.filter((item) => visible(item.id));
+    const withEditor = choices.length > 0;
     const copy = roleCopy(roleId, t);
 
     const toggle = (id: string) =>
@@ -67,9 +72,9 @@ function RoleBody({ roleId, data, holders }: { roleId: string; data: OrgRoles; h
                         />
                     </Group>
                 ) : null}
-                <EditablePermissions rows={rows} granted={current} disabled={save.isPending} onToggle={toggle} />
+                <EditablePermissions rows={choices} granted={current} disabled={save.isPending} onToggle={toggle} />
                 <FixedPermissions
-                    ids={fixedPermissions(roleId, data.roles, data.editablePermissions, withEditor)}
+                    ids={fixedPermissions(roleId, data.roles, data.editablePermissions, withEditor).filter(visible)}
                     withEditor={withEditor}
                 />
             </GroupedScroll>

@@ -4587,11 +4587,6 @@
       "count": 2
     }
   },
-  "src/components/admin/security/guardrails/orgShield/tabs/checks/LastCheckRow.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
   "src/components/admin/security/guardrails/orgShield/useOrgShield.ts": {
     "max-lines-per-function": {
       "count": 1

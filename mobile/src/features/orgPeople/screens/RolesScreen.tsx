@@ -9,6 +9,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 
+import { can, useAccess } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { QueryScreen } from '@/shared/patterns';
 import { Group, ListRow, NoteRow, ScreenHeader } from '@/shared/ui';
@@ -22,6 +23,7 @@ export function RolesScreen() {
     const t = useTranslation();
     const router = useRouter();
     const { isOrgAdmin } = usePeopleAccess();
+    const compliance = can(useAccess(), 'compliance_hub_gdpr');
     const roles = useOrgRoles(isOrgAdmin);
     const members = useMembers(isOrgAdmin);
 
@@ -44,7 +46,7 @@ export function RolesScreen() {
                         {orderedRoleIds(data.roles).map((id) => {
                             const copy = roleCopy(id, t);
                             const holders = holdersOf(id, members.data ?? []);
-                            const grants = permissionsForRole(id, data.roles).length;
+                            const grants = permissionsForRole(id, data.roles).filter((key) => compliance || key !== 'admin_compliance').length;
                             return (
                                 <ListRow
                                     key={id}

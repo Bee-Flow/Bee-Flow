@@ -14,7 +14,7 @@ import ShieldPane from './parts/ShieldPane';
 import ShieldPipeline from './parts/ShieldPipeline';
 import ShieldSaveBar from './parts/ShieldSaveBar';
 import { toolGapCount } from './tabs/checks/checksModel';
-import useOrgShield from './useOrgShield';
+import useOrgShield, { type ShieldSaveResult } from './useOrgShield';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { useUrlQueryParam } from '@/hooks/useUrlTab';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
@@ -81,12 +81,28 @@ interface OrgShieldEditorProps {
     activityOrgId?: string | null;
 }
 
-const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = false, onSaved, urlParam = 'tab', showActivityTab = false, activityOrgId = null }: OrgShieldEditorProps) => {
-    const { t } = useTranslation();
+function useShieldNavigation(selectedOrgId: string) {
     const { user } = useShellProps({ user: null as (PermissionUser & Record<string, unknown>) | null });
     const permitted = usePermissionCheck(user, 'admin_compliance');
     const hasCompliance = useComplianceAvailable();
     const { isMobile } = useViewport();
+    const goToCompliance = hasCompliance && permitted && selectedOrgId && selectedOrgId === homeOrgIdOf(user)
+        ? () => navigate(isMobile ? '/app/settings/organisation/compliance' : '/app/admin/compliance')
+        : undefined;
+    function afterDisable() {
+        if (isPlatformAdmin(user) || selectedOrgId !== homeOrgIdOf(user)) return;
+        if (goToCompliance) goToCompliance();
+        else navigate(isMobile ? '/app/settings' : '/app/admin', { replace: true });
+    }
+    return { isMobile, goToCompliance, afterDisable };
+}
+
+function hasSaveNotes(result: ShieldSaveResult) {
+    return !!(result.clamped?.length || result.termErrors?.length || result.typeErrors?.length);
+}
+
+const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = false, onSaved, urlParam = 'tab', showActivityTab = false, activityOrgId = null }: OrgShieldEditorProps) => {
+    const { t } = useTranslation();
     // 'pii_tokenize' unlocks the Tokenize action; 'web_search_guard' unlocks the
     // Web Search Guard block and external tool-call blocking. Both Enterprise —
     // the backend clamps regardless, this only avoids offering what won't stick.
@@ -112,6 +128,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     const setTab = urlParam ? (id: string) => setRawTab(id) : setLocalTab;
 
     const shield = useOrgShield({ orgId, allowOrgPicker });
+    const { isMobile, goToCompliance, afterDisable } = useShieldNavigation(shield.selectedOrgId);
     const {
         loading, shieldLoading, saving, message,
         loadError, isDirty, dirtyStages, canSave, saved,
@@ -166,16 +183,13 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
             // A clamp or a rejected type means the save landed but not exactly
             // as asked. Reporting that as a plain success is how an admin ends
             // up believing a pattern is in force when it never compiled.
-            if (result.clamped?.length || result.termErrors?.length || result.typeErrors?.length) {
+            if (hasSaveNotes(result)) {
                 toast.info(t('admin.guard_saved_with_notes', 'Saved, with notes — see the message below.'));
             } else {
                 toast.success(t('admin.guard_saved'));
             }
             onSaved?.();
-            if (turningOff && !isPlatformAdmin(user) && selectedOrgId === homeOrgIdOf(user)) {
-                if (goToCompliance) goToCompliance();
-                else navigate(isMobile ? '/app/settings' : '/app/admin', { replace: true });
-            }
+            if (turningOff) afterDisable();
         } else {
             toast.error(result.error || 'Failed to save.');
         }
@@ -208,9 +222,6 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
         />
     );
 
-    const goToCompliance = hasCompliance && permitted && selectedOrgId && selectedOrgId === homeOrgIdOf(user)
-        ? () => navigate(isMobile ? '/app/settings/organisation/compliance' : '/app/admin/compliance')
-        : undefined;
     const diagnoseGuard = () => {
         // The installer lives in the platform-admin console, which an org
         // admin may not be able to open — so this is a link, not a promise,

@@ -27,7 +27,10 @@
     "privacy_compliance.hiw_guard": "De scanservice controleert de gekozen categorieën. Woorden en patronen kunnen apart lokaal worden gecontroleerd. Bij een storing bepaalt het storingsbeleid of een bericht mag doorgaan.",
     "privacy_compliance.disable_title": "Bescherming voor deze organisatie uitschakelen?",
     "privacy_compliance.disable_info": "De controles van de organisatie stoppen en Privacy Shield verdwijnt uit het menu. Een serverbeheerder kan het weer aanzetten. Persoonlijke regels en platformregels kunnen blijven gelden.",
-    "privacy_compliance.disable_save": "Uitschakelen en opslaan"
+    "privacy_compliance.disable_save": "Uitschakelen en opslaan",
+    "privacy_compliance.platform_check": "Controle op persoonsgegevens aan",
+    "privacy_compliance.platform_check_down": "Controle op persoonsgegevens niet beschikbaar",
+    "privacy_compliance.platform_check_warning": "Persoonsgegevens kunnen nu niet worden gecontroleerd"
   },
   "sameAsEnglish": []
 }

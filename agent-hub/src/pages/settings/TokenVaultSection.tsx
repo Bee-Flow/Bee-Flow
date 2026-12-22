@@ -170,7 +170,7 @@ const TokenVaultSection = () => {
                     </p>
                     {!search && (
                         <p className="text-xs text-[var(--text-muted)] mt-1">
-                            {t('vault.empty_hint', 'Entries appear here once Privacy Shield hides a personal detail in one of your conversations.')}
+                            {t('vault.empty_hint', 'Entries appear here when a personal detail is replaced with a placeholder in a conversation.')}
                         </p>
                     )}
                 </div>
@@ -284,7 +284,7 @@ function TokenVaultSectionSection({ t, load, search }: { t: (key: string | undef
                     {t('member_settings.vault_title', 'Placeholders for hidden details')}
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5 max-w-2xl leading-relaxed">
-                    {t('member_settings.vault_desc', 'When Privacy Shield hides a name or number from Bee, it keeps here which placeholder stood for it, so the same person always gets the same placeholder. Only you can see this.')}
+                    {t('member_settings.vault_desc', 'When a name or number is hidden from Bee, the same placeholder can be used again. Only you can see this list.')}
                 </p>
             </div>
         </div>

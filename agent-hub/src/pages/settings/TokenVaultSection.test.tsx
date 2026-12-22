@@ -170,7 +170,7 @@ describe('TokenVaultSection — what the list shows', () => {
     it('shows the empty state with a hint when nothing is stored', async () => {
         await mount({ entries: [], total: 0 });
         expect(screen.getByText('Nothing stored yet.')).toBeInTheDocument();
-        expect(screen.getByText(/Entries appear here once Privacy Shield hides/)).toBeInTheDocument();
+        expect(screen.getByText(/Entries appear here when a personal detail/)).toBeInTheDocument();
         expect(screen.queryByRole('table')).toBeNull();
     });
 
@@ -211,7 +211,7 @@ describe('TokenVaultSection — search', () => {
         await user.type(screen.getByLabelText('Search a value or placeholder…'), 'zzz');
 
         expect(await screen.findByText('Nothing matches that search.', {}, { timeout: 2000 })).toBeInTheDocument();
-        expect(screen.queryByText(/Entries appear here once Privacy Shield hides/)).toBeNull();
+        expect(screen.queryByText(/Entries appear here when a personal detail/)).toBeNull();
     });
 });
 
