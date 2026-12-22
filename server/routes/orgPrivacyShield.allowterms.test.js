@@ -77,6 +77,7 @@ const stubExports = {
             if (!req.session?.isAuthenticated) return res.status(401).json({ error: 'Unauthenticated' });
             return next();
         },
+        isSuperAdmin: req => req.session.isAdmin === true,
         async isOrgAdminForOrg(req, orgId) {
             return req?.session?.user?.orgRole === 'org_admin'
                 && req?.session?.user?.organizationId === orgId;
@@ -137,7 +138,7 @@ function payload(overrides = {}) {
 
 (async () => {
     try {
-        currentSession = SESSION;
+        currentSession = { ...SESSION, isAdmin: true }; // first-time setup by the operator
         storeBlobs['ai'] = {};
 
         // ── 1. A brand-new org reads the public list as ON ──────────────
@@ -157,6 +158,7 @@ function payload(overrides = {}) {
             }),
         });
         assert.strictEqual(put.status, 200);
+        currentSession = SESSION;
         const got = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
         assert.deepStrictEqual(got.body.piiAllowTerms, ['Dekker Techniek', 'Bee Flow', 'Padded'],
             'objects normalise to strings, blanks are dropped, values are trimmed');

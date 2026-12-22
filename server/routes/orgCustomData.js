@@ -42,6 +42,7 @@ const { z, typeError } = require('../utils/zod');
 
 const { validate } = require('../core/http/validate');
 const { HttpError } = require('../core/http/errors');
+const { readEditorPolicy } = require('./orgShieldAccess');
 const log = require('../telemetry/log');
 const assist = require('../core/privacy/customData/assist');
 const bench = require('../core/privacy/customData/bench');
@@ -232,10 +233,11 @@ async function admit(req, d) {
     if (!orgId || !(await d.isOrgAdmin(req, orgId))) {
         throw new HttpError(403, 'not_org_admin', 'Only organization admins can use the test bench.');
     }
+    const policy = await readEditorPolicy(req, orgId, d.configStore);
     if (!(await d.licence.orgHasCustomDataTypes({ organizationId: orgId, userId }))) {
         throw new HttpError(403, 'feature_locked', 'Your own data types are part of the Enterprise plan.');
     }
-    return { orgId, userId };
+    return { orgId, userId, policy };
 }
 
 /**
@@ -243,9 +245,9 @@ async function admit(req, d) {
  * "Always hide these" terms as the engine migrates them.
  * @param {CustomDataDeps} d
  * @param {string} orgId
+ * @param {Awaited<ReturnType<typeof readEditorPolicy>>} row
  */
-async function orgTypesOf(d, orgId) {
-    const row = await d.configStore.getConfig(`org_privacy_shield_${orgId}`);
+async function orgTypesOf(d, orgId, row) {
     if (!row || typeof row !== 'object') return [];
     if (Array.isArray(row.customDataTypes)) return row.customDataTypes.filter((/** @type {unknown} */ t) => t && typeof t === 'object');
     if (Array.isArray(row.customSensitiveTerms) && row.customSensitiveTerms.length && typeof d.engine.migrateLegacyTerms === 'function') {
@@ -256,11 +258,9 @@ async function orgTypesOf(d, orgId) {
 
 /**
  * The org's "Never hide these" settings, applied to the assistant's personal-data check.
- * @param {CustomDataDeps} d
- * @param {string} orgId
+ * @param {Awaited<ReturnType<typeof readEditorPolicy>>} row
  */
-async function allowConfigOf(d, orgId) {
-    const row = await d.configStore.getConfig(`org_privacy_shield_${orgId}`);
+function allowConfigOf(row) {
     if (!row || typeof row !== 'object') return {};
     return { piiAllowTerms: row.piiAllowTerms, piiAllowPublicOrgs: row.piiAllowPublicOrgs };
 }
@@ -312,7 +312,7 @@ function createCustomDataRouter(deps = null) {
     });
 
     router.post('/assist', requireAuth, assistLimiter, assistDayLimiter, validate({ body: AssistBody }), async (req, res) => {
-        const { orgId, userId } = await admit(req, d);
+        const { orgId, userId, policy } = await admit(req, d);
         noStore(res);
         const { type, examples, keepFixed, expectLookalikes } = req.body;
         const built = assist.buildOutbound({ type, examples, keepFixed, key: await d.maskKey(orgId), orgId });
@@ -321,8 +321,8 @@ function createCustomDataRouter(deps = null) {
         }
 
         const findings = await assist.checkOutbound({
-            outbound: built.outbound, detectPii: d.detectPii, engine: d.engine, orgTypes: await orgTypesOf(d, orgId),
-            allowConfig: await allowConfigOf(d, orgId),
+            outbound: built.outbound, detectPii: d.detectPii, engine: d.engine, orgTypes: await orgTypesOf(d, orgId, policy),
+            allowConfig: allowConfigOf(policy),
         });
         if (findings.length) {
             throw new HttpError(422, 'assist_personal_data',
@@ -375,9 +375,9 @@ function createCustomDataRouter(deps = null) {
     });
 
     router.post('/test', requireAuth, testLimiter, validate({ body: TestBody }), async (req, res) => {
-        const { orgId } = await admit(req, d);
+        const { orgId, policy } = await admit(req, d);
         noStore(res);
-        const orgTypes = await orgTypesOf(d, orgId);
+        const orgTypes = await orgTypesOf(d, orgId, policy);
         const spec = await bench.normaliseDraft(d.engine, req.body.type, { orgId, orgTypes });
         const out = await bench.runTest({
             engine: d.engine, spec, sentences: benchSentences(req.body.sentences), orgTypes, tokenKey: req.body.type.tokenKey,
@@ -387,11 +387,11 @@ function createCustomDataRouter(deps = null) {
     });
 
     router.post('/tune', requireAuth, tuneLimiter, validate({ body: TuneBody }), async (req, res) => {
-        const { orgId } = await admit(req, d);
+        const { orgId, policy } = await admit(req, d);
         noStore(res);
         const sentences = benchSentences(req.body.sentences);
         tune.assertEnoughGold(sentences);
-        const orgTypes = await orgTypesOf(d, orgId);
+        const orgTypes = await orgTypesOf(d, orgId, policy);
         const spec = await bench.normaliseDraft(d.engine, req.body.type, { orgId, orgTypes });
         const out = await tune.tuneType({
             engine: d.engine,

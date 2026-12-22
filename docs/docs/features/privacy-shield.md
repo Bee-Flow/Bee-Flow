@@ -6,7 +6,9 @@ title: Privacy Shield
 
 Privacy Shield checks content inside Bee Flow before a model request. The policy can block a message, mask selected values or ask the sender for a decision. Supported surfaces include Direct Chat, agents, notebook chat and the team chat assistant. The checks that apply to text, documents and tool results differ.
 
-Organisation administrators open **Admin → Privacy & Compliance → Privacy Shield** when they also have access to Compliance. With only Privacy Shield enabled, open **Admin → Privacy Shield**. The combined menu grants no extra rights. A server administrator can provision protection for an organisation. Turning the organisation policy off removes its entry from that organisation's menu. A platform-wide or personal rule can still apply.
+Organisation administrators open **Admin → Privacy & Compliance → Privacy Shield** when they also have access to Compliance. With only Privacy Shield enabled, open **Admin → Privacy Shield**. The combined menu grants no extra rights.
+
+Only a server administrator can activate or reopen a disabled organisation policy in the editor. Turning protection off hides the organisation's entry, saved rules and test examples. The server also refuses saves from an editor left open before deactivation. The saved policy is retained for reactivation. A platform-wide or personal rule can still apply.
 
 [Compliance](../admin/audit-and-compliance.md) evaluates the configuration and recent activity separately. It can run independently of this product.
 

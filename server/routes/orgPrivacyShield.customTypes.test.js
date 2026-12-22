@@ -46,6 +46,7 @@ h.recordDb((sql, params) => {
     return undefined;
 });
 h.openGates({
+    isSuperAdmin: req => req.session.user.role === 'admin',
     isOrgAdminForOrg: async (req, orgId) => req.session.user.orgAdmin === true && orgId === 'org1',
     resolveUserOrgIds: async () => new Set(['org1']),
 });
@@ -125,6 +126,32 @@ test('the effective document stays private and an inactive policy reveals no pre
     await seed({ enabled: false, piiAllowTerms: ['internal'], customSensitiveTerms: TERMS });
     const off = await api.call('GET', path, { user: MEMBER });
     assert.deepEqual(off.body, { enabled: false });
+});
+
+test('switching off hides the stored document and rejects an old editor until an operator reactivates it', async () => {
+    const url = '/api/org-privacy-shield/org1';
+    const operator = { ...ADMIN, role: 'admin' };
+    const prior = body();
+    const saved = await api.call('PUT', url, { user: ADMIN, body: body({ enabled: false }) });
+    assert.equal(saved.status, 200);
+    assert.equal(stored().enabled, false);
+    const off = await api.call('GET', url, { user: ADMIN });
+    assert.deepEqual(off.body, { enabled: false });
+    for (const suffix of ['/effective', '/app-exemption-apps']) {
+        const hidden = await api.call('GET', url + suffix, { user: ADMIN });
+        assert.equal(hidden.status, 404);
+        assert.ok(!hidden.text.includes('Aurora'));
+    }
+    const stale = await api.call('PUT', url, { user: ADMIN, body: prior });
+    assert.equal(stale.status, 404);
+    assert.equal(stored().enabled, false);
+    const setup = await api.call('GET', url, { user: operator });
+    assert.equal(setup.status, 200);
+    assert.equal(setup.body.enabled, false);
+    assert.equal(setup.body.customSensitiveTerms[0].pattern, 'Aurora');
+    const activated = await api.call('PUT', url, { user: operator, body: prior });
+    assert.equal(activated.status, 200);
+    assert.equal((await api.call('GET', url, { user: ADMIN })).body.enabled, true);
 });
 
 test('PUT (Enterprise): types, switches, mirror, tests apart, registry synced', async () => {

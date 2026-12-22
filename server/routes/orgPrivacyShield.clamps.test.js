@@ -182,7 +182,7 @@ function fullPayload(overrides = {}) {
         // (the SPA gates SELECTING tokenize via canTokenizePii). The tier clamp
         // no longer downgrades piiDetectionAction → block.
         mockTier = 'community';
-        delete storeBlobs[STORE_KEY];
+        storeBlobs[STORE_KEY] = { enabled: true };
         const putComTok = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: fullPayload({ piiDetectionAction: 'tokenize' }),
         });
@@ -197,7 +197,7 @@ function fullPayload(overrides = {}) {
 
         // ── Community PUT: Web Search Guard is force-disabled ──────────
         mockTier = 'community';
-        delete storeBlobs[STORE_KEY];
+        storeBlobs[STORE_KEY] = { enabled: true };
         const putComWSG = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: fullPayload({ webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['email', 'phone'] }),
         });
@@ -211,7 +211,7 @@ function fullPayload(overrides = {}) {
 
         // ── Enterprise PUT: tokenize is preserved ──────────────────────
         mockTier = 'enterprise';
-        delete storeBlobs[STORE_KEY];
+        storeBlobs[STORE_KEY] = { enabled: true };
         const putEntTok = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: fullPayload({ piiDetectionAction: 'tokenize', webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['email'] }),
         });
@@ -226,7 +226,7 @@ function fullPayload(overrides = {}) {
 
         // ── Legacy pro tier → resolves to enterprise → preserves ───────
         mockTier = 'pro';
-        delete storeBlobs[STORE_KEY];
+        storeBlobs[STORE_KEY] = { enabled: true };
         const putProTok = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
             body: fullPayload({ piiDetectionAction: 'tokenize' }),
         });

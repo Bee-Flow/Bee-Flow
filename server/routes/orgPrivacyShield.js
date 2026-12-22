@@ -26,6 +26,7 @@ const express = require('express');
 const log = require('../telemetry/log');
 const router = express.Router();
 const configStore = require('../stores/configStore');
+const { editorAvailable, readEditorPolicy } = require('./orgShieldAccess');
 require('../stores/userStore');
 const { resolveUserOrgIds } = require('../auth');
 const { validate } = require('../core/http/validate');
@@ -331,6 +332,7 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
     }
 
     const stored = await configStore.getConfig(`org_privacy_shield_${orgId}`);
+    if (!editorAvailable(req, stored)) return res.json({ enabled: false });
     const config = stored ? { ...stored } : {
         enabled: false,
         collectionIds: [],
@@ -413,7 +415,7 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
     if (!(await isOrgAdmin(req, orgId))) {
         return res.status(403).json({ error: 'Only organization admins can manage the privacy shield' });
     }
-    const storedRow = await configStore.getConfig(`org_privacy_shield_${orgId}`);
+    const storedRow = await readEditorPolicy(req, orgId, configStore);
     refuseStrangers(req.body, storedRow, ORG_SHAPE);
     refuseStrangers(req.body.scope, storedRow && storedRow.scope, SCOPE_SHAPE, 'body.scope');
 
@@ -615,7 +617,7 @@ router.get('/:orgId/effective', requireAuth, async (/** @type {import('express')
 
     if (!await isOrgAdmin(req, orgId)) return res.status(403).json({ error: 'Forbidden' });
 
-    const raw = await configStore.getConfig(`org_privacy_shield_${orgId}`);
+    const raw = await readEditorPolicy(req, orgId, configStore);
     const { resolveOrgShield } = require('../core/privacy/orgShield');
     const resolved = await resolveOrgShield(orgId);
     const summary = resolved ? {
