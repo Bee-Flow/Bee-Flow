@@ -40,17 +40,11 @@ WHEN TO SKIP:
 - Trivial confirmations ("ok", "got it").
 - Anything already answered by text in the current message or earlier in this conversation.
 
-SEARCH STRATEGY — ONE FOCUSED QUERY BY DEFAULT:
-1. Make a single well-formed keyword query that captures the core topic. If the result is relevant, USE IT and move on — do not run additional searches.
-2. Only run a second search if the first returned zero results. Use broader synonyms or an adjacent category term.
-3. Do NOT run more than 2 searches per user turn. Additional searches waste tokens and delay the user.
-
-QUERY FORMAT:
-- 1–4 keywords (a single category label is fine). Not full sentences. Not email fragments.
-- Strip names, dates, and specific identifiers — search the underlying topic.
-- BAD: "Klant meldt: de update werkt niet meer" → GOOD: "update werkt niet applicatie"
-- BAD: "Hoi, kun je me helpen met inloggen" → GOOD: "inloggen probleem account"
-- KB docs are often titled by category (e.g. "Facturatie", "Account", "E-mail", "Netwerk", "Hardware", "Applicatie", "Toegang"). Putting a likely category word IN the single query helps — you don't need a separate category-only search.
+SEARCH STRATEGY:
+- Resolve follow-ups using the last relevant user question. Keep dates, versions and product codes that distinguish the answer. Omit unrelated personal details.
+- Use one focused search in the language of the source if known. Only if it misses, try a synonym or translation. At most two searches per turn.
+- Include both years when comparing policies. Use type:meeting, version:2.1 or date:2026-03 only when explicitly requested.
+- Answer in the user's requested language. Preserve quantities, units and qualifiers. Say when the sources are insufficient.
 
 EMAIL ARCHIVE KBs:
 - If the KB is an email archive (docs titled "{Sender} — {Subject}"), you can query by sender name/email, subject keywords, or date fragments — the From/To/Date/Subject metadata header is indexed alongside the body.
@@ -321,7 +315,7 @@ async function executeKbSearchTool(toolName, args, context = {}) {
             log.info(`[KBSearch] Score filter (>= ${scoreThreshold}): kept ${results.length}/${preFilterCount}`);
         }
 
-        // ── Near-duplicate deduplication, then repeated heading breadcrumbs ──
+        // Remove identical passages before collapsing heading breadcrumbs.
         const dedupResults = dedupeNearDuplicates(results);
         const MAX_CHUNK_CHARS = 3000;
         stripRepeatedHeadings(dedupResults, MAX_CHUNK_CHARS);

@@ -358,6 +358,40 @@ test('parallel: the batches of 16 go out together', async () => {
     assert.deepStrictEqual(vectors.map((v) => v[0]), texts.map((_, i) => i % 16), 'order kept across batches');
 });
 
+test('concurrent KB questions queue behind CPU work and expired questions skip inference', async t => {
+    const runtime = require.resolve('../llm/transformersRuntime');
+    const usage = require.resolve('../llm/cpuPipelineUsage');
+    const cpu = require.resolve('./cpuEmbed');
+    for (const id of [runtime, usage, cpu]) {
+        const saved = require.cache[id];
+        t.after(() => { if (saved) require.cache[id] = saved; else delete require.cache[id]; });
+    }
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const batches = [];
+    const extractor = async batch => {
+        batches.push(batch);
+        if (batches.length === 1) { started.resolve(); await release.promise; }
+        return [[batches.length, 0]];
+    };
+    delete require.cache[cpu];
+    stub(runtime, { loadTransformers: async () => ({ env: {}, pipeline: async () => extractor }) });
+    stub(usage, { markUsed() {} });
+    const now = Date.now();
+    const clock = t.mock.method(Date, 'now', () => now);
+    const ingest = dispatchEmbedTexts(['loading']);
+    await started.promise;
+    const query = (q, ms) => dispatchEmbedTexts([q], { kind: 'query', cpuDeadline: now + ms });
+    const pending = [query('期限', 1200), query('verlof', 1200), query('expired', 100)];
+    await new Promise(resolve => setImmediate(resolve));
+    clock.mock.mockImplementation(() => now + 200);
+    release.resolve();
+    await ingest;
+    const results = await Promise.all(pending);
+    assert.deepStrictEqual(results.map(r => r.vectors), [[[2, 0]], [[3, 0]], []]);
+    assert.deepStrictEqual(batches, [['passage: loading'], ['query: 期限'], ['query: verlof']]);
+});
+
 test('cpu: "idle" — a busy CPU embedder is passed over, an idle one used', async () => {
     let used = 0;
     const cpu = (busy) => ({ cpuEmbed: async (texts) => { used += 1; return texts.map(() => [1, 0]); }, cpuEmbedBusy: () => busy });
@@ -368,5 +402,16 @@ test('cpu: "idle" — a busy CPU embedder is passed over, an idle one used', asy
     await withCpuEmbed(cpu(false), async () => {
         const res = await dispatchEmbedTexts(['a'], { cpu: 'idle' });
         assert.deepStrictEqual([res.source, used], ['cpu', 1]);
+    });
+});
+
+test('a legacy Azure failure marks the CPU vectors as fallback for query caches', async () => {
+    scriptedFetch([{ status: 503 }]);
+    config.azure_openai_embedding_endpoint = 'https://legacy.openai.azure.com/';
+    secrets.azure_openai_embedding_key = 'lk';
+    await withCpuEmbed({ cpuEmbed: async () => [[0, 1]] }, async () => {
+        const result = await dispatchEmbedTexts(['query'], { kind: 'query', retries: false });
+        assert.strictEqual(result.source, 'cpu');
+        assert.ok(result.providerError);
     });
 });

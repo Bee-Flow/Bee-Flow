@@ -12,16 +12,20 @@ const { ensureKBChunksTable, isPgvectorAvailable } = require('./kbChunksSchema')
 const { rerankCandidates } = require('./localRerank');
 const { enrichWithDocumentFacts } = require('./kbDocumentFacts');
 const {
-    MIN_VEC_SCORE, ftsQueriesFor, queryCandidates, makeOrphanFilter, fuseCandidates, expandContextWindow,
+    lexicalSearch, MIN_VEC_SCORE, ftsQueriesFor, queryCandidates, makeOrphanFilter, fuseCandidates, expandContextWindow,
 } = require('./localSearchSteps');
 
 // Collaborators that sit in the server's large import cycle are handed in by
 // the barrel (localKBIngest.js) through wire(), so this module imports none of
 // them itself and the cycle does not grow (lint:scc-ratchet). Lazy ones stay
 // lazy: the barrel passes a loader, called at the point of use.
+const { createHash } = require('node:crypto');
+const { contextualVector, uniquePassages, retrievalPlan, relevant } = require('./retrievalPolicy');
 let dispatchEmbedTexts = null;
+let embeddingSpace = null;
+const pending = new Map();
 function wire(deps) {
-    ({ dispatchEmbedTexts } = deps);
+    ({ dispatchEmbedTexts, embeddingSpace } = deps);
 }
 
 // ── Query embedding LRU cache ───────────────────────────────────────
@@ -40,6 +44,8 @@ function getCachedEmbedding(query) {
         _embeddingCache.delete(query);
         return null;
     }
+    _embeddingCache.delete(query);
+    _embeddingCache.set(query, entry);
     return entry.embedding;
 }
 
@@ -56,13 +62,23 @@ function setCachedEmbedding(query, embedding) {
     _embeddingCache.set(query, { embedding, ts: Date.now() });
 }
 
+// Interleave to give both sides of a comparison room before one rerank.
+function mergeSearches(searches) {
+    const combined = [];
+    const limit = Math.max(...searches.map(s => s.rows.length));
+    for (let i = 0; i < limit; i++) {
+        for (const search of searches) if (search.rows[i]) combined.push(search.rows[i]);
+    }
+    return uniquePassages(combined).slice(0, 50);
+}
+
 /**
  * Search locally-ingested KB chunks using hybrid (vector + FTS) search.
  *
  * @param {string} tenantId — user ID
  * @param {string[]} kbIds — knowledge base IDs to search
  * @param {string} query — user query text
- * @param {{ topK?: number }} options `topK`: defaults to 10
+ * @param {{ topK?: number, conversationId?: unknown }} options `topK`: defaults to 10
  * @returns {Promise<Array<{content: string, title: string, source_uri: string, score: number}>>}
  */
 async function searchLocally(tenantId, kbIds, query, options = {}) {
@@ -76,52 +92,20 @@ async function searchLocally(tenantId, kbIds, query, options = {}) {
     // reconciles to it on first ingest.
     await ensureKBChunksTable();
 
-    // ── Embed query (with LRU cache) — done BEFORE acquiring DB connection ──
-    const vectorStr = await embedQuery(query);
-    const fts = ftsQueriesFor(query);
-
-    // ── Phase 1: DB queries — acquire connection, run queries, release ──
-    // Connection is held ONLY for actual database work, not for external API calls.
-    let vectorResults = { rows: [] };
-    let ftsResults = { rows: [] };
+    const plan = retrievalPlan(query, topK);
+    const thread = tenantId && typeof options.conversationId === 'string' && options.conversationId && plan.variants.length === 1
+        ? JSON.stringify([tenantId, options.conversationId, [...kbIds].sort(), plan.filters]) : null;
+    const vectors = cachedQueries(tenantId, plan.variants, thread);
+    const searches = await Promise.all(plan.variants.map((part, i) =>
+        retrieve(kbIds, part, plan.depth, plan.filters, vectors.then(batch => batch[i]))));
+    const vectorStr = searches[0].vectorStr;
+    const candidates = mergeSearches(searches);
+    const rerankStart = Date.now();
+    const ranked = await rerankCandidates(candidates, plan.query, Math.min(topK + 3, candidates.length));
+    const rerankMs = Date.now() - rerankStart;
     /** @type {any[] & { _orphanFiltered?: boolean, _metrics?: object }} */
-    let results = [];
+    const results = ranked.filter(row => relevant(row, 0)).slice(0, topK);
 
-    const client = await getClient();
-    try {
-        let validDocIds;
-        ({ vectorResults, ftsResults, validDocIds } = await queryCandidates(client, {
-            kbIds, topK, vectorStr, pgvector: isPgvectorAvailable(), fts,
-        }));
-        const filterOrphans = makeOrphanFilter(validDocIds);
-
-        // Apply cosine similarity floor — chunks below the floor are guaranteed noise
-        const filteredVecRows = vectorResults.rows.filter(r => (r.vec_score || 0) >= MIN_VEC_SCORE);
-
-        log.info(`[LocalKBSearch] Vector: ${vectorResults.rows.length}→${filteredVecRows.length} (floor=${MIN_VEC_SCORE}), FTS: ${ftsResults.rows.length} (query ${fts.ftsQueryStr.length} chars) [${Date.now() - _searchStart}ms]`);
-
-        // Apply orphan filter to both result sets
-        const cleanVecRows = filterOrphans(filteredVecRows);
-        const cleanFtsRows = filterOrphans(ftsResults.rows);
-        if (cleanVecRows.length < filteredVecRows.length || cleanFtsRows.length < ftsResults.rows.length) {
-            log.info(`[LocalKBSearch] Orphan filter: vec ${filteredVecRows.length}→${cleanVecRows.length}, fts ${ftsResults.rows.length}→${cleanFtsRows.length}`);
-        }
-
-        // Reciprocal Rank Fusion, then the context window (adjacent chunks).
-        results = fuseCandidates(cleanVecRows, cleanFtsRows, { query, topK });
-        await expandContextWindow(client, results, filterOrphans);
-    } finally {
-        // Release DB connection BEFORE reranker API call
-        // The reranker is a pure HTTP call that doesn't need the DB.
-        client.release();
-    }
-
-    // Phase 2: reranking (localRerank.js) — no DB connection held.
-    results = await rerankCandidates(results, query, topK);
-
-    results = results.slice(0, topK);
-
-    // The passage knows where it is; only the document knows what it is OF.
     await enrichWithDocumentFacts(results);
 
     // A table row knows which rows it points at, and which point at it. One
@@ -131,7 +115,7 @@ async function searchLocally(tenantId, kbIds, query, options = {}) {
     // was, which is what every search returned before it existed.
     try {
         const { expandRelations } = require('./relationHop');
-        await expandRelations(results, { kbIds, query, vectorStr });
+        if (!Object.keys(plan.filters).length) await expandRelations(results, { kbIds, query, vectorStr });
     } catch (hopErr) {
         log.warn(`[LocalKBSearch] Relation hop failed: ${/** @type {Error} */ (hopErr).message}`);
     }
@@ -143,44 +127,91 @@ async function searchLocally(tenantId, kbIds, query, options = {}) {
     const totalMs = Date.now() - _searchStart;
     results._metrics = {
         latencyMs: totalMs,
-        vecCandidates: vectorResults.rows.length,
-        ftsCandidates: ftsResults.rows.length,
-        ftsMode: ftsResults.rows.length > 0 ? (fts.ftsQueryStr.includes(' AND ') ? 'AND' : 'OR') : 'none',
+        vecCandidates: searches.reduce((n, s) => n + s.vectorCount, 0),
+        ftsCandidates: searches.reduce((n, s) => n + s.lexicalCount, 0),
+        ftsMode: searches.map(s => s.mode).join('+'),
+        strategy: plan.mode,
+        scoreKind: ranked[0]?.score_kind || 'none',
+        rerankMs,
+        retrievalMs: rerankStart - _searchStart,
         topScore: results[0]?.score || 0,
         resultCount: results.length,
     };
 
-    log.info(`[LocalKBSearch] Found ${results.length} results (vec=${vectorResults.rows.length}, fts=${ftsResults.rows.length}, top=${results[0]?.score?.toFixed(3) || 0}) [${totalMs}ms]`);
+    log.info('[LocalKBSearch] completed', results._metrics);
     return results;
 }
 
-/**
- * The query's embedding as a pgvector literal, from the LRU cache or the
- * configured embedder; null without pgvector or when embedding fails (the
- * search then runs keyword-only).
- * @param {string} query
- */
-async function embedQuery(query) {
-    if (!isPgvectorAvailable()) return null;
-    const cached = getCachedEmbedding(query);
-    if (cached) {
-        log.info('[LocalKBSearch] Using cached query embedding');
-        return cached;
-    }
+async function retrieve(kbIds, query, topK, filters, vector) {
+    const fts = ftsQueriesFor(query);
+    const lexical = (async () => {
+        const client = await getClient();
+        try { return await lexicalSearch(client, kbIds, fts, filters); }
+        finally { client.release(); }
+    })().catch(error => {
+        log.warn('[LocalKBSearch] Lexical connection failed', error.message);
+        return { rows: [], mode: 'error' };
+    });
+    // The FTS lease is requested first and always released independently.
+    // Even a single-connection pool can finish this without a nested checkout.
+    const vectorStr = await vector;
+    const client = await getClient();
     try {
-        // A search query, not stored text — asymmetric models must be
-        // told so (see applyModelPrefix in core/embed/dispatch.js).
-        const result = await dispatchEmbedTexts([query], { kind: 'query' });
-        if (result.vectors.length > 0) {
-            const vectorStr = `[${result.vectors[0].join(',')}]`;
-            setCachedEmbedding(query, vectorStr);
-            return vectorStr;
+        const { vectorResults, ftsResults, validDocIds } = await queryCandidates(client, {
+            kbIds, topK, vectorStr, pgvector: isPgvectorAvailable(), fts, lexical, filters,
+        });
+        const keep = makeOrphanFilter(validDocIds);
+        const vectors = keep(vectorResults.rows.filter(r => r.vec_score >= MIN_VEC_SCORE));
+        const rows = fuseCandidates(vectors, keep(ftsResults.rows), { query, topK });
+        await expandContextWindow(client, rows, keep);
+        return { rows, vectorStr, vectorCount: vectors.length, lexicalCount: ftsResults.rows.length, mode: ftsResults.mode };
+    } finally { client.release(); }
+}
+
+// Batch comparison branches together so they share a single CPU queue slot.
+async function cachedQueries(tenantId, queries, thread) {
+    const empty = queries.map(() => null);
+    if (!isPgvectorAvailable()) return empty;
+    try {
+        const space = await embeddingSpace();
+        const keys = queries.map(query => createHash('sha256').update(JSON.stringify([tenantId, space, query])).digest('hex'));
+        const hits = keys.map(key => getCachedEmbedding(key) || pending.get(key));
+        const misses = queries.map((query, i) => ({ query, key: keys[i], i })).filter(item => !hits[item.i]);
+        if (misses.length) {
+            const batch = embedQueries(misses.map(item => item.query));
+            for (const [j, item] of misses.entries()) {
+                const request = batch.then(vectors => {
+                    const vector = vectors[j] || null;
+                    if (vector) setCachedEmbedding(item.key, vector);
+                    return vector;
+                }).finally(() => pending.delete(item.key));
+                pending.set(item.key, request);
+                hits[item.i] = request;
+            }
         }
-        log.warn('[LocalKBSearch] Query embedding produced no vector — falling back to keyword-only search');
-    } catch (err) {
-        log.warn(`[LocalKBSearch] Query embedding failed: ${/** @type {Error} */ (err).message}`);
+        const vectors = await Promise.all(hits);
+        if (!thread || !vectors[0]) return vectors;
+        const scope = createHash('sha256').update(JSON.stringify([thread, space])).digest('hex');
+        const rewritten = contextualVector(queries[0], vectors[0], getCachedEmbedding(scope));
+        if (rewritten === vectors[0]) setCachedEmbedding(scope, vectors[0]);
+        return [rewritten];
+    } catch (error) {
+        log.warn('[LocalKBSearch] Embedding unavailable', error.message);
+        return empty;
     }
-    return null;
+}
+
+async function embedQueries(queries) {
+    let timer;
+    const budget = 1200;
+    try {
+        const result = await Promise.race([
+            dispatchEmbedTexts(queries, { kind: 'query', retries: false, timeoutMs: 900, cpuDeadline: Date.now() + budget }),
+            new Promise(resolve => { timer = setTimeout(() => resolve(null), budget); }),
+        ]);
+        if (result?.vectors?.length !== queries.length || result.providerError) return [];
+        return result.vectors.map(v => v?.length ? '[' + v.join(',') + ']' : null);
+    } finally { clearTimeout(timer); }
 }
 
 module.exports = { searchLocally, wire };

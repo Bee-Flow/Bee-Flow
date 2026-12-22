@@ -15,8 +15,8 @@
  *   • Content budget management
  */
 
-const configStore = require('../../stores/configStore');
 const { getServiceHeaders } = require('../serviceAuth');
+const { relevant, preprocessQuery, answerLanguage } = require('../kb/retrievalPolicy');
 const log = require('../../telemetry/log');
 const { logSearch } = require('./queryLog/hook.mts');
 
@@ -48,35 +48,9 @@ const {
     fenceChunks, neutraliseInjectionMarkers, DATA_NOT_INSTRUCTIONS,
 } = require('./sourceFencing');
 
-/** @param {string} query */
-function preprocessQuery(query) {
-    let cleaned = query
-        .replace(/^(hey|hi|hello|hoi|hallo|beste)\s*[,!.]?\s*/i, '')
-        .replace(/^(can you|could you|would you|please|kun je|kunt u|wil je|zou je)\s*/i, '')
-        .replace(/^(tell me about|explain|describe|what is|what are|how do|how does|wat is|wat zijn|hoe werkt|hoe kan)\s*/i, '')
-        .replace(/^(i want to know about|i need info on|ik wil weten over|ik zoek informatie over)\s*/i, '')
-        .replace(/\?+$/g, '')
-        .replace(/^(voor ons event|voor mij|voor ons|for us|for me|for our)\s*/i, '')
-        .trim();
-    if (cleaned.length < 5) cleaned = query;
-    return cleaned;
-}
-
-// ── Azure Embedding Resolution ─────────────────────────────────────
-
 async function getAzureSearchParams() {
-    // The legacy `use_azure_doc_processing` flag is treated as a synonym
-    // for "use the local KB path" (which embeds via Azure OR any other
-    // configured provider). The new `kb_provider` toggle takes precedence.
-    const { resolveKbProvider } = require('./resolveProvider');
-    const kbProvider = await resolveKbProvider();
-    if (kbProvider !== 'local') return {};
-    return {
-        use_azure: true,
-        azure_endpoint: await configStore.getConfig('azure_openai_embedding_endpoint') || '',
-        azure_key: await configStore.getSecret('azure_openai_embedding_key') || '',
-        azure_model: await configStore.getConfig('azure_openai_embedding_model') || 'text-embedding-3-small',
-    };
+    const { resolveKbProvider } = require('../kb/resolveProvider');
+    return { use_azure: (await resolveKbProvider()) === 'local' };
 }
 
 // ── Chunk → source mapping ─────────────────────────────────────────
@@ -156,8 +130,7 @@ async function searchNotebookKB({ userId, kbIds, query, options = {}, sources = 
             /** @type {typeof import('./localKBIngest')} */
             const { searchLocally } = require('./localKBIngest');
             const localResults = await searchLocally(userId, kbIds, searchQuery, { topK });
-            // When local search includes reranker, trust its ranking — don't apply score threshold
-            chunks = localResults.map(c => ({ ...c, rerank_score: c.score }));
+            chunks = localResults.filter(c => relevant(c, 0)).map(c => ({ ...c, rerank_score: c.score }));
         } else {
             // ── Search-service path ────────────────────────────────
             const searchRes = await fetch(`${SEARCH_SERVICE_URL}/tools/kb-search`, {
@@ -176,7 +149,7 @@ async function searchNotebookKB({ userId, kbIds, query, options = {}, sources = 
             if (searchRes.ok) {
                 const data = /** @type {{ chunks?: SearchChunk[], results?: SearchChunk[] }} */ (await searchRes.json());
                 chunks = (data.chunks || data.results || [])
-                    .filter(c => (c.score || c.rerank_score || 0) >= minScore);
+                    .filter(c => relevant(c, minScore));
             } else {
                 log.warn(`[NotebookKBSearch] Search-service error: ${searchRes.status}`);
             }
@@ -249,7 +222,7 @@ async function searchNotebookKB({ userId, kbIds, query, options = {}, sources = 
     const kbText = fenceChunks(truncatedChunks, { maxChars: Infinity });
 
     const contextPrompt = `\n\n[NOTEBOOK KNOWLEDGE BASE — RETRIEVED SOURCE PASSAGES]
-${DATA_NOT_INSTRUCTIONS} Ground your answer in these passages and refer to a passage by the name of its source (the name attribute); never use numeric references such as [1] or [Source N].
+${DATA_NOT_INSTRUCTIONS} ${answerLanguage} Ground your answer in these passages and refer to a passage by the name of its source (the name attribute); never use numeric references such as [1] or [Source N].
 
 ${kbText}`;
 
@@ -334,7 +307,7 @@ async function gatherNotebookContent({ userId, kbIds, sources, documentContent, 
             // ── Local search path (Azure) ─────────────────────────
             const { searchLocally } = require('./localKBIngest');
             const localResults = await searchLocally(userId, kbIds, comprehensiveQuery, { topK });
-            processChunks(localResults.filter(c => (c.score || 0) >= minScore));
+            processChunks(localResults.filter(c => relevant(c, minScore)));
         } else {
             // ── Search-service path ────────────────────────────────
             const searchRes = await fetch(`${SEARCH_SERVICE_URL}/tools/kb-search`, {
@@ -353,7 +326,7 @@ async function gatherNotebookContent({ userId, kbIds, sources, documentContent, 
             if (searchRes.ok) {
                 const data = /** @type {{ chunks?: SearchChunk[], results?: SearchChunk[] }} */ (await searchRes.json());
                 processChunks((data.chunks || data.results || [])
-                    .filter(c => (c.score || c.rerank_score || 0) >= minScore));
+                    .filter(c => relevant(c, minScore)));
             }
         }
     } catch (e) {
@@ -368,7 +341,7 @@ async function gatherNotebookContent({ userId, kbIds, sources, documentContent, 
                 /** @type {typeof import('./localKBIngest')} */
                 const { searchLocally } = require('./localKBIngest');
                 const localResults = await searchLocally(userId, kbIds, fallbackQuery, { topK });
-                processChunks(localResults.filter(c => (c.score || 0) >= minScore));
+                processChunks(localResults.filter(c => relevant(c, minScore)));
             } else {
                 const fallbackRes = await fetch(`${SEARCH_SERVICE_URL}/tools/kb-search`, {
                     method: 'POST',
@@ -386,7 +359,7 @@ async function gatherNotebookContent({ userId, kbIds, sources, documentContent, 
                 if (fallbackRes.ok) {
                     const data = /** @type {{ chunks?: SearchChunk[], results?: SearchChunk[] }} */ (await fallbackRes.json());
                     processChunks((data.chunks || data.results || [])
-                        .filter(c => (c.score || c.rerank_score || 0) >= minScore));
+                        .filter(c => relevant(c, minScore)));
                 }
             }
         } catch (e) {

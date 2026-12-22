@@ -5,6 +5,7 @@
  * one function every branch reorders through.
  */
 
+const { cpuScoreKind } = require('./retrievalPolicy');
 const { recordSidecarCall } = require('../../telemetry/metrics');
 const { getServiceHeaders } = require('../serviceAuth');
 const log = require('../../telemetry/log');
@@ -42,16 +43,20 @@ function wire(deps) {
  * @param {Array<{ index?: number, relevance_score: number } | null> | null | undefined} ranked    `[{ index, relevance_score }]` from the reranker
  * @returns {Array} the same row objects, reordered, carrying the new score
  */
-function applyRerank(rows, ranked) {
+function applyRerank(rows, ranked, kind = null) {
     const out = [];
+    const seen = new Set();
     for (const r of ranked || []) {
+        if (!r || !Number.isInteger(r.index) || seen.has(r.index) || !Number.isFinite(r.relevance_score)) continue;
+        seen.add(r.index);
         const row = rows[r?.index];
         // An index the reranker invented, or one for a row we no longer have,
         // is skipped rather than becoming an `undefined` in the results.
         if (!row) continue;
-        out.push({ ...row, score: r.relevance_score });
+        const source = kind === 'cpu' ? cpuScoreKind(out.length, r.index, r.relevance_score) : kind;
+        out.push({ ...row, score: r.relevance_score, ...(source ? { score_kind: source } : {}) });
     }
-    return out;
+    return kind && !out.length ? rows : out;
 }
 
 /**
@@ -101,6 +106,18 @@ function cpuTierConfigured({ llamaCppEnabled, providerId, providerModel, azureEn
  *   candidates unchanged when no reranker answered
  */
 async function rerankCandidates(candidates, query, topK) {
+    if (!candidates.length) return candidates;
+    const signal = AbortSignal.timeout(1800);
+    const expired = new Promise(resolve => signal.addEventListener('abort', () => resolve(candidates), { once: true }));
+    try {
+        return await Promise.race([rankWithinBudget(candidates, query, topK, signal), expired]);
+    } catch (error) {
+        log.warn('[LocalKBSearch] Reranking failed; keeping fusion order', error.message);
+        return candidates;
+    }
+}
+
+async function rankWithinBudget(candidates, query, topK, signal) {
     let results = candidates;
     // ── Phase 2: Reranking — no DB connection held during these API calls ──
     // Priority: llama.cpp (opt-in) > provider rerank (`rerank_provider_id` +
@@ -126,11 +143,12 @@ async function rerankCandidates(candidates, query, topK) {
     const { rerankLlamaCpp, isAvailable: llamaCppRerankAvailable } = loadLlamaCppRerank();
     const useLlamaCppRerank = results.length > 0 && await llamaCppRerankAvailable();
     let llamaCppReranked = false;
+    if (signal.aborted) return candidates;
     if (useLlamaCppRerank) {
         const t0 = Date.now();
-        const scored = await rerankLlamaCpp(query, results.map(r => r.content), topK);
+        const scored = await rerankLlamaCpp(query, results.map(r => r.content), topK, signal);
         if (scored.length > 0) {
-            results = applyRerank(results, scored);
+            results = applyRerank(results, scored, 'llama');
             llamaCppReranked = true;
             log.info(`[LocalKBSearch] llama.cpp reranked ${scored.length} results in ${Date.now() - t0}ms (top=${results[0]?.score?.toFixed(3)})`);
         } else {
@@ -140,6 +158,7 @@ async function rerankCandidates(candidates, query, topK) {
 
     // ── Provider rerank: a configured LLM provider's /v1/rerank (IONOS, vLLM, ...) ──
     // Scores are 0..1. Any error falls through to the next tier.
+    if (signal.aborted) return candidates;
     let providerReranked = false;
     if (!llamaCppReranked && rerankProviderId && rerankProviderModel && results.length > 0) {
         const t0 = Date.now();
@@ -150,10 +169,10 @@ async function rerankCandidates(candidates, query, topK) {
                 model: rerankProviderModel,
                 query,
                 documents: results.map(r => r.content),
-                topN: topK,
+                topN: topK, signal,
             });
             if (scored.length > 0) {
-                results = applyRerank(results, scored.map(s => ({ index: s.index, relevance_score: s.score })));
+                results = applyRerank(results, scored.map(s => ({ index: s.index, relevance_score: s.score })), /cohere/i.test(rerankProviderModel) ? 'cohere' : 'provider');
                 providerReranked = true;
                 log.info(`[LocalKBSearch] Provider rerank (${rerankProviderModel}) reranked ${scored.length} results in ${Date.now() - t0}ms (top=${results[0]?.score?.toFixed(3)})`);
             } else {
@@ -164,6 +183,7 @@ async function rerankCandidates(candidates, query, topK) {
         }
     }
 
+    if (signal.aborted) return candidates;
     if (llamaCppReranked || providerReranked) {
         // already ranked above
     } else if (azureRerankerEndpoint && azureRerankerKey && results.length > 0) {
@@ -197,7 +217,7 @@ async function rerankCandidates(candidates, query, topK) {
                     method: 'POST',
                     headers,
                     body: requestBody,
-                    signal: AbortSignal.timeout(15000),
+                    signal,
                 });
                 if (res.ok) {
                     rerankerData = await res.json();
@@ -210,7 +230,7 @@ async function rerankCandidates(candidates, query, topK) {
             }
 
             if (rerankerData?.results?.length > 0) {
-                results = applyRerank(results, rerankerData.results);
+                results = applyRerank(results, rerankerData.results, 'cohere');
                 log.info(`[LocalKBSearch] Azure Cohere reranked ${rerankerData.results.length} results (top=${results[0]?.score})`);
             } else if (!rerankerData) {
                 log.warn(`[LocalKBSearch] All Azure reranker paths failed, falling back to RRF`);
@@ -224,10 +244,11 @@ async function rerankCandidates(candidates, query, topK) {
         // Returns early if the pipeline is unavailable so we still try
         // the GPU sidecar (next branch) before falling back to RRF.
         try {
-            const { rerankCpu } = require('../rerank/cpuCrossEncoder');
+            const { rerankCpu, cpuRerankBusy } = require('../rerank/cpuCrossEncoder');
+            if (cpuRerankBusy()) return candidates;
             const scored = await rerankCpu(query, results.map(r => r.content), topK);
             if (scored.length > 0) {
-                results = applyRerank(results, scored);
+                results = applyRerank(results, scored, 'cpu');
             } else if (localRerankerUrl) {
                 // Fall through to GPU sidecar
                 throw new Error('CPU reranker unavailable, trying GPU sidecar');
@@ -241,12 +262,12 @@ async function rerankCandidates(candidates, query, topK) {
                         method: 'POST',
                         headers: getServiceHeaders(),
                         body: JSON.stringify({ query, documents: results.map(r => r.content), top_n: topK }),
-                        signal: AbortSignal.timeout(10000),
+                        signal,
                     });
                     if (rerankerRes.ok) {
                         const rerankerData = await rerankerRes.json();
                         if (rerankerData.results && rerankerData.results.length > 0) {
-                            results = applyRerank(results, rerankerData.results);
+                            results = applyRerank(results, rerankerData.results, 'sidecar');
                         }
                     }
                 } catch (gpuErr) {
@@ -268,14 +289,14 @@ async function rerankCandidates(candidates, query, topK) {
                     documents: results.map(r => r.content),
                     top_n: topK,
                 }),
-                signal: AbortSignal.timeout(10000),
+                signal,
             });
 
             if (rerankerRes.ok) {
                 recordSidecarCall({ service: 'rerank', status: 'ok', durationMs: Date.now() - rerankT0 });
                 const rerankerData = await rerankerRes.json();
                 if (rerankerData.results && rerankerData.results.length > 0) {
-                    results = applyRerank(results, rerankerData.results);
+                    results = applyRerank(results, rerankerData.results, 'sidecar');
                     log.info(`[LocalKBSearch] Local GPU reranked ${rerankerData.results.length} results in ${rerankerData.latency_ms || '?'}ms (top=${results[0]?.score})`);
                 }
             } else {

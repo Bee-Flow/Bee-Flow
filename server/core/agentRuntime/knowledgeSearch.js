@@ -7,7 +7,7 @@ const { userHasBetaFeature } = require('../entitlements/betaFeatures');
 const log = require('../../telemetry/log');
 const { fetchKnowledgeResults, enrichResultsWithDocMetadata, applyMetadataBoost } = require('./knowledgeRetrieval');
 const {
-    contentTokenSet, jaccardSimilarity, hasCalibratedReranker, rankKnowledgeResults,
+    hasCalibratedReranker, rankKnowledgeResults,
     trimPassages, passageSource, knowledgePromptBlock, NO_RESULTS_BLOCK, EMPTY_KB_BLOCK,
 } = require('./knowledgeRanking');
 
@@ -197,7 +197,7 @@ async function performKnowledgeSearch({ agent, userId, userMessage, isStrictKnow
 /**
  * Quick KB search for non-agent contexts (direct chat, template chat).
  * Uses the same quality gates as agent KB search: greeting guard,
- * score threshold, Jaccard dedup, and content cap.
+ * score threshold, exact deduplication, and content cap.
  *
  * @param {string} userId
  * @param {string[]} kbIds
@@ -235,7 +235,7 @@ async function quickKBSearch(userId, kbIds, query, options = {}) {
     try {
         if (useLocal) {
             const { searchLocally } = require('../kb/localKBIngest');
-            chunks = await searchLocally(userId, kbIds, query, { topK: topK + 2 });
+            chunks = await searchLocally(userId, kbIds, query, { topK: topK + 2, conversationId: queryLog?.channelRef?.conversationId });
         } else {
             const searchUrl = process.env.SEARCH_SERVICE_URL || 'https://services.beeflow.nl';
             const searchRes = await fetch(`${searchUrl}/tools/kb-search`, {
@@ -255,32 +255,11 @@ async function quickKBSearch(userId, kbIds, query, options = {}) {
     }
 
 
-    // Score threshold — the SAME rule as the agent path, including its
-    // condition: 0.72 only when the scores are calibrated (Azure Cohere or
-    // the GPU sidecar). Without one of those the scores are RRF fusion
-    // values, typically 0.01–0.03, and a 0.72 floor throws every hit away —
-    // which is what made "Test question" answer "nothing matched" on a base
-    // whose rows the search had just found. See hasCalibratedReranker for why
-    // the llama.cpp and CPU rerankers are deliberately NOT counted as calibrated.
-    const MIN_RELEVANCE = (await hasCalibratedReranker(configStore)) ? 0.72 : 0.01;
-    chunks = chunks.filter(c => (c.score || c.rerank_score || 0) >= MIN_RELEVANCE);
+    // Untagged legacy services predate score provenance.
+    const { uniquePassages, relevant } = require('../kb/retrievalPolicy');
+    const fallbackFloor = chunks.some(c => !c.score_kind) && await hasCalibratedReranker(configStore) ? 0.72 : 0.01;
+    const deduped = uniquePassages(chunks.filter(c => relevant(c, fallbackFloor)));
 
-    // Jaccard dedup (same as kbSearchTools)
-    const deduped = [];
-    const dedupSets = [];
-    for (const c of chunks) {
-        const ts = contentTokenSet(c.content);
-        if (!dedupSets.some(ex => jaccardSimilarity(ts, ex) >= 0.85)) {
-            deduped.push(c);
-            dedupSets.push(ts);
-        }
-    }
-
-    // Cap and format. Everything a citation is built from rides along: the
-    // ids that make a chip open its passage, the page or row range that makes
-    // it checkable, and what a table row pulled in along its relations. These
-    // must not be dropped here, or the ask route's citations arrive with no
-    // document behind them.
     const out = deduped.slice(0, topK).map(c => ({
         title: c.title || c.source_uri || 'KB',
         content: (c.content || '').slice(0, contentCap),

@@ -95,11 +95,12 @@ async function isAvailable() {
  * @param {string} query
  * @param {string[]} documents
  * @param {number} [topN]
+ * @param {AbortSignal} [signal]
  * @returns {Promise<Array<{index:number, relevance_score:number}>>}
  *   Sorted descending, relevance_score in 0..1. Empty array on ANY failure so
  *   the caller falls through to its next tier (never throws).
  */
-async function rerankLlamaCpp(query, documents, topN) {
+async function rerankLlamaCpp(query, documents, topN, signal) {
     if (!query || !Array.isArray(documents) || documents.length === 0) return [];
     const { enabled, base, model } = await getSettings();
     if (!enabled || coolingDown(base)) return [];
@@ -114,7 +115,7 @@ async function rerankLlamaCpp(query, documents, topN) {
                 documents,
                 top_n: Math.max(1, Math.min(Number(topN) || documents.length, documents.length)),
             }),
-            signal: AbortSignal.timeout(TIMEOUT_MS),
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
         });
         if (!res.ok) {
             const detail = await res.text().catch(() => '');
