@@ -4878,11 +4878,6 @@
       "count": 6
     }
   },
-  "core/privacy/chatSignals.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/privacy/customData/assist.js": {
     "complexity": {
       "count": 2
@@ -4934,11 +4929,6 @@
     }
   },
   "core/privacy/customTypes/registry.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/privacy/customTypes/resolve.js": {
     "complexity": {
       "count": 1
     }
@@ -6886,10 +6876,10 @@
   },
   "routes/ai/notebookChat/finalize.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-depth": {
-      "count": 4
+      "count": 1
     }
   },
   "routes/ai/notebookChat/inputGates.js": {

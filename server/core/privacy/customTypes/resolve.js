@@ -57,7 +57,7 @@ function deriveCustomState(shield, orgId) {
 }
 
 /**
- * @param {string[]} list  a stored category list
+ * @param {string[] | undefined} list  a stored category list
  * @param {{ types: any[], lazilyMigrated: boolean }} state
  */
 function withMigratedIds(list, state) {
@@ -105,10 +105,12 @@ async function hasCustomDataFeature(orgId, lic = null, opts = {}) {
     return value;
 }
 
+/** @typedef {{ explicitPiiCategories?: boolean, piiDetectionCategories?: string[] }} CategorySelection */
+
 /**
  * Choose the same categories for a compliance check and a live scan.
  * This part is read only. It never changes the running detector registry.
- * @param {any} shield    the stored row (read only)
+ * @param {CategorySelection} shield    the stored row (read only)
  * @param {string} orgId
  * @param {{ lic?: any, featureCacheMs?: number }} [opts]
  */
@@ -125,7 +127,7 @@ async function effectiveCustomSelection(shield, orgId, opts = {}) {
 
 /**
  * @param {any} resolved  the object resolveOrgShield is building (mutated)
- * @param {any} shield    the stored row (read only)
+ * @param {CategorySelection} shield    the stored row (read only)
  * @param {string} orgId
  * @param {{ lic?: any, featureCacheMs?: number }} [opts]
  */

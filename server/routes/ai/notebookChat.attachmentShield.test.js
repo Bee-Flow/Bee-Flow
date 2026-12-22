@@ -144,6 +144,26 @@ test('a scan that throws under fail_closed ends the turn', async () => {
     assert.match(body, /Privacy Shield could not verify this content/);
 });
 
+test('a detector exception blocks notebook text by default and names no private content', async () => {
+    const body = await turn({
+        shield: { enabled: true }, attachments: [],
+        validate: async () => { throw new Error('confidential diagnostic'); },
+    });
+    assert.match(body, /pii_unavailable/);
+    assert.doesNotMatch(body, /confidential diagnostic/);
+    assert.deepEqual(fx.sent, []);
+});
+
+test('an explicit fail_open policy applies consistently to attachments and typed text', async () => {
+    await turn({
+        shield: { enabled: true, piiFailureMode: 'fail_open', dlpFailureMode: 'fail_closed' },
+        validate: async () => { throw new Error('guard down'); },
+        scan: async () => { throw new Error('guard down'); },
+        attachments: [NOTES_TXT],
+    });
+    assert.ok(fx.sent.join('\n').includes(NOTES));
+});
+
 test('a personal account (no organisation) has its attachment scanned with its own shield', async () => {
     await turn({
         orgId: null,

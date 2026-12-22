@@ -1,7 +1,17 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { findMaskedToken, maskedTokensIn, withoutMaskedTokens } = require('./maskedTokens.mts');
+const { findMaskedToken, maskedTokensIn, withoutMaskedTokens, needsPriorTokens } = require('./maskedTokens.mts');
+
+test('a fresh turn needs no lookup, a restored history still needs its previous masking rules', () => {
+    const user = { role: 'user', content: 'hello' };
+    const system = { role: 'system', content: 'example [person_1]' };
+    assert.equal(needsPriorTokens([system, user]), false);
+    assert.equal(needsPriorTokens([user, { role: 'assistant', content: 'previous reply' }, user]), true);
+    assert.equal(needsPriorTokens([system, user, user]), true);
+    assert.equal(needsPriorTokens([{ role: 'user', content: [{ type: 'text', text: '[email_7]' }] }]), true);
+    assert.equal(needsPriorTokens([{ role: 'user', content: [{ type: 'image_url', url: '[x_7]' }] }]), false);
+});
 
 test('placeholder search handles nested lists, long bracket runs and unterminated input', () => {
     const nested = '['.repeat(200000) + 'email_7]';

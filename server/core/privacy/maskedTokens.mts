@@ -59,6 +59,25 @@ export function maskedTokensIn(text: string, max = 50): string[] {
     return found;
 }
 
+/**
+ * A client may replay the values it restored for display. In that case no
+ * placeholder survives in the request, but the earlier map is still needed
+ * to mask the history before a model sees it. A fresh chat has only system
+ * instructions and one user message. Skip binary attachment bodies.
+ */
+export function needsPriorTokens(messages: Array<{ role?: string; content?: unknown }>): boolean {
+    let users = 0;
+    for (const message of messages) {
+        if (message.role === 'system') continue;
+        if (message.role !== 'user' || ++users > 1) return true;
+        const content = message.content;
+        if (Array.isArray(content)) {
+            if (content.some(part => findMaskedToken(part?.text))) return true;
+        } else if (findMaskedToken(content)) return true;
+    }
+    return false;
+}
+
 /** The first placeholder anywhere in a value (texts, lists, objects), or null. */
 export function findMaskedToken(value: unknown, depth = 0): string | null {
     if (typeof value === 'string') return tokenInText(value);

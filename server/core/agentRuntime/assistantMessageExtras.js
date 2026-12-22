@@ -19,7 +19,7 @@ const { restoreStepFacts } = require('../tools/stepFacts.mts');
  * @typedef {{ id?: string } | null | undefined} ConversationRef
  * @typedef {{ resultPreview?: unknown, args?: Record<string, unknown> }} ToolHistoryEntry
  * @typedef {{ id?: string, text?: string, startedAt?: number, endedAt?: number | null, redacted?: boolean, signature?: string, redactedData?: string, phase?: string }} ThinkingPart
- * @typedef {{ source: string, action: string, count: number, categories: string[], provider: string, automatic: boolean, tokenMap: Record<string, string>, rawResponse?: string, rawTruncated?: boolean }} TokenisationInfo
+ * @typedef {{ source: string, action: string, count: number, categories: string[], provider: string | null, automatic: boolean, tokenMap?: Record<string, string>, rawResponse?: string, rawTruncated?: boolean }} TokenisationInfo
  */
 
 // Cap total thinking size — runaway models can emit hundreds of KB of
@@ -156,74 +156,22 @@ function persistedThinking(thinkingParts, thinking, conversation, privacy) {
     return undefined;
 }
 
-/**
- * The token categories (`[email_1]` → `email`) of a list of tokens.
- * @param {Iterable<string>} tokens
- */
-function tokenCategories(tokens) {
-    const catSet = new Set();
-    for (const tok of tokens) {
-        const m = /^\[([a-z0-9_]+)_\d+\]$/.exec(tok);
-        if (m) catSet.add(m[1]);
-    }
-    return [...catSet];
-}
+const { restorationInfo } = require('../privacy/restorationInfo.mts');
 
 /**
- * Privacy / DLP — a tokenisation info for a turn where no new redaction
- * fired, or null. Emits `tokenisation_info` when it builds one, so the badge
- * and panel render live, not only after refresh (the frontend merges it into
- * the in-memory assistant message).
- *
- *   - 'restored': the reply echoed tokens from earlier turns, which the
- *     un-tokeniser (`ut`) swapped back to real values before the user saw
- *     them;
- *   - 'conversation_vault': no echo either, but the conversation has tokens
- *     in its vault — surface the protected-state badge so the user has
- *     continuous visual confirmation that privacy is engaged for this chat.
- *     This is state, not action: PII detection does NOT run on the reply;
- *     the conv map was populated on earlier turns.
- * @param {{ ut?: { getReplacedTokens?: () => Map<string, { value: string, count?: number }> } | null, conversation: ConversationRef, modelToUse: string, onEvent?: OnEvent }} turn
+ * Reuse the same opt-in for the live protection panel and stored metadata.
+ * @param {{ ut?: { getReplacedTokens?: () => Map<string, { value: string, count?: number }> } | null,
+ *   shield?: Parameters<typeof restorationInfo>[0]['shield'], conversation: ConversationRef, modelToUse: string, onEvent?: OnEvent }} turn
  * @param {Privacy} privacy
  * @returns {TokenisationInfo | null}
  */
-function synthesiseTokenisationInfo({ ut, conversation, modelToUse, onEvent }, privacy) {
+function synthesiseTokenisationInfo({ ut, shield, conversation, modelToUse, onEvent }, privacy) {
     if (!ut || typeof ut.getReplacedTokens !== 'function') return null;
-    const replaced = ut.getReplacedTokens();
-    /** @type {TokenisationInfo | null} */
-    let info = null;
-    if (replaced && replaced.size > 0) {
-        /** @type {Record<string, string>} */
-        const tokenMap = {};
-        let totalCount = 0;
-        for (const [token, entry] of replaced) {
-            tokenMap[token] = entry.value;
-            totalCount += entry.count || 0;
-        }
-        info = {
-            source: 'restored',
-            action: 'restore',
-            count: totalCount,
-            categories: tokenCategories(replaced.keys()),
-            provider: modelToUse,
-            automatic: true,
-            tokenMap,
-        };
-    } else {
-        const convMap = privacy.dlpRunner().getConversationTokenMap(conversation?.id) || {};
-        const convEntries = Object.entries(convMap);
-        if (convEntries.length === 0) return null;
-        info = {
-            source: 'conversation_vault',
-            action: 'protected',
-            count: convEntries.length,
-            categories: tokenCategories(convEntries.map(([tok]) => tok)),
-            provider: modelToUse,
-            automatic: true,
-            tokenMap: Object.fromEntries(convEntries),
-        };
-    }
-    onEvent?.('tokenisation_info', info);
+    const info = restorationInfo({
+        shield, replaced: ut.getReplacedTokens(), provider: modelToUse,
+        getVault: () => privacy.dlpRunner().getConversationTokenMap(conversation?.id),
+    });
+    if (info) onEvent?.('tokenisation_info', info);
     return info;
 }
 

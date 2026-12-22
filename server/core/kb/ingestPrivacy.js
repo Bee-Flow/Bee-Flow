@@ -58,6 +58,7 @@ const { isCustomTypeId } = require('../privacy/customTypes/ids');
 const { displayNameFor } = require('../privacy/customTypes/registry');
 const { resolveShieldFor } = require('../privacy/orgShield');
 const { scanAttachmentText } = require('../dlp/attachmentScanner');
+const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 
 /** The org setting that turns this path on. Default: follow the shield. */
 const CONFIG_KEY = 'privacy_scan_knowledge_bases';
@@ -101,7 +102,7 @@ async function guardInstalled() {
  * recall cost too high can turn it off deliberately, not so it starts off.
  */
 function scanEnabledFor(shield) {
-    if (!shield?.enabled) return false;
+    if (!shield?.enabled || selectedPiiCategories(shield)?.length === 0) return false;
     const v = shield[CONFIG_KEY];
     return v === undefined || v === null ? true : !!v;
 }
@@ -154,9 +155,9 @@ async function applyShield({ orgId, userId, text, filename = 'document', pages =
     let shield = null;
     try {
         shield = await resolve({ orgId, userId });
-    } catch (e) {
-        // Cannot read the policy → cannot claim to have applied it.
-        return clean(text, 'unscanned', { reason: `Privacy settings unavailable: ${/** @type {Error} */ (e).message}` });
+    } catch {
+        // These reasons can be shown to members. Keep diagnostics out of the document.
+        return clean(text, 'unscanned', { reason: 'Privacy settings unavailable' });
     }
 
     // Shield off, or knowledge bases excluded from it: not "unscanned", which
@@ -181,9 +182,8 @@ async function applyShield({ orgId, userId, text, filename = 'document', pages =
             // Never. There is nobody to ask in a background ingest.
             allowAsk: false,
         });
-    } catch (e) {
-        // The scanner failing is not the same as the document being clean.
-        return clean(text, 'unscanned', { reason: `Privacy scan failed: ${/** @type {Error} */ (e).message}` });
+    } catch {
+        return clean(text, 'unscanned', { reason: 'Privacy scan failed' });
     }
 
     const categories = categoriesOf(result);

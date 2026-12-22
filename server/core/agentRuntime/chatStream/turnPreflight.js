@@ -17,7 +17,7 @@
  */
 const testChatMod = require('../testChat');
 const { hasInputProtection } = require('../../privacy/piiDetection/inputProtection');
-const { findMaskedToken } = require('../../privacy/maskedTokens.mts');
+const { needsPriorTokens } = require('../../privacy/maskedTokens.mts');
 const { withPhase } = require('../phaseEvents');
 const { buildSystemPrompt } = require('../contextBuilder');
 const { runInputGuardrails } = require('../guardrailsRunner');
@@ -49,7 +49,7 @@ const STEP_DEPS = {
  * @param {import('./turnState').ConversationRow} conversation
  */
 function hydrateIfNeeded(config, shield, messages, conversation) {
-    if (shield?.dlpEnabled || hasInputProtection(config, shield) || findMaskedToken(messages)) {
+    if (shield?.dlpEnabled || hasInputProtection(config, shield) || needsPriorTokens(messages)) {
         return hydrateTokenVault(conversation, STEP_DEPS);
     }
 }

@@ -110,7 +110,7 @@ function verdict({ shieldOn, total, perProject }) {
         return {
             status: 'not_applicable',
             evidence: { shield: false },
-            details: 'Scanning is off for project files. Review the upload policy.',
+            details: 'Scanning is off for project files. Review the upload policy and the protection settings in GDPR-Art32-dlp-enabled.',
         };
     }
     if (!total) return { status: 'not_applicable', evidence: { shield: true, files: 0 }, details: 'No project holds files yet.' };

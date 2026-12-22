@@ -10,13 +10,17 @@ type Warning = {
     ruleId?: string;
 };
 
+function byId<T extends { id: string }>(items: T[] | undefined): Map<string, T> {
+    return new Map((Array.isArray(items) ? items : []).filter(item => item?.id).map(item => [item.id, item]));
+}
+
 export function resolveRegexCollections(collectionIds: string[] | undefined, library?: Library | null) {
     const rulesWithNames: { name: string; pattern: string }[] = [];
     const stalenessWarnings: Warning[] = [];
     if (!Array.isArray(collectionIds) || !collectionIds.length) return { rulesWithNames, stalenessWarnings };
 
-    const rules = new Map((Array.isArray(library?.rules) ? library.rules : []).filter(rule => rule?.id).map(rule => [rule.id, rule]));
-    const collections = new Map((Array.isArray(library?.collections) ? library.collections : []).filter(c => c?.id).map(c => [c.id, c]));
+    const rules = byId(library?.rules);
+    const collections = byId(library?.collections);
     const included = new Set<string>();
     for (const collectionId of collectionIds) {
         const collection = collections.get(collectionId);

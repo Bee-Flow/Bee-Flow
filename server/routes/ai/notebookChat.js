@@ -27,6 +27,8 @@ const {
     getProviderForModel,
 } = require('../../core/aiAgent');
 const configStore = require('../../stores/configStore');
+const { readInputSettings } = require('../../core/privacy/piiDetection/inputProtection');
+const { findMaskedToken } = require('../../core/privacy/maskedTokens.mts');
 const { getAdapter } = require('../../core/providers');
 const notebookStore = require('../../stores/notebookStore');
 const { openSse } = require('../../core/http/sseHelpers');
@@ -125,14 +127,13 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
     const { getEUAwareTiers, resolveEffectiveOrgId } = require('../../core/llm/modelResolver');
     const userOrgForTiers = await resolveEffectiveOrgId(req, { userId });
 
-    // Resolve model from tier config (EU-aware via centralized modelResolver)
-    let tiers = await getEUAwareTiers({ userOrgId: userOrgForTiers, userId });
-    if (userOrgForTiers) {
-        const shield = await configStore.getConfig(`org_privacy_shield_${userOrgForTiers}`);
-        if (shield?.enabled && shield.euModeEnabled) {
-            log.info(`[NotebookChat] EU mode active for org ${userOrgForTiers}`);
-        }
-    }
+    // Resolve the effective policy once, alongside the independent tier and
+    // platform settings reads. The same policy governs every part of the turn.
+    const [tiers, docShield, aiConfig] = await Promise.all([
+        getEUAwareTiers({ userOrgId: userOrgForTiers, userId }),
+        resolveShieldFor({ orgId: userOrgForTiers, userId }),
+        readInputSettings(configStore),
+    ]);
 
     // Which tier: core/llm/resolveTurnModel — a retired tier reads as its replacement,
     // `auto` is classified, a tier the person's groups do not allow is refused.
@@ -192,23 +193,13 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
     const queryLogs = {};
     const answerT0 = Date.now();
     try {
-        // ── PII round-trip setup (shared by KB / document / message scans) ──
-        // Hydrate the notebook's persisted PII token map (keyed by notebookId)
-        // BEFORE any tokenization this turn, so doc/KB/message tokens reuse tokens
-        // minted on earlier turns and survive a server restart. Idempotent.
-        try { await dlpRunner.getConversationTokenMapAsync(notebookId); } catch (err) { bestEffort('routes/ai/notebookChat:anon', err); /* best-effort */ }
-        // Resolve the Privacy Shield ONCE — respect-the-shield: tokenization
-        // only runs when it is enabled. The RESOLVED shape, never the stored
-        // org document: a personal account (no org) has only a user-level
-        // shield, which the stored-document read never saw, so its document,
-        // KB passages, attachments and typed message reached the model
-        // unscanned (the direct-chat equivalent was BFSF-290/291). The
-        // resolved shape also carries the tier clamps and the documented
-        // fail_closed default. Used by the KB, document, attachment and
-        // message scans, the regex rules below, and the tool block lists
-        // (BFSF-354).
-        const orgShieldConfig = await resolveShieldFor({ orgId: userOrgForTiers, userId });
-        const docShield = orgShieldConfig;
+        // Previously protected history can arrive restored from the client.
+        // Rehydrate it once before any document or message tokenisation.
+        if (docShield?.enabled || aiConfig.piiDetectionEnabled || history?.length || findMaskedToken([message, documentContent])) {
+            try { await dlpRunner.getConversationTokenMapAsync(notebookId); }
+            catch (err) { bestEffort('routes/ai/notebookChat:hydrate', err); }
+        }
+        const orgShieldConfig = docShield;
         const toolPiiGate = require('../../core/privacy/toolPiiGate');
         const scans = makeTurnScans({ docShield, notebookId, send, res });
 
@@ -265,13 +256,13 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
         if (userTurn?.stop) return;
 
         // ── Input gates: Unicode smuggling (FIRST), PII, token addendum, regex ──
-        stripUnicodeSmuggling({ messages, send, userOrgForTiers, userId, notebookId });
-        const pii = /** @type {Record<string, any>} */ (await runInputPiiGate({ messages, docShield, notebookId, modelId, send, res }));
+        const cleanMessage = stripUnicodeSmuggling({ messages, message, send, userOrgForTiers, userId, notebookId });
+        const pii = /** @type {Record<string, any>} */ (await runInputPiiGate({ messages, docShield, aiConfig, notebookId, modelId, send, res }));
         if (pii.stop) return;
         const { piiTokenMap, _userPiiCategories } = pii;
         let { _assistantTokenisationInfo } = pii;
         addTokenPreservation(messages, notebookId);
-        const inputRegex = runInputRegex({ orgShieldConfig, messages, message, send, res, userOrgForTiers, userId, notebookId });
+        const inputRegex = runInputRegex({ orgShieldConfig, messages, message: cleanMessage, piiTokenMap, send, res, userOrgForTiers, userId, notebookId });
         if (inputRegex.stop) return;
         const { regexConfig } = inputRegex;
 
@@ -331,7 +322,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
         });
 
         const displayContent = restoreForDisplay({ _untok, fullContent, notebookId, docPiiTokenMap, piiTokenMap, send });
-        _assistantTokenisationInfo = buildPrivacyPanel({ _assistantTokenisationInfo, _untok, notebookId, modelId, send });
+        _assistantTokenisationInfo = buildPrivacyPanel({ _assistantTokenisationInfo, shield: docShield, _untok, notebookId, modelId, send });
         await finishAiDocument({ doc, notebook, notebookId, userId, send, seams });
         checkOutputRegex({ regexConfig, displayContent, send, userOrgForTiers, userId, notebookId });
 
@@ -347,7 +338,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
         }
 
         await persistTurn({
-            req, message, attachments, notebookId, userId, piiTokenMap, _userPiiCategories,
+            req, message: inputRegex.tokenizedMessage, attachments, notebookId, userId, piiTokenMap, _userPiiCategories,
             fullContent, modelId, modelTier, _assistantTokenisationInfo, send, citations: kb.citations,
         });
 

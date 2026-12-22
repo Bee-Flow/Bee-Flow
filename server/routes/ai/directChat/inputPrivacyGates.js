@@ -27,7 +27,7 @@
 const { inputPolicy } = require('../../../core/privacy/piiDetection/inputPolicy.mts');
 const configStore = require('../../../stores/configStore');
 const { hasInputProtection, readInputSettings } = require('../../../core/privacy/piiDetection/inputProtection');
-const { findMaskedToken } = require('../../../core/privacy/maskedTokens.mts');
+const { needsPriorTokens } = require('../../../core/privacy/maskedTokens.mts');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { buildTokenPreservationAddendum } = require('../../../core/dlp/tokenPreservationPrompt');
 const { startPrivacyScanPhase, messageText } = require('../../../core/agentRuntime/phaseEvents');
@@ -252,7 +252,7 @@ async function runPiiGate(g) {
         if (!hasInputProtection(aiConfig, orgShield)) {
             if (chatSignal) chatSignal.pii.status = policy.enabled && policy.action === 'allow' ? 'allowed_by_policy' : 'disabled';
             // Earlier turns may still need restoring after a policy change.
-            if (convId && findMaskedToken(g.messages)) await hydrateTokenMap(convId);
+            if (convId && needsPriorTokens(g.messages)) await hydrateTokenMap(convId);
             return {};
         }
         // Detection does not need the previous tokens. Tokenisation waits

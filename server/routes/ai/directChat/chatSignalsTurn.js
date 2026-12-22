@@ -78,14 +78,14 @@ function countDirectTurn({ req, userId, chatSignal, config }) {
         // Snapshot synchronously: what the gates decided, as it stands now.
         const { notice, optOut } = _fromBody(req);
         if (optOut || !notice?.startsWith('direct@')) return;
-        const dlp = chatSignal && chatSignal.dlp ? chatSignal.dlp : null;
-        const pii = chatSignal && chatSignal.pii && typeof chatSignal.pii === 'object' ? chatSignal.pii : {};
+        const dlp = chatSignal?.dlp;
+        const pii = chatSignal?.pii ?? {};
         const outcome = dlp
             ? chatSignals.outcomeFromDlp(dlp)
             : (chatSignals.outcomeFromPiiReport(pii) || 'unscanned');
         const found = dlp ? dlp.categories : pii.categories;
         const categories = Array.isArray(found) ? found.filter(c => typeof c === 'string') : [];
-        const hosts = chatSignal && Array.isArray(chatSignal.allowlistedHosts) ? chatSignal.allowlistedHosts : [];
+        const hosts = Array.isArray(chatSignal?.allowlistedHosts) ? chatSignal.allowlistedHosts : [];
         _countLater(req, userId, {
             surface: 'direct',
             notice, optOut,
