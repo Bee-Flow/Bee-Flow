@@ -42,7 +42,8 @@ WHEN TO SKIP:
 
 SEARCH STRATEGY:
 - Resolve follow-ups using the last relevant user question. Keep dates, versions and product codes that distinguish the answer. Omit unrelated personal details.
-- Use one focused search in the language of the source if known. Only if it misses, try a synonym or translation. At most two searches per turn.
+- Use one focused search in the language of the source if known. If it misses, try a synonym or translation. If a procedure is incomplete, search for the referenced guide or missing steps. At most two searches per turn.
+- For procedures, combine the relevant sources, keep the documented order and conditions, and cite the sources used. Do not invent missing instructions.
 - Include both years when comparing policies. Use type:meeting, version:2.1 or date:2026-03 only when explicitly requested.
 - Answer in the user's requested language. Preserve quantities, units and qualifiers. Say when the sources are insufficient.
 
@@ -54,7 +55,7 @@ EMAIL ARCHIVE KBs:
                 properties: {
                     query: {
                         type: 'string',
-                        description: 'Core topic keywords (1-4 words) OR a single category label. Not a full sentence. Examples: "factuur ontbreekt", "Facturatie", "outlook crash", "Account".'
+                        description: 'A focused question or keywords. Preserve the subject, requested action and distinguishing conditions. Omit unrelated personal information.'
                     },
                     top_k: {
                         type: 'integer',
