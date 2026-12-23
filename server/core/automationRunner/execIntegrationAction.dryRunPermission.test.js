@@ -112,3 +112,15 @@ test('a value preview uses a matching receipt without sending, and simulates a c
     assert.equal(result.dryRunSynthesised, true);
     assert.equal(result.output.id, 'sample-1');
 });
+
+test('only a verified Zenvoices read reaches dispatch during a custom integration preview', async () => {
+    const tool = 'cint_abcd_companies_get';
+    const preview = lookup => execIntegrationAction(send(tool), { userId: 'u1' }, state(), 'dry_run', {
+        ...dispatchProbe(),
+        integrationTools: () => ({ getIntegrationTools: async () => ({
+            tools: [{ function: { name: tool }, _custom: { catalogId: 'zenvoices', lookup } }],
+        }) }),
+    });
+    assert.equal(anyOf(await preview(false)).dryRunSynthesised, true);
+    await assert.rejects(() => preview(true), /DISPATCHED/);
+});

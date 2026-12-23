@@ -311,3 +311,22 @@ test('a junk-only map narrows on the way through — the one shape that does cha
     assert.strictEqual(P.hasCuratedGrants(tools), true,
         'the cost, named: a stored refusal is content, so the clamped agent is in the confirm regime');
 });
+
+test('Zenvoices installation confirmation is enforced in chat, schedules and the fallback policy', () => {
+    const agentConfig = { tools: { 'custom:installed': { actions: '*', confirm: 'ask' } } };
+    const tools = ['companies_get', 'document_upload'].map(action => ({
+        function: { name: 'cint_abcd_' + action },
+        _custom: { integrationId: 'installed', catalogId: 'zenvoices', lookup: action === 'companies_get' },
+    }));
+    for (const build of [P.buildToolPolicy, P.fallbackToolPolicy]) {
+        for (const unattended of [false, true]) {
+            const policy = build({ agentConfig, tools, unattended });
+            for (const tool of tools) {
+                const decision = P.decideToolCall({ toolName: tool.function.name, policy });
+                assert.strictEqual(decision.action, unattended && build === P.buildToolPolicy ? 'refuse' : 'confirm');
+            }
+        }
+        const other = { tools: { 'custom:different': { actions: '*', confirm: 'ask' } } };
+        assert.strictEqual(build({ agentConfig: other, tools }).gatedTools.size, 0);
+    }
+});

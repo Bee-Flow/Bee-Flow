@@ -181,3 +181,13 @@ test('both application points share one implementation — no second copy of the
         'the late path must keep exactly what the assembly path keeps');
     assert.deepStrictEqual(names(tools).slice(1), names(direct.tools).filter(Boolean));
 });
+
+test('scheduled turns offer only verified Zenvoices reads even without an agent grants map', () => {
+    const tools = [true, false].map(lookup => ({
+        function: { name: lookup ? 'cint_abcd_companies_get' : 'cint_abcd_document_upload' },
+        _custom: { catalogId: 'zenvoices', integrationId: 'installation', lookup },
+    }));
+    const offered = messageMetadata => narrowToolsForTurn({ tools, agent: { config: {} }, agentId: 'a1', messageMetadata }).tools;
+    assert.deepStrictEqual(offered({ autoSend: true }), [tools[0]]);
+    assert.deepStrictEqual(offered({}), tools);
+});

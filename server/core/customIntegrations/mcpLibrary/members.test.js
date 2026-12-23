@@ -396,3 +396,18 @@ describe('deleteOwnCredential', () => {
         assert.deepStrictEqual(w.calls('deleteConnection'), []);
     });
 });
+
+it('takes a Zenvoices member’s endpoint only from their entitled, active installation', async () => {
+    const url = 'https://app.zenvoices.com/mcp/active';
+    const service = row('zen', { def: libDef(bearerMcp(url), 'zenvoices') });
+    service.definition = libDef(bearerMcp(url + '-draft'), 'zenvoices');
+    w.rows.set(service.id, service);
+    const req = asUser(MEMBER);
+    await assert.rejects(members.memberService(req, service.id), httpError(404, 'not_found'));
+    w.effective.push('custom:zen');
+    assert.equal((await members.memberService(req, service.id)).endpoint, url);
+    assert.ok(!JSON.stringify(await members.memberGuideContext(req, service.id)).includes(url));
+    assert.ok(!JSON.stringify(await members.listForMember(req)).includes(url));
+    service.orgId = OTHER_ORG;
+    await assert.rejects(members.memberService(req, service.id), httpError(404, 'not_found'));
+});

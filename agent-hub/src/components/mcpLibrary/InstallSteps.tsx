@@ -2,6 +2,7 @@ import { BadgeCheck, CheckCircle2, ExternalLink, Globe, KeyRound, PlugZap, Shiel
 import { useId } from 'react';
 import ChoiceCards from '../shared/ChoiceCards';
 import type { AuthStyle, CatalogEntry, McpTool } from '../../api/queries/mcpLibrary';
+import { isZenvoicesUrl } from '@/shared/mcp/catalog.mts';
 import { useTranslation } from '../../hooks/useTranslation';
 import { catalogText, toolCount } from './libraryText';
 import { AppBadge } from './AppSupport';
@@ -41,7 +42,8 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
     const keyId = useId();
     const headerId = useId();
     const custom = !entry;
-    const editableUrl = custom || !!entry?.selfHosted;
+    const editableUrl = custom || !!entry?.selfHosted || !!entry?.organizationUrl;
+    const organizationUrl = entry?.organizationUrl ? draft.url.trim() : undefined;
     const needsKey = !entry?.signIn && (entry ? entry.authStyle !== 'none' : draft.authStyle !== 'none');
     let host: string | null = entry && !entry.selfHosted ? entry.host : null;
     if (!host && draft.url) { try { host = new URL(draft.url).hostname; } catch { host = null; } }
@@ -76,9 +78,11 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                 <div>
                     <label htmlFor={urlId} className={LABEL}>{t('mcp_library.wizard.url', 'Server address')}</label>
                     <TextField id={urlId} className="w-full font-mono" value={draft.url} inputMode="url" autoComplete="off" spellCheck={false}
-                        onChange={e => onDraft({ url: e.target.value })}
-                        placeholder={entry?.selfHosted ? entry.url : t('mcp_library.wizard.url_example', 'https://mcp.example.com/mcp')} />
-                    <p className={HINT}>{t('mcp_setup.address.help', 'Use the public https address in the provider’s MCP guide. Leave out passwords, keys and extra options.')}</p>
+                        onChange={e => onDraft({ url: e.target.value, flowId: undefined })}
+                        placeholder={entry?.organizationUrl ? entry.url + '/…' : entry?.selfHosted ? entry.url : t('mcp_library.wizard.url_example', 'https://mcp.example.com/mcp')} />
+                    <p className={HINT}>{entry?.organizationUrl
+                        ? t('mcp_setup.address.zenvoices', 'Copy the MCP connection URL from Manage → Organisation → MCP in Zenvoices. Your administrator can also give you this address.')
+                        : t('mcp_setup.address.help', 'Use the public https address in the provider’s MCP guide. Leave out passwords, keys and extra options.')}</p>
                 </div>
             ) : (
                 <div className={ALERT_INFO}>
@@ -118,7 +122,9 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                     {entry.credential?.help && <p className={HINT}>{catalogText(t, entry.id, 'help', entry.credential.help)}</p>}
                     {draft.flowId
                         ? <SignedIn flowId={draft.flowId} disabled={checking} onChange={() => onDraft({ flowId: undefined })} />
-                        : <ProviderSignIn catalogId={entry.id} name={entry.name} onApproved={flowId => onDraft({ flowId })} />}
+                        : <ProviderSignIn key={organizationUrl} catalogId={entry.id} name={entry.name}
+                            organizationUrl={organizationUrl} disabled={organizationUrl !== undefined && !isZenvoicesUrl(organizationUrl)}
+                            onApproved={flowId => onDraft({ flowId })} />}
                 </div>
             )}
 

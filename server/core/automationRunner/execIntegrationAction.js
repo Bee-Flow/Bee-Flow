@@ -159,6 +159,8 @@ function dispatchTool(step, ctx, mode, { executeTool, inputs, identity, resolveI
                     // approve a draft — emit the side effect immediately. Only set
                     // for live mode (dry_run is handled above with synthesized output).
                     autoSend: mode === 'live',
+                    // Dry-run lookups are unattended too. Recheck the activated definition at dispatch.
+                    ...(step.tool.startsWith('cint_') && { unattended: true }),
                     ...(lentConnection ? { lentConnection } : {}),
                 }),
             };
@@ -283,6 +285,7 @@ async function execIntegrationPage(step, ctx, runState, mode, { deps, sideEffect
     if (mode === 'dry_run' && sideEffect && !answersFromRecordings(ctx, mode)) {
         const refused = await dryRunWritePermission(step, ctx, inputs, deps);
         if (refused) return refused;
+        if (ctx.zenvoicesReads?.has(step.tool)) sideEffect = false;
     }
     const synthesized = dryRunWithoutDispatch(step, ctx, runState, { mode, sideEffect, guardedIn, inputs, stepInputsSynthetic });
     if (synthesized) return synthesized;

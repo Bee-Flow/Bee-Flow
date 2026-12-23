@@ -215,7 +215,7 @@ async function connectedOnly(defs, userId, availableMcpServerIds) {
 // (rankApps.applyCatalogOrder) and replays it on later turns.
 const EXTRA_KIND_ORDER = ['mcp', 'custom', 'automation', 'step', 'other'];
 
-/** @typedef {ToolDef & { _mcp?: { serverId?: string, serverName?: string | null }, _cint?: object, __automation?: object, __step?: object }} ExtraToolDef */
+/** @typedef {ToolDef & { _mcp?: { serverId?: string, serverName?: string | null }, _cint?: object, _custom?: { lookup?: boolean, catalogId?: string, integrationId?: string, name?: string }, __automation?: object, __step?: object }} ExtraToolDef */
 
 // The groups after MCP, each with the routing metadata that marks it. A custom
 // integration's cached definitions may carry no `_cint`; their names always
@@ -239,6 +239,9 @@ function extraGroupOf(def) {
     const mcp = d._mcp || {};
     if (mcp.serverId) return { kind: 'mcp', id: `mcp:${mcp.serverId}`, label: `MCP · ${mcp.serverName || mcp.serverId}` };
     const name = String((d.function && d.function.name) || '');
+    if (d._custom?.catalogId === 'zenvoices' && d._custom.integrationId) {
+        return { kind: 'custom', id: `custom:${d._custom.integrationId}`, label: d._custom.name || 'Zenvoices' };
+    }
     const hit = EXTRA_GROUPS.find(g => g.test(d, name));
     return hit ? { kind: hit.kind, id: hit.id, label: hit.label } : { ...OTHER_GROUP };
 }
@@ -266,11 +269,12 @@ function extraAppRows(defs, registryNames, { isSideEffect, isMemoisable, getOutp
             rows.set(group.id, row);
         }
         const params = def.function?.parameters;
+        const owner = /** @type {ExtraToolDef} */ (def)._custom;
         row.actions.push({
             name,
             description: def.function?.description,
             // Unknown names are side effects (fail closed), as in the runner.
-            sideEffect: isSideEffect(name),
+            sideEffect: owner?.catalogId === 'zenvoices' && owner.lookup ? false : isSideEffect(name),
             askOnceable: isMemoisable(name),
             outputSchema: getOutputSchema(name),
             inputSchema: params && typeof params === 'object' ? /** @type {CatalogAction['inputSchema']} */ (params) : null,

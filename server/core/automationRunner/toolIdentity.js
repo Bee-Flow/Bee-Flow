@@ -77,6 +77,7 @@ function stepKeyIdentity(ctx) {
     return { stepUserId: who.userId, stepOrgId: who.orgId };
 }
 
+const { zenvoicesAction } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 const toolNameOf = (t) => t?.function?.name;
 
 /**
@@ -108,4 +109,13 @@ async function permittedCatalog(ctx, getIntegrationTools, options = {}) {
     return { ...callerCat, tools: (callerCat?.tools || []).filter((t) => allowed.has(toolNameOf(t))) };
 }
 
-module.exports = { toolIdentity, ownerIdentity, lendPolicyFor, permittedCatalog, stepKeyIdentity };
+// Shared permission cache for code and integration steps. A custom tool's
+// name alone cannot establish that it is safe to dispatch during a dry run.
+function rememberPermittedTools(ctx, catalog) {
+    const tools = catalog.tools || [];
+    ctx.allowedToolNames = new Set(tools.map(toolNameOf).filter(Boolean));
+    ctx.zenvoicesReads = new Set(tools.filter(t => zenvoicesAction(t) === 'lookup')
+        .map(toolNameOf).filter(Boolean));
+}
+
+module.exports = { rememberPermittedTools, toolIdentity, ownerIdentity, lendPolicyFor, permittedCatalog, stepKeyIdentity };

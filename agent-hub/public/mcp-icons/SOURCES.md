@@ -76,3 +76,4 @@ owners. Inclusion does not imply endorsement. Retrieved on 21 December 2026.
 | `tomorrow.png` | [Original](https://www.tomorrow.io/wp-content/uploads/2023/01/cropped-tm-favicon-new-1-2-192x192.png) |
 | `tomtom.png` | [Original](https://github.com/tomtom-international.png?size=80) |
 | `tuya.png` | [Original](https://github.com/tuya.png?size=80) |
+| `zenvoices.png` | [Original](https://www.zenvoices.com/wp-content/uploads/fbrfg/favicon-96x96.png) |

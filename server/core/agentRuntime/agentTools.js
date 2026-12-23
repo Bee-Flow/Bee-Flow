@@ -264,7 +264,7 @@ async function getAgentTools(agentId) {
         const grants = policy.toolsConfigOf(agent?.config);
         const isToolGranted = grants ? (tool) => policy.isToolAllowed(tool, grants) : null;
         await appendMcpTools(tools, { effectiveIntegrations, isToolGranted });
-        await appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId: ownerOrgId, isToolGranted });
+        await appendCustomIntegrationTools(tools, { effectiveIntegrations, userId: agent?.userId, orgId: ownerOrgId, isToolGranted });
     } catch (err) {
         log.warn('[AgentTools] Failed to load MCP tools:', /** @type {Error} */ (err).message);
     }

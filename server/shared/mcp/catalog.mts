@@ -17,6 +17,8 @@ export interface RemoteEntry {
     category: typeof CATEGORIES[number];
     url: string;
     selfHosted?: boolean;
+    /** An administrator supplies the organisation-specific path on a reviewed host. */
+    organizationUrl?: boolean;
     auth: {
         style: 'none' | 'bearer' | 'header';
         header?: string;
@@ -38,3 +40,8 @@ export interface RemoteEntry {
 export const REMOTE_CATALOG: readonly RemoteEntry[] = Object.freeze([
     ...workServices, ...dataServices, ...referenceServices,
 ].sort((a, b) => Number(!!a.selfHosted) - Number(!!b.selfHosted) || a.name.localeCompare(b.name, 'en')));
+
+/** Only this reviewed path may vary by organisation, never the issuer or host. */
+export function isZenvoicesUrl(url: string): boolean {
+    return url.length <= 2048 && /^https:\/\/app\.zenvoices\.com\/mcp(?:\/[a-zA-Z0-9_~-][a-zA-Z0-9_.~-]*)+\/?$/.test(url);
+}

@@ -24,12 +24,12 @@
  * opt in to letting org admins choose arbitrary destinations.
  */
 
-const { REMOTE_CATALOG } = require('./catalog');
+const { REMOTE_CATALOG, isZenvoicesUrl } = require('./catalog');
 const deps = require('./deps');
 
 // Trust the whole published address. Some vendors also serve user content or
 // a less restricted product at another path on the same origin.
-const OFFICIAL_ENDPOINTS = new Set(REMOTE_CATALOG.filter(e => !e.selfHosted).map(e => new URL(e.url).href));
+const OFFICIAL_ENDPOINTS = new Set(REMOTE_CATALOG.filter(e => !e.selfHosted && !e.organizationUrl).map(e => new URL(e.url).href));
 
 const POLICY_KEY = 'mcp_org_policy';
 const REMOTE_MODES = Object.freeze(['off', 'official', 'allowlist', 'any']);
@@ -102,7 +102,7 @@ function checkUrl(policy, rawUrl) {
     try { u = new URL(String(rawUrl || '')); } catch (_) { return { allowed: false, reason: 'invalid_url' }; }
     if (u.protocol !== 'https:') return { allowed: false, reason: 'not_https' };
     if (u.username || u.password || u.href.includes('#')) return { allowed: false, reason: 'invalid_url' };
-    if (OFFICIAL_ENDPOINTS.has(u.href)) return { allowed: true, official: true };
+    if (OFFICIAL_ENDPOINTS.has(u.href) || isZenvoicesUrl(u.href)) return { allowed: true, official: true };
     // Addresses are shown to administrators and stored in plain text. A
     // vendor-specific secret parameter cannot be recognised reliably. Only
     // catalogue-pinned parameters (e.g. readonly=true) have been reviewed.

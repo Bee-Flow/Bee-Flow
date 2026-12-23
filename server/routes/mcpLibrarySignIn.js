@@ -37,15 +37,19 @@ function callbackOrgId(req) {
  * Called only behind the primary organisation admin and licence guards.
  * @param {Request} req
  * @param {string} catalogId
+ * @param {string} [url]
  * @returns {Promise<Identity>}
  */
-async function installer(req, catalogId) {
+async function installer(req, catalogId, url) {
     const entry = oauth.signInEntry(catalogId);
     if (!req.primaryOrgId || !entry) throw new HttpError(404, 'not_found', 'Service unavailable.');
-    if (!policy.checkUrl(await policy.getPolicy(), entry.url).allowed) {
+    const endpoint = entry.organizationUrl ? url : undefined;
+    const target = oauth.accountEntry(catalogId, endpoint);
+    if (!target || (!entry.organizationUrl && url)) throw new HttpError(400, 'invalid_url', 'Check the MCP connection URL.');
+    if (!policy.checkUrl(await policy.getPolicy(), target.url).allowed) {
         throw new HttpError(403, 'policy_off', 'Adding services is disabled.');
     }
-    return { userId: sessionUser(req).id, orgId: req.primaryOrgId, catalogId, serverId: null };
+    return { userId: sessionUser(req).id, orgId: req.primaryOrgId, catalogId, serverId: null, endpoint };
 }
 
 /**
@@ -55,9 +59,9 @@ async function installer(req, catalogId) {
  * @returns {Promise<Identity>}
  */
 async function member(req, serverId) {
-    const { userId, orgId, entry } = await members.memberGuideContext(req, serverId);
+    const { userId, orgId, entry, endpoint } = await members.memberService(req, serverId);
     if (!entry || !oauth.signInEntry(entry.id)) throw new HttpError(404, 'not_found', 'Service unavailable.');
-    return { userId, orgId, catalogId: entry.id, serverId };
+    return { userId, orgId, catalogId: entry.id, serverId, endpoint: entry.organizationUrl ? endpoint : undefined };
 }
 
 /** @param {Request} req @param {Response} res @param {Identity} who */
@@ -81,7 +85,7 @@ async function clear(req, flowId) {
 async function installInput(req) {
     const { flowId, ...input } = req.body;
     if (!flowId) return input;
-    const who = await installer(req, input.catalogId);
+    const who = await installer(req, input.catalogId, input.url);
     return { ...input, login: oauth.approved(req.session.mcpSignIn, who, flowId) };
 }
 
@@ -114,7 +118,7 @@ async function callback(req, res, personal) {
     }
     let approved = false;
     try {
-        const who = attempt.serverId ? await member(req, attempt.serverId) : await installer(req, catalogId);
+        const who = attempt.serverId ? await member(req, attempt.serverId) : await installer(req, catalogId, attempt.endpoint);
         approved = await oauth.complete(attempt, who, req.query);
     } catch {
         // Never log a provider error or a redirect query.

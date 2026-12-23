@@ -45,6 +45,7 @@ interface CatalogCredential {
 }
 
 export interface CatalogEntry {
+    organizationUrl?: boolean;
     signIn?: boolean;
     signInAvailable?: boolean;
     appSupport?: import('@/shared/mcp/apps.mts').AppEvidence | null;

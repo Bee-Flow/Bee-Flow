@@ -349,6 +349,13 @@ function deliverView(onA2ui, shown) {
     try { onA2ui(shown); } catch { bestEffort('customMcpClient:deliverView', new Error('View unavailable.')); }
 }
 
+// When both representations exist, automation steps need the records,
+// while interactive calls keep the server's text intended for the model.
+function visiblePayload(result, preferStructured) {
+    return preferStructured && !result.isError && result.structuredContent != null
+        ? JSON.stringify(result.structuredContent) : extractTextContent(result);
+}
+
 /**
  * Call one tool on the remote MCP server on behalf of `userId`, resolving
  * the org connection's credential, reusing a pooled connection, and
@@ -358,7 +365,7 @@ function deliverView(onA2ui, shown) {
  * @param {string} rawToolName  remote tool name, or the prefixed cint_<slug>_<name>
  * @param {Record<string, unknown>} args         tool arguments (already schema-checked upstream)
  * @param {string} userId       running user (pool identity + BYO resolution)
- * @param {import('../conversation/a2uiTool.mts').McpA2uiOptions & { ui?: import('../conversation/mcpAppHost.mts').McpToolUi }} [view]
+ * @param {import('../conversation/a2uiTool.mts').McpA2uiOptions & { preferStructured?: boolean, ui?: import('../conversation/mcpAppHost.mts').McpToolUi }} [view]
  */
 async function callTool(integration, rawToolName, args, userId, view = {}) {
     if (!userId) throw new Error('User ID required for custom MCP tool calls');
@@ -374,7 +381,8 @@ async function callTool(integration, rawToolName, args, userId, view = {}) {
 
     try {
         const result = await client.callTool({ name: toolName, arguments: args || {} }, { timeout: 60_000 });
-        const text = capResultChars(scrubSecrets(extractTextContent(result), secretObject));
+        const payload = visiblePayload(result, view.preferStructured);
+        const text = capResultChars(scrubSecrets(payload, secretObject));
         if (!result.isError && view.onA2ui) {
             const shown = await mcpAppFromCall({
                 callResult: result, client, serverName: integration.name || 'MCP',

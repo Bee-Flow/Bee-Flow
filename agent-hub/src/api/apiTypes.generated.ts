@@ -4054,6 +4054,7 @@ export interface ApiOperations {
     'GET /api/mcp-library/org/oauth/{catalogId}/callback': Op<{ catalogId: string | number }>;
     'POST /api/mcp-library/org/oauth/{catalogId}/start': Op<{ catalogId: string | number }, UndeclaredQuery, {
         locale?: string;
+        url?: string;
     }>;
     'POST /api/mcp-library/org/probe': Op<NoParams, UndeclaredQuery, {
         auth?: {

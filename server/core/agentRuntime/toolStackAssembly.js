@@ -22,6 +22,7 @@
  * run can say what it took away — a test that expects an automation must read as
  * "a test run never offers this", not as "the agent refused".
  */
+const { zenvoicesAction } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 const { getAgentTools } = require('./agentTools');
 const { withholdOwnerToolsFrom } = require('./guestAsker');
 const agentStore = require('../../stores/agentStore');
@@ -280,6 +281,8 @@ function narrowToolsForTurn({ tools, agent, agentId, messageMetadata }) {
     // gates nothing there, so an automation that has always mailed keeps its mail
     // tool and its autoSend.
     if (isUnattended(messageMetadata)) {
+        // Also enforced for agents without a stored grants map.
+        out = out.filter(t => zenvoicesAction(t) !== 'interactive');
         try {
             // A granted automation's own `confirm` is part of the question: a
             // automation its owner put on "ask" has nobody to ask here either, so

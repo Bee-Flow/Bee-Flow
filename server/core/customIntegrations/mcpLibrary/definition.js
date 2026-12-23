@@ -11,7 +11,7 @@
 
 const { HttpError } = require('../../http/errors');
 const { hashDefinition } = require('../../../utils/definitionHash.mts');
-const { getCatalogEntry } = require('./catalog');
+const { getCatalogEntry, isZenvoicesUrl } = require('./catalog');
 const { LIBRARY_SOURCE } = require('./gate');
 const deps = require('./deps');
 
@@ -89,9 +89,10 @@ function resolveTarget({ catalogId = null, url = null, auth = null }) {
     if (catalogId) {
         const entry = getCatalogEntry(catalogId);
         if (!entry) throw new HttpError(404, 'catalog_entry_not_found', 'That server is not in the library.');
-        // A self-hosted entry takes the admin's own instance URL; an official
-        // one is pinned to the vendor endpoint whatever the request says.
-        const endpoint = entry.selfHosted ? String(url || '').trim() : entry.url;
+        const endpoint = entry.selfHosted || entry.organizationUrl ? String(url || '').trim() : entry.url;
+        if (entry.organizationUrl && !isZenvoicesUrl(endpoint)) {
+            throw new HttpError(400, 'invalid_url', 'Copy the MCP connection URL from Zenvoices.');
+        }
         if (!endpoint) throw new HttpError(400, 'url_required', `Enter the address of your ${entry.name} instance.`);
         return { url: endpoint, auth: authFromCatalog(entry), entry };
     }

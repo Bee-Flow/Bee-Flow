@@ -41,6 +41,7 @@ const lazy = {
     capabilityRegistry: () => require('../entitlements/capabilityRegistry'),
     mcpManager: () => require('../mcpManager'),
     mcpLibraryGate: () => require('../customIntegrations/mcpLibrary/gate'),
+    integrationConnectionStore: () => require('../../stores/integrationConnectionStore'),
     orgCustomIntegrationStore: () => require('../../stores/orgCustomIntegrationStore'),
     customIntegrationRunner: () => featureModule('integrations/customIntegrationRunner'),
 };
@@ -182,7 +183,7 @@ async function getIntegrationTools({ userId, session, isAdmin, agentConfig, agen
     // Org-scoped custom integrations (AI Integration Builder, id
     // `custom:<uuid>`) — same effective-set gate; the dark-ship feature flag
     // is enforced inside the helper.
-    await appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId: userOrgId, isToolGranted: _isToolGranted });
+    await appendCustomIntegrationTools(tools, { effectiveIntegrations, userId, automationStep, orgId: userOrgId, isToolGranted: _isToolGranted });
 
     await addAgentCallableAutomations(tools, { userId, userOrgId, agentId, agentConfig, D: GROUP_DEPS });
     await addStepTools(tools, { userId, userOrgId, D: GROUP_DEPS });

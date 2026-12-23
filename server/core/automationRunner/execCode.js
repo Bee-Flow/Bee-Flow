@@ -37,7 +37,7 @@ const safety = require('./safety');
 // Each outbound call runs in its own capture context (core/http/captureCall.js).
 const { captureCall: captured } = require('../http/captureCall');
 const log = require('../../telemetry/log');
-const { toolIdentity, permittedCatalog } = require('./toolIdentity');
+const { toolIdentity, permittedCatalog, rememberPermittedTools } = require('./toolIdentity');
 const { fallback } = require('../../utils/bestEffort');
 
 const sandbox = () => runnerPort('codeSandbox');
@@ -139,7 +139,7 @@ async function allowedCodeTools(step, ctx) {
         try {
             const { getIntegrationTools } = require('../integrations/integrationTools');
             const r = await permittedCatalog(ctx, getIntegrationTools, { automationStep: true, lend: true });
-            ctx.allowedToolNames = new Set((r.tools || []).map(t => t?.function?.name).filter(Boolean));
+            rememberPermittedTools(ctx, r);
         } catch (e) {
             log.warn(`[AutomationRunner] Permission catalog lookup failed (code step): ${/** @type {Error} */ (e).message}`);
             throw new Error('Could not verify your permission for this step\'s tools. The automation has been paused — please re-open it after refreshing your permissions.');
@@ -182,6 +182,7 @@ function makeExecuteToolBridge(step, ctx, mode, allowedTools) {
         const who = toolIdentity(ctx);
         const call = await captured(() => executeTool(name, guardedCall.payload, {
             userId: who.userId, session: who.session, orgId: who.orgId,
+            ...(name.startsWith('cint_') && { scheduled: true }),
             userGroupIds: who.userGroupIds,
             connectionsCallerUserId: ctx.callerOnly ? ctx.callerOnly.userId : null,
             userOrgIds: ctx.userOrgIds || [],

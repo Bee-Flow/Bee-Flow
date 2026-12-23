@@ -784,3 +784,12 @@ test('from the third round of a turn that searches the web, the model reads unde
     const fourth = await round([call('r-4', 'read_url', { url: 'https://example.org/slow' })], { messageMetadata: reading });
     assert.strictEqual(fourth.ctx.messages[0].content, unread, 'a page that could not be read carries no note');
 });
+
+test('a scheduled agent with no tool grants forwards the unattended restriction to custom integrations', async () => {
+    for (const messageMetadata of [{ autoSend: true }, { unattended: true }]) {
+        reset();
+        await round([call('z-1', 'cint_abcd_document_upload', {})], { messageMetadata, agent: { id: 'agent-1', config: {} } });
+        assert.strictEqual(S.dispatchCtx[0].ctx.scheduled, true);
+        assert.strictEqual(S.dispatchCtx[0].ctx.unattended, false);
+    }
+});

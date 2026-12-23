@@ -38,6 +38,7 @@ const failPlanRun = /** @type {import('./cowork/planRun.mts').PlanRunDeps['failR
 const { startRunDeadline } = require('./cowork/runDeadline.mts');
 const { claimAttempt, closeHeldRow } = require('./cowork/runClaim.mts');
 const { executePlanRun } = require('./cowork/planRun.mts');
+const { zenvoicesAction } = require('./customIntegrations/mcpLibrary/zenvoices.mts');
 const { withinRunApps } = require('./cowork/runApps.mts');
 const { fallback, bestEffort } = require('../utils/bestEffort');
 
@@ -281,7 +282,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         const tierDefaults = await require('./llm/tierOutputBudget.mts').tierOutputBudget({ tierName: task.modelTier, unknownTierAs: 'thinking', modelId: run.modelId, userOrgId: run.userOrgForTier, userId: task.userId, floor: 8192, resolver: { getTierConfig, TIER_DEFAULTS } });
         const loop = await runPromptToolLoop({
             ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal, mayGoOn: () => lease.check(),
-            dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep.session, toolName, toolArgs)),
+            dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep, toolName, toolArgs)),
             logTermination: (type) => terminationStore.logTermination({ ...terminationBase(), termination_type: type }).catch((e) => fallback('core/aiTaskRunner:logTermination', e)),
         });
 
@@ -447,7 +448,7 @@ async function loadTaskTools(task, session) {
             enabledAppsOverride: Array.isArray(task.enabledApps) ? task.enabledApps : null,
         });
         // The organisation's apps that may run while nobody watches (./cowork/runApps.mts); a plan checks its own.
-        tools = withinRunApps(task, result.tools || []);
+        tools = withinRunApps(task, result.tools || []).filter(t => zenvoicesAction(t) !== 'interactive');
         toolHint = await buildToolHint(tools, task.userId);
         log.info(`[AITaskRunner] Loaded ${tools.length} integration tools for user ${task.userId}`);
     } catch (err) {
@@ -465,27 +466,19 @@ async function loadTaskTools(task, session) {
  * Execute one tool call of a plain-prompt run via the unified dispatcher.
  * @param {string} toolName
  */
-async function dispatchTaskTool(task, run, session, toolName, toolArgs) {
+async function dispatchTaskTool(task, run, { session, tools }, toolName, toolArgs) {
+    // A model can still request a tool that was withheld from the schedule.
+    const offered = tools.find(t => t?.function?.name === toolName);
+    if (toolName.startsWith('cint_') && !offered) return { error: 'This action is unavailable in scheduled runs.' };
     const { executeTool } = require('./tools/toolDispatcher');
     const result = await executeTool(toolName, toolArgs, {
         userId: task.userId,
         session: session,
-        // Nobody is watching a scheduled run. Without this,
-        // gmail_compose returns an "email draft prepared —
-        // waiting for user approval" object, and there is
-        // no approval surface for a task run: the mail is
-        // never sent, while the run reports success and
-        // tells the user it drafted something. A cowork
-        // whose whole brief is "email me every morning"
-        // then silently does nothing. Scheduling the job is
-        // the authorisation — same call the automation
-        // runner makes on a live run.
+        // Mail must send without a draft. Only Zenvoices opts into the
+        // unattended MCP runner here, preserving other scheduled integrations.
         autoSend: true,
-        // ...but keep custom integrations dispatching
-        // exactly as they did before: their runner refuses
-        // unattended calls, so inheriting autoSend here
-        // would turn working schedules into hard failures.
         unattended: false,
+        scheduled: true,
         // The dispatcher's chokepoint writes this call's
         // egress row; these say whose run it was.
         egress: {

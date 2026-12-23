@@ -9,10 +9,8 @@
  * cowork whose entire brief is "email me every morning" therefore did nothing,
  * every morning, and said it had worked.
  *
- * The second half matters as much: `unattended` is derived from autoSend and
- * the custom-integration runner refuses unattended calls outright, so turning
- * autoSend on naively would convert working automations into hard failures. The
- * task runner pins unattended:false to keep that path exactly as it was.
+ * Scheduled Zenvoices reads also need the unattended permission check.
+ * A plain task preserves the existing behaviour for other integrations.
  *
  * Run: node --test core/aiTaskRunner.autoSend.test.js
  */
@@ -63,10 +61,9 @@ test('the plain task path dispatches with autoSend', () => {
     assert.match(runnerDispatchContext(), /autoSend:\s*true/);
 });
 
-test('the plain task path pins unattended to false', () => {
-    // Not merely absent — explicit, so the dispatcher's autoSend fallback
-    // cannot promote custom integrations to a refused unattended dispatch.
+test('the plain task path applies unattended dispatch to verified Zenvoices reads', () => {
     assert.match(runnerDispatchContext(), /unattended:\s*false/);
+    assert.match(runnerDispatchContext(), /scheduled:\s*true/);
 });
 
 test('the dispatcher lets unattended be set independently of autoSend', () => {
@@ -99,10 +96,11 @@ test('the agent runtime forwards autoSend to the dispatcher', () => {
     assert.match(CHAT_STREAM, /autoSend:\s*!!messageMetadata\.autoSend/);
 });
 
-test('the agent runtime also pins unattended, so chat is unchanged', () => {
+test('the agent runtime distinguishes scheduled turns from normal chat', () => {
     const at = CHAT_STREAM.indexOf('autoSend: !!messageMetadata.autoSend');
     const window = CHAT_STREAM.slice(at, at + 400);
     assert.match(window, /unattended:\s*false/);
+    assert.match(window, /scheduled:\s*isUnattended\(messageMetadata\)/);
 });
 
 test('normal chat still gets a draft to approve', () => {

@@ -28,7 +28,7 @@ function reconnect() {
 function forSetup(auth, value, login, url) {
     def.checkCredentialValue(value);
     if (!auth.signIn && !login) return def.secretObjectFor(auth, value);
-    const entry = auth.signIn && oauth.signInEntry(auth.signIn);
+    const entry = auth.signIn && oauth.accountEntry(auth.signIn, url);
     if (!entry || !login || value != null || entry.url !== url || (login.expiresAt !== null && login.expiresAt <= Date.now())) throw reconnect();
     oauth.assertBound(login, entry);
     return { token: login.token };
@@ -59,7 +59,7 @@ function forStorage(auth, url, values, login) {
 async function forRun(conn, userId, url, requiredAccount) {
     const id = conn.secretMeta?.mcpAccount;
     if (!id && !requiredAccount) return conn.secret;
-    const entry = typeof id === 'string' && oauth.signInEntry(id);
+    const entry = typeof id === 'string' && oauth.accountEntry(id, url);
     if (!entry || entry.url !== url || (requiredAccount && id !== requiredAccount) || conn.ownerUserId !== userId) throw reconnect();
     const login = /** @type {Account | undefined} */ (conn.secret?.login);
     if (!login || conn.secretMeta?.boundEndpoint !== url) throw reconnect();

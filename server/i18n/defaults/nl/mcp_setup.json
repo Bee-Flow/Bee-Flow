@@ -17,6 +17,7 @@
     "mcp_setup.action.tio_mcp_apps_show_fire": "Informatie over natuurbranden tonen",
     "mcp_setup.action.tio_mcp_apps_show_summary": "Een weeroverzicht tonen",
     "mcp_setup.action.tio_mcp_apps_show_upcoming": "De weersverwachting tonen",
+    "mcp_setup.address.zenvoices": "Kopieer het MCP-koppeladres in Zenvoices via Beheer → Omgeving → MCP. Je kunt het adres ook bij je beheerder opvragen.",
     "mcp_setup.address.help": "Gebruik het openbare https-adres uit de MCP-handleiding van de aanbieder. Laat wachtwoorden, sleutels en extra opties weg.",
     "mcp_setup.apps.about": "MCP Apps kunnen een kaart, grafiek of ander interactief scherm in de chat tonen. Bij ‘Gecontroleerd’ vonden we een scherm bij een actie. ‘Volgens aanbieder’ komt uit de documentatie. Bij ‘Alleen schermen’ vonden we nog geen bijbehorende actie.",
     "mcp_setup.apps.check": "Controleer de verbinding om te zien bij welke acties jouw account een scherm krijgt. Zonder label is de ondersteuning onbekend. Extra acties vanuit het scherm zijn geblokkeerd.",

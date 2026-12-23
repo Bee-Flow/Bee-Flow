@@ -15,8 +15,19 @@
 const { effectOf } = require('../../automationModel/sideEffectMap');
 const { toolsConfigOf, CONFIRM_MODES } = require('./configShape');
 const { hasCuratedGrants } = require('./grantResolution');
+const { appIdForToolDef } = require('./appIndex');
 const { confirmForTool } = require('./confirmation');
 const { fallback } = require('../../../utils/bestEffort');
+
+// A custom action is absent from the static name index. A stored request
+// for confirmation on its installation can only narrow the usual policy.
+function confirmationForDefinition(tool, toolsConfig, options) {
+    if (toolsConfig && tool._custom?.integrationId) {
+        const appId = appIdForToolDef(tool);
+        if (appId && toolsConfig[appId]?.confirm === 'ask') return 'ask';
+    }
+    return confirmForTool(tool.function.name, toolsConfig, options);
+}
 
 /**
  * Turn an assembled tool stack into the per-turn policy the round executor
@@ -72,7 +83,7 @@ function buildToolPolicy({ agentConfig, tools, unattended = false, automationCon
         // An automation that sends stays 'ask', even if the stored grant says 'direct';
         // otherwise one field in the picker would switch off the confirmation duty
         // on sending automations entirely.
-        const baseConfirm = confirmForTool(name, toolsConfig, { mailTrigger, unattended });
+        const baseConfirm = confirmationForDefinition(t, toolsConfig, { mailTrigger, unattended });
         const confirm = (hasOverride && !(baseConfirm === 'ask' && overrideConfirm === 'direct'))
             ? overrideConfirm
             : baseConfirm;
@@ -199,7 +210,7 @@ function fallbackToolPolicy({ agentConfig, tools, unattended = false, automation
         let effect = 'writes';
         try {
             effect = effectOf(name) || 'writes';
-            confirm = confirmForTool(name, toolsConfig, confirmOpts);
+            confirm = confirmationForDefinition(t, toolsConfig, confirmOpts);
         } catch (err) { fallback('core/agentRuntime/toolPolicy/turnPolicy:fallbackToolPolicy', err); /* keep the fail-closed pair above */ }
         confirmByTool.set(name, confirm);
         effectByTool.set(name, effect);

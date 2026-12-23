@@ -239,8 +239,8 @@ org.get('/', async (req, res) => {
     res.json(await service.getLibrary({ orgId: orgIdOf(req), isServerAdmin: isSuperAdmin(req) }));
 });
 
-org.post('/oauth/:catalogId/start', connectLimit, validate({ body: StartBody }), async (req, res) => {
-    await signIn.start(req, res, await signIn.installer(req, String(req.params.catalogId)));
+org.post('/oauth/:catalogId/start', connectLimit, validate({ body: StartBody.extend({ url: Url.optional() }) }), async (req, res) => {
+    await signIn.start(req, res, await signIn.installer(req, String(req.params.catalogId), req.body.url));
 });
 
 org.post('/guide', guideLimit, validate({ body: OrgGuideBody }), async (req, res) => {

@@ -10,6 +10,8 @@ import { ALERT_ERROR, HINT } from './ui';
 interface Props {
     catalogId: string;
     memberServerId?: string;
+    organizationUrl?: string;
+    disabled?: boolean;
     name: string;
     onApproved: (flowId: string) => void;
 }
@@ -34,9 +36,9 @@ function openTab() {
     } catch { return null; }
 }
 
-export function ProviderSignIn({ catalogId, name, onApproved, memberServerId }: Props) {
+export function ProviderSignIn({ catalogId, name, onApproved, memberServerId, organizationUrl, disabled }: Props) {
     const { t, locale } = useTranslation();
-    const start = useMcpSignIn(catalogId, memberServerId);
+    const start = useMcpSignIn(catalogId, memberServerId, organizationUrl);
     const cancel = useCancelMcpSignIn();
     const url = providerUrl(catalogId, start.data?.url);
     const flowId = url ? start.data?.flowId : undefined;
@@ -91,7 +93,7 @@ export function ProviderSignIn({ catalogId, name, onApproved, memberServerId }: 
             {failed && <p role="alert" className={cx('m-0', ALERT_ERROR)}>{state === 'expired'
                 ? t('mcp_setup.signin.expired', 'This sign-in has expired or another sign-in was started. Please try again.')
                 : t('mcp_setup.signin.failed', 'Sign-in did not finish. Check your account and permissions with the provider and try again.')}</p>}
-            <Button icon={LogIn} variant="primary" busy={start.isPending} onClick={begin}>
+            <Button icon={LogIn} variant="primary" busy={start.isPending} disabled={disabled} onClick={begin}>
                 {t('mcp_setup.signin.button', 'Sign in with {name}', { name })}
             </Button>
             <p className={HINT}>{t('mcp_setup.signin.hint', 'A new tab opens. Check the permissions there. Only you can use this account.')}</p>

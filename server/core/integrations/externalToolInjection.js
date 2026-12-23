@@ -17,6 +17,8 @@
  */
 
 const log = require('../../telemetry/log');
+const { fallback } = require('../../utils/bestEffort');
+const { zenvoicesEndpoint, zenvoicesLookup } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 
 function createExternalToolInjection({ lazy }) {
     /**
@@ -85,6 +87,20 @@ function createExternalToolInjection({ lazy }) {
         return out;
     }
 
+    /** A personal account must match this installation's active endpoint. */
+    async function hasZenvoicesAccount(row, userId, orgId) {
+        const endpoint = zenvoicesEndpoint(row);
+        if (!endpoint || !userId || row.orgId !== orgId) return false;
+        try {
+            const own = await lazy.integrationConnectionStore().getDefaultConnection(userId, `custom:${row.id}`);
+            return own?.kind === 'mcp' && own.status === 'active' && own.ownerUserId === userId && own.orgId === orgId
+                && own.secretMeta?.mcpAccount === 'zenvoices' && own.secretMeta.boundEndpoint === endpoint;
+        } catch (err) {
+            fallback('externalToolInjection:zenvoicesAccount', err);
+            return false;
+        }
+    }
+
     /**
      * Append org-scoped custom-integration tools (AI Integration Builder) to a
      * tool list, gated by the caller's effective integration set. Shared by
@@ -103,7 +119,7 @@ function createExternalToolInjection({ lazy }) {
      *   org MCP policy for MCP-library rows. Flipping either off removes
      *   injection without touching callers.
      */
-    async function appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId, isToolGranted = null }) {
+    async function appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId, isToolGranted = null, userId = null, automationStep = false }) {
         if (!effectiveIntegrations) return; // fail closed
         if (!orgId || orgId === '__system__') return; // org-scoped feature — no org, no tools
         try {
@@ -116,13 +132,18 @@ function createExternalToolInjection({ lazy }) {
                 if (!row || !row.id) continue;                            // unidentifiable ⇒ fail closed
                 if (!gate.isRunnable(row)) continue;
                 if (!effectiveIntegrations.has(`custom:${row.id}`)) continue;
+                const zenvoices = row.activatedDefinition?.meta?.catalogId === 'zenvoices';
+                if (zenvoices && !await hasZenvoicesAccount(row, userId, orgId)) continue;
                 for (const entry of Array.isArray(row.toolsCache) ? row.toolsCache : []) {
                     const name = entry?.function?.name;
                     if (!name) continue;                                  // unidentifiable ⇒ fail closed
                     // Per-action grants key on `custom:<id>`; the cached tool
                     // definitions do not carry it, so stamp it on for the check.
                     if (isToolGranted && !isToolGranted({ ...entry, _custom: { integrationId: row.id } })) continue;
-                    if (!tools.find(x => x.function?.name === name)) tools.push(entry);
+                    if (tools.some(x => x.function?.name === name)) continue;
+                    const lookup = zenvoices && zenvoicesLookup(row, name);
+                    if (zenvoices && automationStep && !lookup) continue;
+                    tools.push(zenvoices ? { ...entry, _custom: { integrationId: row.id, name: row.name, catalogId: 'zenvoices', lookup } } : entry);
                 }
             }
         } catch (e) {

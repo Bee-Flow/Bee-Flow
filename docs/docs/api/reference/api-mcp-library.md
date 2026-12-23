@@ -128,6 +128,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `locale` | string |  | pattern `^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$`; default `"en"` |
+| `url` | string |  | min length 1; max length 2048 |
 
 ### `POST /api/mcp-library/org/probe`
 

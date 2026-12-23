@@ -356,6 +356,26 @@ export const workServices: readonly RemoteEntry[] = [
         safetyNote: 'Start in a sandbox with read access. Keep your full secret key private.',
     },
     {
+        id: 'zenvoices',
+        name: 'Zenvoices',
+        description: 'Search invoices and documents, check pending approvals and look up customers and suppliers.',
+        category: 'payments',
+        url: 'https://app.zenvoices.com/mcp',
+        organizationUrl: true,
+        auth: {
+            style: 'bearer',
+            signIn: true,
+            credential: {
+                key: 'token',
+                label: 'Sign in with Zenvoices',
+                help: 'Use your own Zenvoices account. Ask your administrator for MCP access and permission for each action you need. Renew access every 90 days.',
+            },
+        },
+        homepage: 'https://www.zenvoices.com/koppelingen/mcp-server/',
+        docsUrl: 'https://help.zenvoices.com/en/articles/17748155-connecting-to-zenvoices-via-the-mcp-connection',
+        safetyNote: 'Start with read access. Uploads and changes to automation rules can affect your accounting records.',
+    },
+    {
         id: 'n8n',
         name: 'n8n',
         description: 'Find and run the workflows you make available in n8n.',

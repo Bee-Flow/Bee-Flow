@@ -881,3 +881,39 @@ describe('probe', () => {
         assert.deepStrictEqual(w.names(), []);
     });
 });
+
+it('lists Zenvoices by default and installs only selected tools with personal, endpoint-bound sign-in', async t => {
+    const old = process.env.PUBLIC_BASE_URL;
+    process.env.PUBLIC_BASE_URL = 'https://hub.example.org';
+    t.after(() => {
+        if (old === undefined) delete process.env.PUBLIC_BASE_URL;
+        else process.env.PUBLIC_BASE_URL = old;
+    });
+    const catalogId = 'zenvoices';
+    const library = await service.getLibrary({ orgId: ORG });
+    const entry = library.catalog.find(e => e.id === catalogId);
+    assert.ok(entry.allowed && entry.organizationUrl && entry.signIn && !entry.selfHosted);
+    const url = entry.url + '/example';
+    const login = {
+        token: KEY, refresh: NEW_KEY, expiresAt: null, resource: url, issuer: 'https://app.zenvoices.com/',
+        clientId: require('./oauth.mts').metadataDocument(catalogId).client_id,
+    };
+    w.remote.tools = [
+        { name: 'companies_get', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+        { name: 'automation_rules_delete', inputSchema: { type: 'object' }, annotations: { destructiveHint: true } },
+    ];
+    const install = overrides => service.install({ orgId: ORG, actorUserId: ADMIN, input: { catalogId, url, login, ...overrides } });
+    await assert.rejects(install({ credentialMode: 'shared' }), httpError(409, 'personal_required'));
+    await assert.rejects(install({ url: entry.url + '/another' }), httpError(409, 'sign_in_required'));
+    await assert.rejects(service.probe({ url }), httpError(400, 'use_catalog'));
+    assert.equal(w.calls('discoverTools').length, 0);
+    const server = await install({});
+    const row = w.rows.get(server.id);
+    assert.deepStrictEqual(row.activatedDefinition.mcp.toolAllowList, ['companies_get']);
+    assert.deepStrictEqual(row.toolsCache.map(tool => tool._cint.rawName), ['companies_get']);
+    assert.equal(row.activatedDefinition.mcp.url, url);
+    assert.equal(w.grants.length, 0);
+    assert.ok(!JSON.stringify(w.audits).includes(url));
+    await service.refresh({ orgId: ORG, row, actorUserId: ADMIN });
+    await assert.rejects(service.refresh({ orgId: ORG, row, actorUserId: MEMBER }), httpError(409, 'sign_in_required'));
+});

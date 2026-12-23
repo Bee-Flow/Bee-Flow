@@ -38,7 +38,7 @@ type Step = 1 | 2 | 3 | 4;
 function draftFor(entry: CatalogEntry | null): ConnectDraft {
     return {
         name: '',
-        url: entry && !entry.selfHosted ? entry.url : '',
+        url: entry && !entry.selfHosted && !entry.organizationUrl ? entry.url : '',
         authStyle: entry ? entry.authStyle : 'none',
         header: '',
         credential: '',
@@ -70,7 +70,7 @@ export default function InstallWizard({ entry, groups, onClose, onOpenInstalled,
         const r: ProbeInput = {};
         if (entry) r.catalogId = entry.id;
         if (entry?.signIn && draft.flowId) r.flowId = draft.flowId;
-        if (!entry || entry.selfHosted) r.url = draft.url.trim();
+        if (!entry || entry.selfHosted || entry.organizationUrl) r.url = draft.url.trim();
         if (!entry) r.auth = draft.authStyle === 'header' ? { style: 'header', header: draft.header.trim() } : { style: draft.authStyle };
         if (needsKey && draft.credential.trim()) r.credential = draft.credential.trim();
         return r;

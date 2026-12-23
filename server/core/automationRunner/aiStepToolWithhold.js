@@ -9,6 +9,7 @@
 
 'use strict';
 
+const { zenvoicesAction } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 const toolPolicy = require('../agentRuntime/toolPolicy');
 // The tool registry is automation/'s, reached through ./featurePorts.js.
 const { runnerPort } = require('./featurePorts');
@@ -161,7 +162,7 @@ const WITHHOLD_REASONS = Object.freeze(['permission', 'confirm', 'unavailable'])
 function _dropOutsideAgentContext(list, drop) {
     const candidates = [];
     for (const t of list) {
-        if (_outsideAgentContext(t)) drop(_toolName(t), 'unavailable');
+        if (zenvoicesAction(t) === 'interactive' || _outsideAgentContext(t)) drop(_toolName(t), 'unavailable');
         else candidates.push(t);
     }
     return candidates;

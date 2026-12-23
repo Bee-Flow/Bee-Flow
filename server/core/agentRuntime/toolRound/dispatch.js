@@ -21,6 +21,7 @@ const { isGuestAsker } = require('../guestAsker');
 const log = require('../../../telemetry/log');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 const { endedRefusal } = require('../../cowork/runActivity.mts');
+const { isUnattended } = require('../toolPolicy/callDecision');
 const { noteMailRunToolUse } = require('../toolPolicy/mailRun.mts');
 
 /**
@@ -185,10 +186,10 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // parking forever. Absent (normal chat) it stays
         // false and the draft-preview flow is unchanged.
         autoSend: !!messageMetadata.autoSend,
-        // Pinned so the line above can't promote custom
-        // integrations to unattended dispatch, which
-        // their runner refuses outright.
+        // Preserve existing scheduled integrations. The custom runner applies
+        // unattended restrictions to Zenvoices after loading the installation.
         unattended: false,
+        scheduled: isUnattended(messageMetadata),
         // The mail that started this run (core/cowork/mailTriggerRun.mts), set by the server only: the
         // reply-in-thread tools read the thread they may answer in from here, never from their arguments.
         mailTrigger: messageMetadata.mailTrigger || null,

@@ -36,7 +36,7 @@ const {
 const ORIGINAL_CONFIG_STORE = deps.configStore;
 afterEach(() => { deps.configStore = ORIGINAL_CONFIG_STORE; });
 
-const OFFICIAL = REMOTE_CATALOG.filter(e => !e.selfHosted);
+const OFFICIAL = REMOTE_CATALOG.filter(e => !e.selfHosted).map(e => e.organizationUrl ? { ...e, url: e.url + '/example' } : e);
 const SELF_HOSTED = REMOTE_CATALOG.filter(e => e.selfHosted);
 
 describe('normalizeHostPattern', () => {
@@ -350,4 +350,16 @@ describe('getPolicy / setPolicy (through deps.configStore)', () => {
         deps.configStore = () => ({ setConfig: async () => { throw new Error('db down'); } });
         await assert.rejects(setPolicy({ remote: 'any' }), /db down/);
     });
+});
+
+it('accepts Zenvoices organisation addresses only on the official MCP path', () => {
+    const base = 'https://app.zenvoices.com/mcp';
+    const endpoint = base + '/example';
+    assert.deepStrictEqual(checkUrl(DEFAULT_POLICY, endpoint), { allowed: true, official: true });
+    assert.equal(checkUrl({ remote: 'off' }, endpoint).allowed, false);
+    for (const url of [base, base + '/', base + '-other/example', endpoint + '?token=secret', endpoint + '#secret',
+        base + '/%2e%2e/admin', base + '/%2fother', 'https://app.zenvoices.com.evil.example/mcp/example',
+        'https://app.zenvoices.com:444/mcp/example', 'https://user@app.zenvoices.com/mcp/example']) {
+        assert.equal(checkUrl(DEFAULT_POLICY, url).allowed, false, url);
+    }
 });

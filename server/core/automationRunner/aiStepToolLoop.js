@@ -7,6 +7,7 @@
  * and on the way back, and logged as egress.
  */
 
+const { zenvoicesAction } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 const { isSideEffect } = require('../automationModel/sideEffectMap');
 // synthesizeDryRunOutput comes through execIntegrationAction so the
 // core -> automation edge to outputSchemas stays a single require.
@@ -97,6 +98,7 @@ async function dispatchAiToolCall(tc, callArgs, toolAudit, env) {
                     userOrgIds: ctx.userOrgIds || [],
                     runScope: ctx.runId ? { runId: ctx.runId, rootRunId: ctx.rootRunId || ctx.runId } : null,
                     autoSend: mode === 'live',
+                    ...(tc.function.name.startsWith('cint_') && { unattended: true }),
                     // Who starts an automation from here (handoff
                     // 5 caller trace). Its own key: `agentId`
                     // would switch on agent-scoped tools.
@@ -151,7 +153,7 @@ async function handleAiToolCall(tc, env) {
     // (autoSend:false only softens email-style tools — a
     // youtrack_create_issue would really create the issue).
     // Reads still run for real.
-    if (mode === 'dry_run' && isSideEffect(tc.function.name)) {
+    if (mode === 'dry_run' && isSideEffect(tc.function.name) && !env.zenvoicesReads.has(tc.function.name)) {
         return pushToolMessage(messages, tc, { ...synthesizeDryRunOutput(tc.function.name, args), _dryRunSynthesised: true });
     }
     /** @type {{ error: string; }} */
@@ -300,7 +302,8 @@ async function runAiStepChat(call) {
     // payload from step data). Dispatch must only ever run a tool the
     // catalog lookup above actually permitted for this user/org.
     const allowedToolNames = new Set(tools.map(t => t?.function?.name).filter(Boolean));
-    const env = { ...call, executeTool, allowedToolNames };
+    const zenvoicesReads = new Set(tools.filter(t => zenvoicesAction(t) === 'lookup').map(t => t.function?.name));
+    const env = { ...call, executeTool, allowedToolNames, zenvoicesReads };
     let response;
     for (let iter = 0; iter < MAX_AI_STEP_TOOL_ITERATIONS; iter++) {
         response = await send(messages, { ...plain, tools, toolChoice: 'auto' });
@@ -332,5 +335,5 @@ module.exports = { runAiStepChat, MAX_AI_STEP_TOOL_ITERATIONS, dispatchAiToolCal
  *   answerTool?: { type: string, function: { name: string, description?: string, parameters: object } }|null,
  *   llmClient?: { chatForcedTool: (modelId: string, messages: unknown[], toolDef: unknown, options?: any) => Promise<any> } }} AiStepChatCall
  * @typedef {AiStepChatCall & { executeTool: typeof import('../tools/toolDispatcher').executeTool,
- *   allowedToolNames: Set<string> }} AiToolLoopEnv
+ *   allowedToolNames: Set<string>, zenvoicesReads: Set<string | undefined> }} AiToolLoopEnv
  */
