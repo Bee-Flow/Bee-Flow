@@ -11,6 +11,7 @@ const log = require('../../telemetry/log');
 const { ensureKBChunksTable, isPgvectorAvailable } = require('./kbChunksSchema');
 const { rerankCandidates } = require('./localRerank');
 const { enrichWithDocumentFacts } = require('./kbDocumentFacts');
+const { supportingSources, selectSources, completeShortSources } = require('./sourceCoverage');
 const {
     lexicalSearch, MIN_VEC_SCORE, ftsQueriesFor, queryCandidates, makeOrphanFilter, fuseCandidates, expandContextWindow,
 } = require('./localSearchSteps');
@@ -20,7 +21,7 @@ const {
 // them itself and the cycle does not grow (lint:scc-ratchet). Lazy ones stay
 // lazy: the barrel passes a loader, called at the point of use.
 const { createHash } = require('node:crypto');
-const { contextualVector, uniquePassages, retrievalPlan, relevant } = require('./retrievalPolicy');
+const { contextualVector, uniquePassages, retrievalPlan } = require('./retrievalPolicy');
 let dispatchEmbedTexts = null;
 let embeddingSpace = null;
 const pending = new Map();
@@ -103,8 +104,20 @@ async function searchLocally(tenantId, kbIds, query, options = {}) {
     const rerankStart = Date.now();
     const ranked = await rerankCandidates(candidates, plan.query, Math.min(topK + 3, candidates.length));
     const rerankMs = Date.now() - rerankStart;
+    const links = new Map(searches.flatMap(search => [...search.links]));
     /** @type {any[] & { _orphanFiltered?: boolean, _metrics?: object }} */
-    const results = ranked.filter(row => relevant(row, 0)).slice(0, topK);
+    const results = selectSources(ranked, candidates, links, plan.query, topK);
+    const short = results.filter(row => row.kb_id && row.document_id && (row.chunk_id === 0 || row.chunk_id === 1) &&
+        !results.some(other => other.kb_id === row.kb_id && other.document_id === row.document_id && other.chunk_id === 1 - row.chunk_id));
+    if (short.length) {
+        try {
+            const client = await getClient();
+            try { await completeShortSources(client, short); }
+            finally { client.release(); }
+        } catch (error) {
+            log.warn('[LocalKBSearch] Continuation lookup failed', error.message);
+        }
+    }
 
     await enrichWithDocumentFacts(results);
 
@@ -162,9 +175,11 @@ async function retrieve(kbIds, query, topK, filters, vector) {
         });
         const keep = makeOrphanFilter(validDocIds);
         const vectors = keep(vectorResults.rows.filter(r => r.vec_score >= MIN_VEC_SCORE));
-        const rows = fuseCandidates(vectors, keep(ftsResults.rows), { query, topK });
+        const hits = keep(ftsResults.rows);
+        const rows = fuseCandidates(vectors, hits, { query, topK });
+        const links = supportingSources(rows, hits, vectors);
         await expandContextWindow(client, rows, keep);
-        return { rows, vectorStr, vectorCount: vectors.length, lexicalCount: ftsResults.rows.length, mode: ftsResults.mode };
+        return { rows, links, vectorStr, vectorCount: vectors.length, lexicalCount: ftsResults.rows.length, mode: ftsResults.mode };
     } finally { client.release(); }
 }
 

@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { preloadStubs } = require('../testUtils/stubRequire');
+const db = require('../db');
+test.after(async () => { await db.disconnectRedis(); });
 
 const CHUNK = {
     id: '11111111-2222-3333-4444-555555555555', chunk_id: 0, document_id: 'doc-1', knowledge_base_id: 'kb1', source_id: 'src-1',
@@ -30,6 +32,25 @@ test('kb_search results carry the chunk id kb_fetch resolves, and the source uri
 
     const kbQueryCache = require('../core/agentRuntime/kbQueryCache');
     assert.strictEqual(kbQueryCache.getChunk(kbQueryCache.scopeFor(ctx.conversationId, ctx.userId), CHUNK.id).source_uri, 'handbook.pdf');
+});
+
+test('kb_search keeps a supporting fusion hit and its citation alongside reranked results', async () => {
+    const guide = { ...CHUNK, id: '42', document_id: 'doc-2', title: 'Calibration', source_uri: 'calibration.pdf',
+        content: '1. Center the mirror.\n2. Lock the ring.', score_kind: 'rrf', score: 0.016 };
+    const overview = { ...CHUNK, content: 'Inspect the mirror before calibration.', score_kind: 'cpu' };
+    preloadStubs(require, {
+        '../stores/agentStore': { getForRuntime: async () => ({ config: { knowledge_base_ids: ['kb1'] } }) },
+        '../core/agentRuntime/testAs': { visibleKbIdsFor: async (/** @type {string[]} */ ids) => ids },
+        '../core/kb/resolveProvider': { resolveKbProvider: async () => 'local' },
+        '../core/kb/localKBIngest': { searchLocally: async () => Object.assign([overview, guide], { _orphanFiltered: true }) },
+    });
+    const tool = require('./kbSearchTools');
+    const ctx = { userId: 'u1', agentId: 'a1', conversationId: 'conv-mirror' };
+    const res = await tool.executeKbSearchTool('kb_search', { query: 'mirror calibration' }, ctx);
+    assert.equal(res.results.length, 2);
+    assert.equal(res.results[1].content, guide.content);
+    assert.equal(res._sources[1].documentId, guide.document_id);
+    assert.equal(res._sources[1].chunkId, guide.id);
 });
 
 test('Z-N3: kb_fetch never reads a chunk id outside this conversation\'s search results', async () => {
