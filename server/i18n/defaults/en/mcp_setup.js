@@ -18,6 +18,7 @@ module.exports = {
     'mcp_setup.action.tio_mcp_apps_show_fire': "Show wildfire information",
     'mcp_setup.action.tio_mcp_apps_show_summary': "Summarise the weather",
     'mcp_setup.action.tio_mcp_apps_show_upcoming': "Show the weather forecast",
+    'mcp_setup.address.zenvoices': "Copy the MCP connection URL from Manage → Organisation → MCP in Zenvoices. Your administrator can also give you this address.",
     'mcp_setup.address.help': "Use the public https address in the provider’s MCP guide. Leave out passwords, keys and extra options.",
     'mcp_setup.apps.about': "MCP Apps can show a map, chart or other interactive view in chat. Verified means we found a view linked to an action. Provider means it is documented. Views only means we found a screen without a linked action.",
     'mcp_setup.apps.check': "Check the connection to see which actions offer a view for your account. A missing label means support is unknown. Extra actions from inside a view are blocked.",

@@ -859,3 +859,13 @@ test('the reasons for withheld agent tools travel with the step result', async (
     const out = await execAiStep(agentStep({ useTools: true }), CTX, {}, 'live');
     assert.deepStrictEqual(out.toolsWithheldReasons, { gmail_compose: 'confirm' });
 });
+
+test('AI steps keep only reviewed Zenvoices reads and still respect confirmation requirements', () => {
+    const { withholdConfirmTools } = require('./aiStepAgent');
+    const custom = lookup => ({ _custom: { integrationId: 'installed', catalogId: 'zenvoices', lookup } });
+    const read = toolDef('cint_abcd_companies_get', custom(true));
+    const write = toolDef('cint_abcd_document_upload', custom(false));
+    assert.deepStrictEqual(withholdConfirmTools([read, write], {}).tools, [read]);
+    const ask = { tools: { 'custom:installed': { actions: '*', confirm: 'ask' } } };
+    assert.deepStrictEqual(withholdConfirmTools([read, write], ask).tools, []);
+});

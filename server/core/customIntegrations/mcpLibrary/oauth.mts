@@ -9,10 +9,10 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
     discoverAuthorizationServerMetadata, discoverOAuthProtectedResourceMetadata,
-    exchangeAuthorization, refreshAuthorization, startAuthorization, validateAuthorizationResponseIssuer,
+    exchangeAuthorization, extractWWWAuthenticateParams, refreshAuthorization, startAuthorization, validateAuthorizationResponseIssuer,
     type AuthorizationServerMetadata, type OAuthTokens,
 } from '@modelcontextprotocol/client';
-import { REMOTE_CATALOG, type RemoteEntry } from '../../../shared/mcp/catalog.mts';
+import { REMOTE_CATALOG, isZenvoicesUrl, type RemoteEntry } from '../../../shared/mcp/catalog.mts';
 import { pinnedFetch } from '../mcpTransport.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -36,6 +36,7 @@ interface Profile {
 // Each provider issues for this exact resource at a pinned issuer. Extensions to
 // this table must be checked against both of the vendor's well-known documents.
 const profiles = new Map<string, Profile>([
+    ['zenvoices', { authorize: '/connect/authorize', token: '/connect/token', issuerSlash: true, scope: 'zenvoices.mcp offline_access' }],
     ['notion_cloud', { scope: 'default' }],
     ['clickup', { scope: 'read', authorize: '/oauth/authorize', token: '/oauth/token', noRefresh: true }],
     ['canva', { scope: 'profile:read design:meta:read design:content:read folder:read' }],
@@ -51,6 +52,8 @@ export interface Identity {
     userId: string;
     orgId: string;
     catalogId: string;
+    /** Only for a catalogue service with an organisation-specific URL. */
+    endpoint?: string;
     // null while an admin is installing. A member must name the exact installation.
     serverId: string | null;
 }
@@ -122,9 +125,16 @@ export function metadataDocument(id: string) {
     };
 }
 
-function settings(id: string) {
-    const document = metadataDocument(id);
+export function accountEntry(id: string, endpoint?: string) {
     const entry = signInEntry(id);
+    if (!entry?.organizationUrl) return entry;
+    if (!endpoint || !isZenvoicesUrl(endpoint)) return undefined;
+    return { ...entry, url: endpoint };
+}
+
+function settings(id: string, endpoint?: string) {
+    const document = metadataDocument(id);
+    const entry = accountEntry(id, endpoint);
     const profile = profiles.get(id);
     if (!document || !entry || !profile) throw new HttpError(409, 'sign_in_unavailable', 'Sign-in is unavailable.');
     const { origin, pathname } = new URL(entry.url);
@@ -148,9 +158,30 @@ function supported(meta: AuthorizationServerMetadata | undefined, target: Settin
         && !!meta.token_endpoint_auth_methods_supported?.includes('none');
 }
 
+// Organisation endpoints can advertise a path-specific metadata document
+// with their 401 challenge. No credentials accompany this request, and the
+// challenge can never change the origin, OAuth issuer or token endpoint.
+async function resourceLocation(target: Settings, deadline: AbortSignal) {
+    if (!target.entry.organizationUrl) return target.resourceInfo;
+    const endpoint = new URL(target.entry.url);
+    const res = await pinnedFetch(endpoint, deadline)(endpoint, { method: 'GET', headers: { Accept: 'text/event-stream' } });
+    await res.body?.cancel();
+    const advertised = res.status === 401 ? extractWWWAuthenticateParams(res).resourceMetadataUrl : undefined;
+    if (!advertised) return target.resourceInfo;
+    const marker = '/.well-known/oauth-protected-resource';
+    const paths = [marker, target.resourceInfo.pathname, endpoint.pathname.replace(/\/$/, '') + marker];
+    if (advertised.origin !== endpoint.origin || advertised.username || advertised.password
+        || advertised.href.includes('?') || advertised.href.includes('#')
+        || !paths.includes(advertised.pathname)) {
+        throw new Error('Unrecognised resource metadata address.');
+    }
+    return advertised;
+}
+
 async function discover(target: Settings) {
-    const { issuer, entry, profile, resourceInfo, providerInfo } = target;
+    const { issuer, entry, profile, providerInfo } = target;
     const deadline = AbortSignal.timeout(REQUEST_MS);
+    const resourceInfo = await resourceLocation(target, deadline);
     const [resource, provider] = await Promise.all([
         discoverOAuthProtectedResourceMetadata(entry.url, { resourceMetadataUrl: resourceInfo }, pinnedFetch(resourceInfo, deadline)),
         discoverAuthorizationServerMetadata(issuer, { fetchFn: pinnedFetch(providerInfo, deadline) }),
@@ -159,14 +190,16 @@ async function discover(target: Settings) {
         throw new Error('Unrecognised authorisation service.');
     }
     const required = profile.scope?.split(' ') || [];
-    if (required.some(s => !resource.scopes_supported?.includes(s))) throw new Error('Permissions have changed.');
+    if (required.some(s => s === 'offline_access'
+        ? !provider.scopes_supported?.includes(s)
+        : !(resource.scopes_supported ?? (entry.organizationUrl ? provider.scopes_supported : undefined))?.includes(s))) throw new Error('Permissions have changed.');
     return provider;
 }
 
 /** Start a flow in the signed-in session. Only the URL and random flow id
  * leave the server. The verifier is sealed by auth/sessionSeal.js. */
 export async function begin(who: Identity, locale: string) {
-    const target = settings(who.catalogId);
+    const target = settings(who.catalogId, who.endpoint);
     const { issuer, profile, document, entry } = target;
     const redirectUri = document.redirect_uris[who.serverId ? 1 : 0];
     try {
@@ -189,7 +222,7 @@ export async function begin(who: Identity, locale: string) {
 
 export function matches(attempt: SignIn | undefined, who: Identity): attempt is SignIn {
     return !!attempt && attempt.userId === who.userId && attempt.orgId === who.orgId
-        && attempt.catalogId === who.catalogId && attempt.serverId === who.serverId && recent(attempt);
+        && attempt.endpoint === who.endpoint && attempt.catalogId === who.catalogId && attempt.serverId === who.serverId && recent(attempt);
 }
 
 function recent(attempt: SignIn) {
@@ -262,7 +295,7 @@ export async function complete(attempt: SignIn, who: Identity, query: Callback):
     const { challenge } = attempt;
     delete attempt.challenge;
     try {
-        const target = settings(who.catalogId);
+        const target = settings(who.catalogId, who.endpoint);
         if (challenge.clientId !== target.document.client_id || challenge.issuer !== target.issuer) return false;
         if (query.iss !== undefined && typeof query.iss !== 'string') return false;
         const iss = query.iss as string | undefined;
@@ -281,13 +314,13 @@ export function approved(attempt: SignIn | undefined, who: Identity, flowId: str
     if (!matches(attempt, who) || !attempt.account || !same(flowId, attempt.flowId)) {
         throw new HttpError(409, 'sign_in_required', 'Sign in again before continuing.');
     }
-    const target = settings(who.catalogId);
+    const target = settings(who.catalogId, who.endpoint);
     assertBound(attempt.account, target.entry);
     return attempt.account;
 }
 
 export function assertBound(account: Account, entry: RemoteEntry) {
-    const target = settings(entry.id);
+    const target = settings(entry.id, entry.url);
     if (account.resource !== entry.url || account.issuer !== target.issuer || account.clientId !== target.document.client_id) {
         throw new HttpError(409, 'sign_in_required', 'Sign in to this service again.');
     }
@@ -304,7 +337,7 @@ export async function freshAccount(account: Account, entry: RemoteEntry): Promis
     if (!needsRefresh(account)) return account;
     if (!account.refresh) throw new HttpError(409, 'sign_in_required', 'Sign in again.');
     try {
-        const target = settings(entry.id);
+        const target = settings(entry.id, entry.url);
         const tokens = await refreshAuthorization(target.issuer, { ...tokenOptions(target), refreshToken: account.refresh });
         return accountFrom(tokens, target, account);
     } catch {

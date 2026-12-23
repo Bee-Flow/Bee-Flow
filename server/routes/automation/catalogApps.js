@@ -84,9 +84,11 @@ async function isWebpagesAvailable(/** @type {import('express').Request} */ req,
     return webpagesAvailable;
 }
 
-/** The apps with their actions, and which of them this user can use. */
-function buildApps({ userToolNames, webpagesAvailable }) {
-    return TOOL_REGISTRY.map(entry => {
+/** The apps with their actions, and which of them this user can use.
+ * @param {BuildAppsArgs} options
+ */
+function buildApps({ userToolNames, userToolDefs = [], webpagesAvailable }) {
+    const apps = TOOL_REGISTRY.map(entry => {
         const tools = loadTools(entry);
         const actions = tools.map(t => {
             const name = t?.function?.name;
@@ -96,13 +98,13 @@ function buildApps({ userToolNames, webpagesAvailable }) {
             // Resolve the integration that owns this tool so the visual
             // builder can render the brand logo on each action chip /
             // node. Falls back to the app id when no prefix matches.
-            const resolved = resolveIntegration(name) || null;
+            const resolved = resolveIntegration(name);
             const os = getOutputSchema(name);
             return {
                 name,
                 label: actionLabel(name, [resolved?.label, entry.label]),
-                description: t.function?.description || '',
-                inputSchema: t.function?.parameters || null,
+                description: t.function.description || '',
+                inputSchema: t.function.parameters || null,
                 outputSchema: os,
                 // useUpstreamVariables (frontend) reads outputSample to seed
                 // the variable picker with realistic field names.
@@ -141,6 +143,31 @@ function buildApps({ userToolNames, webpagesAvailable }) {
         const available = actions.length > 0 || (entry.app === 'webpages' && webpagesAvailable);
         return { id: entry.app, label: entry.label, available, actions };
     });
+    return [...apps, ...zenvoicesApps(userToolDefs, userToolNames)];
+}
+
+/** @param {NonNullable<BuildAppsArgs['userToolDefs']>} tools @param {Set<string>} allowed */
+function zenvoicesApps(tools, allowed) {
+    // The automation and App Studio pickers share this list. Each installation
+    // has its own capability and schemas, even for two Zenvoices environments.
+    const installed = new Map();
+    for (const tool of tools) {
+        const owner = tool._custom;
+        const name = tool?.function?.name;
+        if (owner?.catalogId !== 'zenvoices' || !owner.lookup || !owner.integrationId) continue;
+        if (!tool._cint?.rawName || !name || !allowed.has(name)) continue;
+        const id = `custom:${owner.integrationId}`;
+        const label = owner.name || 'Zenvoices';
+        const app = installed.get(id) || { id, label, available: true, actions: [] };
+        app.actions.push({
+            name, label: actionLabel(tool._cint.rawName, [label]), description: tool.function.description || '',
+            integrationId: id, integrationLabel: label, inputSchema: tool.function.parameters || null,
+            outputSchema: null, outputSample: null, producesList: false, listField: null,
+            sideEffect: false, askOnceable: false, effect: 'reads',
+        });
+        installed.set(id, app);
+    }
+    return installed.values();
 }
 
 /**
@@ -204,5 +231,5 @@ function buildFormPickSources(userToolNames) {
 module.exports = { actionLabel, loadUserTools, isWebpagesAvailable, buildApps, buildSteps, buildFormPickSources };
 
 /**
- * @typedef {{ userToolNames: Set<string>, webpagesAvailable?: boolean }} BuildAppsArgs
+ * @typedef {{ userToolNames: Set<string>, userToolDefs?: Array<ToolDef & { _custom?: { lookup?: boolean, catalogId?: string, integrationId?: string, name?: string }, _cint?: { rawName?: string } }>, webpagesAvailable?: boolean }} BuildAppsArgs
  */

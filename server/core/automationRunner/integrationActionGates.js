@@ -15,7 +15,7 @@
 const log = require('../../telemetry/log');
 // The built-in step-type table is automation/'s, reached through ./featurePorts.js.
 const { runnerPort } = require('./featurePorts');
-const { permittedCatalog, ownerIdentity } = require('./toolIdentity');
+const { permittedCatalog, rememberPermittedTools, ownerIdentity } = require('./toolIdentity');
 const { featureModule } = require('../featureModules');
 const { fallback } = require('../../utils/bestEffort');
 
@@ -41,7 +41,7 @@ async function assertStepToolPermitted(step, ctx, deps, inputs = undefined) {
             // the permission gate below would reject a validly-borrowed tool.
             // Inert unless the flag is on AND an owner is provided.
             const r = await permittedCatalog(ctx, getIntegrationTools, { automationStep: true, lend: true });
-            ctx.allowedToolNames = new Set((r.tools || []).map(t => t?.function?.name).filter(Boolean));
+            rememberPermittedTools(ctx, r);
         } catch (e) {
             // A read can disclose data, including from a disabled Nextcloud
             // app. Never send the request without a verified grant.

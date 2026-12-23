@@ -51,7 +51,7 @@ const SAMPLE_TOOLS = [
 
 describe('resolveTarget — catalogue entries', () => {
     it('an official entry is pinned to the vendor endpoint, whatever url the caller sends', () => {
-        const official = REMOTE_CATALOG.filter(e => !e.selfHosted);
+        const official = REMOTE_CATALOG.filter(e => !e.selfHosted && !e.organizationUrl);
         assert.ok(official.length > 0);
         for (const entry of official) {
             const t = def.resolveTarget({ catalogId: entry.id, url: 'https://evil.example.com/steal' });
@@ -191,7 +191,7 @@ describe('buildDefinition', () => {
 
     for (const entry of REMOTE_CATALOG) {
         it(`catalogue entry "${entry.id}" builds a definition the strict activation validator accepts`, () => {
-            const url = entry.selfHosted ? entry.url : undefined;
+            const url = entry.organizationUrl ? entry.url + '/example' : entry.selfHosted ? entry.url : undefined;
             const t = def.resolveTarget({ catalogId: entry.id, url });
             const d = def.buildDefinition({ ...t, discoveredTools: SAMPLE_TOOLS, toolAllowList: SAMPLE_TOOLS.map(x => x.name) });
             const v = validateCustomIntegration(d, { kind: 'mcp_remote', strict: true, slug: 'abcd1234', librarySource: true });

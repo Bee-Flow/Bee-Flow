@@ -89,6 +89,7 @@ async function executeCustomIntegration(toolName, toolArgs, context) {
     const result = await require('./customIntegrationRunner').executeCustomIntegrationTool(toolName, toolArgs, {
         userId: context.userId,
         unattended: context.unattended !== undefined ? !!context.unattended : !!context.autoSend,
+        ...(context.scheduled === true && { scheduled: true }),
         ...(context.a2ui?.enabled ? { view: { a2ui: context.a2ui, onA2ui: shown => views.push(shown) } } : {}),
     });
     const shown = views[0];

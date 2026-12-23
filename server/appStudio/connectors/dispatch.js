@@ -66,7 +66,11 @@ async function resolveViewerExecution(connector, { app, viewerId, deps }) {
         if (names.has(connector.tool)) return { userId: viewerId, session };
     } catch (err) { fallback('appStudio/connectors/dispatch:viewerTools', err); /* the grant check below decides */ }
 
-    if (provider) {
+    // One identity runs the entire chain. A grant for its declared provider
+    // must never lend someone's personal MCP account to a different viewer.
+    const steps = Array.isArray(connector.chain) ? connector.chain : [];
+    const personal = [connector, ...steps].some(step => typeof step?.tool === 'string' && step.tool.startsWith('cint_'));
+    if (provider && !personal) {
         const grant = await deps.resolveConnectionForRun({
             runningUserId: viewerId,
             runningUserOrgId: session?.user?.organizationId || app.organizationId || null,
@@ -196,6 +200,8 @@ async function dispatchTool(tool, args, exec, deps, app, connector) {
         if (MISSING_CONNECTION_RE.test(message)) throw await connectionError(connector, message, { userId: exec.userId, deps });
         throw connectorError(502, message.slice(0, 300), 'connector_failed');
     }
+    // The runner only marks complete, scrubbed JSON from approved MCP reads.
+    if (tool.startsWith('cint_') && result?.structuredMcp === true) return result.result;
     return result;
 }
 

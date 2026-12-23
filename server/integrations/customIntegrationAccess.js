@@ -11,6 +11,8 @@
 
 'use strict';
 
+const { zenvoicesLookup } = require('../core/customIntegrations/mcpLibrary/zenvoices.mts');
+
 /**
  * @typedef {import('./customIntegrationRunner').CustomIntegrationRow} CustomIntegrationRow
  * @typedef {import('./customIntegrationSteps').ConnectionStore & { touchLastUsed(id: string): Promise<unknown> }} ConnectionStore
@@ -86,18 +88,18 @@ async function capabilityAllows(deps, integration, who) {
 
 /**
  * Org isolation: the runner only ever acts inside the calling user's own org
- * (store rows are shaped camelCase: orgId). Then the status, no unattended
- * runs yet (automations and AI tasks need a per-run consent design), and the
+ * (store rows are shaped camelCase: orgId). Then the status, approved Zenvoices lookups
+ * for unattended runs, and the
  * capability backstop, which the caller runs deliberately BEFORE the
  * mcp_remote delegation so no kind bypasses entitlements. A draft skips the
  * status and capability checks: the builder test route pre-authorizes admins.
  * @param {AccessDeps} deps
  * @param {ConnectionStore} connStore
  * @param {CustomIntegrationRow} integration
- * @param {{ userId: string | null, isDraft: boolean, unattended: unknown }} run
+ * @param {{ userId: string | null, isDraft: boolean, unattended: unknown, prefixedName: string }} run
  * @returns {Promise<Refusal | { userOrg: string, integrationOrg: string }>}
  */
-async function authoriseRun(deps, connStore, integration, { userId, isDraft, unattended }) {
+async function authoriseRun(deps, connStore, integration, { userId, isDraft, unattended, prefixedName }) {
     if (!userId) return { refusal: 'User context required for custom integrations.' };
     let user = null;
     try { user = await deps.getUser(userId); } catch (_) { user = null; }
@@ -108,7 +110,7 @@ async function authoriseRun(deps, connStore, integration, { userId, isDraft, una
     if (!isDraft && integration.status !== 'active') {
         return { refusal: 'This custom integration is not active.' };
     }
-    if (unattended === true) return { refusal: 'Custom integrations are not available in automated runs yet.' };
+    if (unattended === true && (isDraft || !zenvoicesLookup(integration, prefixedName))) return { refusal: 'Custom integrations are not available in automated runs yet.' };
     if (!isDraft && !(await capabilityAllows(deps, integration, { userId, orgId: userOrg }))) {
         return { refusal: 'This custom integration is not enabled for your account. An org admin can enable it.' };
     }

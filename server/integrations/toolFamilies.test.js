@@ -86,3 +86,11 @@ test('an n8n write tool is refused without modify_n8n_workflows', async () => {
 test('the unguarded Nextcloud chain ignores names it does not own', async () => {
     assert.equal(await executeNextcloudFamilyTool('gmail_list_messages', {}, 'u-1', {}), undefined);
 });
+
+test('the custom runner receives the schedule marker independently of mail and automation flags', async t => {
+    const runner = require('./customIntegrationRunner');
+    const call = t.mock.method(runner, 'executeCustomIntegrationTool', async () => ({ result: 'ok' }));
+    const context = { userId: 'owner', autoSend: true, unattended: false, scheduled: true };
+    await getToolFamily('custom_integration').execute('cint_abcd_companies_get', {}, context);
+    assert.deepEqual(call.mock.calls[0].arguments[2], { userId: 'owner', unattended: false, scheduled: true });
+});

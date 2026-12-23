@@ -316,3 +316,36 @@ it('accepts a separate sign-in website only when the reviewed service specifies 
     await user.click(screen.getByRole('button', { name: 'Sign in with monday.com' }));
     expect(await screen.findByRole('link', { name: 'Open the sign-in page' })).toHaveAttribute('href', url);
 });
+
+it('binds Zenvoices sign-in and the connection check to the organisation address', async ctx => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    ctx.onTestFinished(() => open.mockRestore());
+    const route = '/api/mcp-library/org/oauth/zenvoices/start';
+    const url = 'https://app.zenvoices.com/mcp/example';
+    api.on('POST', route, { body: { flowId, url: 'https://app.zenvoices.com/connect/authorize?state=demo' } });
+    api.on('GET', statusUrl, { body: { flowId, state: 'approved' } });
+    const { user } = renderWizard(catalogEntry({
+        id: 'zenvoices', name: 'Zenvoices', organizationUrl: true, host: 'app.zenvoices.com',
+        url: 'https://app.zenvoices.com/mcp', signIn: true, credential: null,
+    }));
+    const address = screen.getByLabelText('Server address');
+    const login = () => screen.getByRole('button', { name: 'Sign in with Zenvoices' });
+    expect(address).toHaveValue('');
+    expect(login()).toBeDisabled();
+    await user.click(address);
+    await user.paste('https://other.example.com/mcp/example');
+    expect(login()).toBeDisabled();
+    await user.clear(address);
+    await user.paste(url);
+    await user.click(login());
+    await screen.findByText('Signed in with your own account');
+    expect(api.bodies('POST', route)).toEqual([expect.objectContaining({ url })]);
+    await user.click(checkConnection());
+    await screen.findByText(/^Connected · /);
+    expect(api.bodies('POST', PROBE)).toEqual([{ catalogId: 'zenvoices', url, flowId }]);
+    expect(next()).toBeEnabled();
+    await user.type(address, '2');
+    expect(login()).toBeEnabled();
+    expect(checkConnection()).toBeDisabled();
+    expect(next()).toBeDisabled();
+});

@@ -82,4 +82,5 @@ export const MCP_ICON_FILES = new Map<string, string>([
     ['tomorrow', 'tomorrow.png'],
     ['tomtom', 'tomtom.png'],
     ['tuya', 'tuya.png'],
+    ['zenvoices', 'zenvoices.png'],
 ]);

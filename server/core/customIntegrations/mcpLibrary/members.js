@@ -192,12 +192,18 @@ async function deleteOwnCredential(req, id) {
  * @param {import('express').Request} req
  * @param {string} id
  */
-async function memberGuideContext(req, id) {
+async function memberService(req, id) {
     const ctx = await memberContext(req);
     const row = await loadMemberRow(ctx, id, false);
     const catalogId = libraryDefinition(row).meta?.catalogId;
     const entry = catalogId ? require('./catalog').getCatalogEntry(catalogId) : null;
-    return { userId: ctx.userId, orgId: /** @type {string} */ (ctx.orgId), entry, member: true };
+    return { userId: ctx.userId, orgId: /** @type {string} */ (ctx.orgId), entry, endpoint: libraryDefinition(row).mcp.url };
 }
 
-module.exports = { listForMember, saveOwnCredential, deleteOwnCredential, memberGuideContext };
+/** @param {import('express').Request} req @param {string} id */
+async function memberGuideContext(req, id) {
+    const { userId, orgId, entry } = await memberService(req, id);
+    return { userId, orgId, entry, member: true };
+}
+
+module.exports = { listForMember, saveOwnCredential, deleteOwnCredential, memberGuideContext, memberService };

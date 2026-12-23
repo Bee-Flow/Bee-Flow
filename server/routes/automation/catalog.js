@@ -52,7 +52,7 @@ router.get('/catalog', async (req, res) => {
     // Webpages availability is gated on the beta feature (see isWebpagesAvailable).
     const webpagesAvailable = await isWebpagesAvailable(req, userId);
 
-    const apps = buildApps({ userToolNames, webpagesAvailable });
+    const apps = buildApps({ userToolNames, userToolDefs, webpagesAvailable });
 
     // Reusable Steps (kind='block') the user may add to this automation.
     // A Step is available only when every integration it touches is

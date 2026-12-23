@@ -97,6 +97,19 @@ function getByDotPath(obj, path) {
 }
 
 /**
+ * Decode only the scrubbed response. Keep ordinary text, scalars and
+ * partial JSON in the text envelope used by chat.
+ * @param {string} text
+ */
+function decodeMcpData(text) {
+    try {
+        const data = JSON.parse(text, (key, value) =>
+            ['__proto__', 'prototype', 'constructor'].includes(key) ? undefined : value);
+        return data && typeof data === 'object' ? data : null;
+    } catch { return null; }
+}
+
+/**
  * mcp_remote → delegate, then apply the same scrub/truncate. Vendor MCP tool
  * names may contain characters illegal in cint_ names (dashes, uppercase).
  * Activation stores the original under _cint.rawName on each tools_cache
@@ -104,10 +117,10 @@ function getByDotPath(obj, path) {
  * delegating. No cache entry ⇒ the tool is not part of this integration's
  * frozen tool set.
  * @param {CustomIntegrationRow} integration
- * @param {{ prefixedName: string, toolName: string, args: Record<string, unknown>, userId: string, secretValues: string[], view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} call
- * @returns {Promise<Refusal | { result: unknown, truncated?: boolean }>}
+ * @param {{ prefixedName: string, toolName: string, args: Record<string, unknown>, userId: string, secretValues: string[], structured?: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} call
+ * @returns {Promise<Refusal | { result: unknown, truncated?: boolean, structuredMcp?: boolean }>}
  */
-async function callRemoteMcpTool(integration, { prefixedName, toolName, args, userId, secretValues, view }) {
+async function callRemoteMcpTool(integration, { prefixedName, toolName, args, userId, secretValues, structured, view }) {
     let client;
     try {
         client = require('../core/customIntegrations/customMcpClient');
@@ -120,15 +133,24 @@ async function callRemoteMcpTool(integration, { prefixedName, toolName, args, us
         return { refusal: `Tool "${toolName}" is not part of this integration. Re-activate the integration to refresh its tools.` };
     }
     const remoteName = cacheEntry._cint?.rawName || toolName;
-    const res = await client.callTool(integration, remoteName, args || {}, userId, { ...view, ui: cacheEntry._cint?.ui });
+    const res = await client.callTool(integration, remoteName, args || {}, userId, { ...view, preferStructured: structured, ui: cacheEntry._cint?.ui });
     if (res && typeof res === 'object' && typeof res.error === 'string') {
         return { refusal: truncateBudget(res.error, DEFAULT_MAX_RESPONSE_CHARS).text };
     }
+    return mcpOutput(res, secretValues, structured);
+}
+
+/** @param {unknown} res @param {string[]} secretValues @param {boolean} [structured] */
+function mcpOutput(res, secretValues, structured) {
     const serialized = typeof res === 'string' ? res : JSON.stringify(res ?? null);
     const { text, truncated } = truncateBudget(serialized, DEFAULT_MAX_RESPONSE_CHARS);
     /** @type {{ result: unknown, truncated?: boolean }} */
     const out = { result: scrubSecrets(text, secretValues) };
     if (truncated) out.truncated = true;
+    if (structured && !truncated && typeof out.result === 'string') {
+        const data = decodeMcpData(out.result);
+        if (data) return { result: data, structuredMcp: true };
+    }
     return out;
 }
 

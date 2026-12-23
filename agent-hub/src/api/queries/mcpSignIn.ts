@@ -9,7 +9,7 @@ const noRetry = { retry: false } as const;
 interface SignInStart { flowId: string; url: string }
 interface SignInStatus { flowId?: string; state: 'waiting' | 'approved' | 'failed' | 'expired' }
 
-export function useMcpSignIn(catalogId: string, memberServerId?: string) {
+export function useMcpSignIn(catalogId: string, memberServerId?: string, organizationUrl?: string) {
     const orgId = useAdminOrgScope();
     return useMutation<SignInStart, McpLibraryError, string>({
         ...sensitiveMcpRequest,
@@ -17,7 +17,7 @@ export function useMcpSignIn(catalogId: string, memberServerId?: string) {
             const route = memberServerId
                 ? `/api/mcp-library/me/${encodeURIComponent(memberServerId)}/oauth/start`
                 : withOrgIdParam(`/api/mcp-library/org/oauth/${encodeURIComponent(catalogId)}/start`, orgId);
-            return libraryRequest(() => apiClient.post<SignInStart>(route, { locale }, noRetry), 'Sign-in unavailable.');
+            return libraryRequest(() => apiClient.post<SignInStart>(route, { locale, url: organizationUrl }, noRetry), 'Sign-in unavailable.');
         },
     });
 }

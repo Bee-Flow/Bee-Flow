@@ -67,12 +67,12 @@ const restore = installResolveStub({
         }),
     },
     './integrations/integrationTools': {
-        getIntegrationTools: async () => ({ tools: [{ type: 'function', function: { name: fx.toolCall.name, parameters: {} } }] }),
-        buildToolHint: async () => '',
+        getIntegrationTools: async () => ({ tools: [{ type: 'function', function: { name: fx.toolCall.name, parameters: {} }, _custom: fx.toolCall.owner }] }),
+        buildToolHint: async tools => { fx.offered = tools.map(t => t.function.name); return ''; },
     },
     './tools/toolDispatcher': {
-        executeTool: async (name, args) => {
-            fx.dispatched.push({ name, args });
+        executeTool: async (name, args, context) => {
+            fx.dispatched.push({ name, args, context });
             if (fx.afterDispatch) fx.afterDispatch();
             return fx.dispatchResult;
         },
@@ -162,4 +162,20 @@ test('Cowork checks its opt-in again after a tool returns', async () => {
     await run({ flag: true, toolCall, dispatchResult, afterDispatch: () => { fx.flag = false; } });
     assert.equal(fx.dispatched.length, 1);
     assert.ok(fx.toolMessages[0].content.includes(SYNTH_EMAIL));
+});
+
+test('plain Cowork schedules withhold Zenvoices changes and reject unoffered calls at dispatch', async () => {
+    const owner = { catalogId: 'zenvoices', integrationId: 'installed', lookup: false };
+    for (const name of ['cint_abcd_document_upload', 'cint_abcd_select_company']) {
+        await run({ flag: false, toolCall: { name, args: {}, owner } });
+        assert.deepStrictEqual(fx.offered, []);
+        assert.equal(fx.dispatched.length, 0);
+        assert.match(fx.toolMessages[0].content, /unavailable in scheduled runs/);
+    }
+    const name = 'cint_abcd_companies_get';
+    await run({ flag: false, toolCall: { name, args: {}, owner: { ...owner, lookup: true } } });
+    assert.deepStrictEqual(fx.offered, [name]);
+    assert.equal(fx.dispatched[0].context.scheduled, true);
+    await run({ flag: false, toolCall: { name: 'cint_other_list', args: {} } });
+    assert.equal(fx.dispatched[0].context.unattended, false);
 });

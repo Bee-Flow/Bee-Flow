@@ -1,6 +1,6 @@
 // @typecheck strict
 /** The web client sends an id. Treat all other claims about that id as untrusted. */
-const { REMOTE_CATALOG, CATEGORIES } = require('../../../shared/mcp/catalog.mts');
+const { REMOTE_CATALOG, CATEGORIES, isZenvoicesUrl } = require('../../../shared/mcp/catalog.mts');
 const { appEvidence } = require('../../../shared/mcp/apps.mts');
 
 const BY_ID = new Map(REMOTE_CATALOG.map(e => [e.id, e]));
@@ -27,6 +27,7 @@ function publicCatalog() {
         appSupport: appEvidence(e.id) || null,
         url: e.url,
         selfHosted: !!e.selfHosted,
+        ...(e.organizationUrl && { organizationUrl: true }),
         host: (() => { try { return new URL(e.url).hostname; } catch (_) { return null; } })(),
         authStyle: e.auth.style,
         ...(e.auth.signIn && { signIn: true, signInAvailable: !!require('./oauth.mts').metadataDocument(e.id) }),
@@ -40,4 +41,4 @@ function publicCatalog() {
     }));
 }
 
-module.exports = { REMOTE_CATALOG, CATEGORIES, getCatalogEntry, officialHosts, publicCatalog };
+module.exports = { isZenvoicesUrl, REMOTE_CATALOG, CATEGORIES, getCatalogEntry, officialHosts, publicCatalog };

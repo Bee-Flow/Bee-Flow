@@ -17,6 +17,8 @@
  */
 
 const log = require('../../telemetry/log');
+const { fallback } = require('../../utils/bestEffort');
+const { zenvoicesEndpoint, zenvoicesLookup } = require('../customIntegrations/mcpLibrary/zenvoices.mts');
 
 function createExternalToolInjection({ lazy }) {
     /**
@@ -103,7 +105,7 @@ function createExternalToolInjection({ lazy }) {
      *   org MCP policy for MCP-library rows. Flipping either off removes
      *   injection without touching callers.
      */
-    async function appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId, isToolGranted = null }) {
+    async function appendCustomIntegrationTools(tools, { effectiveIntegrations, orgId, isToolGranted = null, userId = null, automationStep = false }) {
         if (!effectiveIntegrations) return; // fail closed
         if (!orgId || orgId === '__system__') return; // org-scoped feature — no org, no tools
         try {
@@ -116,13 +118,30 @@ function createExternalToolInjection({ lazy }) {
                 if (!row || !row.id) continue;                            // unidentifiable ⇒ fail closed
                 if (!gate.isRunnable(row)) continue;
                 if (!effectiveIntegrations.has(`custom:${row.id}`)) continue;
+                const zenvoices = row.activatedDefinition?.meta?.catalogId === 'zenvoices';
+                if (zenvoices) {
+                    const endpoint = zenvoicesEndpoint(row);
+                    if (!endpoint || !userId || row.orgId !== orgId) continue;
+                    let own;
+                    try {
+                        own = await lazy.integrationConnectionStore().getDefaultConnection(userId, `custom:${row.id}`);
+                    } catch (err) {
+                        fallback('externalToolInjection:zenvoicesAccount', err);
+                        continue;
+                    }
+                    if (own?.kind !== 'mcp' || own.status !== 'active' || own.ownerUserId !== userId || own.orgId !== orgId
+                        || own.secretMeta?.mcpAccount !== 'zenvoices' || own.secretMeta.boundEndpoint !== endpoint) continue;
+                }
                 for (const entry of Array.isArray(row.toolsCache) ? row.toolsCache : []) {
                     const name = entry?.function?.name;
                     if (!name) continue;                                  // unidentifiable ⇒ fail closed
                     // Per-action grants key on `custom:<id>`; the cached tool
                     // definitions do not carry it, so stamp it on for the check.
                     if (isToolGranted && !isToolGranted({ ...entry, _custom: { integrationId: row.id } })) continue;
-                    if (!tools.find(x => x.function?.name === name)) tools.push(entry);
+                    if (tools.some(x => x.function?.name === name)) continue;
+                    const lookup = zenvoices && zenvoicesLookup(row, name);
+                    if (zenvoices && automationStep && !lookup) continue;
+                    tools.push(zenvoices ? { ...entry, _custom: { integrationId: row.id, name: row.name, catalogId: 'zenvoices', lookup } } : entry);
                 }
             }
         } catch (e) {

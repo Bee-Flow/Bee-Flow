@@ -182,6 +182,10 @@
     "mcp_catalog.tomtom.help": "Maak in MyTomTom een sleutel aan. Schakel bij de producten voor deze sleutel MCP Server in. Deze dienst is nog in de testfase.",
     "mcp_catalog.tomtom.label": "TomTom-sleutel",
     "mcp_catalog.tomtom.safetyNote": "Vermijd privéadressen. De aanbieder kan kosten per zoekopdracht rekenen.",
+    "mcp_catalog.zenvoices.description": "Zoek facturen en documenten, bekijk openstaande autorisaties en zoek klanten en leveranciers op.",
+    "mcp_catalog.zenvoices.label": "Aanmelden bij Zenvoices",
+    "mcp_catalog.zenvoices.help": "Gebruik je eigen Zenvoices-account. Vraag je beheerder om toegang tot de MCP-koppeling en de gewenste acties. Vernieuw de toegang elke 90 dagen.",
+    "mcp_catalog.zenvoices.safetyNote": "Begin met leesrechten. Uploads en wijzigingen in automatiseringsregels kunnen gevolgen hebben voor je administratie.",
     "mcp_catalog.tuya.description": "Bekijk en bedien lampen, stekkers en andere slimme apparaten."
   },
   "sameAsEnglish": []

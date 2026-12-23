@@ -524,11 +524,11 @@ async function runRestCall(deps, run, { integration, connStore, toolName, args, 
  * holds the credential material loaded so far, for the caller's scrub.
  * @param {string} prefixedName
  * @param {Record<string, unknown>} args
- * @param {{ userId: string | null, draftIntegration: CustomIntegrationRow | null, connectionOverrideId: string | null, unattended: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} opts
+ * @param {{ userId: string | null, draftIntegration: CustomIntegrationRow | null, connectionOverrideId: string | null, unattended: boolean, scheduled: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} opts
  * @param {typeof RUN_DEPS} deps
  * @param {{ secretValues: string[] }} run
  */
-async function runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, view }, deps, run) {
+async function runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, scheduled, view }, deps, run) {
     const isDraft = !!draftIntegration;
     const gate = await openRunGate(deps, isDraft);
     if ('refusal' in gate) return gate;
@@ -537,13 +537,14 @@ async function runToolCall(prefixedName, args, { userId, draftIntegration, conne
     const loaded = await loadIntegration(deps, gate, { prefixedName, slug: parsed.slug, draftIntegration });
     if ('refusal' in loaded) return loaded;
     const { integration, connStore } = loaded;
-    const access = await authoriseRun(deps, connStore, integration, { userId, isDraft, unattended });
+    if (scheduled && integration.activatedDefinition?.meta?.catalogId === 'zenvoices') unattended = true;
+    const access = await authoriseRun(deps, connStore, integration, { userId, isDraft, unattended, prefixedName });
     if ('refusal' in access) return access;
 
     if (integration.kind === 'mcp_remote') {
         return deps.callRemoteMcpTool(integration, {
             prefixedName, toolName: parsed.toolName, args, userId, secretValues: run.secretValues,
-            ...(!isDraft && !unattended && view ? { view } : {}),
+            ...(unattended ? { structured: true } : !isDraft && view ? { view } : {}),
         });
     }
     return runRestCall(deps, run, {
@@ -554,25 +555,24 @@ async function runToolCall(prefixedName, args, { userId, draftIntegration, conne
 /**
  * Execute a cint_<slug>_<tool> call. Returns afasTools-style result objects:
  * { error } on refusal/failure, or { status, result, truncated?, message? }
- * (result is the truncated serialized response). Every returned string is
- * scrubbed of credential material.
+ * with scrubbed text or bounded data for unattended Zenvoices reads.
  *
  * @param {string} prefixedName  full tool name, e.g. cint_ab12cd34ef5_list_invoices
  * @param {Record<string, unknown>} args  model-provided arguments
  * @param {{ userId?: string | null, draftIntegration?: CustomIntegrationRow | null,
- *   connectionOverrideId?: string | null, unattended?: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} [opts]  `userId` is the
+ *   connectionOverrideId?: string | null, unattended?: boolean, scheduled?: boolean, view?: import('../core/conversation/a2uiTool.mts').McpA2uiOptions }} [opts]  `userId` is the
  *   running user (org + credential resolution); `draftIntegration` a shaped row for the
  *   builder's test route, which skips the status and capability checks (the route
  *   pre-authorizes) and runs the WORKING definition; `connectionOverrideId` an explicit
- *   connection (test route); `unattended` an automated run (refused for now)
+ *   connection (test route); `unattended` an automated run (only reviewed Zenvoices reads)
  * @param {typeof RUN_DEPS} [deps]  the collaborators (tests)
  */
 async function executeCustomIntegrationTool(prefixedName, args, {
-    userId = null, draftIntegration = null, connectionOverrideId = null, unattended = false, view,
+    userId = null, draftIntegration = null, connectionOverrideId = null, unattended = false, scheduled = false, view,
 } = {}, deps = RUN_DEPS) {
     const run = { secretValues: /** @type {string[]} */ ([]) };
     try {
-        const out = await runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, view }, deps, run);
+        const out = await runToolCall(prefixedName, args, { userId, draftIntegration, connectionOverrideId, unattended, scheduled, view }, deps, run);
         return 'refusal' in out ? { error: scrubSecrets(String(out.refusal), run.secretValues) } : out;
     } catch (err) {
         // Unexpected failure: log a scrubbed message, return a fixed string

@@ -195,3 +195,14 @@ test('isFailedToolResult: the { error } convention and the plain search-failure 
     assert.strictEqual(isFailedToolResult({ results: [] }), false);
     assert.strictEqual(isFailedToolResult(null), false);
 });
+
+test('a verified Zenvoices read in a dry run still uses unattended dispatch', async () => {
+    const name = 'cint_abcd_companies_get';
+    const tools = [{ function: { name }, _custom: { catalogId: 'zenvoices', lookup: true } }];
+    fx.reply = () => fx.sends.length === 1
+        ? { toolCalls: [{ id: 'list', function: { name, arguments: '{}' } }] } : { content: 'done' };
+    await runAiStepChat(/** @type {any} */ (call({ tools, mode: 'dry_run' })));
+    assert.equal(fx.dispatched.length, 1);
+    assert.equal(fx.dispatched[0].context.unattended, true);
+    assert.equal(fx.dispatched[0].context.autoSend, false);
+});

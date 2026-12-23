@@ -188,5 +188,9 @@ export default {
     "mcp_catalog.confluence.description": "Read and update pages and spaces.",
     "mcp_catalog.bitbucket.description": "Review repositories and pull requests.",
     "mcp_catalog.discord.description": "Manage messages and channels with your own bot.",
+    "mcp_catalog.zenvoices.description": "Search invoices and documents, check pending approvals and look up customers and suppliers.",
+    "mcp_catalog.zenvoices.label": "Sign in with Zenvoices",
+    "mcp_catalog.zenvoices.help": "Use your own Zenvoices account. Ask your administrator for MCP access and permission for each action you need. Renew access every 90 days.",
+    "mcp_catalog.zenvoices.safetyNote": "Start with read access. Uploads and changes to automation rules can affect your accounting records.",
     "mcp_catalog.semrush.description": "Look up keywords and compare websites.",
 };

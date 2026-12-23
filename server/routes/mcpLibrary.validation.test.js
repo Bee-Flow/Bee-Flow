@@ -1,6 +1,8 @@
 'use strict';
 
 process.env.NODE_ENV = 'test';
+// Exercise the real in-memory limiter without starting a Redis subscriber.
+delete process.env.REDIS_URL;
 
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -140,7 +142,7 @@ test('the installer can check, then install once. Neither request body provides 
 test('membership and the precise installation are checked again before saving a connection', async t => {
     state.attempt = login('one');
     let allowed = true;
-    t.mock.method(members, 'memberGuideContext', async () => {
+    t.mock.method(members, 'memberService', async () => {
         if (!allowed) throw new HttpError(404, 'not_found', 'Not found.');
         return { orgId: 'org1', userId: 'u1', entry: oauth.signInEntry(catalogId) };
     });
@@ -227,4 +229,67 @@ test('setup help uses permitted public excerpts and keeps the private question o
     assert.equal(sensitive.body.kind, 'sensitive');
     assert.equal(permit.mock.callCount(), 2);
     assert.equal(chat.mock.callCount(), 2);
+});
+
+test('Zenvoices OAuth binds discovery, callback, installation and refresh to the chosen environment', async t => {
+    // Start in a fresh rate-limit window after the other sign-in scenarios.
+    const now = Date.now() + 61_000;
+    t.mock.method(Date, 'now', () => now);
+    const base = 'https://app.zenvoices.com';
+    const url = base + '/mcp/example';
+    const meta = base + '/.well-known/oauth-protected-resource/mcp/example';
+    const route = '/org/oauth/zenvoices';
+    const calls = [];
+    let advertised = meta;
+    const network = t.mock.method(guard, 'safeFetch', async (input, init) => {
+        const address = new URL(input);
+        assert.equal(address.origin, base);
+        assert.equal(init.redirect, 'error');
+        assert.equal(new Headers(init.headers).has('authorization'), false);
+        if (address.href === url) return new Response(null, {
+            status: 401, headers: { 'WWW-Authenticate': 'Bearer resource_metadata="' + advertised + '"' },
+        });
+        if (address.href === meta) return Response.json({
+            resource: url, authorization_servers: [base + '/'], scopes_supported: ['zenvoices.mcp'],
+        });
+        if (address.pathname === '/.well-known/oauth-authorization-server') return Response.json({
+            issuer: base + '/', authorization_endpoint: base + '/connect/authorize', token_endpoint: base + '/connect/token',
+            response_types_supported: ['code'], code_challenge_methods_supported: ['S256'],
+            scopes_supported: ['zenvoices.mcp', 'offline_access'], token_endpoint_auth_methods_supported: ['none'],
+            client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true,
+        });
+        assert.equal(address.href, base + '/connect/token');
+        calls.push(Object.fromEntries(new URLSearchParams(init.body)));
+        return Response.json({ token_type: 'Bearer', access_token: account.token, refresh_token: account.refresh, expires_in: 3600 });
+    });
+    for (const bad of [undefined, url + '?token=foo', base + '/admin', 'https://other.example.org/mcp/example']) {
+        assert.equal((await post(route + '/start', { url: bad })).status, 400);
+    }
+    assert.equal((await post('/me/id/oauth/start', { url })).status, 400);
+    assert.equal(network.mock.callCount(), 0);
+    advertised = 'https://other.example.org/.well-known/oauth-protected-resource';
+    assert.equal((await post(route + '/start', { url })).status, 422);
+    assert.equal(network.mock.callCount(), 1);
+    advertised = base + '/other/.well-known/oauth-protected-resource';
+    assert.equal((await post(route + '/start', { url })).status, 422);
+    assert.equal(network.mock.callCount(), 2);
+    advertised = meta;
+    const start = await post(route + '/start', { url, locale: 'nl' });
+    assert.equal(start.status, 200, start.text);
+    const auth = new URL(start.body.url);
+    assert.equal(auth.origin + auth.pathname, base + '/connect/authorize');
+    assert.equal(auth.searchParams.get('resource'), url);
+    assert.equal(auth.searchParams.get('scope'), 'zenvoices.mcp offline_access');
+    const query = new URLSearchParams({ state: auth.searchParams.get('state'), iss: base + '/', code: 'example-code' });
+    assert.equal((await get(route + '/callback?' + query)).status, 200);
+    const probe = t.mock.method(service, 'probe', async () => ({ tools: [] }));
+    const input = { catalogId: 'zenvoices', url, flowId: start.body.flowId };
+    assert.equal((await post('/org/probe', { ...input, url: url + '2' })).status, 409);
+    assert.equal(probe.mock.callCount(), 0);
+    assert.equal((await post('/org/probe', input)).status, 200);
+    const login = probe.mock.calls[0].arguments[0].login;
+    await oauth.freshAccount({ ...login, expiresAt: 0 }, oauth.accountEntry('zenvoices', url));
+    assert.deepEqual(calls.map(c => [c.resource, c.grant_type]), [[url, 'authorization_code'], [url, 'refresh_token']]);
+    await assert.rejects(oauth.freshAccount(login, oauth.accountEntry('zenvoices', url + '2')), { code: 'sign_in_required' });
+    assert.equal(calls.length, 2);
 });
