@@ -6,6 +6,8 @@ import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { DirtyChip } from '../orgShieldStrip';
 import { SHIELD_ROW } from '../shieldLayout';
 
+const ACTION_SIZE = 'max-sm:min-h-11! max-sm:px-2! max-sm:text-[length:var(--ui-text-sm)]!';
+
 export interface SaveMessage { type?: string; text: string }
 
 /** Anything that is not a success or a note reads as a failure. */
@@ -46,42 +48,42 @@ export function ShieldSaveBar({
     t: TranslateFn;
 }) {
     return (
-        <div className="shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
-        <div className={cx('flex items-center flex-wrap gap-x-2 gap-y-1 px-3 py-3 max-sm:py-2 md:px-8 [@media(max-height:780px)]:py-2', TEXT_SM, SHIELD_ROW)}>
+        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+        <div className={cx('flex items-center flex-wrap gap-2 px-3 py-3 max-sm:py-2 md:px-8 [@media(max-height:780px)]:py-2', TEXT_SM, SHIELD_ROW)}>
             {isDirty ? (
                 <DirtySummary stages={dirtyStages} onGoTo={onGoTo} t={t} />
             ) : (
                 <>
-                    <CircleCheck className="size-3.5 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                    <span className="text-[var(--ui-text-subtle)]">{t('admin.shield_no_unsaved', 'No unsaved changes')}</span>
+                    <CircleCheck className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <span className="text-[var(--ui-text-muted)]">{t('admin.shield_no_unsaved', 'No unsaved changes')}</span>
                 </>
             )}
 
             {message && (
                 // Three tones, because there are three outcomes. "Saved. Note: …"
                 // used to render red and read as a failure.
-                <span role="status" className={'min-w-0 ' + (MESSAGE_TONE[message.type ?? ''] ?? MESSAGE_TONE.error)}>
+                <span role="status" className={'min-w-0 [overflow-wrap:anywhere] ' + (MESSAGE_TONE[message.type ?? ''] ?? MESSAGE_TONE.error)}>
                     {message.text}
                 </span>
             )}
 
-            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 max-sm:gap-1">
                 {isDirty && onDiscard && (
-                    <Button variant="ghost" size="sm" className="max-sm:min-h-11!" onClick={onDiscard}>
+                    <Button variant="ghost" className={ACTION_SIZE} onClick={onDiscard}>
                         {t('admin.shield_discard', 'Discard')}
                     </Button>
                 )}
                 {onClose && (
-                    <Button variant="ghost" size="sm" className="max-sm:min-h-11!" onClick={onClose} disabled={saving}>{t('common.close', 'Close')}</Button>
+                    <Button variant="ghost" className={ACTION_SIZE} onClick={onClose} disabled={saving}>{t('common.close', 'Close')}</Button>
                 )}
                 {onDiscardDraft && (
-                    <Button variant="secondary" size="sm" className="max-sm:min-h-11!" onClick={onDiscardDraft} disabled={saving}>
+                    <Button variant="secondary" className={ACTION_SIZE} onClick={onDiscardDraft} disabled={saving}>
                         {t('privacy_compliance.discard_draft', 'Discard draft')}
                     </Button>
                 )}
                 <Button
                     variant={dangerous ? 'danger' : isDirty ? 'primary' : 'secondary'}
-                    size="sm" className="max-sm:min-h-11!"
+                    className={ACTION_SIZE}
                     onClick={onSave}
                     disabled={saving || !canSave}
                 >
@@ -117,7 +119,7 @@ function DirtySummary({ stages, onGoTo, t }: { stages: DirtyChip[]; onGoTo?: (id
                         >
                             <stage.Icon className="size-3" aria-hidden="true" />
                             {stage.label}
-                            {stage.count > 0 && <span className="text-[var(--ui-text-subtle)]">· {stage.count}</span>}
+                            {stage.count > 0 && <span className="text-[var(--ui-text-muted)]">· {stage.count}</span>}
                         </button>
                     ))}
                 </>

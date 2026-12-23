@@ -1,10 +1,12 @@
 import { ArrowLeft } from 'lucide-react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { ManagePolicyButton, PolicyStatus } from '@/components/admin/privacyCompliance/PolicyControls';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
+import { cx } from '@/ui/cx';
+import { SHIELD_ROW } from '../shieldLayout';
 import type useOrgShield from '../useOrgShield';
 import type { ShieldEnvironment } from '../useShieldEnvironment';
 
@@ -18,23 +20,28 @@ export default function ShieldPolicyHeader({ shield, readonly, tab, manageButton
     onGoTo: (id: string) => void;
 }) {
     const { t } = useTranslation();
-    const fmt = useLocaleFormat();
-    const { saved, guardStatus, guardCheckedAt, conflict, reload, reloading } = shield;
-    const enabled = saved?.enabled === true;
+    const { conflict, reload, reloading } = shield;
     const management = tab !== 'overview' && tab !== 'activity';
-    const detector = detectorDetail(guardStatus, guardCheckedAt ? fmt.relative(guardCheckedAt) : null, t);
     const back = <ShieldBackButton tab={tab} management={management} onGoTo={onGoTo} t={t} />;
+    const settings = tab === 'settings';
     return (
-        <div className="shrink-0 px-3 md:px-8">
-            <PolicyStatus
-                compact={tab !== 'overview'}
-                enabled={enabled}
-                tone={enabled && (!guardStatus?.configured || !guardStatus.reachable) ? 'warning' : undefined}
-                label={enabled ? t('shield_management.on', 'Protection on') : t('shield_management.off', 'Protection off')}
-                detail={detector}
-            >
-                {management ? back : !readonly && <ManagePolicyButton buttonRef={manageButton} onClick={() => onGoTo('settings')} />}
-            </PolicyStatus>
+        <div className={cx('shrink-0 px-3 md:px-8', SHIELD_ROW)}>
+            <div className={cx(
+                tab !== 'overview' && 'pt-3',
+                settings && 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--ui-border)] pb-3 max-sm:py-2',
+            )}>
+                {settings && (
+                    <div className="-ml-3 flex min-w-0 items-center gap-1">
+                        {back}
+                        <h2 className="m-0 border-l border-[var(--ui-border-strong)] pl-4 text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold tracking-tight text-[var(--ui-text)] max-sm:text-[length:var(--ui-text-lg)]">
+                            {t('shield_management.settings', 'Privacy Shield settings')}
+                        </h2>
+                    </div>
+                )}
+                <PublishedShieldStatus shield={shield} tab={tab}>
+                    {management ? !settings && back : !readonly && <ManagePolicyButton buttonRef={manageButton} onClick={() => onGoTo('settings')} />}
+                </PublishedShieldStatus>
+            </div>
             {tab === 'activity' && back}
             {conflict && (
                 <Banner
@@ -48,6 +55,33 @@ export default function ShieldPolicyHeader({ shield, readonly, tab, manageButton
                 />
             )}
         </div>
+    );
+}
+
+function PublishedShieldStatus({ shield, tab, children }: { shield: Shield; tab: string; children: ReactNode }) {
+    const { t } = useTranslation();
+    const fmt = useLocaleFormat();
+    const { saved, guardStatus, guardCheckedAt } = shield;
+    const enabled = saved?.enabled === true;
+    const available = guardStatus?.configured && guardStatus.reachable;
+    const detector = detectorDetail(guardStatus, guardCheckedAt ? fmt.relative(guardCheckedAt) : null, t);
+    const detail = tab === 'settings' ? (
+        <span className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full',
+                available ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-text-subtle)]')} />
+            {detector}
+        </span>
+    ) : detector;
+    return (
+        <PolicyStatus
+            compact={tab !== 'overview'}
+            enabled={enabled}
+            tone={enabled && !available ? 'warning' : undefined}
+            label={enabled ? t('shield_management.on', 'Protection on') : t('shield_management.off', 'Protection off')}
+            detail={detail}
+        >
+            {children}
+        </PolicyStatus>
     );
 }
 

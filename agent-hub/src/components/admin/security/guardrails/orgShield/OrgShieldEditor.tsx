@@ -18,7 +18,7 @@ import useShieldEnvironment, { type ShieldEnvironment } from './useShieldEnviron
 import { useTranslation } from '@/hooks/useTranslation';
 import { useUrlQueryParam } from '@/hooks/useUrlTab';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
-import { cx, TEXT_MD } from '@/ui/cx';
+import { cx, FOCUS_RING_INSET, TEXT_MD } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { Select } from '@/ui/fields';
 import { useShellProps } from '@/authedApp/useShellProps';
@@ -181,7 +181,7 @@ function ShieldDocument({ shield, target, readOnly, onSaved, urlParam, showActiv
 
                 <div
                     ref={pane} id="org-shield-panel" role="region" tabIndex={-1} aria-label={t('admin.shield_tabs_label', 'Privacy Shield sections')}
-                    className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:px-8"
+                    className={cx('min-h-0 flex-1 overflow-y-auto scroll-py-4 px-3 py-4 md:px-8 focus:not-focus-visible:outline-none', FOCUS_RING_INSET)}
                     onScroll={event => rememberScroll(event.currentTarget.scrollTop)}
                 >
                     {tab === 'overview' && (

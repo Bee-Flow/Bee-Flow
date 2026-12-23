@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -179,6 +179,24 @@ describe('Privacy Shield navigation', () => {
         await user.click(screen.getByRole('button', { name: 'Privacy Shield settings' }));
         await user.click(screen.getByRole('button', { name: 'Overview' }));
         expect(screen.getByRole('button', { name: 'Manage settings' })).toHaveFocus();
+    });
+
+    it('reveals expanded safeguards and keeps keyboard focus on the disclosure', async () => {
+        const user = userEvent.setup();
+        await renderEditor();
+        await user.click(screen.getByRole('button', { name: 'Manage settings' }));
+        const summary = screen.getByText('Search categories', { selector: 'summary' });
+        const details = summary.closest('details')!;
+        details.scrollIntoView = vi.fn();
+        await user.click(summary);
+        await waitFor(() => expect(details.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+        expect(summary).toHaveFocus();
+        expect(screen.getByText('Choose categories')).toBeVisible();
+        await user.tab();
+        expect(within(details).getAllByRole('switch')[0]).toHaveFocus();
+        await user.click(summary);
+        await waitFor(() => expect(details).not.toHaveAttribute('open'));
+        expect(details.scrollIntoView).toHaveBeenCalledTimes(1);
     });
 
     it('routes to advanced panes without rewriting the path', async () => {

@@ -44,7 +44,7 @@ export default function ComplianceLink({ updatedAt, updatedBy, onOpen, t }: Prop
                 document; the server does not hydrate it to a name, so the id
                 is what we show rather than inventing one. */}
             {updatedAt && (
-                <p className={cx('m-0 text-[var(--ui-text-muted)]', onOpen && 'pt-2 border-t border-[var(--ui-border)]', TEXT_XS)}>
+                <p className={cx('m-0 text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', onOpen && 'pt-2 border-t border-[var(--ui-border)]', TEXT_XS)}>
                     {t('admin.shield_last_changed', 'Last changed {when}', { when: formatChanged(updatedAt, fmt.locale) })}
                     {updatedBy ? ` · ${updatedBy}` : ''}
                 </p>
