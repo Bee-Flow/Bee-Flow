@@ -11,7 +11,7 @@ const internal=new Set(['home','planner','tasks','bookings'])
 const mail=new Set(['mail','beeflow_mail'])
 const compose='#beeflow-mail section.op[data-opsteller]'
 const editing='.opstellen,.composer,.composer--draft,.drafts.active,.draft.active,.mail-composer,.op[data-opsteller]'
-const protectedApps=/^(?:settings|admin|personal|passwords?|passman|assistant|app_api|app_api_bee_flow_.+)$/i
+const protectedApps=/^(?:settings|admin|personal|passwords?|passman|assistant|beeflow_link|beeflow_native|app_api|app_api_bee_flow_.+)$/i
 const protectedAreas=[
   '#viewer','.office-editor','#iframeEditor','#richdocumentsframe','#euroofficeFrame','#euroofficeViewerFrame',
   '.pl-warning','.pl-alert','.pl-quick-add','.pl-aside[open]','.wt-editor[open]','.bk-editor','.bk-invite',

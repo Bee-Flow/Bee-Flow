@@ -9,16 +9,27 @@ import { dirname, join } from 'node:path';
 // catches a Dockerfile change before any image is built.
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The instructions of the last stage, as [keyword, rest] pairs. */
-function finalStage(relPath) {
+/** Runtime instructions, including any stages inherited by FROM. */
+function finalStage(relPath, target) {
     const instructions = readFileSync(join(root, relPath), 'utf8')
         .replace(/\\\n/g, ' ')
         .split('\n')
         .map(l => l.trim())
         .filter(l => l && !l.startsWith('#'))
         .map(l => { const m = /^(\w+)\s+(.*)$/.exec(l); return m ? [m[1].toUpperCase(), m[2]] : [l.toUpperCase(), '']; });
-    const lastFrom = instructions.map(([k]) => k).lastIndexOf('FROM');
-    return instructions.slice(lastFrom);
+    const named = new Map();
+    let stage = [];
+    for (const [keyword, value] of instructions) {
+        if (keyword === 'FROM') {
+            const [parent, alias] = value.split(/\s+AS\s+/i);
+            stage = [...(named.get(parent) ?? [])];
+            if (alias) named.set(alias, stage);
+        }
+        stage.push([keyword, value]);
+    }
+    if (!target) return stage;
+    assert.ok(named.has(target), 'missing runtime target ' + target);
+    return named.get(target);
 }
 
 /** The user the final stage runs as ('root' when it never sets one). */
@@ -32,8 +43,10 @@ test('the Playwright runner image runs as pwuser', () => {
 });
 
 test('the connector image ships su-exec for harp-start.sh to drop root', () => {
-    const runs = finalStage('nextcloud-connector/Dockerfile').filter(([k]) => k === 'RUN').map(([, v]) => v);
-    assert.ok(runs.some(r => /apk add\b.*\bsu-exec\b/.test(r)), 'no apk add ... su-exec in the runtime stage');
+    for (const target of ['slim', 'runtime']) {
+        const runs = finalStage('nextcloud-connector/Dockerfile', target).filter(([k]) => k === 'RUN').map(([, v]) => v);
+        assert.ok(runs.some(r => /apk add\b.*\bsu-exec\b/.test(r)), 'missing su-exec in ' + target);
+    }
 });
 
 test('the document converter image runs as node and starts the wrapper, not an office process', () => {

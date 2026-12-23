@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { oneSpacePage, takeOneSpacePage, type InteractivePage } from '@/utils/oneSpacePage';
-import { attachSession, clearSession, replacePage, sendFromPage } from './oneSpaceSession';
+import { attachSession, clearSession, replacePage, sendFromPage, suspendPage } from './oneSpaceSession';
 import type { Approval } from './oneSpaceChecks';
 
 const teams: InteractivePage = {
@@ -69,6 +69,19 @@ function mockRequests(respond: () => Response = accepted) {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('Negotiated streaming page actions', () => {
+    it('suspends page grants before a new proof and requires a fresh host context', () => {
+        const { session, start, replace } = panel();
+        start();
+        session.grants.add('grant');
+        suspendPage(session);
+        expect(session.page).toBeNull();
+        expect(session.grants.size).toBe(0);
+        expect(session.action).toBeUndefined();
+        expect(session.sharing).toBe(false);
+        replace(dialog);
+        expect(session.page).toEqual(dialog);
+    });
+
     it.each(['always', 'safe', 'remember', 'all'])('preserves %s with all three capabilities', approval => {
         const page = { ...teams, approval };
         expect(oneSpacePage(page, true, true, true)).toEqual(page);
@@ -269,7 +282,7 @@ describe('An explicitly offered app switch within a live turn', () => {
     it('never sends reserved launcher IDs for a restricted app, a self-switch or an invalid control', () => {
         const { network } = mockRequests();
         const blocked = ['assistant', 'settings', 'personal', 'ADMIN', 'passwords', 'password', 'passman', 'app_api', 'app_api_secret',
-            'BeeFlow', 'bee_flow', 'login', 'logout', 'security', 'oauth', 'oauth2', 'auth', 'authorize', 'recovery',
+            'BeeFlow', 'bee_flow', 'beeflow_link', 'beeflow_native', 'login', 'logout', 'security', 'oauth', 'oauth2', 'auth', 'authorize', 'recovery',
             'token', 'tokens', 'credentials', 'twofactor', 'resetpassword', 'home', 'HOME', ''];
         for (const change of [
             ...blocked.map(name => ({ id: 'nav_' + name })),

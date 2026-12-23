@@ -20,7 +20,7 @@ final class PanelAccess extends Middleware {
     }
 
     public function beforeController(Controller $controller, string $methodName): void {
-        if ($this->availability->iconFor($this->session->getUser()) === null) {
+        if ($this->availability->panelFor($this->session->getUser()) === null) {
             throw new PanelUnavailable();
         }
     }

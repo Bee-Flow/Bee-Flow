@@ -6,7 +6,18 @@ export const beeId='app_api_bee_flow_main'
 // The AppAPI menu is account-specific. Do not infer this integration from a
 // display name, stored pins, a Mail extension or the presence of AppAPI alone.
 export function beeEntry(state){
-  if(state?.panel?.provider!=='onespace_beeflow'||state.panel.id!==beeId)return null
+  if(state?.panel?.provider!=='onespace_beeflow')return null
+  if(state.panel.id==='beeflow_link'){
+    const app=state.apps?.find(a=>a.id==='beeflow_link'&&a.app===a.id)
+    if(!app?.href||app.href!==state.links?.beeflow_link||!state.panel.icon)return null
+    try{
+      const url=new URL(app.href,location.href),icon=new URL(state.panel.icon,location.href)
+      if([url,icon].some(u=>u.origin!==location.origin||u.username||u.password||u.hash)||
+          url.search||!/\/apps\/beeflow_link\/?$/.test(url.pathname))return null
+      return {...app,name:'Bee Flow',href:url.href,icon:icon.href}
+    }catch{return null}
+  }
+  if(state.panel.id!==beeId)return null
   const app=state.apps?.find(a=>a.id===beeId&&a.app==='app_api')
   if(!app?.href||app.href!==state.links?.[beeId])return null
   try{

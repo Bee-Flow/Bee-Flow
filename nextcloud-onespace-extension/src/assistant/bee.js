@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {beeDraft,beeEntry,beeId} from '../bee-text'
+import {beeDraft,beeEntry} from '../bee-text'
 import {pageSharing,requestId} from './bee-share'
 import {t} from '../i18n.js'
 import {button,icon,local,node} from '../shell-dom'
@@ -17,17 +17,23 @@ function getHub(frame,app,user,detaching=false){
     const url=local(page.location.href)
     const nav=page._nc_initial_state?.get('#initial-state-onespace-navigation')
     if(!url||url.search||url.pathname!==new URL(app.href).pathname||
-       doc?.body?.dataset.wpApp!=='app_api'||!doc.body.classList.contains('wp-pane')||
+       doc?.body?.dataset.wpApp!==app.app||!doc.body.classList.contains('wp-pane')||
        nav?.user!==user||beeEntry(nav)?.href!==app.href)return null
+    if(app.id==='beeflow_link'){
+      const host=doc.getElementById('beeflow-workspace')
+      if(url.hash||!host?.dataset.session||!host.querySelector('iframe'))return null
+      // Only address the verified same-origin launcher. It checks its own child.
+      return page
+    }
     const view=doc.querySelector('#content > iframe')
     const src=local(view?.src)
     if(!src||src.search||!/\/(?:apps\/app_api\/proxy\/bee_flow\/index\.html|exapps\/bee_flow\/)$/.test(src.pathname))return null
     const hub=view.contentWindow
     if(hub.location.origin!==location.origin)return null
     // The connector src remains constant. A private chat uses replaceState
-    // with /app or /app/d/<short id>. Other Hub screens can only detach.
+    // with /app or /app/d/<conversation id>. Other Hub screens can only detach.
     if(!detaching&&(hub.location.search||
-       (hub.location.pathname!==src.pathname&&!/^\/app(?:\/d\/[a-zA-Z0-9_-]{1,8})?$/.test(hub.location.pathname))))return null
+       (hub.location.pathname!==src.pathname&&!/^\/app(?:\/d\/(?:[a-zA-Z0-9_-]{1,8}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}))?$/.test(hub.location.pathname))))return null
     return hub
   }catch{return null}
 }
@@ -36,6 +42,7 @@ export function connectBee(state,surface,onRestore,documentRequest){
   const app=beeEntry(state)
   const tools=document.querySelector('#header .header-end')
   if(!app||!tools||window.top!==window)return null
+  const beeId=app.id
   const mark=()=>{
     const img=node('img','wp-assistant-logo')
     img.alt=''
@@ -250,6 +257,24 @@ export function connectBee(state,surface,onRestore,documentRequest){
     // reaches this frame. Only a terminal acknowledgement may detach.
     const leaving=type==='bee-flow:cowork-closed'&&result==='saved'
     if(event.source!==getHub(frame,app,state.user,type==='bee-flow:context-remove'||leaving))return
+    if(app.id==='beeflow_link'&&type==='bee-flow:workspace-reset'){
+      documents.close(false)
+      cowork.reset()
+      cowork.capabilities([])
+      share.capabilities([])
+      ready=null
+      documentSupport=false
+      update()
+      return
+    }
+    if(app.id==='beeflow_link'&&event.source===ready&&type==='bee-flow:workspace-pause'){
+      share.revalidate(true)
+      return
+    }
+    if(app.id==='beeflow_link'&&event.source===ready&&type==='bee-flow:workspace-resume'){
+      share.revalidate(false)
+      return
+    }
     if(type==='bee-flow:ready'){
       clearTimeout(delay)
       if(!ready)notify('')

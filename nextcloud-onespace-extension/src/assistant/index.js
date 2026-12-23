@@ -57,7 +57,7 @@ export function connect({state,apps,isLive,openSharedApp,current,onRestore}) {
     const app=entry?.app
     const info=apps.get(app)
     if(!info||info.external||!local(info.href)||!/^[a-zA-Z0-9_-]{1,64}$/.test(app)||
-      /^(?:assistant|settings|personal|admin|passwords?|passman|app_api|app_api_bee_flow_.+)$/i.test(app))return null
+      /^(?:assistant|settings|personal|admin|passwords?|passman|beeflow_link|beeflow_native|app_api|app_api_bee_flow_.+)$/i.test(app))return null
     try{
       const doc=activeKey===topKey?document:isLive(frame)?frame.contentDocument:null
       if(!doc||doc.location.origin!==location.origin||doc.body?.id!=='body-user')return null

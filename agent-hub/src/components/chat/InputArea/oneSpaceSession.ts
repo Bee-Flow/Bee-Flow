@@ -53,6 +53,14 @@ function withdraw(session: Session, refuse = true) {
     session.opening = undefined;
 }
 
+// Revalidating the same workspace retires page grants independently of
+// an open document. A changed identity destroys the entire workspace.
+export function suspendPage(session: Session): void {
+    if (!session.sharing) return;
+    withdraw(session, false);
+    update(session);
+}
+
 export function clearSession(session: Session, refuse = true): void {
     session.document?.close();
     // Includes a temporary gap while the host is opening another app.

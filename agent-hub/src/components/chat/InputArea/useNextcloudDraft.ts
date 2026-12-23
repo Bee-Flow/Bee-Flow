@@ -1,9 +1,9 @@
 import { officeConversation } from '@/utils/oneSpaceOffice';
 import { hasOneSpaceFile, type Copy, type DocumentComposer, type DocumentView } from './oneSpaceDocument';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { attachSession, clearSession, detachSession, replacePage, sendFromPage, type PageOwner, type Selection } from './oneSpaceSession';
+import { attachSession, clearSession, detachSession, replacePage, sendFromPage, suspendPage, type PageOwner, type Selection } from './oneSpaceSession';
 import { API_BASE } from '@/utils/helpers';
-import { ncDraftSurface, resolveNcDraftSurface } from '@/utils/ncDraft';
+import { ncDraftSurface, resolveNcDraftSurface, workspacePanel } from '@/utils/ncDraft';
 
 type Result = 'accepted' | 'busy' | 'invalid';
 type Offer = (text: string) => boolean;
@@ -40,8 +40,7 @@ interface Panel {
     show: (selection: Selection | null) => void;
     active: { current: Session };
 }
-function listenForDraft(client: Window, top: Window, frame: Element, offer: Offer, panel: Panel): () => void {
-    const origin = client.location.origin;
+function listenForDraft(client: Window, top: Window, frame: Element, offer: Offer, panel: Panel, origin = client.location.origin): () => void {
     const results = handled.get(frame) ?? new Map<string, Result>();
     handled.set(frame, results);
     // Keep the sender's Window method. In ES modules WebKit can otherwise
@@ -49,7 +48,7 @@ function listenForDraft(client: Window, top: Window, frame: Element, offer: Offe
     const publish = client.postMessage.bind(top);
     const trusted = () => {
         const current = resolveNcDraftSurface(client);
-        return current?.kind === 'onespace' && current.top === top && current.frame === frame;
+        return current?.kind === 'onespace' && current.top === top && current.frame === frame && (current.issuer ?? client.location.origin) === origin;
     };
     const session = attachSession(frame, panel.owner, {
         documentView: panel.documentView,
@@ -67,8 +66,16 @@ function listenForDraft(client: Window, top: Window, frame: Element, offer: Offe
     const ready = () => publish({ type: 'bee-flow:ready', version: 1, capabilities }, origin);
     const receive = (event: MessageEvent) => {
         if (event.origin !== origin || event.source !== top || event.data?.version !== 1) return;
-        if (!trusted()) return;
         const { type, id, text } = event.data;
+        if (!trusted()) {
+            // A close can already be in transit when pagehide pauses the
+            // bridge. Only the bound issuer can revoke the matching link.
+            if (type === 'onespace:document-close') {
+                const workspace = workspacePanel();
+                if (workspace?.issuer === origin && workspace.paused?.()) session?.document?.receive(event.data);
+            }
+            return;
+        }
         if (type === 'onespace:hello') return ready();
         if (receiveDocument(session, type, event.data)) return;
         if (type === 'onespace:context') return replacePage(frame, session, event.data);
@@ -77,11 +84,18 @@ function listenForDraft(client: Window, top: Window, frame: Element, offer: Offe
         const status = offerOnce(results, id, text, offer);
         publish({ type: 'bee-flow:draft-result', version: 1, id, status }, origin);
     };
+    // A native revalidation can outlive a Stop sharing message. Drop the
+    // old page and grants synchronously, before asking Nextcloud for proof.
+    const pause = () => { if (session) suspendPage(session); };
+    if (origin !== client.location.origin) client.addEventListener('beeflow:workspace-pause', pause);
     client.addEventListener('message', receive);
     ready();
-    const leave = () => { if (session) clearSession(session); };
+    const leave = (event: PageTransitionEvent) => {
+        if (session && (!event.persisted || origin === client.location.origin)) clearSession(session);
+    };
     client.addEventListener('pagehide', leave);
     return () => {
+        client.removeEventListener('beeflow:workspace-pause', pause);
         client.removeEventListener('message', receive);
         client.removeEventListener('pagehide', leave);
         panel.active.current = null;
@@ -102,7 +116,8 @@ function capabilities(owner?: PageOwner | null) {
     const screenSupport = owner?.tools === true && owner.screenSupport === true;
     // AppAPI's PHP proxy can buffer a whole SSE response. A tool waiting for
     // this frame's receipt must run over the direct HaRP stream.
-    const flowSupport = screenSupport && owner?.flowSupport === true && /\/exapps\/bee_flow\/?$/.test(API_BASE);
+    const direct = !!workspacePanel();
+    const flowSupport = screenSupport && owner?.flowSupport === true && (direct || /\/exapps\/bee_flow\/?$/.test(API_BASE));
     return { screenSupport, flowSupport };
 }
 
@@ -120,6 +135,13 @@ export function useOfficeMode(attachments: object, messages?: readonly unknown[]
 
 /** Only a logged-in regular composer can accept a draft, and only while empty. */
 export default function useNextcloudDraft({ enabled, input, busy, put, owner, documents }: Composer) {
+    // A new composer may have mounted while the paired surface was inactive.
+    const [generation, reconnect] = useState(0);
+    useEffect(() => {
+        const resume = () => reconnect(value => value + 1);
+        window.addEventListener('beeflow:workspace-resume', resume);
+        return () => window.removeEventListener('beeflow:workspace-resume', resume);
+    }, []);
     const [selection, show] = useState<Selection | null>(null);
     const active = useRef<Session>(null);
     const userId = owner?.userId;
@@ -153,10 +175,12 @@ export default function useNextcloudDraft({ enabled, input, busy, put, owner, do
             compact: surface.compact,
             documentView: canOpen ? documentView : undefined,
             owner: userId ? { userId, conversationId, tools, screenSupport, flowSupport } : null, active, show,
-        });
-    }, [enabled, userId, conversationId, tools, screenSupport, flowSupport, canOpen]);
+        }, surface.issuer);
+    }, [enabled, userId, conversationId, tools, screenSupport, flowSupport, canOpen, generation]);
 
-    useEffect(() => { active.current?.document?.update(); }, [documents, conversationId, busy]);
+    useEffect(() => {
+        if (!workspacePanel()?.paused?.()) active.current?.document?.update();
+    }, [documents, conversationId, busy, generation]);
     const canSend = (attachments: object, event?: { isTrusted: boolean }) => {
         const doc = active.current?.document;
         if (!hasOneSpaceFile(attachments) && !doc?.linked) return true;

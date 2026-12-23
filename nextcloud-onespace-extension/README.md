@@ -20,6 +20,10 @@ OneSpace retrieves the signed ZIP directly from a dedicated [GitHub release](htt
 
 The user needs access to OneSpace, this extension, AppAPI and the Bee Flow entry on the same Nextcloud server. Check the user's OneSpace layout preference and AppAPI menu. After changing access, reload the page. A different app with the same display name cannot supply the panel.
 
+### Local native preview
+
+The default panel still uses AppAPI. When Bee Flow Workspace 0.3.2 or later is installed and paired, choose **Personal settings → Additional settings → Bee Flow Workspace** and enable the OneSpace panel for your account. Reload open tabs. Clear the setting to switch back. The native panel requires the matching workspace service and adapter. It validates the user and the launcher on each exchange. If the chosen transport is unavailable, the panel stays closed. Existing AppAPI background services continue to run once.
+
 ## How it works
 
 - The [listener](onespace_beeflow/lib/Listener/RegisterPanelListener.php) registers the panel with OneSpace's version 1 panel event. [Availability](onespace_beeflow/lib/Service/Availability.php) also protects document requests.
@@ -61,3 +65,7 @@ node scripts/signature.mjs verify 1.2.0
 4. The workflow rebuilds, runs the checks and verifies that the signature matches the tested ZIP, app ID and version. It publishes the ZIP, SHA-256 checksum and signature under `onespace-extension-v1.2.0`. This leaves the latest Bee Flow product release in place. Existing tags and releases cannot be replaced.
 
 The verification key is pinned in the OneSpace host and in `scripts/signature.mjs`. Coordinate key rotation with the host maintainers before signing a release with a replacement key.
+
+### Return to the classic connection
+
+Before disabling Workspace, clear the personal setting. If Workspace is already disabled, an administrator can restore a user's classic panel outside the launcher with `php occ user:setting USER_ID beeflow_link transport classic --update-only`. Reload OneSpace and choose sharing again. The panel never silently switches providers. Keep AppAPI and the original connector enabled.
