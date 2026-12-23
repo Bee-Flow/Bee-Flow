@@ -5,7 +5,15 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 
 const { safeGet, PRIVATE_ADDRESS_ERROR_CODE } = require('./safeGet');
-const { fetchAndConvert } = require('./index');
+const { fetchAndConvert, htmlToMarkdown } = require('./index');
+
+test('the component renders Markdown with its locked HTML dependencies', () => {
+    const html = '<title>Bee Flow</title><nav>Menu</nav><main><p><a href="/docs">Docs</a></p></main>';
+    assert.deepEqual(htmlToMarkdown(html, 'https://example.com/'), {
+        title: 'Bee Flow',
+        markdown: '[Docs](https://example.com/docs)',
+    });
+});
 
 let server;
 let port;

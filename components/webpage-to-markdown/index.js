@@ -2,6 +2,12 @@
 // this folder by scripts/gen-shared-mirror.mjs (npm run gen:shared): a component
 // runs from its own directory and cannot require server/. Do not edit
 // htmlToMarkdown.js or ssrfGuard.js here; change the server source and regenerate.
+// Locked component installs skip lifecycle scripts. Restore the legacy export
+// before Cheerio loads its CommonJS selector dependencies.
+const domutilsPath = require.resolve('domutils');
+const domutils = require(domutilsPath);
+require.cache[domutilsPath].exports = { ...domutils, isTag: require('domhandler').isTag };
+
 const { htmlToMarkdown, cleanMarkdown } = require('./htmlToMarkdown');
 const { safeGet } = require('./safeGet');
 

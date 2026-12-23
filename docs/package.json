@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "postinstall": "node ../server/scripts/patch-domutils-compat.mjs",
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
     "build": "docusaurus build",
@@ -46,6 +47,7 @@
     "node": ">=22"
   },
   "overrides": {
+    "domutils": "4.1.2",
     "tinypool": "^2.2.0",
     "serialize-javascript": "^7.1.4",
     "postcss-selector-parser": "^7.1.7",
