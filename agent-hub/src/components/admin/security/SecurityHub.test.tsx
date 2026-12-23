@@ -269,6 +269,14 @@ describe('SecurityHub', () => {
             expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
         });
 
+        it('passes the fill height down to the Shield without adding an outer scroll area', () => {
+            renderRow({ user: homeOrgAdmin, activeSection: 'guardrails' });
+            const row = screen.getByTestId('security-row');
+            expect(row).toHaveClass('h-full', 'min-h-0');
+            expect(row).not.toHaveClass('overflow-auto');
+            expect(row.firstElementChild).toBe(screen.getByTestId('org-guardrails-panel'));
+        });
+
         it('Privacy Shield: the chosen organisation\'s shield, a choice asked for under All organisations', () => {
             renderRow({ user: fullAdmin, activeSection: 'guardrails' }, 'org-b');
             expect(screen.getByTestId('org-guardrails-panel').getAttribute('data-org')).toBe('org-b');

@@ -146,7 +146,9 @@ function SecurityRowPage({ section, part, user, go }: RowPageProps) {
     else if (open === 'sso') body = <SsoPage part={part} go={go} />;
     else if (open === 'guardrail-library') body = <GuardrailsHub mode="library" section={open === section ? part : ''} onNavigate={go} />;
     else return <AdminAccessDenied scope="section" inSection />;
-    return <div data-testid="security-row">{body}</div>;
+    // The fill frame clips overflow. Pass its height through to the Shield's
+    // scroll pane so opening a safeguard cannot push the save bar off screen.
+    return <div data-testid="security-row" className={open === 'guardrails' ? 'h-full min-h-0' : undefined}>{body}</div>;
 }
 
 const SecurityHub = ({ activeSection: activeProp = 'users', userSection = '', onNavigate, user: userProp, nav = true }: SecurityHubProps) => {

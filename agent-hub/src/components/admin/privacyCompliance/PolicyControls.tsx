@@ -26,7 +26,7 @@ export function PolicyStatus({ enabled, label, tone, detail, children, compact }
     const state = tone ?? (enabled ? 'success' : 'neutral');
     const Icon = state === 'warning' ? TriangleAlert : enabled ? ShieldCheck : ShieldOff;
     return (
-        <div className={cx('flex flex-wrap items-center justify-between gap-x-4 gap-y-3', compact ? 'pt-3' : 'pt-5 pb-1')}>
+        <div className={cx('flex flex-wrap items-center justify-between gap-x-4 gap-y-3', !compact && 'pt-5 pb-1')}>
             <div className="flex min-w-0 items-center gap-3">
                 <span aria-hidden="true" className={cx(
                     'grid shrink-0 place-items-center rounded-full forced-colors:border',
@@ -124,10 +124,11 @@ interface ToggleProps {
     testId?: string;
     icon?: LucideIcon;
     primary?: boolean;
+    className?: string;
 }
 
 /** The entire labelled row is the touch target. Text conveys the state in high contrast. */
-export function PolicyToggle({ title, description, checked, onChange, disabled, testId, icon: Icon, primary }: ToggleProps) {
+export function PolicyToggle({ title, description, checked, onChange, disabled, testId, icon: Icon, primary, className }: ToggleProps) {
     const { t } = useTranslation();
     const id = useId();
     return (
@@ -137,6 +138,7 @@ export function PolicyToggle({ title, description, checked, onChange, disabled, 
                 checked ? 'bg-[var(--ui-success-soft)]' : 'bg-[var(--ui-bg-subtle)]')
                 : 'border-t border-[var(--ui-border)] py-3 max-sm:py-1',
             disabled ? 'cursor-default' : 'cursor-pointer',
+            className,
         )}>
             {Icon && <Icon aria-hidden="true" size={primary ? 22 : 17}
                 className={cx('shrink-0', primary && 'max-sm:hidden', primary && checked ? 'text-[var(--ui-success)]' : 'text-[var(--ui-text-muted)]')} />}

@@ -17,8 +17,8 @@
  * are complete literals.
  */
 
-/** A padded (px-6) chrome row: 1760px of content plus its 2 × 24px padding. */
-export const SHIELD_ROW = 'mx-auto w-full max-w-[1808px]';
+/** A padded (md:px-8) chrome row: 1760px of content plus its 2 × 32px padding. */
+export const SHIELD_ROW = 'mx-auto w-full max-w-[1824px]';
 
 /** The pane's content box inside the scroll area, and the container it queries. */
 export const SHIELD_PANE = '@container/pane mx-auto w-full max-w-[1760px]';
