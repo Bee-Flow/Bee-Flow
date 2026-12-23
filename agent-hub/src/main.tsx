@@ -1,10 +1,6 @@
-// Publish the host React family to window.__BEEFLOW_SHARED__ before ANYTHING
-// else, so runtime-loaded module bundles (resolved through the index.html import
-// map to the public/module-shims/*.js shims) always bind to this one React.
-import './moduleRuntime/sharedRuntime'
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { createRoot } from './vueRuntime/client'
+import { h } from './vueRuntime'
+import { QueryClientProvider } from './vueRuntime/query'
 import App from './App'
 import { TranslationProvider } from './hooks/useTranslation'
 import ErrorBoundary from './components/shell/ErrorBoundary'
@@ -43,13 +39,13 @@ function pickInitialOverride() {
     }
 }
 
-// Real-user monitoring + browser-logs. MUST run before React mounts so the SDK
+// Real-user monitoring + browser-logs. MUST run before Vue mounts so the SDK
 // instruments the initial navigation / long tasks / errors. No-op unless a
 // client token is present in a production build; on the public marketing site
 // it additionally waits for cookie consent (see telemetry/openobserve).
 initOpenObserve();
 
-// On a public feature demo, seal the API off BEFORE React renders. DemoHost
+// On a public feature demo, seal the API off BEFORE Vue renders. DemoHost
 // owns the real fixture transport, but it is lazy — and the shell's providers
 // mount and fetch while its chunk is still in flight. See sealDemoBeforeBoot.
 sealDemoBeforeBoot(window.location.pathname);
@@ -65,24 +61,14 @@ await ensureAppUtilities(
 // The page knows whether the person works with the keyboard: the composer shows its focus only then.
 trackInputModality()
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-    <React.StrictMode>
-        <ErrorBoundary label="root">
-            <QueryClientProvider client={queryClient}>
-                <ThemeProvider initialOverride={pickInitialOverride()}>
-                    <TranslationProvider>
-                        <App />
-                        <Toaster />
-                    </TranslationProvider>
-                </ThemeProvider>
-            </QueryClientProvider>
-        </ErrorBoundary>
-    </React.StrictMode>,
-)
+const application = h(TranslationProvider, null, h(App), h(Toaster))
+const themed = h(ThemeProvider, { initialOverride: pickInitialOverride() }, application)
+const queries = h(QueryClientProvider, { client: queryClient }, themed)
+createRoot(document.getElementById('root') as HTMLElement).render(h(ErrorBoundary, { label: 'root' }, queries))
 
 // Start the remote-module runtime: it (re)fetches the installed frontend
 // modules on every `beeflow:auth-changed` and publishes them to the Studio
-// registry via `beeflow:modules-changed`. Kept out of the React tree so it runs
+// registry via `beeflow:modules-changed`. Kept out of the Vue tree so it runs
 // once regardless of re-renders.
 //
 // Imported dynamically, and after IDLE — not merely after mount. The registry

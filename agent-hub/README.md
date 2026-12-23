@@ -11,39 +11,38 @@ the embedded Nextcloud ExApp shipped via the
 
 ## Shared Vue workspace
 
-Every signed-in user who opens Agent Hub gets the same Vue 3 workspace.
-The web app and Nextcloud use the same source with different asset and API
-paths. Desktop loads the web app. The separate mobile client, marketing
-site and standalone routes do not use this workspace.
+The web client, Nextcloud and the desktop web view share one Vue 3 renderer.
+The same build rules cover sign-in, chat, Cowork, Projects, Studio, Admin,
+public pages and the headless App Studio preview. The mobile app uses its
+own React Native renderer.
 
-- [WorkspaceView](src/AgentHub/WorkspaceView.tsx) owns navigation, the main
-  landmark, keyboard skip link and overlay placement. [Workspace](src/AgentHub/Workspace.tsx)
-  mounts the existing React pages into those slots. The session, query cache,
-  routing, permissions and licensed modules keep their existing providers.
-- The [sidebar controls](src/components/shell/sidebar/SidebarNavigation.tsx),
-  [chat home](src/components/chat/home/ChatHomeViews.tsx), [agent introduction](src/components/shell/WelcomeViews.tsx)
-  and search results use Vue. The OneSpace panel takes the same greeting in
-  its compact layout. The live composer, conversations, Studio and Admin
-  pages still use React.
+- [main.tsx](src/main.tsx) starts the Vue tree. The connector handles
+  authentication and delivery. Keep product views here.
+- Use Vue 3 and TypeScript for new views. Use `/** @jsxImportSource vue */`
+  for native Vue TSX and compose native views directly.
+- Existing TSX pages retain their typed JSX and hook syntax. The
+  [Vite bindings](vite.vueRuntime.mjs) resolve that syntax to
+  [Vue components and lifecycle hooks](src/vueRuntime) during development
+  and builds. Adapters in `src/vueRuntime/ports` cover charts, diagrams,
+  tables, drag and drop, Markdown and editors. The build checks every emitted
+  page chunk for accidental React imports.
+- Installed third-party Studio modules may still expect the React SDK.
+  Opening one loads its own SDK runtime and mounts it inside one element.
+  User-written React blocks run in their existing sandboxed frames.
+  These compatibility boundaries do not select a second Bee Flow UI.
 
-Use Vue 3 and strict TypeScript for new workspace views. Move one view at a
-time, with a typed model and callbacks. Keep one implementation in Agent Hub
-for every host. The connector handles integration and delivery.
-
-1. Put `/** @jsxImportSource vue */` at the top of a Vue TSX file. Keep the
-   view independent of React hooks and elements.
-2. While the parent uses React, pass a render function to
-   [useVueView](src/ui/useVueView.ts) and attach the returned ref to one
-   persistent empty div. Mount or unmount the entire adapter together.
-   Within Vue, compose Vue views directly.
-3. Exercise changes in identity, roles, language, keyboard navigation and a
-   suspended page. Check both the web build and the Nextcloud browser
-   fixture. The workspace tests cover draft preservation and isolation.
+Run `npm run test:vue` for Vue rendering, interactions and Studio previews.
+The existing Testing Library suites still mount a React host to check the
+original component contracts. For the actual shipped UI, run `npm run build`
+here, then `npm run test:frontend` in `../nextcloud-workspace` with that
+package's dependencies and Playwright Chromium installed. The browser test
+uses local fixtures for both roles and an installed module. The separate
+`npm run test:browser` in that directory exercises the Nextcloud build.
 
 ## Shared search UI
 
 Web and Nextcloud use the same search components in both production builds.
-React hooks own the search query, access checks, keyboard handling and recent
+Shared hooks own the search query, access checks, keyboard handling and recent
 history. `SearchContent.tsx` loads the result views when search opens.
 `SearchHost.tsx` patches the view and unmounts it on close. It also provides
 the shell's Lucide icons as SVG definitions scoped to that instance.
@@ -71,7 +70,7 @@ REST + SSE; nothing of the SaaS-only logic ships in this directory.
 
 ## What this is — and isn't
 
-- ✅ Vue 3, React 19 and TypeScript, bundled with Vite
+- ✅ Vue 3 and TypeScript, bundled with Vite
 - ✅ All UI for chat, agents, knowledge bases, integrations, admin panels
 - ✅ i18n via [`./src/i18n`](./src/i18n)
 - ✅ Builds to a fully-static `dist/` that any web server can serve

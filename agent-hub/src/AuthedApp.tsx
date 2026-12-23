@@ -79,7 +79,8 @@ import { useTranslation } from './hooks/useTranslation';
 import { useViewport } from './hooks/useViewport';
 import { setSessionToken } from './utils/helpers';
 import { fetchAuthUser, fetchMyPermissions, postLogout } from './api/queries/coreAuthSession';
-import { identityKey, shouldResetCache } from './utils/identityCache';
+import { identityKey } from './utils/identityCache';
+import { useIdentityCache } from './authedApp/useIdentityCache';
 import { projectRoutePath } from './utils/projectRoutes';
 // Storage identity plumbing for the effect below: pin the scoped namespace to
 // the signed-in user, then run the version-gated browser-state schema passes.
@@ -147,7 +148,8 @@ function App() {
     // login the one-time schema pass (utils/storageMigrations.js) moves any
     // pre-scoping bare keys into the user's scoped slots and prunes retired
     // ones — there is no lazy per-read migration anymore.
-    const _prevIdentityRef = useRef<string>(null);
+    const identity = identityKey(user);
+    const cacheReady = useIdentityCache(identity, queryClient);
     // A `?plan=<id>` deep link from the pricing page has to be captured before
     // the sign-in redirect throws the query string away. Stored for the session
     // and consumed once the billing surface renders.
@@ -161,15 +163,6 @@ function App() {
         runStorageMigrations();
         scopedStorage.setCurrentUser(user?.id || null);
         if (user?.id) runUserStorageMigrations(user.id);
-        // Reset all cached server data when the IDENTITY (user + active org)
-        // changes from one signed-in identity to a DIFFERENT one — an account
-        // switch or org switch that doesn't go through handleLogout. React Query
-        // keys are not tenant-scoped, so stale lists from the previous identity
-        // must not bleed through. Skip the initial null→X set and benign profile
-        // patches (same identity). Logout (X→null) is handled in handleLogout.
-        const identity = identityKey(user);
-        if (shouldResetCache(_prevIdentityRef.current, identity)) queryClient.clear();
-        _prevIdentityRef.current = identity;
     });
     useEffect(() => { return runUserEffect(); }, [user?.id, user?.organizationId, user?.orgId]);
 
@@ -251,7 +244,6 @@ function App() {
 
     // A user or organisation switch can leave isAuthenticated true. Refresh
     // the above-auth providers after clearing the previous identity's cache.
-    const identity = identityKey(user);
     useEffect(() => {
         window.dispatchEvent(new Event('beeflow:auth-changed'));
     }, [isAuthenticated, identity]);
@@ -325,7 +317,7 @@ function App() {
 
     // Show loading spinner while checking auth
     const useOrgBrand = deploymentMode === 'self-hosted' && !!orgLogo;
-    if (isLoading) {
+    if (isLoading || !cacheReady) {
         return <LoadingScreen useOrgBrand={useOrgBrand} orgLogo={orgLogo} t={t} />;
     }
 
@@ -521,7 +513,7 @@ function App() {
     };
 
     return (
-        <SessionProvider user={user}>
+        <SessionProvider key={identity ?? 'anonymous'} user={user}>
         <NavigationProvider navigateToPage={navigateToPage} route={route}>
         <SubscriptionProvider user={user}>
         <AppRecorderProvider user={user} navigateToPage={navigateToPage} isAuthenticated={isAuthenticated} currentPage={page} deploymentMode={deploymentMode} isMobile={isMobile} renderContent={renderContent} />

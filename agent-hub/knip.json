@@ -2,6 +2,21 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/main.tsx",
+    "src/moduleRuntime/sharedRuntime.ts",
+    "src/vueRuntime/index.ts",
+    "src/vueRuntime/client.ts",
+    "src/vueRuntime/query.ts",
+    "src/vueRuntime/ports/tanstack-react-virtual.ts",
+    "src/vueRuntime/ports/tanstack-react-table.ts",
+    "src/vueRuntime/ports/dnd-kit-core-dist-store.ts",
+    "src/vueRuntime/ports/dnd-kit-core.ts",
+    "src/vueRuntime/ports/dnd-kit-utilities.ts",
+    "src/vueRuntime/ports/dnd-kit-sortable.ts",
+    "src/vueRuntime/ports/xyflow-react.ts",
+    "src/vueRuntime/ports/monaco-editor-react.ts",
+    "src/vueRuntime/ports/react-markdown.ts",
+    "src/vueRuntime/ports/emoji-picker-react.ts",
+    "src/vueRuntime/ports/recharts.ts",
     "orb-demo/demo.tsx",
     "src/test/setup.ts",
     "src/**/*.test.{js,jsx,ts,tsx}",
@@ -33,7 +48,6 @@
   "ignoreDependencies": [
     "tailwindcss",
     "@xyflow/system",
-    "@tanstack/table-core",
     "geojson"
   ],
   "ignoreIssues": {
