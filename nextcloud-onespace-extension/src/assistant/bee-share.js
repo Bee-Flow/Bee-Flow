@@ -147,6 +147,7 @@ export function pageSharing({surface,nativePage,send,asDraft,onView,slot}){
   }
   area.hidden=true
 
+  let revalidating=false
   let requested=false,suggested=false,enabled=false,supported=false,tools=false,paused=false
   let page=null,owner=null,controls=[],live=null
   let compactChat=false
@@ -452,7 +453,7 @@ export function pageSharing({surface,nativePage,send,asDraft,onView,slot}){
     render()
   }
   function publish(advancing=false){
-    if(!enabled)return
+    if(!enabled||revalidating)return
     if(!supported)return stop()
     const context=selected()
     if(!context||switching()||document.hidden)return pause()
@@ -948,7 +949,17 @@ export function pageSharing({surface,nativePage,send,asDraft,onView,slot}){
     get mayAttach(){return this.showDocument&&!review.running&&!review.waiting},
     beforeCover(){if(owner&&!frozen()&&(enabled||!detail.hidden))capture()},
     refresh(){if(owner&&(enabled||!detail.hidden))capture()},
+    revalidate(waiting){
+      revalidating=waiting
+      clearLive()
+      review.forget()
+      if(!waiting&&enabled){
+        capture()
+        if(!sent)publish()
+      }
+    },
     capabilities(values){
+      if(!values?.length)revalidating=false
       const before=[tools,screenSupport,flowSupport].join()
       supported=Array.isArray(values)&&values.includes('page-context-v1')
       tools=supported&&values.includes('page-tools-v1')

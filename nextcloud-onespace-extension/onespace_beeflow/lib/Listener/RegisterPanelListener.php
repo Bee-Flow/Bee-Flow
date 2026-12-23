@@ -26,12 +26,12 @@ final class RegisterPanelListener implements IEventListener {
         if (!$event instanceof RegisterPanelEvent || $event::API_VERSION !== 1) {
             return;
         }
-        $icon = $this->availability->iconFor($event->user);
-        if ($icon === null) {
+        $panel = $this->availability->panelFor($event->user);
+        if ($panel === null) {
             return;
         }
         $catalog = $this->translations->catalog();
-        $event->register(Application::ID, Availability::ENTRY, 'bee-flow', 'Bee Flow', $icon,
+        $event->register(Application::ID, $panel['id'], 'bee-flow', 'Bee Flow', $panel['icon'],
             $this->translations->actions($catalog['messages']));
         $this->state->provideInitialState('i18n', $catalog);
     }

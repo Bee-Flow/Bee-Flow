@@ -332,6 +332,36 @@ updates:
     labels: [dependencies, security]
 
   - package-ecosystem: npm
+    directory: /nextcloud-beeflow-link
+    schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
+    open-pull-requests-limit: 2
+    rebase-strategy: disabled
+    groups:
+      nextcloud-beeflow-link-patch-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Every major waits for a deliberate move (header, MAJORS).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    labels: [dependencies, security]
+
+  - package-ecosystem: npm
+    directory: /nextcloud-workspace
+    schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
+    open-pull-requests-limit: 2
+    rebase-strategy: disabled
+    groups:
+      nextcloud-workspace-patch-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Every major waits for a deliberate move (header, MAJORS).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    labels: [dependencies, security]
+
+  - package-ecosystem: npm
     directory: /nextcloud-onespace-extension
     schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
     open-pull-requests-limit: 2

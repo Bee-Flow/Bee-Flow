@@ -6,7 +6,52 @@ const FILE_IDS = /^[1-9][0-9]{0,18}(?:,[1-9][0-9]{0,18}){0,19}$/;
 
 type Surface =
     | { kind: 'files'; frame: Element; links: string }
-    | { kind: 'onespace'; frame: Element; top: Window; compact?: boolean };
+    | { kind: 'onespace'; frame: Element; top: Window; compact?: boolean; issuer?: string };
+
+interface Workspace {
+    issuer: string;
+    active: () => boolean;
+    paused?: () => boolean;
+    kind: string;
+    compact?: boolean;
+    ids?: string;
+    root?: string;
+}
+
+function isChatPath(path: string) {
+    const route = path.endsWith('/') ? path.slice(0, -1) : path;
+    if (route === '/app') return true;
+    if (!route.startsWith('/app/d/')) return false;
+    const id = route.slice('/app/d/'.length);
+    return /^[a-zA-Z0-9_-]{1,8}$/.test(id)
+        || /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
+}
+
+function validIssuer(issuer: string) {
+    const url = new URL(issuer);
+    return url.origin === issuer && (url.protocol === 'https:' || issuer === 'http://localhost:8081' || issuer === 'http://127.0.0.1:8081');
+}
+
+// The native loader installs this in memory after a successful signed exchange.
+// Neither URL parameters nor messages from a framing site are credentials.
+function nativeSurface(client: Window, workspace: Workspace): Surface | null {
+    const { issuer, ids, root } = workspace;
+    if (client === client.parent || issuer === client.location.origin || !workspace.active() || !validIssuer(issuer)) return null;
+    const frame = client.document.documentElement;
+    if (workspace.kind === 'onespace') {
+        if (client.parent === client.top || !isChatPath(client.location.pathname)) return null;
+        return { kind: 'onespace', frame, top: client.parent, issuer, compact: workspace.compact === true };
+    }
+    if (workspace.kind !== 'files' || client.parent !== client.top || typeof root !== 'string'
+        || !/^(?:\/[A-Za-z0-9_.-]+)*$/.test(root) || root.includes('..') || !ids) return null;
+    return files(frame, issuer + root, ids);
+}
+
+function files(frame: Element, root: string, ids: string | null): Surface | null {
+    if (!ids || ids.length > 399 || !FILE_IDS.test(ids)) return null;
+    const links = [...new Set(ids.split(','))].map(id => root + '/f/' + id).join('\n');
+    return links.length <= 8000 ? { kind: 'files', frame, links } : null;
+}
 
 function currentFrame(client: Window): { frame: Element; root: string } | null {
     const page = client.parent;
@@ -28,6 +73,8 @@ function currentFrame(client: Window): { frame: Element; root: string } | null {
  */
 export function resolveNcDraftSurface(client: Window): Surface | null {
     try {
+        const native = (client as Window & { __beeFlowWorkspace?: Workspace }).__beeFlowWorkspace;
+        if (native) return nativeSurface(client, native);
         const active = currentFrame(client);
         if (!active) return null;
         const { frame, root } = active;
@@ -42,14 +89,19 @@ export function resolveNcDraftSurface(client: Window): Surface | null {
         }
         // Files actions carry numbers only. Internal links do not grant access
         // to the file, and the composer has no reason to fetch its contents.
-        const ids = frame.getAttribute('data-nc-file-ids');
-        if (!ids || ids.length > 399 || !FILE_IDS.test(ids)) return null;
-        const links = [...new Set(ids.split(','))].map(id => root + '/f/' + id).join('\n');
-        return links.length <= 8000 ? { kind: 'files', frame, links } : null;
+        return files(frame, root, frame.getAttribute('data-nc-file-ids'));
     } catch {
         // Browser-enforced isolation (for example a cross-origin ancestor).
         return null;
     }
+}
+
+// Transport identity is stable across a temporary pause. Permission to
+// send or receive still requires resolveNcDraftSurface on every exchange.
+export function workspacePanel(): Workspace | undefined {
+    if (typeof window === 'undefined') return undefined;
+    const surface = (window as Window & { __beeFlowWorkspace?: Workspace }).__beeFlowWorkspace;
+    return surface?.kind === 'onespace' ? surface : undefined;
 }
 
 export function ncDraftSurface(): Surface | null {

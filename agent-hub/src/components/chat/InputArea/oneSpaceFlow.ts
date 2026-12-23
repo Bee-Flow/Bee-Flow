@@ -20,7 +20,7 @@ type Status = PageReceipt['status'];
 type Proposal = Preview & { conversationId: string; destination?: string };
 type Waiting = { event: PageEvent; data: unknown };
 const resultKeys = ['type', 'version', 'id', 'pageId', 'status', 'nextPageId'];
-const restricted = /^(?:assistant|settings|personal|admin|passwords?|passman|app_api(?:_.*)?|bee_?flow|login|logout|security|oauth2?|auth|authorize|recovery|tokens?|credentials?|twofactor|resetpassword)$/i;
+const restricted = /^(?:assistant|settings|personal|admin|passwords?|passman|app_api(?:_.*)?|bee_?flow|beeflow_link|beeflow_native|login|logout|security|oauth2?|auth|authorize|recovery|tokens?|credentials?|twofactor|resetpassword)$/i;
 
 // Only an offered app launcher can bind the next scan to another app.
 // Its label and kind have already been matched against the visible control.

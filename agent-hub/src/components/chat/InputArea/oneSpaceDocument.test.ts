@@ -258,6 +258,41 @@ describe('Embedded document composer', () => {
         expect(screen.getByTestId('composer-tools-button')).toBeVisible();
         await waitFor(() => expect(screen.getByTestId('starter-chip-document')).toBeEnabled());
     });
+    it.each(['during', 'after'])('honours a document close %s a native tab check', async when => {
+        const { emit } = frame();
+        const { tray } = fixture();
+        let paused = false;
+        vi.spyOn(host, 'workspacePanel').mockReturnValue({
+            kind: 'onespace', issuer: origin, active: () => !paused, paused: () => paused,
+        });
+        const { result, rerender } = renderHook(() => useNextcloudDraft({
+            enabled: true, busy: false, input: 'Test', put: vi.fn(),
+            owner: { userId: 'u1', conversationId: null, tools: true }, documents: { ...tray },
+        }));
+        emit(offer());
+        await waitFor(() => expect(result.current.document).toBe(name));
+        const surface = host.resolveNcDraftSurface(window);
+        paused = true;
+        vi.mocked(host.resolveNcDraftSurface).mockReturnValue(null);
+        rerender();
+        expect(tray.attachments).toHaveLength(1);
+        const close = { type: 'onespace:document-close', id, version: 1 };
+        emit(close, window);
+        emit(close, undefined, 'https://other.example');
+        emit({ ...close, id: '9'.repeat(32) });
+        expect(tray.attachments).toHaveLength(1);
+        if (when === 'during') emit(close);
+        paused = false;
+        vi.mocked(host.resolveNcDraftSurface).mockReturnValue(surface);
+        act(() => { window.dispatchEvent(new Event('beeflow:workspace-resume')); });
+        if (when === 'after') {
+            expect(result.current.document).toBe(name);
+            emit(close);
+        }
+        expect(result.current.document).toBe('');
+        expect(tray.attachments).toHaveLength(0);
+    });
+
     it('keeps restored Office chats free of tools, connectors and web toggles', () => {
         const props = directChatViewProps([{ id: 'm1', role: 'user', content: 'Change', oneSpaceDocument: true }]);
         renderDirectChatView(props);

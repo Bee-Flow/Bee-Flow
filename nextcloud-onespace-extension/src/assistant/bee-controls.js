@@ -34,7 +34,7 @@ function plain(s,max){
 }
 const modalSelector='dialog,[role=dialog],[role=alertdialog],[aria-modal=true]'
 const internal=new Set(['home','planner','tasks','bookings'])
-const readOnlyPage=/^(?:assistant|settings|personal|admin|passwords?|passman|app_api(?:_.*)?|bee_?flow|login|logout|security|oauth2?|auth|authorize|recovery|tokens?|credentials?|twofactor|resetpassword)$/i
+const readOnlyPage=/^(?:assistant|settings|personal|admin|passwords?|passman|beeflow_link|beeflow_native|app_api(?:_.*)?|bee_?flow|login|logout|security|oauth2?|auth|authorize|recovery|tokens?|credentials?|twofactor|resetpassword)$/i
 export function safeActionValue(s){return !!plain(s,500)}
 
 // Use the original text only as a veto, never as the label. An overlay or

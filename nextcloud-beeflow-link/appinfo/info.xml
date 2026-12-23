@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<info>
+    <id>beeflow_link</id>
+    <name>Bee Flow Workspace</name>
+    <summary>Open a configured Bee Flow workspace from Nextcloud</summary>
+    <description>Use your Nextcloud account to open Bee Flow in your workspace. Access to Chat, Cowork, Projects, Studio and Admin follows your Bee Flow permissions.</description>
+    <version>0.3.2</version>
+    <licence>MIT</licence>
+    <author>Bee Flow</author>
+    <namespace>BeeflowLink</namespace>
+    <category>organization</category>
+    <bugs>https://github.com/Bee-Flow/connector/issues</bugs>
+    <dependencies>
+        <nextcloud min-version="35" max-version="35"/>
+    </dependencies>
+    <commands>
+        <command>OCA\BeeflowLink\Command\Pair</command>
+    </commands>
+    <settings>
+        <admin>OCA\BeeflowLink\Settings\Admin</admin>
+        <personal>OCA\BeeflowLink\Settings\Personal</personal>
+    </settings>
+    <navigations>
+        <navigation>
+            <name>Bee Flow Workspace</name>
+            <route>beeflow_link.page.index</route>
+            <icon>app.svg</icon>
+        </navigation>
+    </navigations>
+</info>

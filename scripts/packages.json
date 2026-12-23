@@ -19,6 +19,8 @@
         { "dir": "docs", "ecosystem": "npm", "role": "tooling", "lockfile": "npm", "dependabot": "monthly" },
         { "dir": "e2e", "ecosystem": "npm", "role": "tooling", "lockfile": "npm", "dependabot": "monthly" },
         { "dir": "nextcloud-connector", "ecosystem": "npm", "role": "satellite", "lockfile": "npm", "dependabot": "monthly" },
+        { "dir": "nextcloud-beeflow-link", "ecosystem": "npm", "role": "satellite", "lockfile": "npm", "dependabot": "monthly" },
+        { "dir": "nextcloud-workspace", "ecosystem": "npm", "role": "satellite", "lockfile": "npm", "dependabot": "monthly" },
         { "dir": "nextcloud-onespace-extension", "ecosystem": "npm", "role": "satellite", "lockfile": "npm", "dependabot": "monthly" },
         { "dir": "hub-module-sdk", "ecosystem": "npm", "role": "satellite", "lockfile": "npm", "dependabot": "monthly" },
         { "dir": "components", "ecosystem": "npm", "role": "tooling", "lockfile": "npm", "dependabot": "monthly" },

@@ -95,3 +95,43 @@ describe('Nextcloud draft source', () => {
         }
     });
 });
+
+describe('Paired native workspace', () => {
+    const host = { parent: {}, top: {}, document, location: { origin: 'https://bee.example', pathname: '/app' } };
+    const paired = { issuer: origin, active: () => true, kind: 'onespace' };
+    const resolve = (context: object, top = host.top) =>
+        resolveNcDraftSurface({ ...host, top, __beeFlowWorkspace: context } as unknown as Window);
+
+    it('binds panel messages to the paired parent and revokes them on logout', () => {
+        expect(resolve(paired)).toMatchObject({ kind: 'onespace', issuer: origin, top: host.parent });
+        expect(resolve({ ...paired, active: () => false })).toBeNull();
+        expect(resolve(paired, host.parent)).toBeNull();
+        expect(resolve({ ...paired, issuer: 'http://third.example' })).toBeNull();
+        expect(resolve({ ...paired, issuer: origin + '/not-an-origin' })).toBeNull();
+    });
+
+    it('keeps the panel on real chat addresses and rejects other pages', () => {
+        for (const [pathname, valid] of [
+            ['/app/', true],
+            ['/app/d/short', true],
+            ['/app/d/short/', true],
+            ['/app/d/short//', false],
+            ['/app/d/', false],
+            ['/app/d/00232dc1-ce29-4317-a158-12037a5d6aec', true],
+            ['/app/d/00232dc1-ce29-4317-a158-12037a5d6aex', false],
+            ['/app/d/short/settings', false],
+            ['/app/admin', false],
+        ] as const) {
+            const client = { ...host, location: { ...host.location, pathname }, __beeFlowWorkspace: paired };
+            expect(!!resolveNcDraftSurface(client as unknown as Window)).toBe(valid);
+        }
+    });
+
+    it('offers only internal reviewable links from a standalone Files launch', () => {
+        const files = { ...paired, kind: 'files', root: '/nc', ids: '12,12,25' };
+        expect(resolve(files, host.parent)).toMatchObject({ kind: 'files', links: origin + '/nc/f/12\n' + origin + '/nc/f/25' });
+        expect(resolve(files)).toBeNull();
+        expect(resolve({ ...files, ids: '12,../' }, host.parent)).toBeNull();
+        expect(resolve({ ...files, root: '//third.example' }, host.parent)).toBeNull();
+    });
+});

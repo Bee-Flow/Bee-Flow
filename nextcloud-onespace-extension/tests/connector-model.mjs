@@ -69,3 +69,16 @@ test('Planner and My tasks share the same bounded text checks',()=>{
   assert.equal(editorText('a '.repeat(300),Infinity),'')
   for(const id of ['','not/an/app','a'.repeat(65),'\n','é',null,{}])assert.equal(normalizePage(id,'Test',{sections:[]}),null)
 })
+
+test('Native panel requires a matching same-origin Workspace entry and provider',()=>{
+  const id='beeflow_link',href='/nc/index.php/apps/beeflow_link/'
+  const native={panel:{id,provider:'onespace_beeflow',icon:'/apps/beeflow_link/img/app.svg'},
+    apps:[{id,app:id,href}],links:{[id]:href}}
+  assert.equal(beeEntry(native).href,location.origin+href)
+  assert.equal(beeEntry({...native,apps:[{id,app:'mail',href}]}),null)
+  assert.equal(beeEntry({...native,panel:{...native.panel,provider:'other'}}),null)
+  assert.equal(beeEntry({...native,panel:{...native.panel,icon:'https://other.invalid/img.svg'}}),null)
+  for(const path of [href+'?path=/app',href+'#files=1','https://outside.test'+href,route]){
+    assert.equal(beeEntry({...native,apps:[{id,app:id,href:path}],links:{[id]:path}}),null)
+  }
+})
