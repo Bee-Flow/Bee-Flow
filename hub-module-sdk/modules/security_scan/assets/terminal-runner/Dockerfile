@@ -25,7 +25,7 @@
 # it fresh per scan (resolveToolsImage uses the local tag first). Build:
 #   docker build -t beeflow-security-tools:latest server/terminal-runner
 # Override the tag at runtime with SECURITY_TOOLS_IMAGE.
-FROM kalilinux/kali-rolling:latest@sha256:ea20024e16833dab1a5337f5998602f3b81f8a38f3b0995dda272c83a1b0c1b9
+FROM kalilinux/kali-rolling:latest@sha256:cfd1eff8ffa42665ba7f0d3aa34669f9d9e76cecddc8b01ab0c1117c8f6c6a30
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \

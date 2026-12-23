@@ -10,7 +10,7 @@
 # or against BROWSER_WS_ENDPOINT, so `playwright` stays a thin client.
 
 # ── deps ─────────────────────────────────────────────────────────────────────
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:22.23.5-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS deps
 
 WORKDIR /app
 
@@ -65,7 +65,7 @@ CMD ["node_modules/.bin/nodemon", "--ignore", "data/", "--ignore", "components/"
 # metadata marker with its database_type. A failed download FAILS THE BUILD,
 # because an image without it records every call as "unknown location";
 # GEO_DB_OPTIONAL=1 builds without it for a hotfix when download.db-ip.com is down.
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS geo
+FROM node:22.23.5-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS geo
 
 ARG GEO_DB_MONTH=""
 ARG GEO_DB_OPTIONAL=0
@@ -112,7 +112,7 @@ RUN set -eu; \
 # Compile both Go binaries with the same patched standard library.
 # CVE-2026-92543: the legacy Docker module may supply only its name
 # generator. Record the packages actually used after all Go overrides.
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS buildx-build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS buildx-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
@@ -132,7 +132,7 @@ RUN git init -q . \
 # TypeScript 7.0.2's npm binary embeds Go 1.26.4 and x/text 0.38.0.
 # Build its exact source revision with patched dependencies. Keep the npm
 # package's external declaration files (-tags=noembed) and executable path.
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS tsc-build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tsc-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
@@ -163,7 +163,7 @@ RUN --mount=type=bind,from=tsc-build,source=/out,target=/out \
     test "$("$compiler" --version)" = "Version $(node -p "require('./node_modules/typescript/package.json').version")"
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS runtime
+FROM node:22.23.5-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS runtime
 
 # The gid that owns /var/run/docker.sock on the host. The server runs as `node`
 # and still shells out to `docker build` / `docker run` (services/pwtRunner.js,
