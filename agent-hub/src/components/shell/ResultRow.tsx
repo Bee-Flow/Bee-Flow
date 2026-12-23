@@ -2,7 +2,7 @@
 import { highlightSnippet, MARK_STYLE } from './searchHighlight';
 import { isImageAvatar, resolveAvatarSrc } from '../../utils/agentAvatar';
 import { formatRelativeDate } from '../../utils/dateFormatters';
-import { SearchIcon } from './SearchIcon';
+import { IconUse } from '@/ui/IconUse';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchHit } from '../../api/queries/shellSearch';
 
@@ -64,7 +64,7 @@ function RowIcon({ kind, hit, symbol }: Pick<ResultRowProps, 'kind' | 'hit' | 's
     }
     return (
         <div class="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-            <SearchIcon symbol={symbol} size="w-4 h-4" />
+            <IconUse id={symbol} class="w-4 h-4" />
         </div>
     );
 }

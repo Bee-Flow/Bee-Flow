@@ -1,7 +1,8 @@
 import { Clock, History, Lock, Search } from 'lucide-react';
 import { SEARCH_GROUPS } from './searchGroups';
-import { useId, useLayoutEffect, useRef } from 'react';
-import { h, render } from 'vue';
+import { useId, useLayoutEffect } from 'react';
+import { h } from 'vue';
+import { useVueView } from '@/ui/useVueView';
 import { SearchViews, type SearchModel } from './SearchViews';
 
 // Only define the icons for this section. The same overlay and results page can coexist.
@@ -23,14 +24,7 @@ function SearchSymbols({ model, prefix }: { model: SearchModel; prefix: string }
 /** React owns the host. Vue owns its children and patches them before focus and scroll effects. */
 export default function SearchHost(model: SearchModel) {
     const prefix = useId() + '-';
-    const host = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        const node = host.current;
-        return () => { if (node) render(null, node); };
-    }, []);
-    useLayoutEffect(() => {
-        if (host.current) render(h(SearchViews, { model, prefix }), host.current);
-    });
+    const host = useVueView(() => h(SearchViews, { model, prefix }));
     // Publish the row IDs only after Vue has mounted the options inside Suspense.
     const onRowPrefixChange = model.mode === 'matches' ? model.onRowPrefixChange : undefined;
     useLayoutEffect(() => {
@@ -41,7 +35,7 @@ export default function SearchHost(model: SearchModel) {
     useLayoutEffect(() => {
         if (selected === undefined || selected < 0) return;
         host.current?.querySelector(`[data-idx="${selected}"]`)?.scrollIntoView?.({ block: 'nearest' });
-    }, [selected]);
+    }, [selected, host]);
     return (
         <>
             <svg width="0" height="0" className="absolute" aria-hidden="true">
