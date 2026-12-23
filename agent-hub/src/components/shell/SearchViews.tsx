@@ -12,6 +12,7 @@ interface Matches {
     t: TranslateFn;
     groups: SearchGroupView[];
     query: string;
+    onRowPrefixChange?: (prefix: string | null) => void;
     selectedIdx?: number;
     setSelectedIdx?: (idx: number) => void;
     open: (row: SearchRow) => void;
@@ -136,6 +137,7 @@ function ResultGroup({ view, model, prefix }: { view: SearchGroupView; model: Ma
                     kind={row.kind}
                     symbol={prefix + def.key}
                     query={query}
+                    id={prefix + row.idx}
                     idx={row.idx}
                     selected={row.idx === selectedIdx}
                     select={() => open(row)}

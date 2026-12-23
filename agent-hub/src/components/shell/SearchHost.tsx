@@ -31,7 +31,12 @@ export default function SearchHost(model: SearchModel) {
     useLayoutEffect(() => {
         if (host.current) render(h(SearchViews, { model, prefix }), host.current);
     });
-    // A cold import may finish after the overlay's keyboard selection changed.
+    // Publish the row IDs only after Vue has mounted the options inside Suspense.
+    const onRowPrefixChange = model.mode === 'matches' ? model.onRowPrefixChange : undefined;
+    useLayoutEffect(() => {
+        onRowPrefixChange?.(prefix);
+        return () => onRowPrefixChange?.(null);
+    }, [onRowPrefixChange, prefix]);
     const selected = model.mode === 'matches' ? model.selectedIdx : undefined;
     useLayoutEffect(() => {
         if (selected === undefined || selected < 0) return;

@@ -10,8 +10,8 @@ import type { RecentItem } from './searchRecents';
  * Places of the menu. Above the results they are part of the keyboard order (`selectedIdx`, `onHover`); at the
  * start they are plain buttons.
  */
-export function PlaceRows({ t, places, selectedIdx = -1, onGo, onHover }: {
-    t: TranslateFn; places: readonly SearchPlace[]; selectedIdx?: number;
+export function PlaceRows({ t, places, optionPrefix, selectedIdx = -1, onGo, onHover }: {
+    t: TranslateFn; places: readonly SearchPlace[]; optionPrefix?: string; selectedIdx?: number;
     onGo: (place: SearchPlace) => void; onHover?: (idx: number) => void;
 }) {
     if (places.length === 0) return null;
@@ -20,6 +20,8 @@ export function PlaceRows({ t, places, selectedIdx = -1, onGo, onHover }: {
             <div className={HEADING}>{t('search.jump_to', 'Go to')}</div>
             {places.map((place, idx) => (
                 <button key={place.id} type="button" onClick={() => onGo(place)} onMouseEnter={onHover ? () => onHover(idx) : undefined}
+                    id={optionPrefix && optionPrefix + idx} role={optionPrefix ? 'option' : undefined}
+                    aria-selected={optionPrefix ? idx === selectedIdx : undefined}
                     data-testid={`search-jump-${place.id}`} data-place-idx={idx} data-selected={idx === selectedIdx || undefined}
                     className={`${ROW} ${idx === selectedIdx ? 'bg-[var(--ui-bg-selected)]' : ''}`}>
                     <place.Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />

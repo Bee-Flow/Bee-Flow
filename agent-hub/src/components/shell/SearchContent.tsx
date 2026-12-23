@@ -1,17 +1,22 @@
-import { Suspense } from 'react';
+import { createContext, createElement, Suspense, useContext, useEffect } from 'react';
 import { preloadableLazy } from '@/utils/lazyWithReload';
 import type { useSearch } from './useSearch';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchModel } from './SearchViews';
 
 // Keep Vue and its icons off the startup path, including in the Nextcloud build.
-const SearchHost = preloadableLazy<SearchModel>(() => import('./SearchHost'));
-export const preloadSearchContent = SearchHost.preload;
+export const SearchHostContext = createContext(preloadableLazy<SearchModel>(() => import('./SearchHost')));
+
+export function usePreloadSearchContent(isOpen: boolean) {
+    const host = useContext(SearchHostContext);
+    useEffect(() => { if (isOpen) void host.preload(); }, [host, isOpen]);
+}
 
 export function SearchContent(props: SearchModel) {
+    const SearchHost = useContext(SearchHostContext);
     return (
         <Suspense fallback={<div role="status">{props.t('search.loading', 'Searching…')}</div>}>
-            <SearchHost {...props} />
+            {createElement(SearchHost, props)}
         </Suspense>
     );
 }

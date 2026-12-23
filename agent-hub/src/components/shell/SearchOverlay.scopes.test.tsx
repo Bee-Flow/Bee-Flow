@@ -53,13 +53,19 @@ describe('SearchOverlay: search everything', () => {
 
     it('keeps keyboard and pointer selection aligned across menu shortcuts and results', async () => {
         const user = userEvent.setup();
-        const props = renderOverlay({ places: [{ id: 'move', label: 'Move', Icon: FolderOpen, page: 'move', words: [] }] });
+        const props = renderOverlay({ places: [{ id: 'projects', label: 'Move', Icon: FolderOpen, page: 'projects', words: [] }] });
+        const input = screen.getByTestId('search-input');
+        expect(screen.getByRole('button', { name: 'Move' })).not.toHaveAttribute('aria-selected');
+        expect(input).not.toHaveAttribute('aria-activedescendant');
         await type('move');
+        const shortcut = screen.getByRole('option', { name: 'Move' });
+        expect(shortcut).toHaveAttribute('data-selected', 'true');
+        expect(shortcut).toHaveAttribute('aria-selected', 'true');
+        expect(input).toHaveAttribute('aria-activedescendant', shortcut.id);
         const project = await screen.findByTestId('search-result-p1');
         const meeting = screen.getByTestId('search-result-m1');
-        const input = screen.getByTestId('search-input');
-        expect(screen.getByTestId('search-jump-move').getAttribute('data-selected')).toBe('true');
         await user.keyboard('{ArrowDown}');
+        expect(shortcut).toHaveAttribute('aria-selected', 'false');
         expect(project.getAttribute('aria-selected')).toBe('true');
         expect(input.getAttribute('aria-activedescendant')).toBe(project.id);
         await user.hover(meeting);

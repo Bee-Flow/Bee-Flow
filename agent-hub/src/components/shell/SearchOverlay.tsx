@@ -8,7 +8,7 @@ import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchAnswer } from '../../api/queries/shellSearch';
 import type { SearchOverlayProps, EmptyStateProps } from './SearchOverlay.types';
-import { ChatWindowNote, preloadSearchContent, SearchContent } from './SearchContent';
+import { ChatWindowNote, usePreloadSearchContent, SearchContent } from './SearchContent';
 import { buildGroups, groupKeys, openableGroups, scopeCounts, SEARCH_GROUPS, targetOf } from './searchGroups';
 import type { SearchGroupDef } from './searchGroups';
 import type { SearchFilterKey, SearchGroupView, SearchRow, SearchTarget } from './searchGroups';
@@ -77,7 +77,7 @@ const Notice = ({ testId, icon = false, children }: { testId: string; icon?: boo
     </div>
 );
 
-/** Keyboard: arrows move (through the rows, then "Ask Bee"), Enter opens, Escape closes. */
+/** Arrows move through visible places and results, Enter opens, Escape closes. */
 function useOverlayKeys({ isOpen, count, selectedIdx, setSelectedIdx, activate, onClose }: {
     isOpen: boolean; count: number; selectedIdx: number; setSelectedIdx: React.Dispatch<React.SetStateAction<number>>;
     activate: (idx: number) => void; onClose: () => void;
@@ -134,8 +134,10 @@ function usePlaces<A extends { id: string }>({ places, isOpen }: SearchOverlayPr
 
 /** The overlay's own state: the words, the chosen row and scope, the recent searches. */
 function useOverlayState(isOpen: boolean) {
+    const listId = React.useId();
     const [query, setQuery] = useState('');
     const [selectedIdx, setSelectedIdx] = useState(0);
+    const [rowPrefix, setRowPrefix] = useState<string | null>(null);
     const [recent, setRecent] = useState(loadRecent);
     const [items, setItems] = useState(loadRecentItems);
     const [scope, setScope] = useState<SearchFilterKey>('all');
@@ -143,7 +145,10 @@ function useOverlayState(isOpen: boolean) {
         if (isOpen) { setRecent(loadRecent()); setItems(loadRecentItems()); }
         else { setQuery(''); setSelectedIdx(0); setScope('all'); }
     });
-    return { query, setQuery, selectedIdx, setSelectedIdx, recent, setRecent, items, scope, setScope, trimmed: query.trim() };
+    return {
+        listId, placePrefix: listId + '-place-', rowPrefix, setRowPrefix, selectedIdx, setSelectedIdx,
+        query, setQuery, trimmed: query.trim(), recent, setRecent, items, scope, setScope,
+    };
 }
 
 type OverlayState = ReturnType<typeof useOverlayState>;
@@ -195,9 +200,11 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const { places, source: adminPlacesSource } = usePlaces(props);
     const placeHits = useMemo(() => (onNavigate && scope === 'all' ? matchPlaces(places, trimmed) : []), [onNavigate, scope, places, trimmed]);
     const offset = placeHits.length;
-    const actions = useOverlayActions(props, state, rows, place.project, placeHits);
-    useEffect(() => { if (isOpen) void preloadSearchContent(); }, [isOpen]);
-    useOverlayKeys({ isOpen, count: offset + rows.length, selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
+    // During debounce and placeholder data only the menu shortcuts match the current text.
+    const selectableRows = state.rowPrefix && !search.loading && !search.failed && trimmed ? rows : [];
+    const actions = useOverlayActions(props, state, selectableRows, place.project, placeHits);
+    usePreloadSearchContent(isOpen);
+    useOverlayKeys({ isOpen, count: offset + selectableRows.length, selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
     useEffect(() => {
         if (selectedIdx >= offset) return;
         listRef.current?.querySelector(`[data-place-idx="${selectedIdx}"]`)?.scrollIntoView?.({ block: 'nearest' });
@@ -216,10 +223,10 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
             aria-modal="true"
         >
             <div className="w-[720px] max-w-full max-h-full flex flex-col rounded-[var(--ui-radius-xl)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] overflow-hidden" data-surface="opaque" onClick={e => e.stopPropagation()} data-testid="search-overlay">
-                <OverlayInput t={t} state={state} inputRef={inputRef} rows={rows} offset={offset} onClose={onClose} />
+                <OverlayInput t={t} state={state} inputRef={inputRef} rows={selectableRows} offset={offset} onClose={onClose} />
                 <OverlayFilters t={t} state={state} place={place} search={search} />
                 <ChatWindowNote t={t} search={search} />
-                <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar" id="search-results" role="listbox" aria-label={t('search.title', 'Search')}>
+                <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar" id={state.listId} role="listbox" aria-label={t('search.title', 'Search')}>
                     <OverlayResults t={t} state={state} search={search} groups={groups} rows={rows} searched={searched}
                         inputRef={inputRef} actions={actions} canNavigate={!!onNavigate} places={places} placeHits={placeHits} />
                 </div>
@@ -240,6 +247,9 @@ function OverlayInput({ t, state, inputRef, rows, offset, onClose }: {
     /** How many places stand before the rows in the keyboard order. */
     offset: number; onClose: () => void;
 }) {
+    const rowIndex = state.selectedIdx - offset;
+    const activeId = rowIndex < 0 ? state.placePrefix + state.selectedIdx
+        : state.rowPrefix && rows[rowIndex] ? state.rowPrefix + rowIndex : undefined;
     return (
         <div className="flex-shrink-0 flex items-center gap-3 px-4 h-14 border-b border-[var(--ui-border)]">
             <Search className="w-[18px] h-[18px] text-[var(--ui-text-subtle)] flex-shrink-0" aria-hidden="true" />
@@ -252,8 +262,8 @@ function OverlayInput({ t, state, inputRef, rows, offset, onClose }: {
                 className="flex-1 min-w-0 bg-transparent border-none text-[length:var(--ui-text-lg)] text-[var(--ui-text)] placeholder-[var(--ui-text-subtle)] focus:ring-0 focus:outline-none"
                 data-testid="search-input"
                 aria-label={t('search.title', 'Search')}
-                aria-controls="search-results"
-                aria-activedescendant={rows[state.selectedIdx - offset] ? `search-result-${state.selectedIdx - offset}` : undefined}
+                aria-controls={state.listId}
+                aria-activedescendant={activeId}
             />
             <IconButton icon={X} label={t('search.close', 'Close search')} onClick={onClose} data-testid="search-close" />
         </div>
@@ -287,13 +297,13 @@ function OverlayResults({ t, state, search, groups, rows, searched, inputRef, ac
     const offset = placeHits.length;
     return (
         <>
-            <PlaceRows t={t} places={placeHits} selectedIdx={state.selectedIdx} onGo={actions.go} onHover={state.setSelectedIdx} />
+            <PlaceRows t={t} places={placeHits} optionPrefix={state.placePrefix} selectedIdx={state.selectedIdx} onGo={actions.go} onHover={state.setSelectedIdx} />
             {/* A place found is an answer: "Nothing found" under it would contradict it. */}
             <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0 && offset === 0} query={state.trimmed} openable={openableGroups(places)} />
             {!search.failed && rows.length > 0 && (
-                <div className="p-2 space-y-0.5">
-                    <SearchContent mode="matches" t={t} groups={groups} query={state.trimmed} selectedIdx={state.selectedIdx - offset}
-                        setSelectedIdx={(idx) => state.setSelectedIdx(idx + offset)} open={actions.open} openList={canNavigate ? actions.openList : undefined}
+                <div className="p-2 space-y-0.5" inert={search.loading}>
+                    <SearchContent mode="matches" t={t} groups={groups} query={state.trimmed} selectedIdx={search.loading ? undefined : state.selectedIdx - offset}
+                        onRowPrefixChange={state.setRowPrefix} setSelectedIdx={(idx) => state.setSelectedIdx(idx + offset)} open={actions.open} openList={canNavigate ? actions.openList : undefined}
                         onNarrow={(scope) => { state.setScope(scope); state.setSelectedIdx(0); }} />
                 </div>
             )}

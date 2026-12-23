@@ -50,7 +50,7 @@ function useAnswer(isOpen: boolean, trimmed: string, where: SearchWhereOptions) 
     const ready = active && debounced === trimmed;
     const query = useSearchQuery(debounced, ready, where);
     // Sticky until the next answer settles, so the notice does not flicker while retyping.
-    const settled = ready && !query.isFetching;
+    const settled = ready && !query.isFetching && !query.isPlaceholderData;
     const [failedSticky, setFailedSticky] = useState<boolean>(false);
     if (!active && failedSticky) setFailedSticky(false);
     else if (settled && failedSticky !== query.isError) setFailedSticky(query.isError);

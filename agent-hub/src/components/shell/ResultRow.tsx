@@ -13,6 +13,7 @@ interface ResultRowProps {
     symbol: string;
     select: () => void;
     query: string;
+    id: string;
     idx: number;
     selected: boolean;
     hover?: () => void;
@@ -68,13 +69,13 @@ function RowIcon({ kind, hit, symbol }: Pick<ResultRowProps, 'kind' | 'hit' | 's
     );
 }
 
-export const ResultRow = ({ t, hit, kind, symbol, query, idx, selected, select, hover }: ResultRowProps) => {
+export const ResultRow = ({ t, hit, kind, symbol, query, id, idx, selected, select, hover }: ResultRowProps) => {
     const meta = metaOf(kind, hit, t);
     const snippet = snippetOf(kind, hit, t);
     return (
         <button
             type="button"
-            id={`search-result-${idx}`}
+            id={id}
             data-idx={idx}
             data-testid={`search-result-${hit.id}`}
             role="option"
