@@ -34,13 +34,15 @@ function receiveDocument(session: Session, type: string, data: Record<string, un
 }
 
 interface Panel {
+    issuer?: string;
     compact?: boolean;
     documentView?: DocumentView;
     owner: PageOwner | null;
     show: (selection: Selection | null) => void;
     active: { current: Session };
 }
-function listenForDraft(client: Window, top: Window, frame: Element, offer: Offer, panel: Panel, origin = client.location.origin): () => void {
+function listenForDraft(client: Window, top: Window, frame: Element, offer: Offer, panel: Panel): () => void {
+    const origin = panel.issuer ?? client.location.origin;
     const results = handled.get(frame) ?? new Map<string, Result>();
     handled.set(frame, results);
     // Keep the sender's Window method. In ES modules WebKit can otherwise
@@ -64,25 +66,24 @@ function listenForDraft(client: Window, top: Window, frame: Element, offer: Offe
     if (session?.document) capabilities.push('document-v1');
     if (session && panel.compact) capabilities.push('compact-ui-v1');
     const ready = () => publish({ type: 'bee-flow:ready', version: 1, capabilities }, origin);
-    const receive = (event: MessageEvent) => {
-        if (event.origin !== origin || event.source !== top || event.data?.version !== 1) return;
-        const { type, id, text } = event.data;
-        if (!trusted()) {
-            // A close can already be in transit when pagehide pauses the
-            // bridge. Only the bound issuer can revoke the matching link.
-            if (type === 'onespace:document-close') {
-                const workspace = workspacePanel();
-                if (workspace?.issuer === origin && workspace.paused?.()) session?.document?.receive(event.data);
-            }
-            return;
-        }
+    const handleTrusted = (data: MessageEvent['data']) => {
+        const { type, id, text } = data;
         if (type === 'onespace:hello') return ready();
-        if (receiveDocument(session, type, event.data)) return;
-        if (type === 'onespace:context') return replacePage(frame, session, event.data);
-        if (type === 'onespace:page-action-result') return session?.action?.result(event.data);
+        if (receiveDocument(session, type, data)) return;
+        if (type === 'onespace:context') return replacePage(frame, session, data);
+        if (type === 'onespace:page-action-result') return session?.action?.result(data);
         if (type !== 'onespace:draft' || typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(id)) return;
         const status = offerOnce(results, id, text, offer);
         publish({ type: 'bee-flow:draft-result', version: 1, id, status }, origin);
+    };
+    const receive = (event: MessageEvent) => {
+        if (event.origin !== origin || event.source !== top || event.data?.version !== 1) return;
+        if (trusted()) return handleTrusted(event.data);
+        // A close can already be in transit when pagehide pauses the
+        // bridge. Only the bound issuer can revoke the matching link.
+        if (event.data.type !== 'onespace:document-close') return;
+        const workspace = workspacePanel();
+        if (workspace?.issuer === origin && workspace.paused?.()) session?.document?.receive(event.data);
     };
     // A native revalidation can outlive a Stop sharing message. Drop the
     // old page and grants synchronously, before asking Nextcloud for proof.
@@ -172,10 +173,10 @@ export default function useNextcloudDraft({ enabled, input, busy, put, owner, do
             return;
         }
         return listenForDraft(window, surface.top, surface.frame, text => accept(text), {
-            compact: surface.compact,
+            issuer: surface.issuer, compact: surface.compact,
             documentView: canOpen ? documentView : undefined,
             owner: userId ? { userId, conversationId, tools, screenSupport, flowSupport } : null, active, show,
-        }, surface.issuer);
+        });
     }, [enabled, userId, conversationId, tools, screenSupport, flowSupport, canOpen, generation]);
 
     useEffect(() => {

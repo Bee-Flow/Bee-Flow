@@ -26,6 +26,14 @@ test('native sign-in reaches the original connector, including roles, streams an
       body: JSON.stringify(body),
     })
   const target = origin + prefix
+  const shell = await (await fetch(target + '/app')).text()
+  const asset = shell.match(/data-entry="([^"]+)"/)?.[1]
+  assert.ok(asset?.startsWith(prefix + '/assets/'))
+  const script = await fetch(origin + asset, { method: 'HEAD' })
+  assert.equal(script.status, 200)
+  assert.equal(script.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(script.headers.get('content-type'), /javascript/)
+  assert.equal((await fetch(origin + '//app')).status, 400)
   assert.equal((await fetch(target + '/auth/user')).status, 401)
   const challenge = await (await call('challenge', { issuer: issuers[0] })).json()
   const signed = proof(challenge.challenge)

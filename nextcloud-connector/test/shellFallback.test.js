@@ -9,12 +9,13 @@ const { shellFallback, hasLocalShell } = require('../src/shellFallback');
 
 test('only the explicit slim build omits the product, the default bundles the offline shell', () => {
     const recipe = fs.readFileSync(path.resolve(__dirname, '../Dockerfile'), 'utf8');
-    const [slim, frontend] = recipe.split(' AS frontend-source');
-    assert.match(slim, /FROM connector AS slim\s+ENV BEEFLOW_SLIM_IMAGE=1/);
-    assert.doesNotMatch(slim, /agent-hub|spa-build|Bee-Flow\.git|frontend-source/i);
-    assert.match(frontend, /FROM connector AS runtime\s+COPY --from=spa-build \/source\/agent-hub\/dist \.\/public/);
-    assert.doesNotMatch(frontend.split(' AS runtime')[1], /^FROM /m);
-    assert.match(slim, /COPY img\/app.svg/);
+    assert.match(recipe, /^ARG BEEFLOW_SLIM_IMAGE=0$/m);
+    assert.match(recipe, /FROM spa-build AS web-0\s+FROM scratch AS web-1\s+WORKDIR \/source\/agent-hub\/dist\s+FROM web-\$\{BEEFLOW_SLIM_IMAGE\} AS web-content/);
+    const runtime = recipe.split(' AS runtime')[1];
+    assert.match(runtime, /COPY --from=web-content \/source\/agent-hub\/dist \.\/public/);
+    assert.match(runtime, /^ENV BEEFLOW_SLIM_IMAGE=\$\{BEEFLOW_SLIM_IMAGE\}$/m);
+    assert.doesNotMatch(runtime, /^FROM /m);
+    assert.match(runtime, /COPY img\/app.svg/);
 });
 
 test('missing embed and optional local build work for HaRP and AppAPI', async t => {

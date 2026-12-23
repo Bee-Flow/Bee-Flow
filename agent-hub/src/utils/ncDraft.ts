@@ -18,16 +18,28 @@ interface Workspace {
     root?: string;
 }
 
+function isChatPath(path: string) {
+    const route = path.endsWith('/') ? path.slice(0, -1) : path;
+    if (route === '/app') return true;
+    if (!route.startsWith('/app/d/')) return false;
+    const id = route.slice('/app/d/'.length);
+    return /^[a-zA-Z0-9_-]{1,8}$/.test(id)
+        || /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
+}
+
+function validIssuer(issuer: string) {
+    const url = new URL(issuer);
+    return url.origin === issuer && (url.protocol === 'https:' || issuer === 'http://localhost:8081' || issuer === 'http://127.0.0.1:8081');
+}
+
 // The native loader installs this in memory after a successful signed exchange.
 // Neither URL parameters nor messages from a framing site are credentials.
 function nativeSurface(client: Window, workspace: Workspace): Surface | null {
     const { issuer, ids, root } = workspace;
-    const url = new URL(issuer);
-    if (client === client.parent || issuer === client.location.origin || !workspace.active()
-        || url.origin !== issuer || (url.protocol !== 'https:' && !/^http:\/\/(?:localhost|127\.0\.0\.1):8081$/.test(issuer))) return null;
+    if (client === client.parent || issuer === client.location.origin || !workspace.active() || !validIssuer(issuer)) return null;
     const frame = client.document.documentElement;
     if (workspace.kind === 'onespace') {
-        if (client.parent === client.top || !/^\/app(?:\/d\/(?:[a-zA-Z0-9_-]{1,8}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}))?\/?$/.test(client.location.pathname)) return null;
+        if (client.parent === client.top || !isChatPath(client.location.pathname)) return null;
         return { kind: 'onespace', frame, top: client.parent, issuer, compact: workspace.compact === true };
     }
     if (workspace.kind !== 'files' || client.parent !== client.top || typeof root !== 'string'

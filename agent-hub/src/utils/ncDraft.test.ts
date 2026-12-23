@@ -112,7 +112,11 @@ describe('Paired native workspace', () => {
 
     it('keeps the panel on real chat addresses and rejects other pages', () => {
         for (const [pathname, valid] of [
+            ['/app/', true],
             ['/app/d/short', true],
+            ['/app/d/short/', true],
+            ['/app/d/short//', false],
+            ['/app/d/', false],
             ['/app/d/00232dc1-ce29-4317-a158-12037a5d6aec', true],
             ['/app/d/00232dc1-ce29-4317-a158-12037a5d6aex', false],
             ['/app/d/short/settings', false],

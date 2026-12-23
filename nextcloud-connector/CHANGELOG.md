@@ -11,7 +11,7 @@ The Nextcloud App Store reads the entry whose heading matches `<version>` in `ap
 
 ### Changed
 
-- The standard image retains the bundled web app for offline and API-only upgrades. An optional `--target slim` build uses a configured web app or a read-only mount. A missing interface now shows a retry page.
+- The standard image retains the bundled web app for offline and API-only upgrades. An optional `--build-arg BEEFLOW_SLIM_IMAGE=1` build uses a configured web app or a read-only mount. A missing interface now shows a retry page.
 - A blank or invalid Nextcloud settings field preserves the web app URL for the same server across restarts. Editing the URL in setup keeps the existing organisation binding.
 
 ## [2.1.1] - 2026-12-16

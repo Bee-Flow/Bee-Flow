@@ -49,6 +49,16 @@ function handshake({ express, origin, auth }) {
   return router
 }
 
+function assetHeaders(res, file) {
+  // Only compiled product assets live here. Never execute a navigated
+  // HTML file as another authenticated workspace document.
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  if (/\.html?$/i.test(file)) {
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
+    res.setHeader('Content-Disposition', 'attachment')
+  }
+}
+
 export function createWorkspace({ connector, origin, issuers, publicKey, webRoot, bridgeRoot }) {
   const auth = createIdentity({ publicKey, origin, issuers })
   const { express, forward, isSpaShellPath } = connector
@@ -56,11 +66,13 @@ export function createWorkspace({ connector, origin, issuers, publicKey, webRoot
   const host = new URL(origin).host
   const shell = readShell(webRoot).replace('id="workspace-boot"',
     'id="workspace-boot" data-issuers="' + encodeURIComponent(JSON.stringify(issuers)) + '"')
-  const files = express.static(realpathSync(webRoot), {
+  const publicDir = realpathSync(webRoot)
+  const files = express.static(publicDir, {
     index: false,
     redirect: false,
     dotfiles: 'deny',
     fallthrough: false,
+    setHeaders: assetHeaders,
   })
   const bridge = realpathSync(bridgeRoot)
   const policy = "frame-ancestors 'self' " + issuers.join(' ') + "; base-uri 'self'; object-src 'none'"
@@ -74,7 +86,7 @@ export function createWorkspace({ connector, origin, issuers, publicKey, webRoot
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Cache-Control': 'private, no-store',
     })
-    if (req.headers.host !== host || !/^\/(?![\\/])/.test(req.url)) return res.status(400).end()
+    if (req.headers.host !== host || req.url[0] !== '/' || req.url[1] === '/' || req.url[1] === '\\') return res.status(400).end()
     const raw = req.url.split('?', 1)[0]
     const path = localPath(raw)
     // Only reject dot segments, preserving legitimate encoded filename dots.

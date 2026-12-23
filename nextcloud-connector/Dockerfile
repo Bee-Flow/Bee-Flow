@@ -2,8 +2,43 @@
 #
 # Bee Flow Nextcloud connector — Docker image.
 #
-# The default image includes Agent Hub for offline upgrades. The optional
-# --target slim stops before fetching or building any product source.
+# BuildKit only evaluates the selected web stage. Keep the standard
+# runtime and its HaRP privilege drop identical for both builds.
+ARG BEEFLOW_SLIM_IMAGE=0
+
+# The public connector mirror records the Bee Flow commit it came from.
+# Local builds from the source tree can pass BEEFLOW_SOURCE_REF explicitly.
+
+FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS frontend-source
+RUN apk add --no-cache git
+ARG BEEFLOW_SOURCE_REF=
+WORKDIR /source
+RUN --mount=type=bind,target=/connector,ro \
+    set -eu; \
+    revision="$BEEFLOW_SOURCE_REF"; \
+    if [ -f /connector/BEEFLOW_SOURCE_COMMIT ]; then \
+        revision="$(cat /connector/BEEFLOW_SOURCE_COMMIT)"; \
+    fi; \
+    revision="${revision:-main}"; \
+    git init -q .; \
+    git fetch --depth=1 https://github.com/Bee-Flow/Bee-Flow.git "$revision"; \
+    git checkout -q FETCH_HEAD
+
+FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS spa-build
+WORKDIR /source/agent-hub
+COPY --from=frontend-source /source/agent-hub/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY --from=frontend-source /source/agent-hub/ ./
+COPY --from=frontend-source /source/hub-module-sdk/ /source/hub-module-sdk/
+COPY --from=frontend-source /source/tsconfig.base.json /source/tsconfig.base.json
+ARG APP_ID=bee_flow
+ENV VITE_API_URL=/index.php/apps/app_api/proxy/${APP_ID}
+RUN npm run build -- --base="${VITE_API_URL}/"
+
+FROM spa-build AS web-0
+FROM scratch AS web-1
+WORKDIR /source/agent-hub/dist
+FROM web-${BEEFLOW_SLIM_IMAGE} AS web-content
 
 # Rebuild the HaRP-compatible 0.61.1 client with patched dependencies.
 # The source commit and module versions are fixed; the wire protocol stays 0.61.1.
@@ -20,7 +55,7 @@ RUN git init -q . \
     && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/frpc ./cmd/frpc
 
 # ── Stage 2: connector runtime ────────────────────────────────
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS connector
+FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runtime
 # OS_PATCH_DATE (YYYY-MM-DD) is the cache key of the OS upgrade: the pinned base digest
 # and this instruction never change, so without it a cached layer would keep serving
 # packages with fixed CVEs. CI passes the build date, so the layer is refreshed daily.
@@ -51,6 +86,13 @@ COPY appinfo ./appinfo
 # Store tarball for the menu labels and the settings form.
 COPY l10n ./l10n
 COPY img/app.svg img/app-dark.svg ./img/
+COPY --from=web-content /source/agent-hub/dist ./public
+ARG BEEFLOW_SLIM_IMAGE
+ENV BEEFLOW_SLIM_IMAGE=${BEEFLOW_SLIM_IMAGE}
+# A restrictive checkout umask must not prevent the unprivileged process
+# from reading packaged code, translations or static assets.
+RUN chmod -R a+rX ./src ./appinfo ./l10n ./img ./public \
+    && case "$BEEFLOW_SLIM_IMAGE" in 0) test -s ./public/index.html ;; 1) test ! -f ./public/index.html ;; *) exit 1 ;; esac
 
 # HaRP integration: install the runtime deps. ca-certificates is needed for
 # update-ca-certificates (harp-start.sh folds any CA HaRP drops into the trust
@@ -87,39 +129,3 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
 
 ENTRYPOINT ["/start.sh"]
 CMD ["node", "src/server.js"]
-
-FROM connector AS slim
-ENV BEEFLOW_SLIM_IMAGE=1
-
-# The public connector mirror records the Bee Flow commit it came from.
-# Local builds from the source tree can pass BEEFLOW_SOURCE_REF explicitly.
-
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS frontend-source
-RUN apk add --no-cache git
-ARG BEEFLOW_SOURCE_REF=
-WORKDIR /source
-RUN --mount=type=bind,target=/connector,ro \
-    set -eu; \
-    revision="$BEEFLOW_SOURCE_REF"; \
-    if [ -f /connector/BEEFLOW_SOURCE_COMMIT ]; then \
-        revision="$(cat /connector/BEEFLOW_SOURCE_COMMIT)"; \
-    fi; \
-    revision="${revision:-main}"; \
-    git init -q .; \
-    git fetch --depth=1 https://github.com/Bee-Flow/Bee-Flow.git "$revision"; \
-    git checkout -q FETCH_HEAD
-
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS spa-build
-WORKDIR /source/agent-hub
-COPY --from=frontend-source /source/agent-hub/package*.json ./
-RUN npm ci --no-audit --no-fund
-COPY --from=frontend-source /source/agent-hub/ ./
-COPY --from=frontend-source /source/hub-module-sdk/ /source/hub-module-sdk/
-COPY --from=frontend-source /source/tsconfig.base.json /source/tsconfig.base.json
-ARG APP_ID=bee_flow
-ENV VITE_API_URL=/index.php/apps/app_api/proxy/${APP_ID}
-RUN npm run build -- --base="${VITE_API_URL}/"
-
-FROM connector AS runtime
-COPY --from=spa-build /source/agent-hub/dist ./public
-RUN su-exec node sh -c 'test -r ./public/index.html && test -s ./public/index.html'

@@ -179,10 +179,10 @@ When switching servers, check the API and web app addresses together. The connec
 ### Optional slim image
 
 ```bash
-docker build --target slim -t bee-flow-connector:slim .
+docker build --build-arg BEEFLOW_SLIM_IMAGE=1 -t bee-flow-connector:slim .
 ```
 
-This target does not fetch or build Agent Hub. Use it only with a trusted source for the interface. Cloud provides its own web app. For self-hosting, configure the matching web app URL in setup, or mount its published static embed build read-only at `/app/public` with a readable `index.html` at the root. When locking the API at registration, also set `BEEFLOW_EMBED_BASE_URL` there or supply the mount.
+BuildKit skips the Agent Hub fetch and build for this variant. Use it only with a trusted source for the interface. Cloud provides its own web app. For self-hosting, configure the matching web app URL in setup, or mount its published static embed build read-only at `/app/public` with a readable `index.html` at the root. When locking the API at registration, also set `BEEFLOW_EMBED_BASE_URL` there or supply the mount.
 
 The slim image can start unconfigured for first-run setup. It refuses to start with a selected self-hosted server and no interface source. If that happens, use the standard image again or supply the missing source. The connector checks URL syntax and the local entry point without contacting the web app at startup. If the interface becomes unavailable, users see a retry page.
 
