@@ -4,10 +4,10 @@
 #
 # Shared packages carry guard-service's pins, so the two CPU sidecars move
 # together.
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 # certifi: GHSA-6q48-6c7w-9gw2 (compromised emSign intermediates), fixed in 2026.10.19.
 certifi==2026.11.20
 # anyio (via starlette): GHSA-82r6-8w77-94w6, fixed in 4.14.2.
@@ -20,12 +20,12 @@ torch==2.15.0
 # floating version could move every score underneath them. Bump them together,
 # with an eval run.
 gliclass==0.1.22
-transformers==5.24.1
+transformers==5.27.1
 tokenizers==0.23.3
 huggingface_hub==1.33.0
 # filelock comes in through torch and huggingface_hub; pinned for CVE-2026-112940
 # (arbitrary file overwrite via an insecure lock-file reopen, fixed in 4.2.1).
-filelock==4.3.2
+filelock==4.7.0
 # gliclass requires both (numpy>=2, scikit-learn>=1).
 numpy==2.5.5
-scikit-learn==1.9.1
+scikit-learn==1.10.0
