@@ -209,6 +209,10 @@ export default defineConfig(({ mode }) => {
             },
         },
         define: {
+            // Search uses Vue render functions. Omit the unused Options API and production diagnostics.
+            __VUE_OPTIONS_API__: false,
+            __VUE_PROD_DEVTOOLS__: false,
+            __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
             // Available app-wide as import-meta constants. Rollup inlines them,
             // so there's no runtime cost and no risk of "undefined".
             __APP_VERSION__: JSON.stringify(pkg.version),

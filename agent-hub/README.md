@@ -1,6 +1,6 @@
 # Bee Flow — Frontend (`agent-hub`)
 
-The React + Vite single-page application that fronts every Bee Flow deployment:
+The React + Vite single-page application with a Vue search view that fronts every Bee Flow deployment:
 the SaaS at [beeflow.nl](https://beeflow.nl), self-hosted installs, and
 the embedded Nextcloud ExApp shipped via the
 [Bee Flow Nextcloud connector](../nextcloud-connector/README.md).
@@ -8,6 +8,23 @@ the embedded Nextcloud ExApp shipped via the
 > **License**: Sustainable Use Licence (fair-code). You can use, modify and
 > self-host this software for free. You cannot offer it to third parties as a
 > paid service without a commercial agreement. See [LICENSE.md](./LICENSE.md).
+
+## Shared search UI
+
+Web and Nextcloud use the same search components in both production builds.
+The React shell owns routing, access checks, the search query, keyboard handling
+and recent history. `SearchContent.tsx` loads Vue when search opens.
+`SearchHost.tsx` patches the view and unmounts it on close. It also provides
+the shell's Lucide icons as SVG definitions scoped to that instance.
+
+Edit the result groups, recent items, history and encrypted chat notice in
+`src/components/shell/SearchViews.tsx` and individual rows in `ResultRow.tsx`.
+These files use TypeScript with `@jsxImportSource vue`. Pass data and callbacks
+through `SearchModel` and keep requests and storage in the existing hooks.
+The overlay and full results page share these views.
+
+Run `npm run test -- --run src/components/shell/SearchContent.test.tsx src/components/shell/SearchOverlay.test.tsx src/components/shell/SearchOverlay.scopes.test.tsx src/components/search/SearchResultsPage.test.tsx src/components/shell/searchHighlight.test.ts`
+from this directory to check both entry points.
 
 ## Status
 

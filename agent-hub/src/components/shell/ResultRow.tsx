@@ -1,11 +1,22 @@
-import { highlightSnippet } from './searchHighlight';
+/** @jsxImportSource vue */
+import { highlightSnippet, MARK_STYLE } from './searchHighlight';
 import { isImageAvatar, resolveAvatarSrc } from '../../utils/agentAvatar';
 import { formatRelativeDate } from '../../utils/dateFormatters';
-import useTranslation from '../../hooks/useTranslation';
+import { SearchIcon } from './SearchIcon';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchHit } from '../../api/queries/shellSearch';
-import type { ResultRowProps } from './SearchOverlay.types';
 
+interface ResultRowProps {
+    t: TranslateFn;
+    hit: SearchHit;
+    kind: string;
+    symbol: string;
+    select: () => void;
+    query: string;
+    idx: number;
+    selected: boolean;
+    hover?: () => void;
+}
 const formatDate = (dateStr: string | number | Date | null, t: TranslateFn) => formatRelativeDate(dateStr, {
     fallbackOptions: { year: 'numeric', month: 'short', day: 'numeric' },
     words: {
@@ -38,28 +49,26 @@ function snippetOf(kind: string, hit: SearchHit, t: TranslateFn): string {
     return '';
 }
 
-function RowIcon({ kind, hit, group }: Pick<ResultRowProps, 'kind' | 'hit' | 'group'>) {
+function RowIcon({ kind, hit, symbol }: Pick<ResultRowProps, 'kind' | 'hit' | 'symbol'>) {
     const avatar = kind === 'agents' ? hit.avatar : (kind === 'chats' ? hit.agentAvatar : null);
     if (avatar && isImageAvatar(avatar)) {
         return (
-            <div className="w-8 h-8 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                <img src={resolveAvatarSrc(avatar)} alt="" className="w-full h-full object-contain" />
+            <div class="w-8 h-8 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
+                <img src={resolveAvatarSrc(avatar)} alt="" class="w-full h-full object-contain" />
             </div>
         );
     }
     if (avatar) {
-        return <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-base leading-none">{avatar}</div>;
+        return <div class="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-base leading-none">{avatar}</div>;
     }
-    const Icon = group.Icon;
     return (
-        <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-            <Icon className="w-4 h-4" aria-hidden="true" />
+        <div class="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+            <SearchIcon symbol={symbol} size="w-4 h-4" />
         </div>
     );
 }
 
-export const ResultRow = ({ hit, kind, group, query, idx, selected, onSelect, onHover }: ResultRowProps) => {
-    const { t } = useTranslation();
+export const ResultRow = ({ t, hit, kind, symbol, query, idx, selected, select, hover }: ResultRowProps) => {
     const meta = metaOf(kind, hit, t);
     const snippet = snippetOf(kind, hit, t);
     return (
@@ -70,21 +79,24 @@ export const ResultRow = ({ hit, kind, group, query, idx, selected, onSelect, on
             data-testid={`search-result-${hit.id}`}
             role="option"
             aria-selected={selected}
-            onClick={onSelect}
-            onMouseEnter={onHover}
-            className={`w-full text-left px-3 py-2.5 rounded-[var(--ui-radius-md)] transition-colors flex gap-3 focus-visible:outline-2 focus-visible:outline-[color:var(--ui-focus)] ${selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]'}`}
+            onClick={select}
+            onMouseenter={hover}
+            class={`w-full text-left px-3 py-2.5 rounded-[var(--ui-radius-md)] transition-colors flex gap-3 focus-visible:outline-2 focus-visible:outline-[color:var(--ui-focus)] ${selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]'}`}
         >
-            <div className="flex-shrink-0 mt-0.5"><RowIcon kind={kind} hit={hit} group={group} /></div>
-            <div className="flex-1 min-w-0">
-                <div className="flex items-baseline gap-2 min-w-0">
-                    <span className="min-w-0 truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]">{hit.name || t('search.untitled', 'Untitled')}</span>
-                    {meta && <span className="ml-auto max-w-[55%] flex-shrink-0 truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="search-result-meta">{meta}</span>}
+            <div class="flex-shrink-0 mt-0.5"><RowIcon kind={kind} hit={hit} symbol={symbol} /></div>
+            <div class="flex-1 min-w-0">
+                <div class="flex items-baseline gap-2 min-w-0">
+                    <span class="min-w-0 truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]">{hit.name || t('search.untitled', 'Untitled')}</span>
+                    {meta && <span class="ml-auto max-w-[55%] flex-shrink-0 truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="search-result-meta">{meta}</span>}
                 </div>
                 {snippet && (
                     <div
-                        className="mt-0.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] line-clamp-2"
-                        dangerouslySetInnerHTML={{ __html: highlightSnippet(snippet, query) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- highlightSnippet escapes the snippet and the query before it adds <mark> (searchHighlight.ts)
-                    />
+                        class="mt-0.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] line-clamp-2"
+                    >
+                        {highlightSnippet(snippet, query).map((text, i) => i % 2
+                            ? <mark style={MARK_STYLE}>{text}</mark>
+                            : text)}
+                    </div>
                 )}
             </div>
         </button>

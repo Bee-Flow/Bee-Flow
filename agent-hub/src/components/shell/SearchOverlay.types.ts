@@ -1,6 +1,4 @@
 import type React from 'react';
-import type { SearchHit } from '../../api/queries/shellSearch';
-import type { SearchGroupDef } from './searchGroups';
 import type { SearchPlace } from './searchPlaces';
 import type { ToolboxSearchAccess } from './useToolboxSearch';
 
@@ -27,17 +25,6 @@ export interface SearchOverlayProps<A extends { id: string }> {
     toolbox?: ToolboxSearchAccess | null;
     /** The places of the menu this person has (useSearchPlaces); what everyone has without it. */
     places?: SearchPlace[];
-}
-
-export interface ResultRowProps {
-    hit: SearchHit;
-    kind: string;
-    group: SearchGroupDef;
-    onSelect: () => void;
-    query: string;
-    idx: number;
-    selected: boolean;
-    onHover: () => void;
 }
 
 export interface EmptyStateProps {

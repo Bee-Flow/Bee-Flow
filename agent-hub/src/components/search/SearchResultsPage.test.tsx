@@ -12,6 +12,7 @@ import { renderWithClient as render } from '@/test/render';
 
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import type { RecordedCall } from '@/test/recordingFetch';
+import { SEARCH_GROUPS } from '../shell/searchGroups';
 import SearchResultsPage, { filterViews } from './SearchResultsPage';
 import { readSearchPageAddress, searchPageAddress } from './searchPageAddress';
 
@@ -62,7 +63,7 @@ describe('the result page address', () => {
     });
 
     it('keeps rows of a project, outside any project, or changed recently', () => {
-        const def = { key: 'documents', sources: [], kinds: [], scope: null, labelKey: '', label: '', Icon: () => null } as never;
+        const def = SEARCH_GROUPS.find(group => group.key === 'documents')!;
         const views = [{ def, rows: [
             { group: 'documents', kind: 'documents', idx: 0, hit: { id: 'a', projectId: 'p1', updatedAt: '2026-11-20T00:00:00Z' } },
             { group: 'documents', kind: 'documents', idx: 1, hit: { id: 'b', updatedAt: '2020-01-01T00:00:00Z' } },

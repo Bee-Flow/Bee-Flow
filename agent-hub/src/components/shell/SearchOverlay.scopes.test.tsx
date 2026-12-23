@@ -15,6 +15,7 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import type { RecordedCall } from '@/test/recordingFetch';
+import { FolderOpen } from 'lucide-react';
 import SearchOverlay from './SearchOverlay';
 
 const SCOPES = { all: 3, chats: 0, meetings: 1, documents: 1, projects: 1, tasks: 0 };
@@ -49,6 +50,24 @@ describe('SearchOverlay: search everything', () => {
         window.localStorage.clear();
     });
     afterEach(() => { window.history.replaceState(null, '', '/'); vi.unstubAllGlobals(); });
+
+    it('keeps keyboard and pointer selection aligned across menu shortcuts and results', async () => {
+        const user = userEvent.setup();
+        const props = renderOverlay({ places: [{ id: 'move', label: 'Move', Icon: FolderOpen, page: 'move', words: [] }] });
+        await type('move');
+        const project = await screen.findByTestId('search-result-p1');
+        const meeting = screen.getByTestId('search-result-m1');
+        const input = screen.getByTestId('search-input');
+        expect(screen.getByTestId('search-jump-move').getAttribute('data-selected')).toBe('true');
+        await user.keyboard('{ArrowDown}');
+        expect(project.getAttribute('aria-selected')).toBe('true');
+        expect(input.getAttribute('aria-activedescendant')).toBe(project.id);
+        await user.hover(meeting);
+        expect(input.getAttribute('aria-activedescendant')).toBe(meeting.id);
+        expect(project.getAttribute('aria-selected')).toBe('false');
+        await user.keyboard('{Enter}');
+        expect(props.onNavigate).toHaveBeenCalledExactlyOnceWith('meetings/m1');
+    });
 
     it('shows all six scopes with their counts, zeros included', async () => {
         renderOverlay();
