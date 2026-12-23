@@ -8,7 +8,7 @@
   },
   "packageManager": "npm@10.9.0",
   "scripts": {
-    "postinstall": "node scripts/build-studio-compiler.mjs",
+    "postinstall": "node scripts/patch-domutils-compat.mjs && node scripts/build-studio-compiler.mjs",
     "start": "node index.js",
     "db:migrate": "node migrateDb.js",
     "build:editor-md": "node ../scripts/build-editor-bundles.mjs md",
@@ -131,6 +131,7 @@
     "zod": "~4.6.7"
   },
   "overrides": {
+    "domutils": "4.1.2",
     "protobufjs": "^7.5.7",
     "@mistralai/mistralai": {
       "@opentelemetry/exporter-trace-otlp-http": "$@opentelemetry/exporter-trace-otlp-http"
