@@ -8,7 +8,8 @@ import type { SearchHit } from '@/api/queries/shellSearch';
 import { buildGroups, scopeCounts, targetOf } from '../shell/searchGroups';
 import type { SearchFilterKey, SearchGroupView, SearchRow } from '../shell/searchGroups';
 import { MIN_QUERY_LENGTH, useSearch } from '../shell/useSearch';
-import { ChatWindowNote, ResultGroup, SearchStatus } from '../shell/SearchOverlay';
+import { ChatWindowNote, SearchContent } from '../shell/SearchContent';
+import { SearchStatus } from '../shell/SearchOverlay';
 import { ScopeChips, WhereSwitch } from './ScopeChips';
 import type { SearchWhere } from './ScopeChips';
 import { readSearchPageAddress, searchPageAddress } from './searchPageAddress';
@@ -136,13 +137,13 @@ export default function SearchResultsPage<A extends { id: string }>(openers: Sea
     return (
         <LibraryPage header={<PageHeader title={t('find.page.title', 'Search results')} />} toolbar={toolbar}>
             <div data-testid="search-page">
-                {!search.failed && <ChatWindowNote t={t} scope={search.chatScope} loading={search.olderLoading} failed={search.olderFailed} onOlder={search.loadOlder} />}
+                <ChatWindowNote t={t} search={search} />
                 {trimmed
                     ? <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows === 0} query={trimmed} />
                     : <p className="m-0 text-[var(--ui-text-muted)]">{t('find.page.start', 'Type what you are looking for. Bee searches the titles and the words inside your chats, meetings, documents, projects and tasks.')}</p>}
-                {!search.failed && views.map((view) => (
-                    <ResultGroup key={view.def.key} t={t} view={view} query={trimmed} selectedIdx={-1} setSelectedIdx={() => undefined} open={open} openList={openers.onNavigate} />
-                ))}
+                {!search.failed && views.length > 0 && (
+                    <SearchContent mode="matches" t={t} groups={views} query={trimmed} open={open} openList={openers.onNavigate} />
+                )}
             </div>
         </LibraryPage>
     );

@@ -1,0 +1,2 @@
+export const HEADING = 'px-3 pb-1 pt-2 text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]';
+export const ROW = 'flex h-9 w-full items-center gap-3 rounded-[var(--ui-radius-md)] px-3 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
