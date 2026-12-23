@@ -11,12 +11,12 @@ name = "beeflow-guard-service"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.165.0",
-  "uvicorn[standard]==0.55.0",
+  "fastapi==0.168.3",
+  "uvicorn[standard]==0.58.0",
   "pydantic==2.14.4",
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   "httpx==0.29.0",
-  "redis==8.2.0",
+  "redis==8.2.1",
   "certifi==2026.11.20",
   # GLiNER multilingual PII NER (Apache 2.0) — CPU PII detection backend.
   # PINNED: every eval baseline records the library version in its provenance;
@@ -36,7 +36,7 @@ dependencies = [
   "huggingface_hub==1.33.0",
   # ONNX runtime for fp32 CPU inference (much faster than fp32 PyTorch; we do
   # NOT INT8-quantize — that collapsed person-name recall, BFSF-269)
-  "onnx==1.23.2",
+  "onnx==1.24.0",
   "onnxruntime==1.32.0",
   # Declared even though nothing here imports it directly: gliner requires it,
   # and leaving it implicit means the resolver picks the default PyPI build
