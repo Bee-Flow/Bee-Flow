@@ -87,6 +87,20 @@ function createExternalToolInjection({ lazy }) {
         return out;
     }
 
+    /** A personal account must match this installation's active endpoint. */
+    async function hasZenvoicesAccount(row, userId, orgId) {
+        const endpoint = zenvoicesEndpoint(row);
+        if (!endpoint || !userId || row.orgId !== orgId) return false;
+        try {
+            const own = await lazy.integrationConnectionStore().getDefaultConnection(userId, `custom:${row.id}`);
+            return own?.kind === 'mcp' && own.status === 'active' && own.ownerUserId === userId && own.orgId === orgId
+                && own.secretMeta?.mcpAccount === 'zenvoices' && own.secretMeta.boundEndpoint === endpoint;
+        } catch (err) {
+            fallback('externalToolInjection:zenvoicesAccount', err);
+            return false;
+        }
+    }
+
     /**
      * Append org-scoped custom-integration tools (AI Integration Builder) to a
      * tool list, gated by the caller's effective integration set. Shared by
@@ -119,19 +133,7 @@ function createExternalToolInjection({ lazy }) {
                 if (!gate.isRunnable(row)) continue;
                 if (!effectiveIntegrations.has(`custom:${row.id}`)) continue;
                 const zenvoices = row.activatedDefinition?.meta?.catalogId === 'zenvoices';
-                if (zenvoices) {
-                    const endpoint = zenvoicesEndpoint(row);
-                    if (!endpoint || !userId || row.orgId !== orgId) continue;
-                    let own;
-                    try {
-                        own = await lazy.integrationConnectionStore().getDefaultConnection(userId, `custom:${row.id}`);
-                    } catch (err) {
-                        fallback('externalToolInjection:zenvoicesAccount', err);
-                        continue;
-                    }
-                    if (own?.kind !== 'mcp' || own.status !== 'active' || own.ownerUserId !== userId || own.orgId !== orgId
-                        || own.secretMeta?.mcpAccount !== 'zenvoices' || own.secretMeta.boundEndpoint !== endpoint) continue;
-                }
+                if (zenvoices && !await hasZenvoicesAccount(row, userId, orgId)) continue;
                 for (const entry of Array.isArray(row.toolsCache) ? row.toolsCache : []) {
                     const name = entry?.function?.name;
                     if (!name) continue;                                  // unidentifiable ⇒ fail closed

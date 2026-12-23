@@ -65,6 +65,15 @@ test('chat, automation and App Studio use the permitted tools and the correct pe
     assert.equal(app.actions[0].name, read);
     assert.deepEqual(app.actions[0].inputSchema, parameter);
     assert.equal(app.actions[0].sideEffect, false);
+    own.status = 'disabled';
+    assert.deepEqual(await load(), []);
+    own.status = 'active';
+    own.orgId = 'other';
+    assert.deepEqual(await load(), []);
+    own.orgId = orgId;
+    own.secretMeta.mcpAccount = 'other';
+    assert.deepEqual(await load(), []);
+    own.secretMeta.mcpAccount = 'zenvoices';
     own.secretMeta.boundEndpoint += '-different';
     assert.deepEqual(await load(), []);
 });
