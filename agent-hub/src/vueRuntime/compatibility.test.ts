@@ -181,6 +181,15 @@ describe('Vue JSX runtime', () => {
     expect(host.textContent).toBe(markup)
   })
 
+  it('filters mixed-case attributes without dropping ordinary links and form actions', () => {
+    root.render(h(Fragment, null,
+      h('a', { href: '/app', OnClick: 'invalid', '^id': 'forced', outerHTML: 'invalid' }, 'Home'),
+      h('form', { action: '/save' }, h('button', { formAction: '\tJaVA\rscript:void(0)' }, 'Save'))))
+    expect(host.querySelector('a')?.outerHTML).toBe('<a href="/app">Home</a>')
+    expect(host.querySelector('form')?.getAttribute('action')).toBe('/save')
+    expect(host.querySelector('button')?.hasAttribute('formaction')).toBe(false)
+  })
+
   it('tracks external stores and disconnects on unmount', async () => {
     let snapshot = 'start'
     let notify!: () => void

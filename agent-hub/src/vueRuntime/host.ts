@@ -125,10 +125,15 @@ export function normalizeHost(tag: string, input: HostProps): HostProps {
   return props
 }
 
+const urlAttributes = new Set(['href', 'src', 'xlinkhref', 'xlink:href', 'action', 'formaction'])
+const blockedAttributes = new Set(['innerhtml', 'outerhtml', '__proto__'])
+
 // Only the explicit HTML sink can bypass Vue's text escaping. Exclude Vue's
 // force-property syntax and inline event strings from JSX attribute spreads.
 function safeAttribute(name: string, value: unknown) {
-  if (/^(?:href|src|xlinkHref|xlink:href|action|formAction)$/i.test(name)
-      && /^javascript:/i.test(String(value).replace(/[\t\n\r]/g, '').trimStart())) return false
-  return !/^(?:[.^]|on|innerHTML$|outerHTML$|__proto__$)/i.test(name)
+  const key = name.toLowerCase()
+  if (key.startsWith('.') || key.startsWith('^') || key.startsWith('on') || blockedAttributes.has(key)) return false
+  if (!urlAttributes.has(key)) return true
+  const url = String(value).replace(/[\t\n\r]/g, '').trimStart()
+  return !url.toLowerCase().startsWith('javascript:')
 }
