@@ -209,9 +209,10 @@ describe('AppRunPage screen access', () => {
         window.history.replaceState({ shell: 1, bfAppScreen: previous }, '', '/app/apps/app-1#/s/scr_admin1?p.count=4');
         renderPage(MEMBER, { ...definition, homeScreenId: 'scr_admin1', screens: definition.screens.slice(-1) });
         await screen.findByText(/don’t have access to this page/);
-        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('tbl_tick1'))).toBe(false);
-        expect(window.location.hash).toBe('');
+        // RunSurface clears the denied route in an effect after rendering the notice.
+        await waitFor(() => expect(window.location.hash).toBe(''));
         expect(window.history.state).toEqual({ shell: 1 });
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('tbl_tick1'))).toBe(false);
     });
 });
 
