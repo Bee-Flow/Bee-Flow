@@ -1,9 +1,9 @@
 // The fixed pieces of the sidebar's panel around its places (proposal 4.1): the header (collapse, then the product's
 // name or the switch), and New chat and Search, two rows in the same shape as the places (GUI review 2026-11-30: no boxes).
 import { PanelLeftClose, PenLine, Search } from 'lucide-react';
-import type { ReactNode } from 'react';
-import RailTooltip from './RailTooltip';
-import { RAIL_ITEM, RAIL_ITEM_IDLE, ROW, ROW_IDLE } from './sidebarTokens';
+import { useId, type ReactNode } from 'react';
+import { useVueView } from '@/ui/useVueView';
+import { actionButtons, type SidebarActionsProps } from './SidebarNavigation';
 
 type Translate = (key: string, fallback?: string) => string;
 
@@ -63,53 +63,19 @@ export function searchShortcut(): string {
  * the selected row) and the Search field (it opens the one search, as Ctrl+K
  * does anywhere). Collapsed, both are icons with a tooltip.
  */
-export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
-    t: Translate;
-    isOpen: boolean;
-    onNewChat?: (() => void) | null;
-    onOpenSearch?: (() => void) | null;
-}) {
-    const newChat = t('shell.new_chat', 'New chat');
-    const search = t('shell.search', 'Search');
-    const shortcut = searchShortcut();
-    if (!isOpen) {
-        return (
-            <div className="flex flex-col items-center gap-1 flex-shrink-0" data-testid="rail-actions">
-                {onNewChat && (
-                    <button type="button" onClick={onNewChat} className={`${RAIL_ITEM} ${RAIL_ITEM_IDLE}`} aria-label={newChat} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
-                        <PenLine className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                        <RailTooltip label={newChat} />
-                    </button>
-                )}
-                <button type="button" onClick={onOpenSearch || undefined} className={`${RAIL_ITEM} ${RAIL_ITEM_IDLE}`} aria-label={`${search} (${shortcut})`} aria-haspopup="dialog" data-testid="sidebar-search" data-tour="nav-search">
-                    <Search className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                    <RailTooltip label={`${search} (${shortcut})`} />
-                </button>
-            </div>
-        );
-    }
+export function SidebarActions(props: SidebarActionsProps) {
+    const prefix = useId() + '-';
+    const host = useVueView(() => actionButtons(props, prefix, searchShortcut()));
     return (
-        <div className="flex flex-col gap-0.5 px-2 pb-1 flex-shrink-0">
-            {onNewChat && (
-                <button type="button" onClick={onNewChat} className={`group ${ROW} ${ROW_IDLE}`} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
-                    <PenLine className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">{newChat}</span>
-                </button>
-            )}
-            {/* It opens the one search (chats, meetings, documents, projects, tasks, agents), as Ctrl+K does. */}
-            <button
-                type="button"
-                onClick={onOpenSearch || undefined}
-                aria-haspopup="dialog"
-                aria-keyshortcuts="Control+K Meta+K"
-                className={`group ${ROW} ${ROW_IDLE}`}
-                data-testid="sidebar-search"
-                data-tour="nav-search"
-            >
-                <Search className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">{search}</span>
-                <kbd className="font-sans text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] max-md:hidden pointer-coarse:hidden" data-testid="search-shortcut">{shortcut}</kbd>
-            </button>
-        </div>
+        <>
+            <svg width="0" height="0" className="absolute" aria-hidden="true">
+                <defs>
+                    {props.onNewChat && <PenLine id={prefix + 'new-chat'} strokeWidth={1.75} />}
+                    <Search id={prefix + 'search'} strokeWidth={1.75} />
+                </defs>
+            </svg>
+            <div ref={host} data-testid={props.isOpen ? undefined : 'rail-actions'}
+                className={props.isOpen ? 'flex flex-col gap-0.5 px-2 pb-1 flex-shrink-0' : 'flex flex-col items-center gap-1 flex-shrink-0'} />
+        </>
     );
 }

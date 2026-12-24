@@ -1,9 +1,9 @@
 import { readFileSync } from 'fs'
 import path from 'path'
-import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
+import { assertVueRenderer, installedModuleRuntime, vueBindings } from './vite.vueRuntime.mjs'
 
 /**
  * Headless App Studio runtime — a LIBRARY build, not another app build.
@@ -12,8 +12,8 @@ import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
  * Studio renderer (src/appRuntimeHeadless.tsx) as ONE self-contained ESM file
  * plus its compiled CSS. The consumer is server/services/appStudioRender.js,
  * which serves both files into a Playwright page that has NO NETWORK — hence
- * no externals, no CDN, no import map: react, recharts, lucide-react,
- * react-query, the shared expr engine all ride inside the bundle.
+ * no externals, no CDN, no import map: Vue, charts, Lucide,
+ * TanStack Query, the shared expr engine all ride inside the bundle.
  *
  * inlineDynamicImports is load-bearing: AppIcon lazy-imports the full
  * lucide-react barrel for non-registry icon names, and a second chunk could
@@ -73,7 +73,7 @@ export default defineConfig(() => {
         // cmsReactRuntime: the React runtime an App Studio react_block's frame runs, as text
         // (virtual:cms-react-runtime); inlined into the one file like every lazy import.
         // appCodeRuntime: the same for the frame of a code component (virtual:app-code-runtime).
-        plugins: [react(), utilitiesWithIndexCss(), stubPdfEngine(), cmsReactRuntime(), appCodeRuntime()],
+        plugins: [assertVueRenderer(), utilitiesWithIndexCss(), stubPdfEngine(), installedModuleRuntime(), cmsReactRuntime(), appCodeRuntime()],
         // No public/ passthrough: the app's static assets (logos, fonts,
         // module shims) belong to the SPA build. The contract here is exactly
         // two files; anything else in dist-runtime is a bug.
@@ -81,6 +81,7 @@ export default defineConfig(() => {
         resolve: {
             // Keep in lockstep with vite.config.js — the bundled sources use both.
             alias: {
+                ...vueBindings(),
                 '@': path.resolve(import.meta.dirname, 'src'),
                 '@shared': path.resolve(import.meta.dirname, 'src/shared'),
             },
@@ -89,7 +90,7 @@ export default defineConfig(() => {
             // Vite LIBRARY builds leave `process.env.NODE_ENV` verbatim (the
             // consumer is assumed to be a bundler that defines it) — but this
             // bundle's consumer is a bare browser page with no `process`, and
-            // React's ESM entry reads it at module scope, so an undefined
+            // Vue's ESM entry reads it at module scope, so an undefined
             // process kills mount() before it starts. Pin it to production.
             'process.env.NODE_ENV': JSON.stringify('production'),
             // Same import-meta constants the app build injects; any bundled

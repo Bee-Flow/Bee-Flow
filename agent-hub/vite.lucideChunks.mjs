@@ -1,5 +1,5 @@
 /**
- * Which lucide-react modules the public entry needs, so the build can give them
+ * Which Lucide modules the public entry needs, so the build can give them
  * a small chunk of their own (issue 245).
  *
  * Rolldown puts a module that two or more chunks use into a shared chunk. Every
@@ -60,7 +60,7 @@ export function barrelFiles(barrelText) {
 
 /** The set of lucide icon file names (e.g. "arrow-right.mjs") the entry path uses. */
 export function entryIconFiles(srcRoot, lucideEsmDir) {
-    const barrel = barrelFiles(readFileSync(path.join(lucideEsmDir, 'lucide-react.mjs'), 'utf8'));
+    const barrel = barrelFiles(readFileSync(path.join(lucideEsmDir, 'lucide-vue.mjs'), 'utf8'));
     const files = new Set();
     for (const rel of ENTRY_ICON_SOURCES) {
         for (const f of sourceFiles(path.join(srcRoot, rel))) {
@@ -82,10 +82,10 @@ export function lucideEntryTest(srcRoot, lucideEsmDir) {
     const icons = entryIconFiles(srcRoot, lucideEsmDir);
     // Module ids are real paths and node_modules may be a symlink (a worktree),
     // so match the package-relative part, not the resolved directory.
-    const MARK = 'node_modules/lucide-react/dist/esm/';
+    const MARK = 'node_modules/@lucide/vue/dist/esm/';
     return (id) => {
         const p = id.replace(/\\/g, '/').split('?')[0];
-        if (!p.includes(MARK) || p.endsWith('/lucide-react.mjs') || p.endsWith('/dynamicIconImports.mjs')) return false;
+        if (!p.includes(MARK) || p.endsWith('/lucide-vue.mjs') || p.endsWith('/dynamicIconImports.mjs')) return false;
         if (p.includes('/icons/')) return icons.has(p.slice(p.lastIndexOf('/') + 1));
         return true;
     };

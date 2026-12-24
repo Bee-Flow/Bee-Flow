@@ -9,6 +9,7 @@ import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
 import { shareEnglishNamespaces } from './vite.englishCatalogue.mjs'
 import { localDocuments } from './vite.localDocuments.mjs'
 import { lucideEntryTest } from './vite.lucideChunks.mjs'
+import { assertVueRenderer, installedModuleRuntime, vueBindings } from './vite.vueRuntime.mjs'
 
 // Loaded only for a CI shard, so `vite build` and local test runs never import vitest/node.
 const ShardListSequencer = process.env.VITEST_FILE_LIST
@@ -90,24 +91,7 @@ function devRuntimeConfigStub() {
 // function below can consult it; the entries are unchanged from the
 // object form they replace.
 const VENDOR_CHUNKS = {
-        // React core — changes almost never.
-        // `react/jsx-runtime`, `scheduler` and
-        // `use-sync-external-store` MUST be listed. Without them
-        // Rollup puts them in whichever named chunk references
-        // them first, and the entry then has to import that
-        // chunk — and whatever it drags along — purely to get
-        // the JSX factory. (Historically that chunk was
-        // vendor-tiptap, which pulled in monaco and mermaid.
-        // TipTap is gone; the pin is still load-bearing.)
-        // `react-is` belongs here for the same reason as the three above, and
-        // was found the same way: with it unpinned, Rollup placed it by usage,
-        // it landed in vendor-charts, and vendor-react then carried
-        // `import{h as ze}from"./vendor-charts-...js"` — so recharts (118 KB gz)
-        // was preloaded on every marketing pageview to supply one predicate.
-        'vendor-react': [
-            'react', 'react-dom', 'react/jsx-runtime', 'scheduler',
-            'use-sync-external-store', 'react-is',
-        ],
+        'vendor-vue': ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/shared', '@vue/reactivity'],
         // Heavy visualisation libs
         // `@mermaid-js/parser` MUST be listed with mermaid. Its code already
         // lands in vendor-mermaid (a static dependency of mermaid), but the
@@ -122,7 +106,7 @@ const VENDOR_CHUNKS = {
         // all) for the URL of one icon. Pinned here, the grammars resolve
         // inside vendor-mermaid and no such chunk exists.
         'vendor-mermaid': ['mermaid', '@mermaid-js/parser'],
-        'vendor-monaco': ['@monaco-editor/react'],
+        'vendor-monaco': ['@monaco-editor/loader'],
         'vendor-vega': ['vega', 'vega-embed', 'vega-lite'],
         'vendor-katex': ['katex', 'rehype-katex', 'remark-math'],
         // No editor vendor chunk: the rich-text editor is
@@ -132,12 +116,11 @@ const VENDOR_CHUNKS = {
         // away with TipTap itself.
         // DnD primitives: only needed by builders / sortable lists.
         'vendor-dnd': [
-            '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities',
-            '@xyflow/react', '@dagrejs/dagre',
+            '@vue-flow/core', '@vue-flow/controls', '@vue-flow/background',
+            '@vue-flow/minimap', '@vue-flow/node-resizer', '@dagrejs/dagre',
         ],
-        'vendor-markdown': ['react-markdown', 'remark-gfm', 'highlight.js'],
+        'vendor-markdown': ['remark-parse', 'remark-rehype', 'remark-gfm', 'highlight.js'],
         // Charts / misc
-        'vendor-charts': ['recharts'],
         // 'vendor-misc' is on the first-load path: main.jsx needs the
         // query client unconditionally. It must contain ONLY things
         // worth paying for on first paint — which is why lucide-react
@@ -150,10 +133,14 @@ const VENDOR_CHUNKS = {
         // eagerly-loaded chunk — the exact 170 KB this change removed.
         // query-core with it: left to itself, a core module that only a lazy page uses (QueriesObserver, for
         // useQueries) lands in that page's chunk, and react-query then imports the page onto the first-load path.
-        'vendor-misc': ['@tanstack/react-query', '@tanstack/query-core'],
+        'vendor-misc': ['@tanstack/query-core'],
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
+    // Older component specs mount into Testing Library's React harness.
+    // Product builds and the Vue suite always use the production bindings.
+    const legacyTests = command === 'serve' && mode === 'test'
+
     // Load env file from parent directory
     const env = loadEnv(mode, path.resolve(import.meta.dirname, '..'), '')
 
@@ -174,13 +161,14 @@ export default defineConfig(({ mode }) => {
 
     return {
         plugins: [
-            react(),
+            legacyTests ? react() : assertVueRenderer(),
             monacoSelfHost(),
             localDocuments(),
             shareEnglishNamespaces(),
             devRuntimeConfigStub(),
             // `virtual:cms-react-runtime`: the self-hosted React of the CMS's
             // react-component block, inlined into its sandboxed frame.
+            installedModuleRuntime(),
             cmsReactRuntime(),
             appCodeRuntime(), // `virtual:app-code-runtime`: that React plus the Bee Flow modules, for App Studio code components
             ...(enableAnalyzer ? [visualizer({
@@ -200,6 +188,7 @@ export default defineConfig(({ mode }) => {
             // relative. Keep the alias in sync with the 'paths' mapping in
             // tsconfig.json and with vite.runtime.config.js.
             alias: {
+                ...(legacyTests ? {} : vueBindings()),
                 '@': path.resolve(import.meta.dirname, 'src'),
                 // Isomorphic modules mirrored from the server (e.g. the
                 // expression engine). Kept IN-TREE (src/shared) so they're in
@@ -209,7 +198,7 @@ export default defineConfig(({ mode }) => {
             },
         },
         define: {
-            // Search uses Vue render functions. Omit the unused Options API and production diagnostics.
+            // The application uses Vue render functions. Omit the unused Options API and production diagnostics.
             __VUE_OPTIONS_API__: false,
             __VUE_PROD_DEVTOOLS__: false,
             __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
@@ -289,7 +278,7 @@ export default defineConfig(({ mode }) => {
                                 priority: 60,
                                 test: lucideEntryTest(
                                     path.resolve(import.meta.dirname, 'src'),
-                                    path.resolve(import.meta.dirname, 'node_modules/lucide-react/dist/esm'),
+                                    path.resolve(import.meta.dirname, 'node_modules/@lucide/vue/dist/esm'),
                                 ),
                             },
                             ...Object.entries(VENDOR_CHUNKS).map(([name, pkgs]) => ({

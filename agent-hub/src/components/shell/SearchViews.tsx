@@ -4,7 +4,7 @@ import type { ChatScope } from '../../api/queries/shellSearch';
 import { ResultRow } from './ResultRow';
 import { groupOfRow, type SearchGroupView, type SearchFilterKey, type SearchRow } from './searchGroups';
 import type { RecentItem } from './searchRecents';
-import { SearchIcon } from './SearchIcon';
+import { IconUse } from '@/ui/IconUse';
 import { HEADING, ROW } from './searchStyles';
 
 interface Matches {
@@ -56,14 +56,14 @@ function RecentSearches({ t, recent, onPick }: Terms, prefix: string) {
     return (
         <div class="px-5 py-4">
             <div class="flex items-center gap-2 mb-3">
-                <SearchIcon symbol={prefix + 'clock'} size="w-3.5 h-3.5 text-[var(--ui-text-subtle)]" />
+                <IconUse id={prefix + 'clock'} class="w-3.5 h-3.5 text-[var(--ui-text-subtle)]" />
                 <span class="text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]">{t('search.recent', 'Recent searches')}</span>
             </div>
             <div class="flex flex-wrap gap-2">
                 {recent.map(term => (
                     <button key={term} type="button" onClick={() => onPick(term)}
                         class="inline-flex items-center gap-1.5 px-3 h-7 rounded-full bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors">
-                        <SearchIcon symbol={prefix + 'search'} size="w-3 h-3 text-[var(--ui-text-subtle)]" />
+                        <IconUse id={prefix + 'search'} class="w-3 h-3 text-[var(--ui-text-subtle)]" />
                         {term}
                     </button>
                 ))}
@@ -76,12 +76,12 @@ function RecentSearches({ t, recent, onPick }: Terms, prefix: string) {
 function RecentItems({ t, items, onOpen }: Recent, prefix: string) {
     return (
         <div class="px-2 pt-2" role="group" aria-label={t('search.recent_items', 'Recently opened')} data-testid="search-recent-items">
-            <div class={`${HEADING} flex items-center gap-2`}><SearchIcon symbol={prefix + 'history'} size="size-3.5" />{t('search.recent_items', 'Recently opened')}</div>
+            <div class={`${HEADING} flex items-center gap-2`}><IconUse id={prefix + 'history'} class="size-3.5" />{t('search.recent_items', 'Recently opened')}</div>
             {items.map((item) => {
                 const group = groupOfRow(item.kind, item.hit);
                 return (
                     <button key={`${item.kind}-${item.hit.id}`} type="button" onClick={() => onOpen(item)} class={ROW} data-testid={`search-recent-item-${item.hit.id}`}>
-                        <SearchIcon symbol={prefix + (group?.key ?? 'search')} size="size-4 shrink-0 text-[var(--ui-text-muted)]" />
+                        <IconUse id={prefix + (group?.key ?? 'search')} class="size-4 shrink-0 text-[var(--ui-text-muted)]" />
                         <span class="min-w-0 flex-1 truncate">{item.hit.name || t('search.untitled', 'Untitled')}</span>
                         {group && <span class="shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">{t(group.labelKey, group.label)}</span>}
                     </button>
@@ -95,7 +95,7 @@ function RecentItems({ t, items, onOpen }: Recent, prefix: string) {
 function ChatWindowNote({ t, scope, loading, failed, onOlder }: Older, prefix: string) {
     return (
         <div class="flex items-center flex-wrap gap-2 px-5 py-2 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)] border-b border-[var(--ui-border)]" data-testid="search-chat-window">
-            <SearchIcon symbol={prefix + 'lock'} size="w-3.5 h-3.5 flex-shrink-0 text-[var(--ui-text-subtle)]" />
+            <IconUse id={prefix + 'lock'} class="w-3.5 h-3.5 flex-shrink-0 text-[var(--ui-text-subtle)]" />
             <span>{t('search.chats_window', 'Searched the text of your {count} most recent chats.', { count: scope.nextOffset })}</span>
             <button type="button" onClick={onOlder} disabled={loading} data-testid="search-older"
                 class="px-2.5 h-7 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] hover:bg-[var(--ui-bg-subtle)] text-[var(--ui-text)] disabled:opacity-60">
