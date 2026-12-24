@@ -87,8 +87,8 @@ test('replaceAdminPasswordHash swaps only the hash it was given, keeping the res
     assert.equal(await store.replaceAdminPasswordHash('', '$argon2id$x'), false);
 });
 test('each additional Microsoft connection keeps its secret encrypted under its own key; removing the connection removes the secret', async () => {
-    await store.save({ providers: { microsoft: { connections: [
-        { id: 'sub', label: 'Subsidiary', logo: '', clientId: 'sub-id', clientSecret: 'sub-secret', tenantId: 'common' },
+    await store.save({ providers: { microsoft: { loginScopes: [], connections: [
+        { id: 'sub', loginScopes: ['Mail.Read'], label: 'Subsidiary', logo: '', clientId: 'sub-id', clientSecret: 'sub-secret', tenantId: 'common' },
         { id: 'two', label: 'Two', logo: '', clientId: 'two-id', clientSecret: 'two-secret', tenantId: 'common' },
     ] } } });
     let config = await store.load();
@@ -102,6 +102,8 @@ test('each additional Microsoft connection keeps its secret encrypted under its 
     await store.save({ providers: { microsoft: { connections: [{ id: 'sub', label: 'Renamed', clientId: 'sub-id', clientSecret: '', tenantId: 'common' }] } } });
     config = await store.load();
     assert.deepEqual(config.providers.microsoft.connections.map(c => [c.id, c.label, c.clientSecret]), [['sub', 'Renamed', 'sub-secret']]);
+    assert.deepEqual(config.providers.microsoft.loginScopes, []);
+    assert.deepEqual(config.providers.microsoft.connections[0].loginScopes, ['Mail.Read']);
     assert.equal(await raw('oauth_microsoft_client_secret:two'), undefined);
     assert.equal(await raw('oauth_microsoft_client_secret:sub') === undefined, false);
     assert.ok(invalidations.includes('oauth_microsoft_client_secret:two'));

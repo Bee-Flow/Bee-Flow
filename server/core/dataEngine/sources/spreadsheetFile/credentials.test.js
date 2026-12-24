@@ -19,7 +19,7 @@ const restore = installResolveStub({
     },
     '../../../automationRunner/sessionResolution': { resolveUserSession: async () => world.session },
     '../../../../stores/automationCredentialStore': {
-        upsertCredential: async (row) => { world.upserts.push(row); },
+        upsertCredential: async (row, version) => { world.upserts.push(row); world.lastVersion = version; },
         getCredential: async (userId, provider) => (world.vaultRow && world.vaultRow.provider === provider ? world.vaultRow : null),
     },
     '../../../../stores/userStore': { getUser: async () => world.user },
@@ -82,8 +82,9 @@ test('without a caller session the runner\'s rebuilt session is the source', asy
 });
 
 test('save() persists rotated tokens (what the Google tokens event and the Graph refresh call) and skips when nothing rotated', async () => {
-    world.vault = { provider: 'microsoft', userId: 'u1', orgId: 'org_1', accessToken: 'ms_at', refreshToken: 'ms_rt', expiresAt: Date.now() + 3600e3, scope: 'files' };
+    world.vault = { provider: 'microsoft', userId: 'u1', orgId: 'org_1', version: 'before', oauthConnectionId: 'secondary', accessToken: 'ms_at', refreshToken: 'ms_rt', expiresAt: Date.now() + 3600e3, scope: 'files' };
     const shim = await credentials.resolveProviderCredential('u1', 'microsoft');
+    assert.equal(shim.oauthConnectionId, 'secondary');
     await shim.save();
     assert.equal(world.upserts.length, 0, 'unchanged tokens are not re-written');
     shim.accessToken = 'ms_at_new';
@@ -93,6 +94,7 @@ test('save() persists rotated tokens (what the Google tokens event and the Graph
     assert.equal(world.upserts.length, 1);
     const row = world.upserts[0];
     assert.equal(row.provider, 'microsoft');
+    assert.equal(world.lastVersion, 'before');
     assert.equal(row.orgId, 'org_1');
     assert.equal(row.accessToken, 'ms_at_new');
     assert.equal(row.refreshToken, 'ms_rt_new');
@@ -148,4 +150,21 @@ test('cheapStatus reads one vault row or the session and never refreshes', async
     world.vaultRow = null;
     assert.deepEqual(await credentials.cheapStatus('u1', 'microsoft', { session: { oauthProvider: 'microsoft', accessToken: 'x' } }), { connected: true, reason: null });
     assert.deepEqual(await credentials.cheapStatus('u1', 'google', { session: { oauthProvider: 'microsoft', accessToken: 'x' } }), { connected: false, reason: 'not_connected' });
+});
+
+test('Microsoft sign-in without offline access leaves no background spreadsheet credential', async () => {
+    world.session = { oauthProvider: 'microsoft', accessToken: 'session' };
+    const shim = await credentials.resolveProviderCredential('u1', 'microsoft', { session: world.session });
+    assert.equal(shim.accessToken, 'session');
+    assert.equal(world.upserts.length, 0);
+});
+
+test('a second session cannot recreate a disconnected Microsoft 365 connection in the spreadsheet picker', async () => {
+    const session = { oauthProvider: 'microsoft', microsoftConnector: true, accessToken: 'old', refreshToken: 'old-rt' };
+    world.vault = { provider: 'microsoft', accessToken: 'connected', refreshToken: 'rt', version: 'before', orgId: 'org_1' };
+    assert.equal((await credentials.resolveProviderCredential('u1', 'microsoft', { session })).accessToken, 'connected');
+    world.vault = null;
+    await assert.rejects(credentials.resolveProviderCredential('u1', 'microsoft', { session, fresh: true }),
+        (err) => err.code === 'provider_not_connected');
+    assert.deepEqual(world.upserts, []);
 });

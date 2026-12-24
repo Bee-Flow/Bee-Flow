@@ -1,6 +1,6 @@
 // @typecheck
 /**
- * Permissions — OAuth provider configuration (the one Microsoft scope set,
+ * Permissions — OAuth provider configuration (the Microsoft scope catalogue,
  * the refresh scope, the provider endpoints) and the auth config load/save
  * via stores/authConfigStore.
  *
@@ -9,17 +9,9 @@
 
 const { dep } = require('./permissionsDeps');
 
-/**
- * The Microsoft scope set, in ONE place.
- *
- * Not a string literal copied into several files (this one, the vault
- * refresh in auth/automationAuth.js and the session refresh in
- * integrations/msGraphClient.js). A refresh that re-requests fewer scopes than
- * were granted silently downgrades the token, so every copy that falls out of
- * date is a grant quietly losing capabilities on its next refresh.
- */
-const MICROSOFT_SCOPES = Object.freeze([
-    'openid', 'email', 'profile', 'User.Read',
+// The callback verifies the signed-in profile against Graph /me (User.Read).
+const MICROSOFT_IDENTITY_SCOPES = Object.freeze(['openid', 'email', 'profile', 'User.Read']);
+const MICROSOFT_OPTIONAL_SCOPES = Object.freeze([
     'Mail.Read', 'Mail.Send',
     'Calendars.ReadWrite', 'Files.ReadWrite', 'Contacts.ReadWrite',
     // Teams meeting notes: ReadWrite to switch on recordAutomatically for a
@@ -28,6 +20,9 @@ const MICROSOFT_SCOPES = Object.freeze([
     'OnlineMeetingRecording.Read.All',
     'offline_access',
 ]);
+
+// Preserve the full catalogue for the separate Microsoft 365 connection and legacy grants.
+const MICROSOFT_SCOPES = Object.freeze([...MICROSOFT_IDENTITY_SCOPES, ...MICROSOFT_OPTIONAL_SCOPES]);
 
 /**
  * Scopes outside MICROSOFT_SCOPES that a stored grant can still carry. A
@@ -130,6 +125,8 @@ async function saveConfig(config) {
 }
 
 module.exports = {
+    MICROSOFT_IDENTITY_SCOPES,
+    MICROSOFT_OPTIONAL_SCOPES,
     MICROSOFT_SCOPES,
     SHARED_MAILBOX_SCOPES,
     hasSharedMailboxScopes,

@@ -20,6 +20,7 @@ type Built = {
     expiresAt?: number | null;
     oauthProvider?: string | null;
     oauthScope?: string;
+    oauthConnectionId?: string;
     automationProviders?: Record<string, unknown>;
 };
 type BuildUserAuth = (userId: string, opts: { enabledIntegrations: string[] }) => Promise<Built | null>;
@@ -58,6 +59,7 @@ function vaultSession(userId: string, userOrgId: string | null, built: Built) {
         expiresAt: built.expiresAt,
         oauthProvider: built.oauthProvider,
         oauthScope: built.oauthScope,
+        oauthConnectionId: built.oauthConnectionId,
         automationProviders: built.automationProviders || {},
     };
 }

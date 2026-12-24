@@ -16,8 +16,11 @@ const assert = require('node:assert');
 const { installResolveStub } = require('../testUtils/stubRequire');
 
 const restore = installResolveStub({
+    './automationAuth': { getProviderAuth: async () => null },
     '../auth/permissions': {
-        loadConfig: async () => ({ providers: { microsoft: { clientId: 'cid', clientSecret: 'csecret', tenantId: 'common' } } }),
+        loadConfig: async () => ({ providers: { microsoft: { clientId: 'cid', clientSecret: 'csecret', tenantId: 'common',
+            connections: [{ id: 'secondary', clientId: 'second-client', clientSecret: 'second-secret', tenantId: 'organizations' }],
+        } } }),
         microsoftRefreshScope: (scope) => scope || 'offline_access Files.ReadWrite',
     },
 });
@@ -210,3 +213,28 @@ test('graphBatch: relative urls and unique ids only', async () => {
     assert.equal(calls.length, 0);
 });
 
+
+test('a Graph 401 uses the issuing secondary registration for both session and Studio mailbox requests', async () => {
+    const { graphFetchFromTokens } = require('../utils/emailProviderClients');
+    for (const fetchGraph of [
+        (tokens) => graphRequest('/me', tokens),
+        (tokens) => graphFetchFromTokens(tokens, null, '/me'),
+    ]) {
+        calls.length = 0;
+        world.answers.push(new Response('', { status: 401 }), new Response('{}', { status: 200 }));
+        await fetchGraph({ oauthConnectionId: 'secondary', accessToken: 'expired', refreshToken: 'rt', scope: 'Mail.Read', oauthScope: 'Mail.Read' });
+        assert.equal(calls.length, 3);
+        assert.equal(calls[1].url, 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token');
+        assert.equal(new URLSearchParams(calls[1].options.body).get('client_id'), 'second-client');
+        assert.equal(calls[2].options.headers.Authorization, 'Bearer at_new');
+    }
+});
+
+test('disconnected connector sessions cannot read, write or refresh through the shared Graph client', async () => {
+    const session = () => ({ user: { id: 'u1' }, oauthProvider: 'microsoft', microsoftConnector: true,
+        accessToken: 'stale', refreshToken: 'stale-rt' });
+    await assert.rejects(graphFetch('/me/contacts', session()), /NOT_CONNECTED/);
+    await assert.rejects(graphRequest('/me/events', session(), { method: 'POST', body: '{}' }), /NOT_CONNECTED/);
+    await assert.rejects(require('./msGraphClient').refreshAccessToken(session()), /NOT_CONNECTED/);
+    assert.deepEqual(calls, []);
+});

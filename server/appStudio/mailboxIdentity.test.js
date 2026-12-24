@@ -305,3 +305,38 @@ test('a delegated grant switches identity AND records who lent it', async () => 
     assert.strictEqual(identity.userId, 'grantor9');
     assert.strictEqual(identity.viaGrantFrom, 'grantor9', 'the audit trail needs this');
 });
+
+test('Outlook uses session-only grants without persisting them and guards mailbox refresh writes', async () => {
+    const versions = [];
+    const source = connector({ provider: 'outlook', runAs: 'owner' });
+    const data = deps({
+        buildUserSession: async () => ({ oauthProvider: 'microsoft', accessToken: 'session' }),
+        upsertCredential: async (_, version) => { versions.push(version); return 'rotated'; },
+    });
+    const live = await resolveMailboxIdentity(source, { app: APP, deps: data });
+    assert.equal(live.tokens.accessToken, 'session');
+    assert.deepEqual(versions, []);
+    data.getProviderAuth = async () => ({ accessToken: 'mailbox', refreshToken: 'rt', version: 'before', oauthConnectionId: 'secondary' });
+    const mailbox = await resolveMailboxIdentity(source, { app: APP, deps: data });
+    assert.equal(mailbox.tokens.oauthConnectionId, 'secondary');
+    await mailbox.onRefresh({ accessToken: 'new', refreshToken: 'new-rt' });
+    await mailbox.onRefresh({ accessToken: 'newer', refreshToken: 'newer-rt' });
+    assert.deepEqual(versions, ['before', 'rotated']);
+});
+
+test('disconnecting in another session prevents a cached Microsoft mailbox from recreating the grant', async () => {
+    const source = connector({ provider: 'outlook', runAs: 'owner' });
+    const cached = { oauthProvider: 'microsoft', microsoftConnector: true, accessToken: 'old', refreshToken: 'old-rt' };
+    const writes = [];
+    let connected = true;
+    const data = deps({
+        getProviderAuth: async () => connected ? { accessToken: 'current', refreshToken: 'rt', version: 'before' } : null,
+        buildUserSession: async () => cached,
+        upsertCredential: async (row) => writes.push(row),
+    });
+    const mailbox = await resolveMailboxIdentity(source, { app: APP, deps: data });
+    assert.equal(mailbox.tokens.accessToken, 'current');
+    connected = false;
+    await assert.rejects(resolveMailboxIdentity(source, { app: APP, deps: data }), (e) => e.code === 'connection_required');
+    assert.deepEqual(writes, []);
+});

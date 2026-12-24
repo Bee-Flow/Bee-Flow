@@ -1388,6 +1388,7 @@ No request schema.
 | `url` | string |  | max length 2048 |
 | `clientId` | string |  | max length 512 |
 | `clientSecret` | string |  | max length 4096 |
+| `loginScopes` | array of one of `"Mail.Read"`, `"Mail.Send"`, `"Calendars.ReadWrite"`, `"Files.ReadWrite"`, `"Contacts.ReadWrite"`, `"OnlineMeetings.ReadWrite"`, `"OnlineMeetingTranscript.Read.All"`, `"OnlineMeetingRecording.Read.All"`, `"offline_access"` |  | max items 9 |
 | `tenantId` | string |  | max length 128 |
 | `label` | string |  | max length 60 |
 | `logo` | string |  | max length 204800 |
@@ -1397,6 +1398,7 @@ No request schema.
 | `connections[].logo` | string |  | max length 204800 |
 | `connections[].clientId` | string | yes | min length 1; max length 512 |
 | `connections[].clientSecret` | string |  | max length 4096 |
+| `connections[].loginScopes` | array of one of `"Mail.Read"`, `"Mail.Send"`, `"Calendars.ReadWrite"`, `"Files.ReadWrite"`, `"Contacts.ReadWrite"`, `"OnlineMeetings.ReadWrite"`, `"OnlineMeetingTranscript.Read.All"`, `"OnlineMeetingRecording.Read.All"`, `"offline_access"` |  | max items 9 |
 | `connections[].tenantId` | string |  | max length 128 |
 
 ### `POST /auth/providers/:provider/test`

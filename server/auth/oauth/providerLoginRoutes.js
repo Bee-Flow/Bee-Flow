@@ -36,6 +36,7 @@ const log = require('../../telemetry/log');
 const router = express.Router();
 
 const { loadConfig, OAUTH_PROVIDERS } = require('../permissions');
+const { microsoftLoginScopes } = require('./microsoftLoginScopes');
 const { microsoftCredentialsFor, PRIMARY_CONNECTION_ID } = require('./microsoftConnections.mts');
 const { getReturnUrl, popupRedirect, resolveNativeAppRedirect } = require('./shared');
 const { isPickupTokenShaped } = require('../../utils/sessionToken');
@@ -101,6 +102,7 @@ router.get('/login/:provider', async (req, res) => {
     delete req.session.oauthAppRedirect;
     delete req.session.oauthNonce;
     delete req.session.oauthConnectionId;
+    delete req.session.oauthRequestedScopes;
 
     // ?intent=link: the signed-in account links this provider instead of
     // signing in (ssoLinkFlow.mts). Same browser, plain redirect: no popup,
@@ -217,7 +219,8 @@ router.get('/login/:provider', async (req, res) => {
         const tenantId = providerConfig.tenantId;
         const nonce = crypto.randomBytes(32).toString('base64url');
         req.session.oauthNonce = nonce;
-        const scopes = OAUTH_PROVIDERS.microsoft.scopes.join(' ');
+        const scopes = microsoftLoginScopes(config, connectionId).join(' ');
+        req.session.oauthRequestedScopes = scopes;
         log.info(`[OAuth/Microsoft] Scopes: ${scopes}`);
         const authUrl = OAUTH_PROVIDERS.microsoft.authUrl(tenantId) + '?' + new URLSearchParams({
             response_type: 'code',

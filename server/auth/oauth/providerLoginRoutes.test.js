@@ -19,6 +19,8 @@
 
 process.env.NODE_ENV = 'test';
 
+// In-process OAuth fixtures have no Redis subscriber.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert');
 const Module = require('module');
@@ -32,7 +34,8 @@ const MOCKS = {
                 microsoft: {
                     clientId: 'ms-primary', clientSecret: 'ms-primary-secret', tenantId: 'common',
                     connections: [
-                        { id: 'sub', label: 'Subsidiary', logo: '', clientId: 'ms-sub', clientSecret: 'ms-sub-secret', tenantId: '22222222-2222-2222-2222-222222222222' },
+                        { id: 'studio', loginScopes: [], clientId: 'studio', clientSecret: 'studio-secret' },
+                        { id: 'sub', loginScopes: ['Mail.Send'], label: 'Subsidiary', logo: '', clientId: 'ms-sub', clientSecret: 'ms-sub-secret', tenantId: '22222222-2222-2222-2222-222222222222' },
                         { id: 'draft', label: 'Draft', logo: '', clientId: 'ms-draft', tenantId: 'common' },
                     ],
                 },
@@ -272,4 +275,15 @@ test('a provider that is not set up, or not known, sends the browser back with t
     const unknown = await navigate('/login/gitlab', newSession());
     assert.strictEqual(unknown.statusCode, 302);
     assert.strictEqual(unknown.location, 'https://app.example?error=unknown_provider');
+});
+
+test('Microsoft scopes follow the chosen registration, never query parameters or a previous attempt', async () => {
+    const session = newSession();
+    const scope = async (query) => new URL((await navigate('/login/microsoft' + query, session)).location).searchParams.get('scope');
+    const identity = 'openid email profile User.Read';
+    assert.equal(await scope('?connection=studio&scope=Mail.Read&loginScopes=offline_access'), identity);
+    assert.equal(session.oauthRequestedScopes, identity);
+    assert.equal(await scope('?connection=sub'), identity + ' Mail.Send');
+    assert.equal(session.oauthRequestedScopes, identity + ' Mail.Send');
+    assert.equal(await scope(''), require('../permissionsOAuth').MICROSOFT_SCOPES.join(' '));
 });

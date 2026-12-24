@@ -10,6 +10,7 @@ export type SsoProviderId = 'nextcloud' | 'google' | 'microsoft';
 
 /** One additional Microsoft tenant: its own app registration and its own login button. */
 export interface MicrosoftConnection {
+    loginScopes?: string[];
     id: string;
     label: string;
     logo: string;
@@ -37,6 +38,8 @@ export interface SsoProviderConfig {
     label?: string;
     /** Microsoft only: the login button's logo (data URL or https URL); empty means the Microsoft logo. */
     logo?: string;
+    /** Optional Graph permissions. An empty array keeps only the identity scopes. */
+    loginScopes?: string[];
     /** Microsoft only: the additional tenants. */
     connections?: MicrosoftConnection[];
 }
@@ -71,7 +74,7 @@ export interface SsoProvidersState {
     redirectBase: string;
     handleSaveProvider: (provider: SsoProviderId) => Promise<void>;
     handleTestProvider: (provider: SsoProviderId) => Promise<void>;
-    updateProviderField: (provider: SsoProviderId, field: keyof SsoProviderConfig, value: string) => void;
+    updateProviderField: <K extends keyof SsoProviderConfig>(provider: SsoProviderId, field: K, value: SsoProviderConfig[K]) => void;
 }
 
 const INITIAL_PROVIDERS: SsoProviders = {
@@ -102,8 +105,9 @@ function providerBody(provider: SsoProviderId, config: SsoProviderConfig, secret
         body.tenantId = config.tenantId;
         body.label = config.label ?? '';
         body.logo = config.logo ?? '';
-        body.connections = (config.connections ?? []).map(({ id, label, logo, clientId, tenantId }) => ({
-            id, label, logo, clientId, tenantId,
+        body.loginScopes = config.loginScopes;
+        body.connections = (config.connections ?? []).map(({ id, label, logo, clientId, tenantId, loginScopes }) => ({
+            id, label, logo, clientId, tenantId, loginScopes,
             ...(connectionSecrets[id] ? { clientSecret: connectionSecrets[id] } : {}),
         }));
     }
@@ -187,7 +191,7 @@ export default function useSsoProviders(): SsoProvidersState {
         }
     };
 
-    const updateProviderField = (provider: SsoProviderId, field: keyof SsoProviderConfig, value: string) => {
+    const updateProviderField: SsoProvidersState['updateProviderField'] = (provider, field, value) => {
         setEdits(prev => ({ ...prev, [provider]: { ...prev[provider], [field]: value } }));
     };
 

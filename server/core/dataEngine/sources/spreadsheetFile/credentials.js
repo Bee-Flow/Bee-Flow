@@ -7,11 +7,9 @@
  * long-lived automation_credentials vault (auth/automationAuth) — the same source
  * a scheduled automation uses. Two things the vault alone does not cover:
  *
- *   1. A user who signed in with Google/Microsoft SSO and has no
- *      organisation has NO vault row (auth/oauth/shared.js only writes one
- *      when an orgId is known). Their tokens live on the live session. The
- *      first spreadsheet call copies them INTO the vault (per-user scope,
- *      automationAuth.vaultOrgIdFor) so the ticker keeps working after logout.
+ *   1. A session can carry a usable grant without a vault row. Google
+ *      sessions can seed a mirror. Microsoft writes offline grants at consent
+ *      time, so a session fallback must never recreate a removed grant.
  *   2. The shim automationAuth.buildUserAuth hands out has no save(): a
  *      Microsoft refresh (which rotates the refresh token) or a Google
  *      refresh inside the SDK would be lost, and the next tick would fail
@@ -47,8 +45,8 @@ const STORAGE_NAME = { google: 'Google Drive', microsoft: 'OneDrive' };
 
 /**
  * A session-shaped object: the caller's live session or the runner's rebuilt one.
- * @typedef {{ oauthProvider?: string, accessToken?: string, refreshToken?: string, expiresAt?: number|null, oauthScope?: string,
- *   automationProviders?: Record<string, { accessToken?: string, refreshToken?: string, expiresAt?: number|null, scope?: string, oauthScope?: string }>,
+ * @typedef {{ oauthProvider?: string, oauthConnectionId?: string, microsoftConnector?: boolean, oauthTokenSource?: string, scope?: string, accessToken?: string, refreshToken?: string, expiresAt?: number|null, oauthScope?: string,
+ *   automationProviders?: Record<string, { oauthConnectionId?: string, accessToken?: string, refreshToken?: string, expiresAt?: number|null, scope?: string, oauthScope?: string }>,
  *   user?: { organizationId?: string } }} SessionLike
  */
 
@@ -79,20 +77,22 @@ function notConnected(provider, detail = null) {
 
 /**
  * Tokens from a session-shaped object, for exactly this provider or nothing.
- * @returns {{ accessToken: string, refreshToken: string|null, expiresAt: number|null, scope: string|null }|null}
+ * @returns {{ oauthConnectionId?: string, accessToken: string, refreshToken: string|null, expiresAt: number|null, scope: string|null }|null}
  * @param {SessionLike | null | undefined} s
  * @param {string} provider
  */
 function tokensFromSession(s, provider) {
     if (!s) return null;
-    if (s.oauthProvider === provider && s.accessToken) {
-        return { accessToken: s.accessToken, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null, scope: s.oauthScope || null };
-    }
-    const rp = s.automationProviders && s.automationProviders[provider];
-    if (rp && rp.accessToken) {
-        return { accessToken: rp.accessToken, refreshToken: rp.refreshToken || null, expiresAt: rp.expiresAt || null, scope: rp.scope || rp.oauthScope || null };
-    }
-    return null;
+    if (provider === 'microsoft' && (s.microsoftConnector || s.oauthTokenSource === 'connector')) return null;
+    const source = s.oauthProvider === provider && s.accessToken ? s : s.automationProviders?.[provider];
+    if (!source?.accessToken) return null;
+    return {
+        ...(source.oauthConnectionId ? { oauthConnectionId: source.oauthConnectionId } : {}),
+        accessToken: source.accessToken,
+        refreshToken: source.refreshToken || null,
+        expiresAt: source.expiresAt || null,
+        scope: source.scope || source.oauthScope || null,
+    };
 }
 
 /**
@@ -101,13 +101,14 @@ function tokensFromSession(s, provider) {
  * Graph refresh (via session.save) call after rotating tokens; it upserts
  * whatever the shim holds NOW. It never throws into the SDK's event handler.
  * @param {ReturnType<typeof deps>} d
- * @param {{ userId: string, provider: string, vaultOrgId: string|null, accessToken: string, refreshToken: string|null, expiresAt: number|null, scope: string|null }} args
+ * @param {{ userId: string, provider: string, vaultOrgId: string|null, version?: string, oauthConnectionId?: string, accessToken: string, refreshToken: string|null, expiresAt: number|null, scope: string|null }} args
  */
-function makeShim(d, { userId, provider, vaultOrgId, accessToken, refreshToken, expiresAt, scope }) {
+function makeShim(d, { userId, provider, vaultOrgId, version, oauthConnectionId, accessToken, refreshToken, expiresAt, scope }) {
     let persisted = { accessToken, refreshToken, expiresAt };
     const shim = {
         userId,
         oauthProvider: provider,
+        oauthConnectionId,
         accessToken,
         refreshToken,
         expiresAt,
@@ -116,14 +117,14 @@ function makeShim(d, { userId, provider, vaultOrgId, accessToken, refreshToken, 
         async save() {
             try {
                 const rotated = shim.accessToken !== persisted.accessToken || shim.refreshToken !== persisted.refreshToken;
-                if (!rotated) return;
+                if (!rotated || (provider === 'microsoft' && !version)) return;
                 // Neither SDK writes the new expiry onto the session; assume
                 // the provider's standard lifetime rather than leaving it
                 // null (null = "refresh on every read").
                 const knownExpiry = Number(shim.expiresAt) > Date.now() + 60_000 && shim.expiresAt !== persisted.expiresAt
                     ? Number(shim.expiresAt) : null;
                 shim.expiresAt = knownExpiry || Date.now() + ASSUMED_TOKEN_LIFETIME_MS;
-                await d.credentialStore.upsertCredential({
+                version = await d.credentialStore.upsertCredential({
                     userId,
                     orgId: vaultOrgId,
                     provider,
@@ -131,7 +132,7 @@ function makeShim(d, { userId, provider, vaultOrgId, accessToken, refreshToken, 
                     refreshToken: shim.refreshToken || null,
                     expiresAt: shim.expiresAt,
                     scope: shim.oauthScope || null,
-                });
+                }, provider === 'microsoft' ? version : undefined);
                 persisted = { accessToken: shim.accessToken, refreshToken: shim.refreshToken, expiresAt: shim.expiresAt };
             } catch (e) {
                 log.warn(`[spreadsheetFile] could not persist rotated ${provider} tokens for user ${userId}: ${/** @type {Error} */ (e).message}`);
@@ -164,7 +165,7 @@ async function resolveUncached(d, userId, provider, { session }) {
     const cred = await d.automationAuth.getProviderAuth(userId, provider);
     if (cred && cred.accessToken) {
         return makeShim(d, {
-            userId, provider,
+            userId, provider, version: cred.version, oauthConnectionId: cred.oauthConnectionId,
             vaultOrgId: cred.orgId || await vaultOrgIdOf(d, userId, session),
             accessToken: cred.accessToken, refreshToken: cred.refreshToken || null,
             expiresAt: cred.expiresAt || null, scope: cred.scope || null,
@@ -177,6 +178,9 @@ async function resolveUncached(d, userId, provider, { session }) {
     const tokens = tokensFromSession(s, provider);
     if (tokens) {
         const vaultOrgId = await vaultOrgIdOf(d, userId, s);
+        // Microsoft sign-in already persists offline grants. Never seed the vault
+        // from a cached session after the account has been disconnected.
+        if (provider === 'microsoft') return makeShim(d, { userId, provider, vaultOrgId, ...tokens });
         // Into the vault, so the ticker survives logout. A failure here is
         // logged, not fatal: the request path still works on the session.
         try {

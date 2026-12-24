@@ -1,0 +1,22 @@
+{
+    "translations": {
+        "admin_security.sso_read_mail": "E-mail lezen",
+        "admin_security.sso_send_mail": "E-mail verzenden",
+        "admin_security.sso_calendar": "Agenda’s lezen en bewerken",
+        "admin_security.sso_files": "Bestanden lezen en bewerken",
+        "admin_security.sso_contacts": "Contactpersonen lezen en bewerken",
+        "admin_security.sso_meetings": "Onlinevergaderingen lezen en bewerken",
+        "admin_security.sso_transcripts": "Transcripties van vergaderingen lezen",
+        "admin_security.sso_recordings": "Opnamen van vergaderingen lezen",
+        "admin_security.sso_offline": "Toegang behouden na afmelden",
+        "admin_security.sso_permissions": "Machtigingen bij aanmelden",
+        "admin_security.sso_permissions_hint": "Kies Alleen aanmelden voor Studio-apps die alleen een Microsoft-aanmelding nodig hebben. Bee Flow leest dan het basisprofiel en het e-mailadres van de gebruiker.",
+        "admin_security.sso_identity_only": "Alleen aanmelden",
+        "admin_security.sso_select_all": "Alles selecteren",
+        "admin_security.sso_requested": "Aangevraagd bij aanmelden",
+        "admin_security.sso_register_scopes": "Voeg onder API permissions voor elke aanmeldknop de hierboven getoonde gedelegeerde Microsoft Graph-machtigingen toe. Geef waar nodig beheerderstoestemming.",
+        "admin_security.sso_optional_connect": "Optionele instellingen voor afzonderlijke Microsoft 365-koppelingen",
+        "admin_security.sso_scope_limit": "De wijzigingen gelden voor iedereen die deze knop gebruikt vanaf de volgende aanmelding. Eerdere toestemmingen en afzonderlijke Microsoft 365-koppelingen blijven geldig."
+    },
+    "sameAsEnglish": []
+}

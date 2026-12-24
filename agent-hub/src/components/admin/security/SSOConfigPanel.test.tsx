@@ -84,6 +84,42 @@ describe('SSOConfigPanel', () => {
         expect((secret as HTMLInputElement).value).toBe('');
     });
 
+    it('clears every optional permission for Studio sign-in and keeps the connector instructions separate', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<SSOConfigPanel />);
+        await user.click(await screen.findByRole('button', { name: /Microsoft/ }));
+        const permissions = screen.getByRole('group', { name: 'Sign-in permissions' });
+        const identity = within(permissions).getByRole('button', { name: 'Sign-in only' });
+        identity.focus();
+        await user.keyboard('{Enter}');
+        expect(identity.getAttribute('aria-pressed')).toBe('true');
+        expect(within(permissions).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+        expect([...permissions.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['openid', 'email', 'profile', 'User.Read']);
+        expect(screen.getByTestId('ms-graph-permissions').closest('details')?.open).toBe(false);
+        await user.click(screen.getByRole('button', { name: 'admin.sso_save' }));
+        expect(putBody().loginScopes).toEqual([]);
+    });
+
+    it('loads the saved selection and changes permissions independently for each tenant', async () => {
+        fetchMock.mockImplementation(async (url: string, opts?: RequestInit) => {
+            if (url === '/auth/providers') return json({ ...PROVIDERS, microsoft: { ...PROVIDERS.microsoft, loginScopes: ['Mail.Read'] } });
+            if (opts?.method === 'PUT') return json({ message: 'Saved!' });
+            return json({}, false);
+        });
+        const user = userEvent.setup();
+        renderWithClient(<SSOConfigPanel />);
+        await user.click(await screen.findByRole('button', { name: /Microsoft/ }));
+        expect(screen.getAllByRole('checkbox', { checked: true })).toEqual([screen.getByRole('checkbox', { name: 'Read email' })]);
+        await user.click(screen.getByRole('checkbox', { name: 'Send email' }));
+        await user.click(screen.getByTestId('ms-connection-add'));
+        const tenant = within(screen.getByTestId('ms-connection-0'));
+        expect(tenant.getByRole('button', { name: 'Sign-in only' }).getAttribute('aria-pressed')).toBe('true');
+        await user.click(tenant.getByRole('checkbox', { name: 'Read and edit calendars' }));
+        await user.click(screen.getByRole('button', { name: 'admin.sso_save' }));
+        expect(putBody().loginScopes).toEqual(['Mail.Read', 'Mail.Send']);
+        expect(putBody().connections[0].loginScopes).toEqual(['Calendars.ReadWrite']);
+    });
+
     it('leaves the identity links and the directory binding to the Microsoft 365 page', async () => {
         const user = userEvent.setup();
         renderWithClient(<SSOConfigPanel />);

@@ -10,12 +10,16 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const { NL_TRANSLATIONS, SAME_AS_ENGLISH, applyNl } = require('./add-nl-hardcoded-admin-2026-10-translations');
+const namespaceFiles = require('./add-nl-namespace-files');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 
 const OWNED_PREFIXES = ['admin_subscriptions.', 'admin_org.', 'admin_ai_config.', 'admin_monitoring.', 'admin_languages.', 'admin_security.', 'admin_shared.'];
 
 // Keys in these namespaces whose Dutch another catalogue seeds (each has its own test).
 const OWNED_ELSEWHERE = new Set([
+    // Later additions are seeded by namespace. nlCatalogues.test.js checks for duplicate owners.
+    ...Object.keys(namespaceFiles.NL_TRANSLATIONS),
+    ...namespaceFiles.SAME_AS_ENGLISH,
     'admin_security.sso_section_hint', // add-nl-admin-studio-3a-2026-11-translations
     'admin_monitoring.range_label', // add-nl-admin-studio-3b-2026-11-translations
     'admin_monitoring.scope_all', // add-nl-admin-studio-3b-2026-11-translations

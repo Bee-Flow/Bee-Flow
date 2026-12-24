@@ -238,6 +238,7 @@ async function loadSession(userId) {
                 accessToken: built.accessToken,
                 refreshToken: built.refreshToken,
                 oauthProvider: built.oauthProvider,
+                oauthConnectionId: built.oauthConnectionId,
                 oauthScope: built.oauthScope,
                 automationProviders: built.automationProviders || {},
                 _source: 'vault',

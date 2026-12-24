@@ -61,6 +61,8 @@ async function defaultBuildUserSession(userId, fallbackOrgId = null, { include =
                 refreshToken: built.refreshToken,
                 expiresAt: built.expiresAt,
                 oauthProvider: built.oauthProvider,
+                oauthConnectionId: built.oauthConnectionId,
+                oauthScope: built.oauthScope,
                 automationProviders: built.automationProviders || {},
             };
         }

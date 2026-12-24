@@ -19,6 +19,9 @@
 
 'use strict';
 
+// This in-process engine uses PGlite and has no Redis subscriber.
+delete process.env.REDIS_URL;
+
 // The connection vault encrypts the owner's (fake) Microsoft token.
 process.env.MASTER_ENCRYPTION_KEY ??= 'ci-master-encryption-key-for-tests-only!!';
 
@@ -120,7 +123,11 @@ async function itemWith(/** @type {any} */ def, /** @type {{ triggerKind?: strin
     await pg.query(`INSERT INTO users (id, username, status) VALUES ($1, $1, 'active')`, [userId]);
     // The owner's Microsoft connection, as Settings → Connections stores it: the catalogue then offers Outlook. Every
     // call still ends at the mailbox above, which comes first in the dispatcher's walk.
-    await require('../../stores/automationCredentialStore').upsertCredential({ userId, orgId: 'org-poison', provider: 'microsoft', accessToken: 'test-token', refreshToken: 'test-refresh', expiresAt: Date.now() + 3_600_000, scope: 'Mail.Read Mail.Send' });
+    const orgId = require('../../auth/automationAuth').vaultOrgIdFor({ id: userId });
+    await require('../../stores/automationCredentialStore').upsertCredential({
+        userId, orgId, provider: 'microsoft', microsoftSource: 'connector',
+        accessToken: 'test-token', refreshToken: 'test-refresh', expiresAt: Date.now() + 3_600_000, scope: 'Mail.Read Mail.Send',
+    });
     const automation = await automationStore.createAutomation({ userId, title: 'Supplier replies', definition: def, triggerType: 'manual' });
     const schedule = await store.createSchedule({ userId, title: 'Supplier replies', prompt: 'Answer supplier mail.', repeatInterval: 'daily', nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), ...start });
     const attached = await attachPlan({ item: await store.getSchedule(schedule.id), automationId: automation.id });

@@ -9273,10 +9273,12 @@ export interface ApiOperations {
             clientSecret?: string;
             id?: string;
             label: string;
+            loginScopes?: Array<'Mail.Read' | 'Mail.Send' | 'Calendars.ReadWrite' | 'Files.ReadWrite' | 'Contacts.ReadWrite' | 'OnlineMeetings.ReadWrite' | 'OnlineMeetingTranscript.Read.All' | 'OnlineMeetingRecording.Read.All' | 'offline_access'>;
             logo?: string;
             tenantId?: string;
         }>;
         label?: string;
+        loginScopes?: Array<'Mail.Read' | 'Mail.Send' | 'Calendars.ReadWrite' | 'Files.ReadWrite' | 'Contacts.ReadWrite' | 'OnlineMeetings.ReadWrite' | 'OnlineMeetingTranscript.Read.All' | 'OnlineMeetingRecording.Read.All' | 'offline_access'>;
         logo?: string;
         tenantId?: string;
         url?: string;

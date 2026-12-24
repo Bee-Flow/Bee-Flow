@@ -13,6 +13,8 @@ const { OAUTH_PROVIDERS } = require('../permissions');
 const microsoftLogin = require('./microsoftLogin');
 const { oauthErrorCode } = require('./shared');
 const { nextcloudOAuthUrl } = require('../../utils/nextcloudTarget');
+const { microsoftLoginScopes } = require('./microsoftLoginScopes');
+const { MICROSOFT_IDENTITY_SCOPES } = require('../permissionsOAuth');
 const { microsoftCredentialsFor } = require('./microsoftConnections.mts');
 
 /** @typedef {import('./providerCallbackRoutes').OAuthTokenResponse} OAuthTokenResponse */
@@ -87,9 +89,9 @@ async function exchangeGoogle({ config, code, redirectUri, codeVerifier }) {
  * Microsoft: token endpoint, verified id_token, Graph profile and photo. The
  * credentials and tenant policy are those of the connection the sign-in
  * started with (session.oauthConnectionId; absent for the primary app).
- * @param {{ config: ExchangeConfig, code: string, redirectUri: string, codeVerifier?: string, nonce?: string, connectionId?: string }} args
+ * @param {{ config: ExchangeConfig, code: string, redirectUri: string, codeVerifier?: string, nonce?: string, connectionId?: string, requestedScopes?: string }} args
  */
-async function exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonce, connectionId }) {
+async function exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonce, connectionId, requestedScopes }) {
     let tokenData, user;
 
     const providerConfig = microsoftCredentialsFor(config, connectionId);
@@ -106,8 +108,10 @@ async function exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonc
     log.info(`[OAuth/Microsoft] clientSecret present: ${!!providerConfig.clientSecret}`);
     log.info(`[OAuth/Microsoft] tenantId: ${tenantId}`);
 
+    const scopes = microsoftLoginScopes(config, connectionId, requestedScopes);
     /** @type {Record<string, string>} */
     const msBody = {
+        scope: scopes.join(' '),
         grant_type: 'authorization_code',
         code: code,
         redirect_uri: redirectUri,
@@ -164,7 +168,24 @@ async function exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonc
         log.error(`[OAuth/Microsoft] USER INFO FETCH FAILED (${userResponse.status}):`, userErrorText);
     }
 
-    return { tokenData, user };
+    return { tokenData: microsoftSessionTokens(tokenData, scopes), user };
+}
+
+/**
+ * Identity-only tokens are used for verification above. They must never
+ * replace a separately connected Microsoft 365 account in the vault.
+ * @param {OAuthTokenResponse} tokenData
+ * @param {string[]} scopes
+ * @returns {OAuthTokenResponse}
+ */
+function microsoftSessionTokens(tokenData, scopes) {
+    if (scopes.length === MICROSOFT_IDENTITY_SCOPES.length) return {};
+    return {
+        access_token: tokenData.access_token,
+        refresh_token: scopes.includes('offline_access') ? tokenData.refresh_token : undefined,
+        expires_in: tokenData.expires_in,
+        scope: tokenData.scope?.trim() || scopes.join(' '),
+    };
 }
 
 /**
@@ -238,7 +259,10 @@ async function exchangeNextcloud({ config, code, redirectUri, session }) {
  */
 async function exchangeCodeForUser({ provider, config, code, redirectUri, codeVerifier, nonce, session }) {
     if (provider === 'google') return exchangeGoogle({ config, code, redirectUri, codeVerifier });
-    if (provider === 'microsoft') return exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonce, connectionId: session?.oauthConnectionId });
+    if (provider === 'microsoft') {
+        return exchangeMicrosoft({ config, code, redirectUri, codeVerifier, nonce,
+            connectionId: session?.oauthConnectionId, requestedScopes: session?.oauthRequestedScopes });
+    }
     if (provider === 'nextcloud') return exchangeNextcloud({ config, code, redirectUri, session });
     return { error: 'unknown_provider' };
 }

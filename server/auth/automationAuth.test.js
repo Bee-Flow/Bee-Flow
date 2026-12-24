@@ -29,11 +29,22 @@ const fx = {
     fetchImpl: async () => { throw new Error('fetch not stubbed'); },
 };
 
+const pinnedTenant = '11111111-2222-3333-4444-555555555555';
 const MOCKS = {
+    '../stores/userStore': {
+        getUser: async (id) => ({ id, organizationId: fx.orgId, azureTenantId: fx.tenantId }),
+    },
     '../stores/automationCredentialStore': {
         getCredential: async () => fx.cred,
-        upsertCredential: async (row) => { fx.upserts.push(row); },
-        markNeedsReauth: async (userId, provider, message) => { fx.reauthMarks.push({ userId, provider, message }); },
+        upsertCredential: async (row, version) => {
+            if (version && fx.cred.version !== version) throw new Error('changed during refresh');
+            fx.upserts.push(row);
+        },
+        markNeedsReauth: async (userId, provider, message, version) => {
+            if (version && fx.cred.version !== version) return false;
+            fx.reauthMarks.push({ userId, provider, message });
+            return true;
+        },
     },
     './permissions': {
         OAUTH_PROVIDERS: {
@@ -43,7 +54,9 @@ const MOCKS = {
         loadConfig: async () => ({
             providers: {
                 google: { clientId: 'gid', clientSecret: 'gsecret' },
-                microsoft: { clientId: 'mid', clientSecret: 'msecret' },
+                microsoft: { clientId: 'mid', clientSecret: 'msecret', connections: [
+                    { id: 'secondary', clientId: 'secondary-id', clientSecret: 'secondary-secret', tenantId: pinnedTenant },
+                ] },
             },
         }),
         // Real behaviour: prefer the granted scope, else the default set.
@@ -101,6 +114,8 @@ function makeCred(provider = 'google') {
 
 function resetFx(provider = 'google') {
     fx.cred = makeCred(provider);
+    fx.orgId = 'org1';
+    fx.tenantId = null;
     fx.upserts.length = 0;
     fx.reauthMarks.length = 0;
     fx.notifications.length = 0;
@@ -235,6 +250,51 @@ test('successful refresh → upsert + fresh tokens, no reauth', async () => {
     assert.strictEqual(fx.upserts[0].accessToken, 'at_2');
     assert.strictEqual(fx.reauthMarks.length, 0);
     assert.strictEqual(fx.notifications.length, 0);
+});
+
+test('a tokenless Microsoft login cannot use or refresh a previous organization’s mailbox', async () => {
+    const { resolveMicrosoftSession } = require('./microsoftSessionHydration');
+    resetFx('microsoft');
+    fx.orgId = 'other-org';
+    let sends = 0;
+    fx.fetchImpl = async () => { sends++; return httpResponse(200, { access_token: 'forbidden' }); };
+    const session = { user: { id: 'u1' }, oauthProvider: 'microsoft' };
+    assert.strictEqual(await resolveMicrosoftSession(session), null);
+    fx.cred.expiresAt = Date.now() + 3_600_000;
+    assert.strictEqual(await resolveMicrosoftSession(session), null);
+    assert.strictEqual(sends, 0);
+    assertNoStateMutation();
+});
+
+test('Microsoft refresh uses the issuing app even for a user with a pinned secondary tenant', async () => {
+    for (const [source, client] of [['connector', 'mid'], ['login:default', 'mid'], ['login:secondary', 'secondary-id'], [null, 'secondary-id']]) {
+        resetFx('microsoft');
+        fx.tenantId = pinnedTenant;
+        fx.cred.microsoftSource = source;
+        let sentClient;
+        fx.fetchImpl = async (_url, opts) => {
+            sentClient = new URLSearchParams(opts.body).get('client_id');
+            return httpResponse(200, { access_token: 'fresh', expires_in: 3600 });
+        };
+        const refreshed = await getProviderAuth('u1', 'microsoft');
+        assert.strictEqual(refreshed?.accessToken, 'fresh');
+        if (source === 'login:secondary') assert.strictEqual(refreshed.oauthConnectionId, 'secondary');
+        assert.strictEqual(sentClient, client);
+    }
+});
+
+test('a reconnect during Microsoft refresh prevents stale write-back and reauth notifications', async () => {
+    for (const status of [200, 400]) {
+        resetFx('microsoft');
+        fx.cred.version = 'old';
+        fx.fetchImpl = async () => {
+            fx.cred = { ...fx.cred, version: 'new', microsoftSource: 'connector', accessToken: 'mailbox' };
+            return status === 200 ? httpResponse(200, { access_token: 'old-login' }) : httpResponse(400, { error: 'invalid_grant' });
+        };
+        assert.strictEqual(await getProviderAuth('u1', 'microsoft'), null);
+        assert.strictEqual(fx.cred.accessToken, 'mailbox');
+        assertNoStateMutation();
+    }
 });
 
 test('microsoft: 400 invalid_grant → needs_reauth + notify', async () => {

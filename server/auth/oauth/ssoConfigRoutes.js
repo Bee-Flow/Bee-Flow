@@ -12,18 +12,8 @@ const router = express.Router();
 const { loadConfig, saveConfig, requireSuperAdmin, OAUTH_PROVIDERS } = require('../permissions');
 const { tagGate } = require('../gateMeta');
 
-// requireSsoProvider (the Nextcloud-exempt `sso_saml` gate) is defined lower in
-// this file, just above the `/providers/:provider` route registrations that use
-// it — see the "Provider-Specific Configuration API" section. Do NOT redeclare
-// it here (a second declaration crashes module load with "Identifier
-// 'requireSsoProvider' has already been declared").
-
-// === OAuth/SSO Configuration API (Admin Only) ===
-
-// Instance-wide SSO configuration: the OAuth client id/secret and the provider
-// set for the whole installation, not for one tenant. Not requireAdmin,
-// which passes on 'manage_users' — a permission every org_admin holds — so an
-// org admin could read and repoint the installation's identity provider.
+// Instance-wide settings must stay behind requireSuperAdmin. An org admin
+// with manage_users must never be able to repoint the server's provider.
 const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
 const { z } = require('../../utils/zod');
@@ -32,6 +22,13 @@ const { worded, bodyOf } = require('../../core/http/schemaParts');
 // own tenant, app registration, label and logo): one module decides what a
 // connection is, here and on the login routes.
 const msConnections = require('./microsoftConnections.mts');
+const { MICROSOFT_OPTIONAL_SCOPES } = require('../permissionsOAuth');
+const { selectedScopes } = require('./microsoftLoginScopes');
+
+const LoginScopes = z.array(z.enum(MICROSOFT_OPTIONAL_SCOPES))
+    .max(MICROSOFT_OPTIONAL_SCOPES.length)
+    .refine((scopes) => new Set(scopes).size === scopes.length, 'Choose each permission only once.')
+    .optional();
 
 /** @param {string} what */
 const secret = (what) => worded(`A ${what} must be text.`).max(4096, `That ${what} is too long.`).optional();
@@ -42,24 +39,13 @@ const OAuthConfigBody = z.object({
     clientSecret: secret('client secret'),
 }).strict();
 
-/**
- * Which keys each provider's configuration actually has. The handler branches
- * on `:provider` and reads a DIFFERENT set of keys in each branch, and nothing
- * refused a key the branch did not read — so the value was accepted, answered
- * "<provider> configuration saved", and dropped.
- *
- * On Microsoft that is not cosmetic. `tenantId` is what pins SSO to ONE
- * directory; when it is absent the configuration keeps (or falls back to)
- * `common`, the multi-tenant endpoint that accepts a sign-in from ANY Microsoft
- * tenant. A mis-typed `tenantID` therefore left the installation open to every
- * directory in the world while the administrator read "saved" on a form where
- * they had just restricted it to their own.
- */
+// Reject fields the provider would silently drop. For example, a misspelled
+// tenantId can leave the multi-tenant endpoint active after an apparent save.
 /** @type {Readonly<Record<string, string[]>>} */
 const PROVIDER_KEYS = Object.freeze({
     nextcloud: ['url', 'clientId', 'clientSecret'],
     google: ['clientId', 'clientSecret'],
-    microsoft: ['clientId', 'clientSecret', 'tenantId', 'label', 'logo', 'connections'],
+    microsoft: ['clientId', 'clientSecret', 'tenantId', 'label', 'logo', 'loginScopes', 'connections'],
 });
 
 // One additional Microsoft sign-in connection as the form sends it. The id is
@@ -71,6 +57,7 @@ const MicrosoftConnectionBody = z.object({
     logo: worded('A logo must be text.').max(2 * msConnections.MAX_LOGO_BYTES, 'That logo is too large.').optional(),
     clientId: worded('A client id must be text.').trim().min(1, 'A connection needs an Application (client) ID.').max(512, 'That client id is too long.'),
     clientSecret: secret('client secret'),
+    loginScopes: LoginScopes,
     tenantId: worded('A tenant id must be text.').trim().max(128, 'That tenant id is too long.').optional(),
 }).strict();
 
@@ -78,6 +65,7 @@ const ProviderConfigBody = z.object({
     url: worded('A URL must be text.').trim().max(2048, 'That URL is too long.').optional(),
     clientId: worded('A client id must be text.').trim().max(512, 'That client id is too long.').optional(),
     clientSecret: secret('client secret'),
+    loginScopes: LoginScopes,
     tenantId: worded('A tenant id must be text.').trim().max(128, 'That tenant id is too long.').optional(),
     label: worded('A button text must be text.').trim().max(msConnections.MAX_LABEL_LENGTH, 'That button text is too long.').optional(),
     logo: worded('A logo must be text.').max(2 * msConnections.MAX_LOGO_BYTES, 'That logo is too large.').optional(),
@@ -98,7 +86,9 @@ function microsoftView(pc = {}) {
         tenantId: pc.tenantId || 'common',
         label: pc.label || '',
         logo: pc.logo || '',
+        loginScopes: selectedScopes(pc),
         connections: msConnections.connectionsOf({ providers: { microsoft: pc } }).map((c) => ({
+            loginScopes: selectedScopes(c),
             id: c.id, label: c.label || '', logo: c.logo || '', clientId: c.clientId || '',
             tenantId: c.tenantId || 'common', clientSecretSet: !!(c.clientSecret || c.hasClientSecret),
         })),
@@ -112,7 +102,7 @@ const tenantIdError = (tid) => new HttpError(400, 'invalid_tenant_id',
 /**
  * The additional connections as they will be stored: ids minted or checked,
  * tenants normalised, logos checked, and a secret present for every new one.
- * @param {{ id?: string, label: string, logo?: string, clientId: string, clientSecret?: string, tenantId?: string }[]} supplied
+ * @param {{ id?: string, label: string, logo?: string, clientId: string, clientSecret?: string, tenantId?: string, loginScopes?: string[] }[]} supplied
  * @param {msConnections.MicrosoftConnection[]} existing
  */
 function cleanConnections(supplied, existing) {
@@ -130,20 +120,23 @@ function cleanConnections(supplied, existing) {
         const previous = existing.find((e) => e.id === id);
         const hasSecret = !!(c.clientSecret && c.clientSecret.trim()) || !!(previous && (previous.clientSecret || previous.hasClientSecret));
         if (!hasSecret) throw new HttpError(400, 'connection_secret_required', `Connection ${index + 1} ("${c.label || c.clientId}") needs a client secret.`);
-        return { id, label: c.label, logo: c.logo, clientId: c.clientId, clientSecret: c.clientSecret, tenantId };
+        const loginScopes = c.loginScopes ?? (previous ? undefined : []);
+        return { id, label: c.label, logo: c.logo, clientId: c.clientId, clientSecret: c.clientSecret, tenantId, loginScopes };
     });
 }
 
 /**
  * What a PUT on the Microsoft provider stores. Throws a 400 that names the
  * field; nothing is written before every field was understood.
- * @param {{ clientId?: string, clientSecret?: string, tenantId?: string, label?: string, logo?: string, connections?: { id?: string, label: string, logo?: string, clientId: string, clientSecret?: string, tenantId?: string }[] }} body
+ * @param {{ clientId?: string, clientSecret?: string, tenantId?: string, label?: string, logo?: string, loginScopes?: string[], connections?: { id?: string, label: string, logo?: string, clientId: string, clientSecret?: string, tenantId?: string, loginScopes?: string[] }[] }} body
  * @param {msConnections.MicrosoftProviderConfig} current
  */
 function microsoftPatch(body, current) {
     const { clientId, clientSecret, tenantId, label, logo, connections } = body;
     /** @type {Record<string, unknown>} */
     const patch = { clientId, clientSecret, label };
+    if (body.loginScopes !== undefined) patch.loginScopes = body.loginScopes;
+    else if (!current.clientId && clientId) patch.loginScopes = [];
     if (tenantId !== undefined) {
         const tid = msConnections.normalizeTenantId(tenantId);
         if (tid === null) throw tenantIdError(tenantId.trim());
@@ -302,9 +295,7 @@ router.get('/providers/:provider', requireSuperAdmin, requireSsoProvider, async 
 
 router.put('/providers/:provider', requireSuperAdmin, requireSsoProvider, validate({ body: ProviderConfigBody }), async (req, res) => {
     const { provider } = /** @type {Record<string, string>} */ (req.params);
-    // The schema knows the union of every provider's fields; only this branch
-    // knows which of them THIS provider has. See PROVIDER_KEYS above for why a
-    // key the branch does not read must not be answered with "saved".
+    // The schema accepts the union of all providers’ fields.
     const belongs = PROVIDER_KEYS[provider];
     if (belongs) {
         const stray = Object.keys(req.body).filter((k) => !belongs.includes(k));

@@ -41,7 +41,7 @@ async function resolveOrgStanding({ provider, user, msTenant, signupIntent }) {
     // azureGroupSync produces) would therefore look org-less and get
     // domain-matched into whichever org owns their email domain, or be
     // shown the "No Organisation Found" gate on every SSO login.
-    const freshUser = await userStore.getUser(user.id);
+    let freshUser = await userStore.getUser(user.id);
     const userGroups = parseGroupIds(freshUser);
     let userHasOrg = false;
     if (userGroups.length > 0) {
@@ -81,6 +81,7 @@ async function resolveOrgStanding({ provider, user, msTenant, signupIntent }) {
                 orgRole: bind.orgRole,
                 status: bind.status,
             });
+            if (freshUser) freshUser = { ...freshUser, organizationId: bind.organizationId };
             pendingApproval = bind.status === 'pending';
             userHasOrg = true; // They belong to an org, pending or not
             log.info(`[OAuth] SSO user ${user.id} bound to org "${matchingOrg.name}" as ${bind.status}`
@@ -113,15 +114,49 @@ async function recordVerifiedAddress(provider, user, row) {
 }
 
 /**
+ * The sign-in identity stays bound to its verified tenant. For Graph, an
+ * explicit Microsoft 365 connection takes priority and uses the primary app.
+ * @param {import('express').Request} req
+ * @param {string} userId
+ * @param {string} orgId
+ * @param {import('./providerCallbackRoutes').OAuthTokenResponse} tokenData
+ * @returns {Promise<import('./providerCallbackRoutes').OAuthTokenResponse>}
+ */
+async function microsoftTokensForSession(req, userId, orgId, tokenData) {
+    try {
+        const { connector, version } = await require('../../stores/automationCredentialStore').microsoftLoginGrant(userId, orgId);
+        if (connector) {
+            req.session.microsoftConnector = true;
+            delete req.session.oauthConnectionId;
+            return connector;
+        }
+        if (tokenData.refresh_token && version !== undefined) {
+            await _vaultUpsertSafe({ userId, orgId, provider: 'microsoft', tokenData,
+                expectedVersion: version, microsoftSource: `login:${req.session.oauthConnectionId || 'default'}` });
+        }
+    } catch (err) {
+        log.warn('[OAuth/Microsoft] Could not check the existing connection. Skipping vault write.');
+    }
+    return tokenData;
+}
+
+/**
  * Write the signed-in session: identity, tokens (and their vault copy), approval and encryption flags.
  * @param {{ req: import('express').Request, provider: string, user: import('./providerCallbackRoutes').OAuthUser, freshUser: import('./ssoUserProvisioning').UserRow | null, tokenData: import('./providerCallbackRoutes').OAuthTokenResponse, pendingApproval: boolean, userHasOrg: boolean, isPersonalAccount: boolean }} opts
  */
 async function writeOAuthSession({ req, provider, user, freshUser, tokenData, pendingApproval, userHasOrg, isPersonalAccount }) {
+    delete req.session.microsoftConnector;
     let microsoftLoginIdentity;
     if (provider === 'microsoft') {
         microsoftLoginIdentity = await require('../../stores/microsoftIdentityStore').getIdentityBinding(user.id);
         if (!microsoftLoginIdentity || microsoftLoginIdentity.azureTenantId !== user.azureTenantId
             || microsoftLoginIdentity.azureUserId !== user.azureUserId) throw new Error('Microsoft account binding changed during login');
+    }
+    const orgId = freshUser?.organizationId || user?.organizationId || `user:${user.id}`;
+    if (provider === 'microsoft') {
+        tokenData = await microsoftTokensForSession(req, user.id, orgId, tokenData);
+    } else {
+        await _vaultUpsertSafe({ userId: user.id, orgId, provider, tokenData });
     }
     req.session.accessToken = tokenData.access_token;
     req.session.refreshToken = tokenData.refresh_token;
@@ -140,16 +175,8 @@ async function writeOAuthSession({ req, provider, user, freshUser, tokenData, pe
     // Remember what the provider ACTUALLY granted, so a later token refresh
     // re-requests that set instead of a hardcoded list — a narrower refresh
     // silently downgrades the grant (see microsoftRefreshScope).
-    if (tokenData.scope) req.session.oauthScope = tokenData.scope;
+    req.session.oauthScope = tokenData.scope;
 
-    // Long-lived encrypted vault copy for unattended work (automations, App
-    // Studio mailbox syncs). The vault key is org-scoped, so an account
-    // without an organisation needs the same per-user scope the connector
-    // routes already use — skipping the write there meant those users' work
-    // silently stopped the moment their session ended, even though they had
-    // just granted us the tokens.
-    const vaultOrgId = freshUser?.organizationId || user?.organizationId || `user:${user.id}`;
-    await _vaultUpsertSafe({ userId: user.id, orgId: vaultOrgId, provider, tokenData });
     if (pendingApproval) {
         req.session.pendingApproval = true;
     }

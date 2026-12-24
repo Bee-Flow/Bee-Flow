@@ -140,16 +140,9 @@ async function hasAnyCredential(userId, oauthProvider, { integrationId, orgId, d
  *      is the ONLY source a background sync can use, since it has no session.
  *   2. The user's live Bee Flow session.
  *
- * Step 2 exists because signing in to Bee Flow with Google or Microsoft ALREADY
- * grants the mail scopes (auth/permissions.js OAUTH_PROVIDERS) — asking that
- * user to "connect Gmail" separately is asking them to redo something they just
- * did. The vault write at login is also skipped for accounts without an
- * organisation, so for those users the session is the only place the token ever
- * lands.
- *
- * When the session is what saved us, the token is copied INTO the vault so the
- * scheduled sync keeps working after the session ends. Without that write the
- * mailbox would only ever refresh while its owner happened to be online.
+ * A Google session can seed the vault for scheduled sync. Microsoft saves
+ * offline grants when issued. Session-only access stays in that session and
+ * a disconnected mailbox cannot be restored from an older session.
  */
 async function resolveCredential(userId, { oauthProvider, integrationId, orgId, deps }) {
     const vaultCred = await deps.getProviderAuth(userId, oauthProvider).catch((e) => fallback('appStudio/mailboxIdentity:resolveCredential', e, null));
@@ -160,13 +153,18 @@ async function resolveCredential(userId, { oauthProvider, integrationId, orgId, 
         providerHint: oauthProvider,
     }).catch((e) => fallback('appStudio/mailboxIdentity:resolveCredential#2', e, null));
 
+    // The vault is authoritative for connected accounts. A session can outlive
+    // disconnect, so never restore a Microsoft 365 connection from its copy.
+    if (oauthProvider === 'microsoft' && (session?.microsoftConnector || session?.oauthTokenSource === 'connector')) return null;
     // Never mix providers: a Microsoft session's token must not be handed to a
     // Gmail client just because it happened to be there.
     const fromSession = session?.oauthProvider === oauthProvider && session?.accessToken
-        ? { accessToken: session.accessToken, refreshToken: session.refreshToken || null, expiresAt: session.expiresAt || null, scope: session.scope || null }
+        ? { accessToken: session.accessToken, refreshToken: session.refreshToken || null, expiresAt: session.expiresAt || null, scope: session.oauthScope || session.scope || null, oauthConnectionId: session.oauthConnectionId }
         : (session?.automationProviders?.[oauthProvider] || null);
 
     if (!fromSession?.accessToken) return null;
+    // A session-only Microsoft grant must stay out of the background vault.
+    if (oauthProvider === 'microsoft') return fromSession;
 
     const user = await deps.getUser(userId).catch((e) => fallback('appStudio/mailboxIdentity:resolveCredential#3', e, null));
     try {
@@ -269,12 +267,15 @@ async function resolveMailboxIdentity(connector, { app, viewerId = null, deps: i
         refreshToken: cred.refreshToken || null,
         expiryDate: cred.expiresAt || null,
         scope: cred.scope || null,
+        ...(cred.oauthConnectionId ? { oauthConnectionId: cred.oauthConnectionId } : {}),
     };
     // graphFetchFromTokens mutates `tokens` in place and calls this with a copy;
     // persisting is what keeps the connection alive past the access-token TTL.
+    let version = cred.version;
     const onRefresh = async (updated) => {
+        if (oauthProvider === 'microsoft' && !version) return;
         try {
-            await deps.upsertCredential({
+            version = await deps.upsertCredential({
                 userId: effectiveUserId,
                 orgId: credOrgId,
                 provider: oauthProvider,
@@ -282,7 +283,7 @@ async function resolveMailboxIdentity(connector, { app, viewerId = null, deps: i
                 refreshToken: updated.refreshToken || null,
                 expiresAt: updated.expiryDate || null,
                 scope: updated.scope || tokens.scope || null,
-            });
+            }, oauthProvider === 'microsoft' ? version : undefined);
         } catch (e) {
             log.warn(`[MailboxIdentity] token write-back failed for ${effectiveUserId}/${oauthProvider}: ${/** @type {Error} */ (e).message}`);
         }

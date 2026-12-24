@@ -233,6 +233,7 @@ router.get('/callback', /** @param {import('express').Request<{}, any, any, { co
             userId,
             orgId,
             provider: 'microsoft',
+            microsoftSource: 'connector',
             accessToken: tokenData.access_token || null,
             refreshToken: tokenData.refresh_token || null,
             expiresAt: tokenData.expires_in ? Date.now() + Number(tokenData.expires_in) * 1000 : null,
@@ -265,11 +266,14 @@ router.get('/callback', /** @param {import('express').Request<{}, any, any, { co
 
         // Hydrate the live session so tools light up without a re-login — but
         // never clobber an existing OAuth identity (Google/Nextcloud SSO).
-        if (!req.session.oauthProvider) {
+        const microsoftLogin = req.session.oauthProvider === 'microsoft' && req.session.microsoftIdentityVersion === 2;
+        if (!req.session.oauthProvider || microsoftLogin) {
             req.session.accessToken = tokenData.access_token;
             req.session.refreshToken = tokenData.refresh_token || null;
             req.session.oauthProvider = 'microsoft';
-            req.session.oauthTokenSource = 'connector';
+            req.session.microsoftConnector = true;
+            if (microsoftLogin) delete req.session.oauthConnectionId;
+            else req.session.oauthTokenSource = 'connector';
             req.session.oauthScope = tokenData.scope || MS_CONNECT_SCOPES.join(' ');
         }
 
@@ -292,7 +296,7 @@ router.get('/status', requireAuth, async (req, res) => {
     const cred = await automationCredentialStore.getCredential(userId, 'microsoft').catch((e) => fallback('routes/integrations/microsoft365:anon#2', e, null));
     // Microsoft-SSO users without an org have no vault row but ARE connected
     // for this session.
-    const sessionConnected = req.session?.oauthProvider === 'microsoft' && !!req.session?.accessToken;
+    const sessionConnected = req.session?.oauthProvider === 'microsoft' && !req.session.microsoftConnector && !!req.session.accessToken;
     const connected = cred?.status === 'active' || sessionConnected;
     const needsReauth = !connected && cred?.status === 'needs_reauth';
 
@@ -328,6 +332,7 @@ router.post('/disconnect', requireAuth, validate({ body: bodyOf({}, 'Disconnecti
     await configStore.deleteConfig(`microsoft365_email_user_${userId}`).catch((e) => bestEffort('routes/integrations/microsoft365:anon#4', e));
 
     if (req.session.oauthProvider === 'microsoft') {
+        delete req.session.microsoftConnector;
         delete req.session.accessToken;
         delete req.session.refreshToken;
         delete req.session.oauthProvider;

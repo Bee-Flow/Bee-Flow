@@ -21,10 +21,22 @@
  */
 const log = require('../telemetry/log');
 
+// A second browser may have disconnected or replaced this mailbox. Clear
+// the cached tokens before resolving it, so even callers that fall back to
+// the original session cannot use stale credentials when the lookup fails.
+function clearConnectorTokens(session) {
+    delete session.accessToken;
+    delete session.refreshToken;
+    delete session.oauthScope;
+    delete session.oauthConnectionId;
+}
+
 async function hydrateMicrosoftSessionFromVault(session) {
     const userId = session?.user?.id;
-    if (!session || !userId) return false;
-    if (session.oauthProvider) return false;
+    if (!userId) return false;
+    const connectedLogin = session.oauthProvider === 'microsoft' && session.microsoftConnector;
+    if (session.oauthProvider && !connectedLogin) return false;
+    if (connectedLogin) clearConnectorTokens(session);
 
     try {
         const { getProviderAuth } = require('./automationAuth');
@@ -34,7 +46,9 @@ async function hydrateMicrosoftSessionFromVault(session) {
         session.accessToken = cred.accessToken;
         session.refreshToken = cred.refreshToken || null;
         session.oauthProvider = 'microsoft';
-        session.oauthTokenSource = 'connector';
+        if (!connectedLogin) session.oauthTokenSource = 'connector';
+        session.oauthConnectionId = cred.oauthConnectionId;
+        session.microsoftConnector = cred.microsoftSource === 'connector';
         if (cred.scope) session.oauthScope = cred.scope;
         if (typeof session.save === 'function') {
             await /** @type {Promise<void>} */ (new Promise((resolve) => session.save(() => resolve())));
@@ -88,29 +102,31 @@ async function hydrateMicrosoftSessionFromVault(session) {
  *   has no working Microsoft credential
  */
 async function resolveMicrosoftSession(session, userId = null, opts = {}) {
-    if (session?.oauthProvider === 'microsoft' && session?.accessToken) {
-        /** @type {((scope: string | null | undefined) => boolean) | null} */
-        let satisfies = typeof opts.scopeSatisfies === 'function' ? opts.scopeSatisfies : null;
-        if (!satisfies && opts.needsSharedMailbox) satisfies = require('./permissionsOAuth').hasSharedMailboxScopes;
-        if (!satisfies) return session;
-        const scope = typeof session.oauthScope === 'string' && session.oauthScope.trim() ? session.oauthScope : null;
-        if (scope === null || satisfies(scope)) return session;
-        const ownerId = userId || session?.user?.id || session?.userId || null;
-        const vault = ownerId ? await vaultCredential(ownerId) : null;
-        if (vault?.accessToken && satisfies(vault.scope)) {
-            return buildMicrosoftShim(vault, { userId: vault.userId || ownerId, user: session?.user || null });
+    const owner = userId || session?.user?.id || session?.userId;
+    if (session?.oauthProvider === 'microsoft') {
+        if (session.microsoftConnector) {
+            const current = await credentialShim(null, owner, session.user);
+            if (!current) clearConnectorTokens(session);
+            return current;
         }
-        return session;
+        if (session.accessToken) return preferGrantedScope(session, owner, opts);
     }
+    return credentialShim(session?.automationProviders?.microsoft, owner, session?.user);
+}
 
-    const ownerId = userId || session?.user?.id || session?.userId || null;
-    let cred = session?.automationProviders?.microsoft || null;
-    if (!cred?.accessToken) {
-        if (!ownerId) return null;
-        cred = await vaultCredential(ownerId);
-    }
+async function credentialShim(credential, owner, user) {
+    const cred = credential?.accessToken ? credential : owner && await vaultCredential(owner);
     if (!cred?.accessToken) return null;
-    return buildMicrosoftShim(cred, { userId: cred.userId || ownerId, user: session?.user || null });
+    return buildMicrosoftShim(cred, { userId: cred.userId || owner, user });
+}
+
+async function preferGrantedScope(session, owner, opts) {
+    let satisfies = typeof opts.scopeSatisfies === 'function' ? opts.scopeSatisfies : null;
+    if (!satisfies && opts.needsSharedMailbox) satisfies = require('./permissionsOAuth').hasSharedMailboxScopes;
+    if (!satisfies || typeof session.oauthScope !== 'string' || !session.oauthScope.trim()) return session;
+    if (satisfies(session.oauthScope)) return session;
+    const shim = await credentialShim(null, owner, session.user);
+    return shim && satisfies(shim.oauthScope) ? shim : session;
 }
 
 /**
@@ -141,13 +157,12 @@ function buildMicrosoftShim(cred, { userId, user }) {
         userId,
         oauthProvider: 'microsoft',
         oauthTokenSource: 'connector',
+        oauthConnectionId: cred.oauthConnectionId,
         accessToken: cred.accessToken,
         refreshToken: cred.refreshToken || null,
         oauthScope: cred.scope || undefined,
         /** @param {(err?: Error) => void} [done] */
         save(done) {
-            cred.accessToken = shim.accessToken;
-            cred.refreshToken = shim.refreshToken;
             const orgId = cred.orgId;
             const finish = () => { if (typeof done === 'function') done(); };
             if (!userId || !orgId) { finish(); return Promise.resolve(); }
@@ -161,7 +176,12 @@ function buildMicrosoftShim(cred, { userId, user }) {
                     refreshToken: shim.refreshToken,
                     expiresAt: null,
                     scope: shim.oauthScope || cred.scope || null,
-                }))
+                }, cred.version ?? ''))
+                .then((version) => {
+                    cred.version = version;
+                    cred.accessToken = shim.accessToken;
+                    cred.refreshToken = shim.refreshToken;
+                })
                 .catch((e) => log.warn(`[MicrosoftConnector] could not store refreshed token for user ${userId}: ${e.message}`))
                 .finally(finish);
         },

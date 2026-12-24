@@ -11,6 +11,8 @@
 
 process.env.NODE_ENV = 'test';
 
+// In-process OAuth fixtures have no Redis subscriber.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -116,4 +118,10 @@ test('a second test within the interval is refused with 429', async () => {
     const again = await dispatch(ADMIN);
     assert.equal(again.statusCode, 429);
     assert.equal(again.body.code, 'diagnostics_rate_limited');
+});
+
+test('an organisation administrator cannot change the server sign-in permissions', async () => {
+    const session = { ...MEMBER, user: { ...MEMBER.user, orgRole: 'org_admin' } };
+    const res = await send({ method: 'PUT', url: '/providers/microsoft', session, body: { loginScopes: ['Mail.Send'] } });
+    assert.equal(res.statusCode, 403);
 });

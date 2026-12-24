@@ -9,6 +9,7 @@ import { newConnectionId } from './useSsoProviders';
 import type { MicrosoftConnection, SsoProvidersState } from './useSsoProviders';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTeamsRequirements } from '@/api/queries/teamsSetup';
+import MicrosoftLoginPermissions, { IDENTITY_SCOPES, OPTIONAL_SCOPES } from './MicrosoftLoginPermissions';
 import MicrosoftAppTestResult from './MicrosoftAppTestResult';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/fields';
@@ -218,6 +219,7 @@ function ConnectionCard({ index, connection, secret, onChange, onSecret, onRemov
                 </div>
                 <TenantIdField id={`${idPrefix}-tenant`} value={connection.tenantId} onChange={(tenantId) => set({ tenantId })} />
             </div>
+            <MicrosoftLoginPermissions selected={connection.loginScopes ?? OPTIONAL_SCOPES} onChange={(loginScopes) => set({ loginScopes })} />
         </div>
     );
 }
@@ -228,7 +230,7 @@ function ConnectionsCard({ sso }: { sso: SsoProvidersState }) {
     const { providers, connectionSecrets, setConnectionSecret, setConnections } = sso;
     const connections = providers.microsoft.connections ?? [];
     const replace = (index: number, next: MicrosoftConnection) => setConnections(connections.map((c, i) => (i === index ? next : c)));
-    const add = () => setConnections([...connections, { id: newConnectionId(), label: '', logo: '', clientId: '', tenantId: '', clientSecretSet: false }]);
+    const add = () => setConnections([...connections, { id: newConnectionId(), loginScopes: [], label: '', logo: '', clientId: '', tenantId: '', clientSecretSet: false }]);
     return (
         <section className={CARD}>
             <h3 className={cx(SECTION_HEADING, 'mb-1')}>{t('admin_security.sso_ms_connections_title', 'Additional Microsoft tenants')}</h3>
@@ -263,10 +265,7 @@ interface GraphScope { name: string; adminConsent: boolean }
  * what is listed on the registration.
  */
 export const CONNECT_SCOPES_FALLBACK: readonly GraphScope[] = Object.freeze([
-    'openid', 'email', 'profile', 'User.Read', 'Mail.Read', 'Mail.Send',
-    'Calendars.ReadWrite', 'Files.ReadWrite', 'Contacts.ReadWrite',
-    'OnlineMeetings.ReadWrite', 'OnlineMeetingTranscript.Read.All',
-    'OnlineMeetingRecording.Read.All', 'offline_access',
+    ...IDENTITY_SCOPES, ...OPTIONAL_SCOPES,
     'Mail.Read.Shared', 'Mail.Send.Shared', 'Mail.ReadWrite', 'Mail.ReadWrite.Shared',
 ].map((name) => ({ name, adminConsent: name === 'OnlineMeetingRecording.Read.All' || name === 'OnlineMeetingTranscript.Read.All' })));
 
@@ -281,13 +280,13 @@ function GraphPermissionsStep() {
     const delegated = requirements.data?.delegated;
     const scopes: readonly GraphScope[] = delegated && delegated.length > 0 ? delegated : CONNECT_SCOPES_FALLBACK;
     return (
-        <li data-testid="ms-graph-permissions">
+        <div data-testid="ms-graph-permissions" className="mt-2 [overflow-wrap:anywhere]">
             {t('admin_security.sso_ms_step7_a', 'Under "API permissions", add the following')} <strong>{t('admin_security.sso_ms_graph', 'Microsoft Graph')}</strong> {t('admin_security.sso_ms_step7_b', 'delegated permissions and grant admin consent:')} {scopes.map((scope, i) => (
                 <Fragment key={scope.name}>{i > 0 && ', '}<code className={CODE}>{scope.name}</code>{scope.adminConsent && (
                     <span className="ml-1 text-[var(--ui-warning)]">({t('teams_setup.ui.needs_admin_consent')})</span>
                 )}</Fragment>
             ))}
-        </li>
+        </div>
     );
 }
 
@@ -298,11 +297,17 @@ function MicrosoftSetupSteps({ redirectBase }: { redirectBase: string }) {
             <li>{t('admin_security.sso_go_to', 'Go to')} <a href="https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer" className="text-[var(--info-ink)] hover:underline">{t('admin_security.sso_ms_portal', 'Azure Portal → App registrations')}</a></li>
             <li>{t('admin_security.sso_ms_step2', 'Register a new application or select an existing one')}</li>
             <li>{t('admin_security.sso_ms_step3', 'Add a redirect URI (Web):')} <code className={CODE}>{redirectBase}/auth/callback/microsoft</code></li>
-            <li>{t('teams_setup.ui.sso_step_connect_redirect')} <code className={CODE}>{redirectBase}/api/integrations/microsoft/callback</code></li>
             <li>{t('admin_security.sso_ms_step4', 'Create a client secret under "Certificates & secrets"')}</li>
             <li>{t('admin_security.sso_ms_step5', 'Copy the Application (Client) ID and Secret Value here')}</li>
             <li>{t('admin_security.sso_ms_step6_for', 'For')} <strong>{t('admin_security.sso_ms_step6_apps', 'single-tenant apps')}</strong>{t('admin_security.sso_ms_step6_rest', ': copy the Directory (tenant) ID from the app Overview page and paste it in the Tenant ID field above')}</li>
-            <GraphPermissionsStep />
+            <li>{t('admin_security.sso_register_scopes', 'Under API permissions, add the Microsoft Graph delegated permissions shown above for each sign-in button. Grant admin consent where required.')}</li>
+            <li className="list-none">
+                <details>
+                    <summary className="cursor-pointer font-medium text-[var(--ui-text)]">{t('admin_security.sso_optional_connect', 'Optional setup for separate Microsoft 365 connections')}</summary>
+                    <p className="my-2 [overflow-wrap:anywhere]">{t('teams_setup.ui.sso_step_connect_redirect')} <code className={CODE}>{redirectBase}/api/integrations/microsoft/callback</code></p>
+                    <GraphPermissionsStep />
+                </details>
+            </li>
         </SetupInstructions>
     );
 }
@@ -332,6 +337,12 @@ export default function MicrosoftSsoTab({ sso }: { sso: SsoProvidersState }) {
                     <TenantIdField id="ms-tenant" value={ms.tenantId || ''} onChange={(v) => updateProviderField('microsoft', 'tenantId', v)} withHelp />
                 </div>
             </div>
+
+            <section className={CARD}>
+                <MicrosoftLoginPermissions selected={ms.loginScopes ?? OPTIONAL_SCOPES}
+                    onChange={(scopes) => updateProviderField('microsoft', 'loginScopes', scopes)} />
+                <p className={cx(SECTION_HINT, 'mt-3')}>{t('admin_security.sso_scope_limit', 'Changes apply to everyone using this button at their next sign-in. Existing grants and separate Microsoft 365 connections stay in place.')}</p>
+            </section>
 
             <section className={CARD}>
                 <h3 className={cx(SECTION_HEADING, 'mb-1')}>{t('admin_security.sso_ms_button_title', 'Login button')}</h3>

@@ -64,6 +64,7 @@ async function _initDB() {
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE (user_id, provider)
         );
+        ALTER TABLE automation_credentials ADD COLUMN IF NOT EXISTS microsoft_source TEXT;
         CREATE INDEX IF NOT EXISTS idx_automation_credentials_user ON automation_credentials(user_id);
         CREATE INDEX IF NOT EXISTS idx_automation_credentials_status ON automation_credentials(status);
     `);
@@ -74,8 +75,10 @@ async function _initDB() {
  * Insert or update the credentials for (userId, provider). orgId is required
  * because it scopes the encryption key — moving a user between orgs requires
  * a re-OAuth.
+ * @param {{userId: string, orgId: string|null, provider: string, microsoftSource?: string, accessToken?: string|null, refreshToken?: string|null, expiresAt?: Date|number|string|null, scope?: string|null}} credential
+ * @param {string} [expectedVersion] Compare before replacing a grant. Empty means insert only.
  */
-async function upsertCredential({ userId, orgId, provider, accessToken, refreshToken, expiresAt, scope }) {
+async function upsertCredential({ userId, orgId, provider, accessToken, refreshToken, expiresAt, scope, microsoftSource }, expectedVersion) {
     if (!userId || !orgId || !provider) {
         throw new Error('upsertCredential requires userId, orgId, provider');
     }
@@ -88,12 +91,19 @@ async function upsertCredential({ userId, orgId, provider, accessToken, refreshT
 
     // Preserve existing refresh_token if the caller didn't pass a new one
     // (Google rotates refresh tokens rarely; Microsoft does on each refresh).
-    await run(`
+    // A delayed sign-in or refresh cannot replace a new grant or recreate a
+    // disconnected one. Lock the observed version before attempting the write.
+    const result = await run(`
         INSERT INTO automation_credentials
-            (user_id, org_id, provider, access_token, refresh_token, expires_at, scope, status, last_refresh_at, last_error, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', NOW(), NULL, NOW())
+            (user_id, org_id, provider, access_token, refresh_token, expires_at, scope, status, last_refresh_at, last_error, updated_at, microsoft_source)
+        SELECT $1, $2, $3, $4, $5, $6, $7, 'active', NOW(), NULL, NOW(), $9
+        WHERE NULLIF($8::text, '') IS NULL OR EXISTS (
+            SELECT 1 FROM automation_credentials WHERE user_id = $1 AND org_id = $2
+                AND provider = $3 AND updated_at::text = $8 FOR UPDATE
+        )
         ON CONFLICT (user_id, provider) DO UPDATE SET
             org_id = EXCLUDED.org_id,
+            microsoft_source = COALESCE(EXCLUDED.microsoft_source, automation_credentials.microsoft_source),
             access_token = EXCLUDED.access_token,
             refresh_token = COALESCE(EXCLUDED.refresh_token, automation_credentials.refresh_token),
             expires_at = EXCLUDED.expires_at,
@@ -102,18 +112,50 @@ async function upsertCredential({ userId, orgId, provider, accessToken, refreshT
             last_refresh_at = NOW(),
             last_error = NULL,
             updated_at = NOW()
-    `, [userId, orgId, provider, encAccess, encRefresh, expiresAtIso, scope || null]);
+        WHERE $8::text IS NULL OR (automation_credentials.org_id = EXCLUDED.org_id
+            AND automation_credentials.updated_at::text = $8)
+        RETURNING updated_at::text AS version
+    `, [userId, orgId, provider, encAccess, encRefresh, expiresAtIso, scope || null, expectedVersion ?? null, microsoftSource ?? null]);
+    if (expectedVersion !== undefined && !result.rowCount) throw new Error('Credential changed during sign-in or refresh');
+    return result.rows[0]?.version;
 }
 
-async function getCredential(userId, provider) {
+// New writes record the issuing registration with the tokens. Only pre-upgrade
+// rows need the connector's email marker or its additional Graph permissions.
+async function microsoftSource(row) {
+    if (row.microsoft_source) return row.microsoft_source;
+    if (/\b(?:Mail\.(?:Read|Send)\.Shared|Mail\.ReadWrite|Sites\.(?:Read|ReadWrite)\.All)\b/i.test(row.scope || '')) return 'connector';
+    const marker = await getOne('SELECT 1 FROM config WHERE key = $1', [`microsoft365_email_user_${row.user_id}`]);
+    return marker ? 'connector' : null;
+}
+
+async function microsoftLoginGrant(userId, orgId) {
+    await initDB();
+    const row = await getOne(`SELECT user_id, org_id, access_token, refresh_token, scope, status, microsoft_source, updated_at::text AS version
+        FROM automation_credentials WHERE user_id = $1 AND provider = 'microsoft'`, [userId]);
+    if (!row) return { version: '' };
+    if (row.org_id !== orgId) return {};
+    if (await microsoftSource(row) !== 'connector') return { version: row.version };
+    if (row.status !== 'active' || !row.access_token) return {};
+    const access = _decrypt(row.access_token, orgId);
+    if (!access) return {};
+    return { connector: {
+        access_token: access,
+        refresh_token: row.refresh_token ? _decrypt(row.refresh_token, orgId) || undefined : undefined,
+        scope: row.scope || undefined,
+    } };
+}
+
+async function getCredential(userId, provider, expectedOrgId = null) {
     await initDB();
     const row = await getOne(
-        `SELECT user_id, org_id, provider, access_token, refresh_token, expires_at, scope, status, last_error
+        `SELECT user_id, org_id, provider, access_token, refresh_token, expires_at, scope, status, last_error, microsoft_source, updated_at::text AS version
          FROM automation_credentials WHERE user_id = $1 AND provider = $2`,
         [userId, provider]
     );
-    if (!row) return null;
+    if (!row || (expectedOrgId && row.org_id !== expectedOrgId)) return null;
     return {
+        ...(provider === 'microsoft' ? { microsoftSource: await microsoftSource(row), version: row.version } : {}),
         userId: row.user_id,
         orgId: row.org_id,
         provider: row.provider,
@@ -126,14 +168,15 @@ async function getCredential(userId, provider) {
     };
 }
 
-async function markNeedsReauth(userId, provider, reason) {
+async function markNeedsReauth(userId, provider, reason, expectedVersion = undefined) {
     await initDB();
-    await run(
+    const result = await run(
         `UPDATE automation_credentials
          SET status = 'needs_reauth', last_error = $3, updated_at = NOW()
-         WHERE user_id = $1 AND provider = $2`,
-        [userId, provider, String(reason || '').slice(0, 500)]
+         WHERE user_id = $1 AND provider = $2 AND ($4::text IS NULL OR updated_at::text = $4)`,
+        [userId, provider, String(reason || '').slice(0, 500), expectedVersion ?? null]
     );
+    return result.rowCount > 0;
 }
 
 async function markRevoked(userId, provider) {
@@ -165,6 +208,7 @@ async function listProvidersForUser(userId) {
 
 module.exports = {
     upsertCredential,
+    microsoftLoginGrant,
     getCredential,
     markNeedsReauth,
     markRevoked,
