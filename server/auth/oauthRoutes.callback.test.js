@@ -21,6 +21,8 @@
  * Run: cd server && node --test auth/oauthRoutes.callback.test.js
  */
 
+// In-process OAuth fixtures have no Redis subscriber.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
@@ -84,6 +86,10 @@ const state = {
 
 function resetState() {
     state.tokenFetches = [];
+    state.loginScopes = undefined;
+    state.vault = [];
+    state.loginGrant = { version: '' };
+    state.tokenScope = null;
     state.users = new Map();
     state.groups = [];
     state.orgs = [];
@@ -129,7 +135,7 @@ const userStoreStub = {
 const restore = installResolveStub(bothDepths({
     './permissions': {
         ...realPermissions,
-        loadConfig: async () => ({ providers: { google: { clientId: 'cid', clientSecret: 'sec' }, microsoft: { clientId: 'cid', clientSecret: 'sec', tenantId: state.msTenant } } }),
+        loadConfig: async () => ({ providers: { google: { clientId: 'cid', clientSecret: 'sec' }, microsoft: { clientId: 'cid', clientSecret: 'sec', tenantId: state.msTenant, loginScopes: state.loginScopes } } }),
     },
     './ssoUserResolver': {
         ...realResolver,
@@ -156,7 +162,11 @@ const restore = installResolveStub(bothDepths({
         },
         getIdentityBinding: async id => state.users.has(id) ? { ...state.identity, revision: '0' } : null },
     '../integrations/azureGroupSync': { syncUserGroupsOnLogin: async () => { } },
-    '../stores/automationCredentialStore': { upsertCredential: async () => { }, listCredentials: async () => [] },
+    '../stores/automationCredentialStore': {
+        microsoftLoginGrant: async () => state.loginGrant,
+        upsertCredential: async (cred, version) => { state.vault.push({ ...cred, version }); },
+        listCredentials: async () => [],
+    },
     '../utils/freeEmailDomains': { getEffectiveFreeEmailDomains: async () => ['gmail.com'] },
     './signupGuards': { checkWebSignupAllowed: async () => ({ ok: true }), resolveSignupLocale: async () => 'en' },
     '../stores/encryptionAvailability': { isEncryptionEnabledForUser: async () => false, isSsoPinRequiredForUser: async () => false },
@@ -169,10 +179,11 @@ const router = require('./oauthRoutes');
 
 // The client needs the real fetch; the router must see the stub.
 const realFetch = global.fetch;
-global.fetch = async (url) => {
+global.fetch = async (url, init) => {
     const href = String(url);
     state.tokenFetches.push(href);
     if (href.includes('/token')) {
+        state.tokenScope = new URLSearchParams(init.body).get('scope');
         return { ok: true, status: 200, statusText: 'OK', json: async () => ({ access_token: 'at', refresh_token: 'rt', expires_in: 3600, id_token: 'validated-by-the-identity-test-double' }), text: async () => '' };
     }
     if (href.includes('graph.microsoft.com')) {
@@ -350,8 +361,8 @@ test('a new SSO user placed by domain gets only the org\'s own and plain global 
 
 // Token claim/signature validation is covered with actual signed tokens in
 // microsoftIdentity.test.js; these cases pin the account/session decisions.
-async function microsoftCallback() {
-    nextSession = { oauthProvider: 'microsoft', oauthState: 's', oauthNonce: 'nonce' };
+async function microsoftCallback(oauthRequestedScopes) {
+    nextSession = { oauthProvider: 'microsoft', oauthState: 's', oauthNonce: 'nonce', oauthRequestedScopes };
     return realFetch(`${baseUrl}/auth/callback/microsoft?code=C&state=s`, { redirect: 'manual' });
 }
 
@@ -483,4 +494,67 @@ test('sso_link_required carries the hint that linking from settings is possible'
     nextSession = { oauthProvider: 'google', oauthState: 's2' };
     const res = await realFetch(`${baseUrl}/auth/callback/google?code=C&state=s2`, { redirect: 'manual' });
     assert.match(res.headers.get('location'), /error=sso_link_required&hint=link_from_settings/);
+});
+
+test('Microsoft identity-only sign-in verifies the profile without retaining tokens or overwriting a connection', async () => {
+    resetState();
+    state.loginScopes = [];
+    state.users.set('local', { id: 'local', ...state.identity, groups: [], organizationId: 'org-a', status: 'active' });
+    await microsoftCallback();
+    assert.equal(state.tokenScope, 'openid email profile User.Read');
+    assert.equal(nextSession.isAuthenticated, true);
+    assert.equal(nextSession.microsoftLoginIdentity.azureUserId, state.identity.azureUserId);
+    assert.equal(nextSession.accessToken, undefined);
+    assert.equal(nextSession.refreshToken, undefined);
+    assert.equal(nextSession.oauthScope, undefined);
+    assert.deepStrictEqual(state.vault, []);
+});
+
+test('a custom login keeps only a session token unless offline access is selected', async () => {
+    for (const offline of [false, true]) {
+        resetState();
+        state.loginScopes = offline ? ['Mail.Read', 'offline_access'] : ['Mail.Read'];
+        state.users.set('local', { id: 'local', ...state.identity, groups: [], organizationId: 'org-a', status: 'active' });
+        await microsoftCallback();
+        assert.equal(state.tokenScope, 'openid email profile User.Read ' + state.loginScopes.join(' '));
+        assert.equal(nextSession.oauthScope, state.tokenScope);
+        assert.equal(nextSession.accessToken, 'at');
+        assert.equal(nextSession.refreshToken, offline ? 'rt' : undefined);
+        assert.deepStrictEqual(state.vault.map((cred) => cred.scope), offline ? [state.tokenScope] : []);
+        if (offline) {
+            assert.equal(state.vault[0].version, '');
+            assert.equal(state.vault[0].microsoftSource, 'login:default');
+        }
+    }
+});
+
+test('changing the selection during login can only narrow the exchange', async () => {
+    const identity = 'openid email profile User.Read';
+    for (const [requested, configured] of [[identity, ['Mail.Read', 'offline_access']], [identity + ' Mail.Read', []]]) {
+        resetState();
+        state.loginScopes = configured;
+        state.users.set('local', { id: 'local', ...state.identity, groups: [], organizationId: 'org-a', status: 'active' });
+        await microsoftCallback(requested);
+        assert.equal(state.tokenScope, identity);
+        assert.equal(nextSession.isAuthenticated, true);
+        assert.equal(nextSession.accessToken, undefined);
+        assert.deepStrictEqual(state.vault, []);
+    }
+});
+
+test('the verified identity and a separately connected Microsoft mailbox survive narrow sign-ins', async () => {
+    for (const loginScopes of [[], ['Calendars.ReadWrite'], ['Mail.Read', 'offline_access']]) {
+        resetState();
+        state.loginScopes = loginScopes;
+        state.users.set('local', { id: 'local', ...state.identity, groups: [], organizationId: 'org-a', status: 'active' });
+        state.loginGrant = { connector: { access_token: 'connector-at', refresh_token: 'connector-rt', scope: 'Files.ReadWrite Mail.Send' } };
+        await microsoftCallback();
+        assert.equal(nextSession.isAuthenticated, true);
+        assert.equal(nextSession.microsoftLoginIdentity.azureUserId, state.identity.azureUserId);
+        assert.equal(nextSession.microsoftConnector, true);
+        assert.equal(nextSession.accessToken, 'connector-at');
+        assert.equal(nextSession.refreshToken, 'connector-rt');
+        assert.equal(nextSession.oauthScope, 'Files.ReadWrite Mail.Send');
+        assert.deepStrictEqual(state.vault, []);
+    }
 });

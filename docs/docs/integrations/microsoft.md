@@ -6,13 +6,21 @@ title: Microsoft 365
 
 Bee Flow connects to Microsoft 365 via OAuth 2.0 against Microsoft Graph.
 
+## Sign-in only for Studio apps
+
+In **Admin → Sign-in & SSO → Microsoft**, choose **Sign-in only** under **Sign-in permissions** and save the configuration. The next sign-in requests `openid`, `email`, `profile` and `User.Read` to verify the account and read its profile. Bee Flow discards the Microsoft tokens after verification. No mailbox, calendar, files, contacts, meeting or offline permissions are requested.
+
+Each Microsoft login button has its own selection. It applies to everyone using that button. To request additional permissions, select only what those users need. Select **Keep access when signed out** for background work. New registrations start with sign-in only. Existing registrations keep their previous permissions until you change them.
+
+These settings govern sign-in consent. Manage access to Studio apps in Bee Flow separately. Changing the selection leaves existing grants and connected accounts intact. Review previous consent in Microsoft Entra if you need to revoke access.
+
 ## Setup
 
 1. Register an app in the [Microsoft Entra admin center](https://entra.microsoft.com) under **App registrations**.
 2. Add the redirect URIs as **Web** redirect URIs. They are different for the two flows and both must be registered if you use both:
    - Signing in with Entra ID: `https://your-host/auth/callback/microsoft`
    - Connecting Outlook / Teams / OneDrive, and the Teams admin consent link: `https://your-host/api/integrations/microsoft/callback`
-3. Under **API permissions**, add the Microsoft Graph delegated permissions in the [scope table](#scopes) below, and grant admin consent for the ones that need it.
+3. Under **API permissions**, add the delegated permissions shown for the sign-in button. If members also connect Microsoft 365 separately, register the full [scope table](#scopes) on the primary app. Grant admin consent where required.
 4. As a platform administrator, open **Admin → Sign-in & SSO → Microsoft** and fill in the **Application (client) ID**, the client secret **Value** (not the Secret ID) and the **Directory (tenant) ID**. Leave the tenant empty, or use `common`, for a multi-tenant app; `organizations` and `consumers` are accepted too (`consumers` does not work for Teams meeting notes, which need work or school accounts). Bee Flow keeps these values in its database; there are no environment variables for them. The SSO settings need the `sso_saml` licence feature.
 5. Press the test button on the same tab to check the client ID and secret against Microsoft.
 
@@ -33,9 +41,7 @@ The two Outlook flavours exist for orgs that want a strict-read-only audit-frien
 
 ## Scopes
 
-Bee Flow asks for one set of delegated permissions for every integration at once: the sign-in set
-below, plus four extra when a member connects Microsoft 365 (marked "connect only"). Add all of them
-to the app registration. The admin-consent column follows Microsoft's
+The separate Microsoft 365 connection requests all the permissions below. At sign-in, Bee Flow requests the four identity permissions plus your selections for that button. Permissions marked “connect only” are exclusive to the separate connection. The admin-consent column follows Microsoft's
 [permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference).
 
 | Permission | Teams meeting notes | Admin consent | Used for |

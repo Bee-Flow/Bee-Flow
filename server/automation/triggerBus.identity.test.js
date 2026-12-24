@@ -77,3 +77,17 @@ test('connector and OAuth retain priority and app credentials do not overwrite a
     assert.equal((await loadSession(member.id))?._source, 'session');
     assert.equal((await resolveUserSession(member.id))?.oauthProvider, 'microsoft');
 });
+
+test('Microsoft sessions keep the issuing registration and grant through Studio, automation and trigger dispatch', async t => {
+    const { member, vault } = identityFixture(t);
+    vault.mock.mockImplementation(async () => ({
+        userId: member.id, accessToken: 'fixture', oauthProvider: 'microsoft', oauthConnectionId: 'secondary',
+        refreshToken: null, expiresAt: null, oauthScope: 'Mail.Read', automationProviders: {},
+    }));
+    const { defaultBuildUserSession } = require('../appStudio/connectors/session');
+    for (const session of [await loadSession(member.id), await resolveUserSession(member.id), await defaultBuildUserSession(member.id)]) {
+        assert.ok(session);
+        assert.equal(Reflect.get(session, 'oauthConnectionId'), 'secondary');
+        assert.equal(Reflect.get(session, 'oauthScope'), 'Mail.Read');
+    }
+});

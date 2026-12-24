@@ -9,6 +9,8 @@
  * Run: cd server && node --test auth/oauth/ssoSessionSetup.test.js
  */
 
+// In-process OAuth fixtures have no Redis subscriber.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeSwaps } = require('../../testUtils/swaps');
@@ -61,8 +63,9 @@ test('binding an org-less account by its Microsoft tenant applies only the org\'
     tenantOrg = { id: 'acme', name: 'Acme', autoApproveSSO: true, defaultGroups: ['g1', 'other', 'admins', 'users'] };
     updates.length = 0;
     try {
-        await resolveOrgStanding({ provider: 'microsoft', user: /** @type {any} */ ({ id: 'u1', email: 'u1@acme.test' }) });
+        const placed = await resolveOrgStanding({ provider: 'microsoft', user: /** @type {any} */ ({ id: 'u1', email: 'u1@acme.test' }) });
         assert.equal(updates.length, 1);
+        assert.equal(placed.freshUser.organizationId, 'acme');
         assert.equal(updates[0].organizationId, 'acme');
         assert.deepEqual(updates[0].groups, ['mine', 'g1', 'users']);
     } finally { groups = []; tenantOrg = null; }

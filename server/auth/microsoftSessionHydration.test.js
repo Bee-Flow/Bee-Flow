@@ -11,6 +11,7 @@
  * Run: cd server && node --test auth/microsoftSessionHydration.test.js
  */
 
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert');
 const { installResolveStub } = require('../testUtils/stubRequire');
@@ -19,7 +20,14 @@ let credFixture = null;
 const lookups = [];
 const upserts = [];
 
+const graphCalls = [];
 const restore = installResolveStub({
+    '../../auth/permissions': { requireAuth: (_req, _res, next) => next() },
+    '../../integrations/msGraphClient': {
+        isMicrosoftConnected: require('../integrations/msGraphClient').isMicrosoftConnected,
+        graphFetch: async (path) => { graphCalls.push(path); return { value: [] }; },
+    },
+    '../../integrations/outlookTools': {},
     './automationAuth': {
         getProviderAuth: async (userId, provider) => { lookups.push({ userId, provider }); return credFixture; },
     },
@@ -110,6 +118,21 @@ test('a token refreshed on the shim is written to the vault, not to the caller s
     assert.strictEqual(session.refreshToken, 'google-rt');
 });
 
+test('a delayed Graph save cannot replace a newer Microsoft connection', async () => {
+    credFixture = { userId: 'u1', orgId: 'o1', accessToken: 'old', version: 'before' };
+    const shim = await resolveMicrosoftSession(googleSession());
+    const store = require('../stores/automationCredentialStore');
+    const original = store.upsertCredential;
+    let observed;
+    store.upsertCredential = async (_, version) => { observed = version; throw new Error('reconnected'); };
+    try {
+        shim.accessToken = 'late';
+        await shim.save();
+        assert.strictEqual(observed, 'before');
+        assert.strictEqual(credFixture.accessToken, 'old');
+    } finally { store.upsertCredential = original; }
+});
+
 test('save() survives a vault write failure and still calls back', async () => {
     credFixture = { userId: 'u1', orgId: 'o1', accessToken: 'at' };
     const shim = await resolveMicrosoftSession(googleSession());
@@ -170,4 +193,34 @@ test('scopeSatisfies: a login from before a reconnect gives way to the vault gra
 
     const granted = { user: { id: 'u1' }, oauthProvider: 'microsoft', accessToken: 'sso-at', oauthScope: 'OnlineMeetingRecording.Read.All' };
     assert.strictEqual(await resolveMicrosoftSession(granted, 'u1', { scopeSatisfies: hasTeams }), granted);
+});
+
+test('Graph shims keep the issuing registration and ignore a disconnected mailbox cached in another SSO session', async () => {
+    credFixture = { userId: 'u1', orgId: 'o1', accessToken: 'at', oauthConnectionId: 'secondary' };
+    const shim = await resolveMicrosoftSession(googleSession());
+    assert.equal(shim.oauthConnectionId, 'secondary');
+    const login = { user: { id: 'u1' }, oauthProvider: 'microsoft', microsoftConnector: true, accessToken: 'cached' };
+    credFixture = null;
+    assert.equal(await resolveMicrosoftSession(login), null);
+});
+
+test('OneDrive and Outlook reject the second browser after disconnect without calling Graph', async () => {
+    const { microsoftSessionHydration } = require('./microsoftSessionHydration');
+    graphCalls.length = 0;
+    for (const { router, url } of [
+        { router: require('../routes/integrations/oneDrive'), url: '/files' },
+        { router: require('../routes/integrations/outlook'), url: '/messages' },
+    ]) {
+        const session = { user: { id: 'u1' }, oauthProvider: 'microsoft', microsoftIdentityVersion: 2,
+            microsoftConnector: true, accessToken: 'cached', refreshToken: 'cached-rt' };
+        const app = require('express').Router();
+        app.use(microsoftSessionHydration, router);
+        const dispatch = require('../testUtils/routeHarness').dispatcher(app);
+        const response = await dispatch({ method: 'GET', url, session });
+        assert.equal(response.statusCode, 401);
+        assert.equal(session.accessToken, undefined);
+        assert.equal(session.refreshToken, undefined);
+        assert.equal(session.microsoftIdentityVersion, 2);
+    }
+    assert.deepEqual(graphCalls, []);
 });

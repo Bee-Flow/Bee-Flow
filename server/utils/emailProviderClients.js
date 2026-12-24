@@ -33,11 +33,11 @@ async function googleProviderConfig() {
     return pc;
 }
 
-async function microsoftProviderConfig() {
+async function microsoftProviderConfig(connectionId = undefined) {
     const { loadConfig } = require('../auth/permissions');
     const cfg = await loadConfig();
-    const pc = cfg.providers?.microsoft || {};
-    if (!pc.clientId || !pc.clientSecret) throw new Error('Microsoft OAuth is not configured on this server.');
+    const pc = require('../auth/oauth/microsoftConnections.mts').microsoftCredentialsFor(cfg, connectionId);
+    if (!pc) throw new Error('Microsoft OAuth is not configured on this server.');
     return pc;
 }
 
@@ -169,7 +169,7 @@ async function gmailClientFromTokens(tokens, onRefresh) {
  * @param {{ method?: string, body?: string, headers?: Record<string, string> }} [opts]
  */
 async function graphFetchFromTokens(tokens, onRefresh, path, opts = {}) {
-    const pc = await microsoftProviderConfig();
+    const pc = await microsoftProviderConfig(tokens?.oauthConnectionId);
     if (!tokens || !tokens.accessToken) throw new Error('No valid Microsoft tokens — reconnect the mailbox.');
     const doFetch = (token) => fetchFixedEndpoint(path.startsWith('http') ? path : `${GRAPH_BASE}${path}`, {
         // Bounds the wait for the answer, not the body: a message with attachments may take longer.

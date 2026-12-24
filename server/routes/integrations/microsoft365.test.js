@@ -264,6 +264,7 @@ test('callback: stores the GRANTED scope in the vault', async () => {
     assert.match(res.body, /Connected as tom@example\.com/);
     assert.strictEqual(fx.upserts.length, 1);
     assert.strictEqual(fx.upserts[0].provider, 'microsoft');
+    assert.strictEqual(fx.upserts[0].microsoftSource, 'connector');
     assert.strictEqual(fx.upserts[0].orgId, 'orgA');
     assert.strictEqual(fx.upserts[0].refreshToken, 'rt_1');
     assert.match(fx.upserts[0].scope, /Mail\.Read\.Shared/);
@@ -538,4 +539,19 @@ test('disconnect: a field sent is refused by name, and nothing is revoked', asyn
     await assert.rejects(dispatch({ method: 'POST', url: '/disconnect', body: { provider: 'other' }, session: makeSession() }),
         (err) => err.status === 400 && /Disconnecting Microsoft 365 does not take "provider"/.test(err.message));
     assert.deepStrictEqual(fx.revokes, []);
+});
+
+test('connecting Microsoft 365 after a limited SSO login replaces Graph tokens and keeps the login identity', async () => {
+    resetFx();
+    const binding = { azureTenantId: 'tenant', azureUserId: 'oid', revision: '0' };
+    const session = makeSession({ microsoftConnectState: 'st', microsoftConnectVerifier: 'v',
+        oauthProvider: 'microsoft', microsoftIdentityVersion: 2, microsoftLoginIdentity: binding,
+        oauthConnectionId: 'additional', accessToken: 'calendar-only', oauthScope: 'Calendars.ReadWrite' });
+    await dispatch({ url: '/callback', session, query: { code: 'c', state: 'st' } });
+    assert.equal(session.accessToken, 'at_1');
+    assert.equal(session.refreshToken, 'rt_1');
+    assert.match(session.oauthScope, /Mail\.Send\.Shared/);
+    assert.equal(session.oauthConnectionId, undefined);
+    assert.equal(session.oauthTokenSource, undefined);
+    assert.equal(session.microsoftLoginIdentity, binding);
 });

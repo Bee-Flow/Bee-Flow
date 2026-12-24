@@ -17,9 +17,9 @@ const log = require('../../telemetry/log');
  * encrypted, refresh-capable copy of the user's credentials even after their
  * web session expires. Failures are logged and swallowed — the user's login
  * must not break because the vault write hiccupped.
- * @param {{ userId?: string, orgId?: string, provider?: string, tokenData?: { access_token?: string, refresh_token?: string, expires_in?: number | string, scope?: string } }} opts
+ * @param {{ userId?: string, orgId?: string, provider?: string, expectedVersion?: string, microsoftSource?: string, tokenData?: { access_token?: string, refresh_token?: string, expires_in?: number | string, scope?: string } }} opts
  */
-async function _vaultUpsertSafe({ userId, orgId, provider, tokenData }) {
+async function _vaultUpsertSafe({ userId, orgId, provider, tokenData, expectedVersion, microsoftSource }) {
     if (!userId || !orgId || !provider || !tokenData) return;
     try {
         const expiresAt = tokenData.expires_in
@@ -29,11 +29,12 @@ async function _vaultUpsertSafe({ userId, orgId, provider, tokenData }) {
             userId,
             orgId,
             provider,
+            ...(microsoftSource ? { microsoftSource } : {}),
             accessToken: tokenData.access_token || null,
             refreshToken: tokenData.refresh_token || null,
             expiresAt,
             scope: tokenData.scope || null,
-        });
+        }, expectedVersion);
         // Re-activate anything this user previously had paused for
         // needs_reauth, in both tables. The runners pick them up on the next
         // 60s tick.

@@ -11,6 +11,8 @@
  * trigger bus's vault lookup (#279).
  */
 
+delete process.env.REDIS_URL;
+process.env.MASTER_ENCRYPTION_KEY = 'test-key-for-in-process-credential-store';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 
@@ -60,4 +62,53 @@ test('init succeeds when routine_credentials and automation_credentials both exi
 test('the store reads on that database (the trigger bus path)', async () => {
     assert.strictEqual(await store.getCredential('nobody', 'microsoft'), null);
     assert.deepStrictEqual(await store.listProvidersForUser('nobody'), []);
+});
+
+test('Microsoft sign-in preserves explicit connections, including a concurrent connect, and never copies another org’s tokens', async () => {
+    await pg.exec('CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT)');
+    const login = { userId: 'user-a', orgId: 'org-a', provider: 'microsoft', accessToken: 'login', refreshToken: 'rt', scope: 'Mail.Read' };
+    const grant = (org = login.orgId) => store.microsoftLoginGrant(login.userId, org);
+    assert.deepEqual(await grant(), { version: '' });
+    await store.upsertCredential(login, '');
+    const { version } = await grant();
+    assert.ok(version);
+    await store.upsertCredential({ ...login, accessToken: 'new-login' }, version);
+    assert.equal((await store.getCredential(login.userId, 'microsoft')).accessToken, 'new-login');
+    const beforeConnect = await grant();
+    await store.upsertCredential({ ...login, accessToken: 'mailbox', refreshToken: 'mailbox-rt', scope: 'Mail.Read.Shared Mail.Send.Shared' });
+    await assert.rejects(store.upsertCredential(login, beforeConnect.version), /changed during sign-in/);
+    await assert.rejects(store.upsertCredential(login, ''), /changed during sign-in/);
+    assert.deepEqual((await grant()).connector, { access_token: 'mailbox', refresh_token: 'mailbox-rt', scope: 'Mail.Read.Shared Mail.Send.Shared' });
+    assert.deepEqual(await grant('org-b'), {});
+    assert.equal(await store.getCredential(login.userId, 'microsoft', 'org-b'), null);
+    await pg.query('INSERT INTO config (key, value) VALUES ($1, $2)', ['microsoft365_email_user_user-a', '']);
+    await store.upsertCredential({ ...login, accessToken: 'limited-connector' });
+    assert.equal((await grant()).connector.access_token, 'limited-connector');
+    await store.markRevoked('user-a', 'microsoft');
+    assert.deepEqual(await grant(), {});
+    // A previous connection's metadata may survive a generic credential deletion.
+    await store.deleteCredential(login.userId, 'microsoft');
+    await store.upsertCredential({ ...login, microsoftSource: 'login:secondary' }, '');
+    assert.ok((await grant()).version);
+    await store.upsertCredential({ ...login, accessToken: 'rotated' });
+    assert.equal((await store.getCredential(login.userId, 'microsoft')).microsoftSource, 'login:secondary');
+    await store.upsertCredential({ ...login, microsoftSource: 'connector', accessToken: 'explicit' });
+    await pg.exec('DELETE FROM config');
+    assert.equal((await grant()).connector.access_token, 'explicit');
+});
+
+test('a late refresh cannot overwrite, invalidate or recreate a replaced Microsoft connection', async () => {
+    const row = { userId: 'race', provider: 'microsoft', orgId: 'org', accessToken: 'login', refreshToken: 'rt', microsoftSource: 'login:default' };
+    const previous = await store.upsertCredential(row);
+    const rotated = await store.upsertCredential({ ...row, accessToken: 'rotated' }, previous);
+    const latest = await store.upsertCredential({ ...row, accessToken: 'mailbox', microsoftSource: 'connector' });
+    await assert.rejects(store.upsertCredential(row, rotated), /changed/);
+    assert.equal(await store.markNeedsReauth('race', 'microsoft', 'late failure', rotated), false);
+    const cred = await store.getCredential('race', 'microsoft');
+    assert.equal(cred.version, latest);
+    assert.equal(cred.accessToken, 'mailbox');
+    assert.equal(cred.status, 'active');
+    await store.deleteCredential('race', 'microsoft');
+    await assert.rejects(store.upsertCredential(row, latest), /changed/);
+    assert.equal(await store.getCredential('race', 'microsoft'), null);
 });

@@ -44,6 +44,7 @@ export interface MicrosoftConnection {
     clientSecret?: string;
     hasClientSecret?: boolean;
     tenantId: string;
+    loginScopes?: string[];
 }
 
 export interface MicrosoftProviderConfig {
@@ -54,6 +55,7 @@ export interface MicrosoftProviderConfig {
     tenantId?: string;
     label?: string;
     logo?: string;
+    loginScopes?: string[];
     connections?: MicrosoftConnection[];
 }
 

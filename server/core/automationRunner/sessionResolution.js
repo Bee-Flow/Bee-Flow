@@ -88,6 +88,8 @@ async function resolveUserSession(userId) {
                 refreshToken: built.refreshToken,
                 expiresAt: built.expiresAt,
                 oauthProvider: built.oauthProvider,
+                oauthConnectionId: built.oauthConnectionId,
+                oauthScope: built.oauthScope,
                 automationProviders: built.automationProviders || {},
             }, userRow);
         }

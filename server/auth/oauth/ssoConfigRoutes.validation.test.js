@@ -24,6 +24,8 @@
 
 process.env.NODE_ENV = 'test';
 
+// In-process OAuth fixtures have no Redis subscriber.
+delete process.env.REDIS_URL;
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -36,7 +38,7 @@ const touched = [];
 require('../../testUtils/routeHarness').openGates({
     loadConfig: async () => ({ oauth: { nextcloudUrl: 'https://nc.test', clientId: 'cid' }, providers: { microsoft: {
         tenantId: 'common', clientId: 'ms-primary', clientSecret: 'ms-secret', label: 'Head office',
-        connections: [{ id: 'sub', label: 'Subsidiary', logo: '', clientId: 'sub-id', tenantId: 'common', hasClientSecret: true }],
+        connections: [{ id: 'sub', label: 'Subsidiary', logo: '', clientId: 'sub-id', tenantId: 'common', loginScopes: [], hasClientSecret: true }],
     } } }),
     saveConfig: (cfg) => { touched.push({ what: 'saveConfig', args: [cfg] }); return true; },
 });
@@ -131,7 +133,8 @@ test('the Microsoft view lists every connection without a secret, and the primar
     assert.strictEqual(microsoft.clientId, 'ms-primary');
     assert.strictEqual(microsoft.clientSecretSet, true);
     assert.strictEqual(microsoft.label, 'Head office');
-    assert.deepStrictEqual(microsoft.connections, [{ id: 'sub', label: 'Subsidiary', logo: '', clientId: 'sub-id', tenantId: 'common', clientSecretSet: true }]);
+    assert.deepStrictEqual(microsoft.connections, [{ id: 'sub', label: 'Subsidiary', logo: '', clientId: 'sub-id', tenantId: 'common', loginScopes: [], clientSecretSet: true }]);
+    assert.deepStrictEqual(microsoft.loginScopes, require('../permissionsOAuth').MICROSOFT_OPTIONAL_SCOPES);
     assert.ok(!JSON.stringify(res.body).includes('secret'), 'no secret value leaves the server');
 });
 
@@ -191,4 +194,19 @@ test('the connection tests take no fields: one sent is refused by name, so a tes
         await refuses({ method: 'POST', url, body: { clientId: 'x.apps.googleusercontent.com' } }, 'body');
         assert.match((await dispatch({ method: 'POST', url, body: { clientId: 'x' } })).body.error, /does not take "clientId"/);
     }
+});
+
+test('only allow-listed Microsoft login permissions can be saved on each registration', async () => {
+    const put = (body, provider = 'microsoft') => dispatch({ method: 'PUT', url: '/providers/' + provider, body });
+    const connection = { id: 'sub', clientId: 'sub-id', label: 'Subsidiary' };
+    for (const loginScopes of [['.default'], ['User.Read'], ['Mail.Read Mail.Send'], ['Mail.Read', 'Mail.Read'], null, 'Mail.Send']) {
+        assert.equal((await put({ loginScopes })).statusCode, 400);
+        assert.equal((await put({ connections: [{ ...connection, loginScopes }] })).statusCode, 400);
+    }
+    assert.equal((await put({ loginScopes: [] }, 'google')).statusCode, 400);
+    assert.deepStrictEqual(touched, []);
+    assert.equal((await put({ loginScopes: [], connections: [{ ...connection, loginScopes: ['Mail.Read'] }] })).statusCode, 200);
+    const saved = touched[0].args[0].providers.microsoft;
+    assert.deepStrictEqual(saved.loginScopes, []);
+    assert.deepStrictEqual(saved.connections[0].loginScopes, ['Mail.Read']);
 });

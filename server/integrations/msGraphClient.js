@@ -23,7 +23,7 @@ const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
  * `graphUserPath` (`/users/<object id>`) makes the Teams meeting-notes helpers address that user instead of
  * `/me` (teamsArtifacts graphUserBase); `appOnly` marks an application-token session (no refresh token).
  * The Graph client itself reads neither.
- * @typedef {{ accessToken?: string, refreshToken?: string | null, oauthScope?: string, oauthConnectionId?: string, save?: () => void, graphUserPath?: string, appOnly?: boolean }} MsSession
+ * @typedef {{ microsoftConnector?: boolean, accessToken?: string, refreshToken?: string | null, oauthScope?: string, oauthConnectionId?: string, save?: () => void, graphUserPath?: string, appOnly?: boolean }} MsSession
  * @typedef {Omit<RequestInit, 'headers'> & { headers?: Record<string, string> }} GraphRequestOptions
  */
 
@@ -69,12 +69,25 @@ function isThrottled(status, method) {
 }
 
 /**
+ * A browser session may outlive its separately connected mailbox. Check the
+ * vault before any Graph operation, including direct tool and calendar calls.
+ * @param {MsSession} session
+ * @returns {Promise<MsSession>}
+ */
+async function currentConnector(session) {
+    const current = await require('../auth/microsoftSessionHydration').resolveMicrosoftSession(session);
+    if (!current?.accessToken) throw new Error('NOT_CONNECTED');
+    return current;
+}
+
+/**
  * Refresh the Microsoft OAuth access token using the refresh token.
  * Returns the new access token (and updates the session).
  *
  * @param {MsSession} session
  */
 async function refreshAccessToken(session) {
+    if (session?.microsoftConnector) session = await currentConnector(session);
     const config = await loadConfig();
     // The app the session signed in through: the primary, or an additional
     // tenant (session.oauthConnectionId). A refresh token is bound to its app
@@ -146,6 +159,16 @@ async function refreshAccessToken(session) {
  * @returns {Promise<Response>}
  */
 async function graphRequest(path, session, options = {}) {
+    if (session?.microsoftConnector) session = await currentConnector(session);
+    return requestWithGrant(path, session, options);
+}
+
+/**
+ * @param {string} path
+ * @param {MsSession} session
+ * @param {GraphRequestOptions} options
+ */
+async function requestWithGrant(path, session, options) {
     if (!session?.accessToken) {
         throw new Error('NOT_CONNECTED');
     }

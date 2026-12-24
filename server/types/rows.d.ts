@@ -438,6 +438,7 @@ declare namespace DbRow {
         id: string;
         last_error: string | null;
         last_refresh_at: Date | null;
+        microsoft_source: string | null;
         org_id: string;
         provider: string;
         refresh_token: string | null;

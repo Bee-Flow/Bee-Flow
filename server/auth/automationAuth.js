@@ -111,9 +111,12 @@ async function refreshGoogle(cred) {
 async function refreshMicrosoft(cred) {
     if (!cred?.refreshToken) throw reauthError('No Microsoft refresh token');
     const config = await loadConfig();
-    // One vault credential per user, not per connection: the account's verified tenant picks the app (microsoftConnections.mts).
-    const account = cred.userId ? await require('../stores/userStore').getUser(cred.userId).catch((e) => fallback('automationAuth:refresh-account', e, null)) : null;
-    const providerConfig = require('./oauth/microsoftConnections.mts').microsoftCredentialsForTenant(config, account?.azureTenantId);
+    const { microsoftCredentialsFor, microsoftCredentialsForTenant } = require('./oauth/microsoftConnections.mts');
+    // Explicit connections use the primary app. Legacy sign-ins predate
+    // registration tracking, so only those need the tenant-based fallback.
+    const providerConfig = cred.microsoftSource
+        ? microsoftCredentialsFor(config, cred.oauthConnectionId)
+        : microsoftCredentialsForTenant(config, (await require('../stores/userStore').getUser(cred.userId))?.azureTenantId);
     if (!providerConfig) throw new Error('Microsoft OAuth not configured');
     const tenantId = providerConfig.tenantId;
     const tokenUrl = OAUTH_PROVIDERS.microsoft.tokenUrl(tenantId);
@@ -263,12 +266,14 @@ const REFRESHERS = {
  * @param {string} userId
  * @param {string} provider
  * @param {string} errorMessage
+ * @param {string} [version]
  */
-async function _pauseAutomationsAndNotify(userId, provider, errorMessage) {
+async function _pauseAutomationsAndNotify(userId, provider, errorMessage, version = undefined) {
     try {
-        await automationCredentialStore.markNeedsReauth(userId, provider, errorMessage);
+        if (await automationCredentialStore.markNeedsReauth(userId, provider, errorMessage, version) === false) return;
     } catch (err) {
         log.warn(`[automationAuth] markNeedsReauth failed: ${/** @type {Error} */ (err).message}`);
+        if (version) return;
     }
 
     // Pause everything of this user's that depends on the broken provider,
@@ -362,6 +367,19 @@ async function _pauseAutomationsAndNotify(userId, provider, errorMessage) {
 
 // ── Public API ──────────────────────────────────────────────────────────
 
+async function activeCredential(userId, provider) {
+    // Check the current membership even for a tokenless SSO session falling
+    // back to the vault. A move requires reconnecting under the new org key.
+    const account = provider === 'microsoft' ? await require('../stores/userStore').getUser(userId) : null;
+    if (provider === 'microsoft' && !account) return null;
+    const orgId = account ? vaultOrgIdFor(account) : null;
+    const cred = await automationCredentialStore.getCredential(userId, provider, orgId);
+    if (!cred || (orgId && cred.orgId !== orgId)) return null;
+    if (cred.status !== 'active') return null;
+    const oauthConnectionId = cred.microsoftSource?.startsWith('login:') ? cred.microsoftSource.slice('login:'.length) : undefined;
+    return { ...cred, oauthConnectionId };
+}
+
 /**
  * Fetch a fresh-enough credential for (userId, provider). Returns null if the
  * user has never granted that provider, or the credential is in
@@ -373,9 +391,8 @@ async function _pauseAutomationsAndNotify(userId, provider, errorMessage) {
  * @param {string} provider
  */
 async function getProviderAuth(userId, provider) {
-    const cred = await automationCredentialStore.getCredential(userId, provider);
+    const cred = await activeCredential(userId, provider);
     if (!cred) return null;
-    if (cred.status !== 'active') return null;
 
     const needsRefresh = !cred.accessToken
         || !cred.expiresAt
@@ -388,7 +405,7 @@ async function getProviderAuth(userId, provider) {
 
     try {
         const refreshed = await refresher(cred);
-        await automationCredentialStore.upsertCredential({
+        const version = await automationCredentialStore.upsertCredential({
             userId: cred.userId,
             orgId: cred.orgId,
             provider,
@@ -396,9 +413,10 @@ async function getProviderAuth(userId, provider) {
             refreshToken: refreshed.refreshToken,
             expiresAt: refreshed.expiresAt,
             scope: refreshed.scope,
-        });
+        }, cred.version);
         return {
             ...cred,
+            ...(version && provider === 'microsoft' ? { version } : {}),
             accessToken: refreshed.accessToken,
             refreshToken: refreshed.refreshToken,
             expiresAt: refreshed.expiresAt,
@@ -407,7 +425,7 @@ async function getProviderAuth(userId, provider) {
     } catch (err) {
         if (err.reauthRequired) {
             log.warn(`[automationAuth] ${provider} refresh rejected for user ${userId}: ${/** @type {Error} */ (err).message}`);
-            await _pauseAutomationsAndNotify(userId, provider, /** @type {Error} */ (err).message);
+            await _pauseAutomationsAndNotify(userId, provider, /** @type {Error} */ (err).message, cred.version);
             return null;
         }
         // Transient failure (network error, provider 5xx, malformed body):
@@ -429,6 +447,9 @@ async function getProviderAuth(userId, provider) {
  * integrations (Fireflies/YouTrack/etc) — those load via configStore and
  * don't depend on session tokens.
  * @param {string} userId
+ * @returns {Promise<{userId: string, accessToken: string|null, refreshToken: string|null,
+ *   expiresAt?: number|null, oauthProvider: string|null, oauthScope?: string|null,
+ *   oauthConnectionId?: string, automationProviders: Record<string, Credential|null>}|null>}
  */
 async function buildUserAuth(userId, /** @type {{ enabledIntegrations?: string[], providerHint?: string | null }} */ { enabledIntegrations = [], providerHint = null } = {}) {
     const required = providersForIntegrations(enabledIntegrations);
@@ -455,6 +476,7 @@ async function buildUserAuth(userId, /** @type {{ enabledIntegrations?: string[]
     return {
         userId,
         oauthProvider: primary,
+        ...(p.oauthConnectionId ? { oauthConnectionId: p.oauthConnectionId } : {}),
         accessToken: p.accessToken,
         refreshToken: p.refreshToken,
         expiresAt: p.expiresAt,
