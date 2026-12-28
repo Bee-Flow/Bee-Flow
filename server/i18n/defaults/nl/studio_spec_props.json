@@ -9,6 +9,8 @@
     "studio_spec_props.language": "Taal voor tekstherkenning",
     "studio_spec_props.scanMode": "Tekstherkenning",
     "studio_spec_props.contacts": "Contactgegevens herkennen",
+    "studio_spec_props.drawingDetection": "Gegevens op tekeningen herkennen",
+    "studio_spec_props.hideDrawingNumbers": "Ook tekeningnummers markeren",
     "studio_spec_props.terms": "Zoektermen",
     "studio_spec_props.regions": "Sjablonen voor gebieden",
     "studio_spec_props.allowRemove": "Verwijderen toestaan",

@@ -1,5 +1,5 @@
 import { technicalWords } from '../regions';
-import { contact, firstContact, protectedText } from './contact';
+import { contactKind, firstContact, hasTechnicalText } from './contact';
 import { fields } from './fields';
 import type { Plan } from '../types';
 import { rectangle, type Mask, type TextBox } from './model';
@@ -84,12 +84,10 @@ export function reportHeading(items: TextBox[], width: number) {
 
 // A sparse OCR line can span a title block and the drawing itself. Prefer
 // individual words for contacts and keep whole-line ownership notices only
-// when the line has no dimension or technical specification attached.
-const notice =
-    /(?:copyright|rights reserved|property of|eigen(?:dom|aar) van|unauthou?ri[sz]ed use|droits réservés|alle rechten voorbehouden|urheberrecht|propriété de|eigentum von|use of this document is illegal|\b(?:GmbH|B\.?V\.?|Ltd|Inc\.?|N\.?V\.?)\b)/iu;
+// after protectTechnical has excluded dimensions, including split units.
 function isContact(item: TextBox, scan: boolean) {
-    if (!contact.test(item.text)) return false;
-    return !scan || item.word || (notice.test(item.text) && !protectedText.test(item.text));
+    const kind = contactKind(item.text);
+    return kind === 'notice' || (kind === 'contact' && (!scan || item.word));
 }
 function fieldMatches(items: TextBox[], options: Plan) {
     const semantic = fields(
@@ -97,7 +95,7 @@ function fieldMatches(items: TextBox[], options: Plan) {
         options.hideDrawingNumbers
     );
     for (const item of items) {
-        if (!item.word && item.text.includes(':') && !semantic.has(item) && !protectedText.test(item.text)) {
+        if (!item.word && item.text.includes(':') && !semantic.has(item) && !hasTechnicalText(item.text)) {
             const label = fields([item], options.hideDrawingNumbers).get(item);
             if (label) semantic.set(item, label);
         }
@@ -118,7 +116,7 @@ function protectTechnical(
     contacts: boolean,
     evidence?: Evidence
 ) {
-    if (!technical && !protectedText.test(item.text)) return false;
+    if (!technical && !hasTechnicalText(item.text)) return false;
     if (semantic || (contacts && firstContact(item.text))) evidence?.onMixed?.(item, semantic);
     return true;
 }

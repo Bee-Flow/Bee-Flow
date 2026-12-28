@@ -1,6 +1,6 @@
 import type { Block, Worker } from 'tesseract.js';
 import type { Language, Word } from './types';
-import type { TextBox } from './drawing/model';
+import { drawingText, type TextBox } from './drawing/model';
 import { LocalFileError } from './types';
 import { assets } from './pdf';
 import { rectangle } from './regions';
@@ -11,14 +11,14 @@ function wordsOf(blocks: Block[], width: number, height: number, details?: TextB
         const lines = block.paragraphs.flatMap(p => p.lines);
         for (const line of lines) {
             const { x0, y0, x1, y1 } = line.bbox;
-            if (line.text.trim()) details?.push({ text: line.text, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+            if (line.text.trim()) details?.push({ text: drawingText(line.text), x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
         }
         for (const item of lines.flatMap(line => line.words)) {
             const { x0, y0, x1, y1 } = item.bbox;
             const box = rectangle(x0 / width, y0 / height, x1 / width, y1 / height);
             if (!box || !item.text.trim()) continue;
             words.push({ ...box, text: item.text.trim() });
-            details?.push({ text: item.text, x: x0, y: y0, w: x1 - x0, h: y1 - y0, word: true });
+            details?.push({ text: drawingText(item.text), x: x0, y: y0, w: x1 - x0, h: y1 - y0, word: true });
         }
     }
     return words;
@@ -31,8 +31,10 @@ export class LocalOcr {
     private profile?: string;
     private notify?: (fraction: number) => void;
 
+    constructor(private readonly load = () => import('tesseract.js')) {}
+
     private async create(language: Language, drawing: boolean) {
-        const { createWorker, OEM, PSM } = await import('tesseract.js');
+        const { createWorker, OEM, PSM } = await this.load();
         const root = assets();
         const worker = await createWorker(language.split('+'), OEM.LSTM_ONLY, {
             workerPath: root + 'ocr.worker.js', corePath: root + 'core.wasm.js', langPath: root,
@@ -72,9 +74,10 @@ export class LocalOcr {
         });
         try {
             return await Promise.race([this.recognize(canvas, language, guard, details), interrupted]);
-        } catch {
+        } catch (error) {
             this.dispose();
             signal.throwIfAborted();
+            if (error instanceof LocalFileError) throw error;
             throw new LocalFileError('ocr');
         } finally {
             guard.removeEventListener('abort', stop!);

@@ -1,4 +1,12 @@
 import { rectangle as box } from '../regions';
+import { LocalFileError } from '../types';
+
+// Apply the same limit to native spans, OCR lines and individual words.
+// A truncated run could leave an identifier outside the proposed masks.
+export function drawingText(text: string) {
+    if (text.length > 8192) throw new LocalFileError('large');
+    return text;
+}
 
 export type TextBox = {
     text: string;

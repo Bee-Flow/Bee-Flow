@@ -1,4 +1,4 @@
-import { protectedText } from './contact';
+import { hasTechnicalText } from './contact';
 import { LocalFileError } from '../types';
 import type { TextBox } from './model';
 import { rectangle, type Mask } from './model';
@@ -66,17 +66,19 @@ function drawStrips(
 
     return true;
 }
+// OCR runs are size-checked at ingestion. Start each address or host
+// only once per token so even long domains are checked without rescanning.
 const ownership =
-    /(?:copyright|rights reserved|property|eigen[dt]om|alle rechten|voorbehouden|auteursrecht|vermenigvuld|reproduct|vertrouwelijk|confidential|without permission|eigentum|propriété|[\w.+-]+@[\w.-]+\.[a-z]{2,20}\b|[\w.-]+\.(?:nl|com|de|eu)\b)/i;
+    /(?:copyright|rights reserved|property|eigen[dt]om|alle rechten|voorbehouden|auteursrecht|vermenigvuld|reproduct|vertrouwelijk|confidential|without permission|eigentum|propriété|(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-z]{2,20}\b|(?<![\w.-])[\w.-]+\.(?:nl|com|de|eu)\b)/i;
 
 function ownershipNotices(source: HTMLCanvasElement, items: TextBox[], strips: Strip[], clockwise: boolean) {
     const { width, height } = source;
     const masks: Mask[] = [];
     // A mixed line must not become one large rotated mask. Keep individual
     // contact words for these rows, even when the line box is unusable.
-    const lines = items.filter((t) => !t.word && !protectedText.test(t.text));
+    const lines = items.filter((t) => !t.word && !hasTechnicalText(t.text));
     const clues = lines.filter((line) => ownership.test(line.text));
-    const words = items.filter((t) => t.word && ownership.test(t.text) && !protectedText.test(t.text));
+    const words = items.filter((t) => t.word && ownership.test(t.text) && !hasTechnicalText(t.text));
     const anchors = new Set([...clues, ...words]);
     for (const line of [...lines, ...words]) {
         const s = strips.find((s) => line.y >= s.offset && line.y + line.h <= s.offset + s.right - s.x);

@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { loadEngine as loadPdfEngine } from '@/components/shared/pdf/pdfEngine';
 import { LocalFileError } from './types';
 import type { Box, Region, Word } from './types';
-import type { TextBox } from './drawing/model';
+import { drawingText, type TextBox } from './drawing/model';
 import { rectangle } from './regions';
 
 export function assets() {
@@ -149,11 +149,11 @@ export async function embeddedWords(page: PDFPageProxy, covers: Region[], orient
         const box = rectangle(r.x / v.width, r.y / v.height, r.right / v.width, r.bottom / v.height);
         if (!box || covers.some(c => intersects(box, c))) continue;
         words.push({ ...box, text: t.str.trim() });
-        if (oriented && (r.right - r.x > 2 * v.width || r.bottom - r.y > 2 * v.height || t.str.length > 8192)) {
+        if (oriented && (r.right - r.x > 2 * v.width || r.bottom - r.y > 2 * v.height)) {
             throw new LocalFileError('large');
         }
         oriented?.push({
-            text: t.str, x: r.x, y: r.y, w: r.right - r.x, h: r.bottom - r.y,
+            text: drawingText(t.str), x: r.x, y: r.y, w: r.right - r.x, h: r.bottom - r.y,
             vertical: Math.abs(Math.cos(angle)) < .15,
             turn: (Math.round(angle / (Math.PI / 2)) + 4) % 4,
         });

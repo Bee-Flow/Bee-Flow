@@ -4,13 +4,14 @@ import type { TextBox } from './model';
 
 // Classify the role of a field, never the customer, the sheet size or its position.
 // Fold accents only on labels, so OCR and local-language variants share a role.
+const endsInColon = (s: string) => s.endsWith(':') || s.endsWith('：');
+const stripColon = (s: string) => (endsInColon(s) ? s.slice(0, -1).trimEnd() : s);
 const fold = (s: string) =>
-    s
+    stripColon(s)
         .normalize('NFKD')
         .replace(/\p{M}/gu, '')
         .toLowerCase()
         .replace(/ø/g, 'o')
-        .replace(/\s*[:：]$/, '')
         .trim();
 const people =
     /^(?:drawn(?: by)?|drafter|engineer|designer|author|checked(?: by)?|approved(?: by)?|created by|designed by|prepared by|reviewed by|verified by|requested by|opsteller|auteur|autor|autore|konstruktor|tekenaar|getekend(?: door)?|gecontroleerd(?: door)?|goedgekeurd(?: door)?|ontwerper|gezeichnet(?: von)?|bearbeiter|gepruft|erstellt von|konstrukteur|dessine(?: par)?|verifie par|approuve par|dibujado(?: por)?|disenado por|disenador|disegnato(?: da)?|disegnatore|desenhado(?: por)?|ritad av|tegnet (?:av|af)|kontrollerad av|opgesteld door|zeichner|constructor|zeichnungsprufer|dessinateur|progettista|responsable|verantwortlich|vervaardigd door)$/;
@@ -29,14 +30,13 @@ const date = /^\d{1,4}[-./]\d{1,2}[-./]\d{2,4}$/;
 const technical =
     /^(?:iso|din|nen|en|ansi|rvs|pom|peek|pvc|abs|ptfe|pa|pet|pp|alu?|steel|inox|brass|copper|stainless|hrc|hb|ra|mm|cm|inch|kg|qty|rev|pos|date|datum|data|checked|drawn|type|scale|sheet|sheet size|size|title|page|format|name|naam|nombre|nom|description|material|materiaal|werkstoff|finish|surface finish|note|revision|length|width|quantity|tolerance|projection|specification|approved|manufacturer|treatment|none|no treatment|as machined|first release)\b|[±°×]|[Øø]\s*\d|^(?:M|R|H|Ra)\s*\d|^\d+(?:[.,]\d+)?\s*(?:mm|cm|kg|µm|x|:)/iu;
 const personValue = /^(?:\p{Lu}[\p{L}.'’-]{0,20})(?:\s+[\p{L}.'’-]{1,28}){0,5}$/u;
-const initials = /^(?=.*\p{Lu}.*\p{Lu})[\p{L}.]{2,9}$/u;
+function initials(text: string) {
+    return /^[\p{L}.]{2,9}$/u.test(text) && (text.match(/\p{Lu}/gu)?.length ?? 0) >= 2;
+}
 const clean = (s: string) => s.normalize('NFKC').replace(/\s+/gu, ' ').trim();
 type Role = 'Project' | 'Person' | 'Company' | 'Reference' | 'Signature';
 function role(s: string): Role | undefined {
-    for (const key of s
-        .replace(/\s*[:：]$/, '')
-        .split('/')
-        .map(fold)) {
+    for (const key of stripColon(s).split('/').map(fold)) {
         if (people.test(key)) return 'Person';
         if (clients.test(key)) return 'Company';
         if (/^(?:name|naam|nom)$/i.test(key)) return 'Signature';
@@ -64,21 +64,32 @@ function ocrRole(text: string) {
 }
 
 function person(s: string) {
-    return personValue.test(s) && (initials.test(s) || s.includes(' ') || /^\p{Lu}\p{Ll}{2,}$/u.test(s));
+    return personValue.test(s) && (initials(s) || s.includes(' ') || /^\p{Lu}\p{Ll}{2,}$/u.test(s));
 }
-function value(s: string, field: Role) {
-    // Classify only the identifying portion. Detection still receives the
-    // original box, so a technical suffix always requires a measured split.
-    const dimension = protectedText.exec(s);
-    if (dimension) s = s.slice(0, dimension.index).trimEnd();
-    if (!s || date.test(s) || drawing.test(fold(s)) || role(s)) return false;
+// Classify only the identifying portion. Detection still receives the
+// original box, so a technical suffix always requires a measured split.
+function fieldCandidate(text: string) {
+    const dimension = protectedText.exec(text);
+    const s = dimension ? text.slice(0, dimension.index).trimEnd() : text;
+    // The longest value is a six-part name, allowing two UTF-16 units per character.
+    if (!s || s.length > 2 * (21 + 5 * 29)) return;
+    if (date.test(s) || /^\d{1,3}$/.test(s) || drawing.test(fold(s)) || role(s)) return;
     // Material words also occur in company names. Require further name tokens.
-    const tradeName = field === 'Company' && /^(?:Copper|Steel|Brass|Aluminium|Aluminum|Stainless) [A-Z][a-z]+/.test(s);
-    if (technical.test(s) && !tradeName) return false;
-    if (field === 'Project') return /^(?=.{2,72}$)(?=.*[\p{L}\d])[\p{L}\d &.,'’_/-]+$/u.test(s) && !/^\d{1,3}$/.test(s);
-    if (field === 'Reference') return /\d/.test(s) && /^[\p{L}\d._\-/ ]{3,48}$/u.test(s) && !/^\d{1,3}$/.test(s);
-    if (field === 'Company') return /^[\p{L}][\p{L}\d .&'’-]{1,64}$/u.test(s);
-    return person(s);
+    const companyOnly = technical.test(s);
+    if (companyOnly && !/^(?:Copper|Steel|Brass|Aluminium|Aluminum|Stainless) [A-Z][a-z]+/.test(s)) return;
+    return { text: s, companyOnly };
+}
+const valuePatterns: Record<Role, (s: string) => boolean> = {
+    Person: person,
+    Signature: person,
+    Project: (s) => /^[\p{L}\d &.,'’_/-]{2,72}$/u.test(s) && /[\p{L}\d]/u.test(s),
+    Reference: (s) => /^[\p{L}\d._\-/ ]{3,48}$/u.test(s) && /\d/.test(s),
+    Company: (s) => /^\p{L}[\p{L}\d .&'’-]{1,64}$/u.test(s),
+};
+function value(text: string, field: Role) {
+    const candidate = fieldCandidate(text);
+    if (!candidate || (candidate.companyOnly && field !== 'Company')) return false;
+    return valuePatterns[field](candidate.text);
 }
 
 // Work in the text's reading direction. PDF content stream order is unrelated to table order.
@@ -105,7 +116,7 @@ function canContinue(first: Cell, field: Role) {
     return (
         field !== 'Reference' &&
         field !== 'Signature' &&
-        !(initials.test(first.text) && field === 'Person' && first.text.length <= 3)
+        !(field === 'Person' && first.text.length <= 3 && initials(first.text))
     );
 }
 
@@ -228,7 +239,7 @@ function matchInitials(cell: Cell, dates: Cell[], neighbors: Cell[], matches: Ma
                 row(d, b) &&
                 b.left >= d.right - 0.2 * d.height &&
                 b.left - d.right < 2 * d.height &&
-                initials.test(b.text) &&
+                initials(b.text) &&
                 value(b.text, field)
         );
         if (b) matches.set(b.item, field);
@@ -271,7 +282,7 @@ function heading(cell: Cell, cells: Cell[], classify: ReturnType<typeof classify
         )
     )
         return cell;
-    if (/[:：]$/u.test(cell.text)) return cell;
+    if (endsInColon(cell.text)) return cell;
     charge(cells.length);
     const following = cells
         .filter(
@@ -291,7 +302,7 @@ function heading(cell: Cell, cells: Cell[], classify: ReturnType<typeof classify
         const field = classify(text);
         if (!field) break;
         label = { ...label, text, field, right: word.right };
-        if (/[:：]$/u.test(word.text)) break;
+        if (endsInColon(word.text)) break;
     }
     return label;
 }

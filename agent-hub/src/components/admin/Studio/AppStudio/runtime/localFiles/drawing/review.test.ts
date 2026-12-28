@@ -136,6 +136,25 @@ describe('adaptive engineering drawings', () => {
             }
         }
     );
+    it('keeps dotted names intact and only splits at the whitespace next to a dimension', () => {
+        for (const suffix of ['Ltd', 'B.V.', 'GmbH', 'Inc.', 'N.V.']) {
+            const name = 'Test.A-B ' + suffix;
+            expect(contactBoundary('12 mm\u00a0' + name)).toEqual({ prefix: '12 mm', suffix: true });
+            expect(contactBoundary(name + '\t12 mm')).toEqual({ prefix: name, suffix: false });
+        }
+        expect(detect([box('A.'.repeat(4096), 10, 10)], 300, 240, plan)).toEqual([]);
+    });
+
+    it('accepts a full field value without treating the prefix of a longer entry as a match', () => {
+        const heading = box('Project', 10, 10);
+        const limit = box('A'.repeat(72), 60, 10);
+        expect(fields([heading, limit]).get(limit)).toBe('Project');
+        expect(fields([heading, { ...limit, text: limit.text + 'B' }]).size).toBe(0);
+        const company = box('Steel Example', 60, 10);
+        expect(fields([box('Company：', 10, 10), company]).get(company)).toBe('Company');
+        expect(fields([heading, company]).size).toBe(0);
+    });
+
     it('never restores a broad mask when contact details span adjacent text runs', () => {
         const words = [
             { x: 0, y: 0, width: 0.1, height: 0.1, text: 'test @' },
@@ -436,6 +455,17 @@ it('flags an incomplete sideways read without losing earlier detections', async 
     );
     expect(found.incomplete).toBe(true);
     expect(found.masks).toHaveLength(1);
+});
+
+it('finds long email domains on sideways lines and in individual OCR words', async () => {
+    const { source, create } = stripedSample();
+    const address = 'a@' + ['a', 'b', 'c'].map((letter) => letter.repeat(60)).join('.') + '.test';
+    for (const word of [true, false]) {
+        const input = { ...box(address, 5, 4, 82, 8), word };
+        const found = await scanTitleBlock(source, [], async () => [input], create);
+        expect(found.incomplete).toBe(false);
+        expect(found.masks).toHaveLength(4);
+    }
 });
 
 it.each(['Ø12 ±0.1', '12mm'])('keeps %s outside the rotated contact word in both orientations', async (dimension) => {

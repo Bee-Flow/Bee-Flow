@@ -1,10 +1,23 @@
-export const contact =
-    /(?:https?:\/\/|www\.|[\w.+-]{1,64}@[\w.-]{1,180}\.[a-z]{2,20}|\b(?:telephone|tel|phone|fax|mobiel)\b|\+\d[\d ()-]{7,}|\b(?:copyright|all rights reserved|property of|eigen(?:dom|aar) van|unauthou?ri[sz]ed use)\b|\b[\p{L}\d.-]+\s+(?:B\.?V\.?|GmbH|Ltd|Inc\.?|N\.?V\.?)\b|\b(?:droits réservés|alle rechten voorbehouden|urheberrecht|propriété de|eigentum von|use of this document is illegal)\b)/iu;
+// Match the legal suffix from the start of a token only. A long dotted
+// identifier must not be rescanned at every punctuation boundary.
+const contact =
+    /(?:https?:\/\/|www\.|[\w.+-]{1,64}@[\w.-]{1,180}\.[a-z]{2,20}|\b(?:telephone|tel|phone|fax|mobiel)\b|\+\d[\d ()-]{7,}|\b(?:copyright|all rights reserved|property of|eigen(?:dom|aar) van|unauthou?ri[sz]ed use)\b|(?<![\p{L}\d.-])[.-]*[\p{L}\d][\p{L}\d.-]*\s+(?:B\.?V\.?|GmbH|Ltd|Inc\.?|N\.?V\.?)\b|\b(?:droits réservés|alle rechten voorbehouden|urheberrecht|propriété de|eigentum von|use of this document is illegal)\b)/iu;
+
+const notice =
+    /(?:copyright|rights reserved|property of|eigen(?:dom|aar) van|unauthou?ri[sz]ed use|droits réservés|alle rechten voorbehouden|urheberrecht|propriété de|eigentum von|use of this document is illegal|\b(?:GmbH|B\.?V\.?|Ltd|Inc\.?|N\.?V\.?)\b)/iu;
+export function contactKind(text: string) {
+    if (!contact.test(text)) return;
+    return notice.test(text) ? 'notice' : 'contact';
+}
 
 // Avoid matching a unit in the middle of a domain or identifier. Attached
 // units (12mm) and spaced units (12 mm) are equally common in CAD files.
 export const protectedText =
     /(?:[±°×]|[Øø]\s*\d|(?<![\w.@])[-+]?\d+(?:[.,]\d+)?\s*(?:[±°×]|\+\s*\/\s*-|[xX](?=\s*\d)|(?:mm|cm|inch|kg|µm|μm)\b)|(?<![\w.@-])(?:ISO|DIN|NEN|ANSI|material|scale|mm|inch|tolerance)(?![\w.@-])|(?<![\w.@-])(?:M|Ra|R)\s*\d+(?![\w@-]))/iu;
+export function hasTechnicalText(text: string) {
+    return protectedText.test(text);
+}
+
 export const normalize = (s: string) => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
 const email = /\b[\w.+-]{1,64} ?@ ?[\w.-]{1,180} ?\. ?[a-z]{2,20}\b/gi;
 const web = /\b(?:www ?\. ?|https?: ?\/\/ ?)[\w.-]{2,180}(?: ?\. ?[a-z]{2,20})?/gi;
@@ -37,7 +50,7 @@ export function contactBoundary(text: string, semantic = false) {
     if (!technical || (!identifying && !semantic)) return;
     const suffix = !!identifying && technical.index < identifying.index;
     const split = suffix ? identifying.index : technical.index;
-    if (!split || !/\s/u.test(text[split - 1])) return;
+    if (!split || text[split - 1].trim()) return;
     const selected = suffix ? text.slice(split) : text.slice(0, split);
     if (protectedText.test(selected) || (!semantic && !firstContact(selected))) return;
     return { prefix: text.slice(0, split).trimEnd(), suffix };

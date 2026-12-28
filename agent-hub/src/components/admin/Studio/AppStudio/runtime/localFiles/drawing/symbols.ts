@@ -1,4 +1,4 @@
-import { protectedText } from './contact';
+import { hasTechnicalText } from './contact';
 import { assets } from '../pdf';
 import { rectangle, type Mask } from './model';
 import type { TextBox } from './model';
@@ -125,7 +125,7 @@ function brandingAnchors(items: TextBox[], includeContacts: boolean) {
         // One OCR line may span a contact and a neighboring tolerance. Its
         // words can still be marked separately, but the panel must stay.
         if (!includeContacts && inCell.some((item) => contacts.has(item))) return false;
-        if (protectedText.test(a.text) || inCell.some((i) => protectedText.test(i.text))) return false;
+        if (hasTechnicalText(a.text) || inCell.some((i) => hasTechnicalText(i.text))) return false;
         return !inCell.some(
             (i) =>
                 i !== a &&

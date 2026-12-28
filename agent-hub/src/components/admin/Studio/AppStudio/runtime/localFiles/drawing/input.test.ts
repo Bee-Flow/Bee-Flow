@@ -4,6 +4,7 @@ import * as engine from '@/components/shared/pdf/pdfEngine';
 import { stub } from '@/test/mocks';
 import { embeddedWords, protectedRegions, withPdf } from '../pdf';
 import type { TextBox } from './model';
+import { LocalOcr } from '../ocr';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -92,4 +93,43 @@ it('scales native text extents on a PDF with non-standard user units', async () 
     const oriented: TextBox[] = [];
     await embeddedWords(page, [], oriented);
     expect(oriented[0]).toMatchObject({ x: 20, w: 80, h: 25 });
+});
+
+it('accepts a full native run at the drawing limit and never truncates the next character', async () => {
+    const viewport = { width: 250, height: 150, scale: 1, userUnit: 1 };
+    const item = { str: 'A'.repeat(8192), width: 64, height: 10, transform: [1, 0, 0, 1, 10, 40] };
+    const page = stub<PDFPageProxy>({ getViewport: () => viewport, getTextContent: async () => ({ items: [item] }) });
+    vi.spyOn(engine, 'loadEngine').mockResolvedValue(
+        stub<Awaited<ReturnType<typeof engine.loadEngine>>>({
+            Util: { transform: (_: number[], value: number[]) => value },
+        })
+    );
+    const oriented: TextBox[] = [];
+    await embeddedWords(page, [], oriented);
+    expect(oriented[0].text).toBe(item.str);
+    item.str += 'B';
+    await expect(embeddedWords(page, [], oriented)).rejects.toMatchObject({ reason: 'large' });
+    expect(oriented).toHaveLength(1);
+    expect((await embeddedWords(page, []))[0].text).toBe(item.str);
+});
+
+it.each(['line', 'word'])('rejects oversized OCR %s text only in drawing mode', async (part) => {
+    const bbox = { x0: 5, y0: 5, x1: 90, y1: 30 };
+    const large = 'A'.repeat(8193);
+    const word = { bbox, text: part === 'word' ? large : 'Example' };
+    const line = { bbox, text: part === 'line' ? large : 'Example', words: [word] };
+    const recognize = async () => ({ data: { blocks: [{ paragraphs: [{ lines: [line] }] }] } });
+    const load = vi.fn().mockResolvedValue({
+        createWorker: async () => ({ setParameters: vi.fn(), recognize, terminate: vi.fn() }),
+        OEM: { LSTM_ONLY: 1 },
+        PSM: { SPARSE_TEXT: 11 },
+    });
+    const reader = new LocalOcr(load);
+    const canvas = stub<HTMLCanvasElement>({ width: 100, height: 100 });
+    try {
+        await expect(reader.read(canvas, 'eng', signal, vi.fn(), [])).rejects.toMatchObject({ reason: 'large' });
+        await expect(reader.read(canvas, 'eng', signal, vi.fn())).resolves.toMatchObject([{ text: word.text }]);
+    } finally {
+        reader.dispose();
+    }
 });
