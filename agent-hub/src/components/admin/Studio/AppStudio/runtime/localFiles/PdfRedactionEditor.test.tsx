@@ -16,8 +16,8 @@ const region = { x: .1, y: .1, width: .3, height: .2, kind: 'manual' } as const;
 
 afterEach(() => vi.restoreAllMocks());
 
-async function setup(paintFails = false) {
-    const sheet = (): Sheet => ({ width: 400, height: 600, scan: false, words: [], ocr: 'none', approved: false, regions: [region] });
+async function setup(paintFails = false, regions: Sheet['regions'] = [region]) {
+    const sheet = (): Sheet => ({ width: 400, height: 600, scan: false, words: [], ocr: 'none', approved: false, regions });
     vi.spyOn(inspect, 'createReader').mockReturnValue({ read: async () => [sheet(), sheet()], dispose: () => undefined });
     vi.spyOn(pdf, 'withPdf').mockImplementation(async (_file, _signal, renderPage) =>
         renderPage(stub<Parameters<typeof renderPage>[0]>({ getPage: async () => ({}) })));
@@ -97,4 +97,17 @@ it('resamples both layers at the display resolution without moving masks or losi
     expect(sizes()).toEqual([[300, 150]]);
     expect(source.width).toBe(300);
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '2');
+});
+
+it('keeps a smaller contact clickable above an overlapping panel without renumbering the queue', async () => {
+    const contact = { x: .09, y: .16, width: .12, height: .04, kind: 'contact' } as const;
+    const panel = { x: .1, y: .1, width: .45, height: .25, kind: 'drawing' } as const;
+    const { user, queue } = await setup(false, [contact, panel, region]);
+    await screen.findByRole('slider');
+    await user.click(screen.getByRole('button', { name: 'Regions' }));
+    const layers = screen.getAllByRole('button', { name: /^Remove region / });
+    expect(layers.map(el => el.getAttribute('aria-label'))).toEqual(['Remove region 2', 'Remove region 1', 'Remove region 3']);
+    expect(queue.snapshot().selected!.pages[0].regions).toEqual([contact, panel, region]);
+    await user.click(layers[1]);
+    expect(queue.snapshot().selected!.pages[0].regions).toEqual([panel, region]);
 });

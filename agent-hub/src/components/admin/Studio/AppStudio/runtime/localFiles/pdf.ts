@@ -1,8 +1,9 @@
 import { paint } from './pixels';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { loadEngine } from '@/components/shared/pdf/pdfEngine';
+import { loadEngine as loadPdfEngine } from '@/components/shared/pdf/pdfEngine';
 import { LocalFileError } from './types';
 import type { Box, Region, Word } from './types';
+import { drawingText, type TextBox } from './drawing/model';
 import { rectangle } from './regions';
 
 export function assets() {
@@ -11,12 +12,25 @@ export function assets() {
     return new URL(base + 'studio-documents/', window.location.origin).href;
 }
 
-export async function withPdf<T>(file: File, signal: AbortSignal, read: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
+async function loadEngine() {
+    try { return await loadPdfEngine(); }
+    catch { throw new LocalFileError('engine'); }
+}
+
+async function sourceBytes(file: Blob, limit: number) {
+    if (file.size > limit) throw new LocalFileError('large');
+    if (!file.size) throw new LocalFileError('invalid');
+    const data = await file.arrayBuffer().catch(() => { throw new LocalFileError('access'); });
+    if (!new TextDecoder().decode(new Uint8Array(data, 0, Math.min(1024, data.byteLength))).includes('%PDF-')) {
+        throw new LocalFileError('invalid');
+    }
+    return data;
+}
+
+export async function withPdf<T>(file: Blob, signal: AbortSignal, read: (doc: PDFDocumentProxy) => Promise<T>, limit = 64 * 1024 * 1024): Promise<T> {
     signal.throwIfAborted();
-    if (file.size > 64 * 1024 * 1024) throw new LocalFileError('large');
-    if (!(await file.slice(0, 1024).text()).includes('%PDF-')) throw new LocalFileError('invalid');
+    const data = await sourceBytes(file, limit);
     const pdf = await loadEngine();
-    const data = await file.arrayBuffer();
     signal.throwIfAborted();
     const root = assets();
     const task = pdf.getDocument({
@@ -25,14 +39,18 @@ export async function withPdf<T>(file: File, signal: AbortSignal, read: (doc: PD
         wasmUrl: root + 'wasm/', iccUrl: root + 'iccs/', verbosity: 0,
     });
     let disposed: Promise<void> | undefined;
-    const abort = () => { disposed ??= task.destroy(); };
+    const abort = () => { disposed ??= task.destroy().catch(() => undefined); };
     signal.addEventListener('abort', abort, { once: true });
     try {
         const doc = await task.promise;
         if (doc.numPages > 100) throw new LocalFileError('tooManyPages');
         if (!doc.numPages) throw new LocalFileError('invalid');
+        signal.throwIfAborted();
         return await read(doc);
     } catch (e) {
+        if (e instanceof Error && /setting up fake worker failed|worker was destroyed|worker initialization/i.test(e.message)) {
+            throw new LocalFileError('engine');
+        }
         if (e instanceof Error && e.name === 'PasswordException') throw new LocalFileError('locked');
         throw e;
     } finally {
@@ -53,9 +71,9 @@ export function dimensions(page: PDFPageProxy) {
 
 /** The viewport includes crop, rotation and user units in every operation.
  * Bound the canvas by area as well as length, including on panoramic pages. */
-export async function bitmap(page: PDFPageProxy, signal: AbortSignal, pixels: number, regions: readonly Box[] = []) {
+export async function bitmap(page: PDFPageProxy, signal: AbortSignal, pixels: number, regions: readonly Box[] = [], dpi = 300) {
     const { width, height } = dimensions(page);
-    const scale = Math.min(300 / 72, Math.sqrt(pixels / (width * height)), 8192 / Math.max(width, height));
+    const scale = Math.min(dpi / 72, Math.sqrt(pixels / (width * height)), 8192 / Math.max(width, height));
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(viewport.width);
@@ -69,6 +87,7 @@ export async function bitmap(page: PDFPageProxy, signal: AbortSignal, pixels: nu
     signal.addEventListener('abort', abort, { once: true });
     try {
         await job.promise;
+        signal.throwIfAborted();
         paint(canvas, regions);
         return canvas;
     } catch {
@@ -85,7 +104,7 @@ interface Annotation { rect?: number[]; subtype?: string }
 export async function protectedRegions(page: PDFPageProxy): Promise<Region[]> {
     const viewport = page.getViewport({ scale: 1 });
     const regions: Region[] = [];
-    const marks: Annotation[] = await page.getAnnotations();
+    const marks: Annotation[] = await page.getAnnotations({ intent: 'any' });
     for (const a of marks) {
         if (!a.rect || a.rect.length !== 4) continue;
         if (a.subtype !== 'Redact' && a.subtype !== 'Square') continue;
@@ -101,18 +120,20 @@ function intersects(a: Box, b: Box) {
     return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-function bounds(x: number, y: number, dx: number, dy: number, height: number) {
+function bounds(origin: { x: number; y: number }, dx: number, dy: number, height: number, drawing: boolean) {
+    const { x, y } = origin;
     const a = Math.atan2(dy, dx);
+    const ascent = drawing ? 1 : .96, descent = drawing ? .25 : .26;
     const hx = Math.sin(a) * height, hy = -Math.cos(a) * height;
     return {
-        x: Math.min(x, x + dx) + Math.min(hx * .96, -hx * .26),
-        y: Math.min(y, y + dy) + Math.min(hy * .96, -hy * .26),
-        right: Math.max(x, x + dx) + Math.max(hx * .96, -hx * .26),
-        bottom: Math.max(y, y + dy) + Math.max(hy * .96, -hy * .26),
+        x: Math.min(x, x + dx) + Math.min(hx * ascent, -hx * descent),
+        y: Math.min(y, y + dy) + Math.min(hy * ascent, -hy * descent),
+        right: Math.max(x, x + dx) + Math.max(hx * ascent, -hx * descent),
+        bottom: Math.max(y, y + dy) + Math.max(hy * ascent, -hy * descent),
     };
 }
 
-export async function embeddedWords(page: PDFPageProxy, covers: Region[]): Promise<Word[]> {
+export async function embeddedWords(page: PDFPageProxy, covers: Region[], oriented?: TextBox[]): Promise<Word[]> {
     const { Util } = await loadEngine();
     const v = page.getViewport({ scale: 1 });
     const words: Word[] = [];
@@ -120,10 +141,22 @@ export async function embeddedWords(page: PDFPageProxy, covers: Region[]): Promi
     for (const t of items) {
         if (!('str' in t) || !t.str.trim() || !t.width || !t.height) continue;
         const [a, b, , , x, y] = Util.transform(v.transform, t.transform);
-        const angle = Math.atan2(b, a), length = t.width * v.scale;
-        const r = bounds(x, y, Math.cos(angle) * length, Math.sin(angle) * length, t.height * v.scale);
+        // PDF.js applies UserUnit to the transform and viewport but not to
+        // TextItem.width or height. Scale those extents exactly once.
+        const unit = v.scale * v.userUnit;
+        const angle = Math.atan2(b, a), length = t.width * unit;
+        const r = bounds({ x, y }, Math.cos(angle) * length, Math.sin(angle) * length, t.height * unit, !!oriented);
         const box = rectangle(r.x / v.width, r.y / v.height, r.right / v.width, r.bottom / v.height);
-        if (box && !covers.some(c => intersects(box, c))) words.push({ ...box, text: t.str.trim() });
+        if (!box || covers.some(c => intersects(box, c))) continue;
+        words.push({ ...box, text: t.str.trim() });
+        if (oriented && (r.right - r.x > 2 * v.width || r.bottom - r.y > 2 * v.height)) {
+            throw new LocalFileError('large');
+        }
+        oriented?.push({
+            text: drawingText(t.str), x: r.x, y: r.y, w: r.right - r.x, h: r.bottom - r.y,
+            vertical: Math.abs(Math.cos(angle)) < .15,
+            turn: (Math.round(angle / (Math.PI / 2)) + 4) % 4,
+        });
     }
     return words;
 }

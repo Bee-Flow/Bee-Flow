@@ -45,6 +45,23 @@ images. Visible page dimensions are preserved. The copy loses selectable text, v
 forms, signatures, layers, links, annotations, attachments and source metadata. It uses neutral names such
 as `document-001.pdf`. Keep your originals and check the exported result before sharing it.
 
+## Review technical drawings
+
+Enable `drawingDetection` on a picker in review mode to suggest masks using the labels, text direction,
+nearby cells and graphics on each page. This setting also works on `batch_process` and
+`pdf_detect_regions`. It is off by default. The detector looks for identifying fields, title blocks,
+logos and codes. It keeps general drawing numbers visible unless you also enable `hideDrawingNumbers`.
+Explicitly labeled customer drawing references are always considered when drawing detection is enabled.
+
+When a name or contact shares a line with a dimension, inspect both sides of the suggested boundary.
+If there is no clear gap, you may need to draw a mask. Check logos and codes manually on blurry scans.
+Before download, the browser reopens the flattened copy and checks its page count, text, annotations,
+covered pixels and readable codes. A failed check blocks export. Review each copy for details that may
+still be visible in the image.
+
+If the browser cannot access a file, save it in a local folder and select that copy. If the PDF reader
+cannot start, save your work before reloading the app.
+
 ## Reuse a layout
 
 **Save manual regions** remembers the rectangles you drew during the current visit. Select a different
@@ -107,4 +124,5 @@ See [screen tests](./apps-tests.md#test-a-file-collection) to check a collection
   demand. English, Dutch, German, French, and combined Dutch and English are available.
 - Opening a new visit or refreshing the app discards the queue. Clearing it also clears the manual
   template and pending exports. Downloaded files remain on the device.
-- App definitions that use these components or actions require schema version 7.
+- These components and actions require definition schema version 7 or later. The two drawing
+  detection settings require schema version 10.

@@ -38,7 +38,7 @@ function reduce(source: HTMLCanvasElement, output: HTMLCanvasElement) {
     ctx.drawImage(source, 0, 0, output.width, output.height);
 }
 
-export function paintPreview(source: HTMLCanvasElement, output: HTMLCanvasElement, regions: readonly Region[]) {
+export function paintPreview(source: HTMLCanvasElement, output: HTMLCanvasElement, regions: readonly Region[], drawingDetection = false) {
     if (!regions.length) {
         reduce(source, output);
         return;
@@ -50,7 +50,7 @@ export function paintPreview(source: HTMLCanvasElement, output: HTMLCanvasElemen
         copy.width = source.width;
         copy.height = source.height;
         context(copy).drawImage(source, 0, 0);
-        paint(copy, regions);
+        paint(copy, regions, drawingDetection);
         if (copy !== output) reduce(copy, output);
     } finally {
         if (copy !== output) copy.width = copy.height = 1;

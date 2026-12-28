@@ -14,17 +14,14 @@ export function loadEngine(): Promise<PdfJs> {
     if (!engine) {
         engine = (async () => {
             const [pdfjs, worker] = await Promise.all([
-                import('pdfjs-dist'),
-                // `?worker`, not `?url`: Vite then emits the worker as a .js
-                // chunk. A `?url` asset keeps its .mjs name, which nginx serves
-                // as application/octet-stream; with nosniff the browser refuses
-                // it as a module worker and every document fails to open.
-                import('pdfjs-dist/build/pdf.worker.min.mjs?worker'),
+                import('pdfjs-dist/legacy/build/pdf.mjs'),
+                // Emit a .js URL so a strict MIME check accepts the module worker
+                // on embedded hosts that serve .mjs as application/octet-stream.
+                import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url'),
             ]);
-            // One port for every document: pdf.js reuses it across getDocument calls.
-            if (!pdfjs.GlobalWorkerOptions.workerPort) {
-                pdfjs.GlobalWorkerOptions.workerPort = new worker.default();
-            }
+            // Share the compatibility build, but let each document own its
+            // worker. A cancelled read must not tear down another open PDF.
+            pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
             return pdfjs;
         })();
         // A failed load (offline chunk) must be retryable.
@@ -37,7 +34,10 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocHandle> {
     const pdfjs = await loadEngine();
     // pdf.js transfers the buffer to its worker; hand it a copy so a retry or a second view still has bytes.
     const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) });
-    const doc = await task.promise;
+    const doc = await task.promise.catch(async error => {
+        await task.destroy().catch(() => undefined);
+        throw error;
+    });
     return {
         numPages: doc.numPages,
         async getPage(n: number): Promise<PdfPageHandle> {

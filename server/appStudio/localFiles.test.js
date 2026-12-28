@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// Schema and catalog checks use local fixtures and do not need a Redis subscriber.
+delete process.env.REDIS_URL;
 const { emptyDefinition, COMPONENT_SPECS } = require('./componentSpecs');
 const { STEP_META } = require('./componentSpecs/stepRegistry');
 const { canonicalizeAppDefinition } = require('./canonicalize');
@@ -86,5 +88,25 @@ test('the file step family preserves full named entries and rejected action hint
         const action = { kind: 'sequence', steps: [{ kind }] };
         addExtensionEntries('app_set_action', { action }, failure, {});
         assert.ok(failure._fixHint.includes(extensions[kind]), kind);
+    }
+});
+
+test('drawing review is opt-in and its flags round-trip on the picker and local detection steps', () => {
+    const def = screen();
+    const [picker] = def.screens[0].sections[0].children;
+    const flags = { drawingDetection: true, hideDrawingNumbers: true };
+    for (const key of Object.keys(flags)) assert.equal(COMPONENT_SPECS.file_dropzone.props[key].default, false);
+    Object.assign(picker.props, flags);
+    picker.computed = { hideDrawingNumbers: { kind: 'formula', expr: 'true' } };
+    def.actions.act_save.steps = ['batch_process', 'pdf_detect_regions'].map(kind => ({ kind, ...flags }));
+    const saved = canonicalizeAppDefinition(def).def;
+    assert.deepEqual(validateAppDefinition(saved).errors, []);
+    assert.equal(saved.schemaVersion, 10);
+    assert.equal(envelopeVersionFor(1, [saved]), 9);
+    const [pick] = saved.screens[0].sections[0].children;
+    assert.equal(pick.computed.hideDrawingNumbers.expr, 'true');
+    for (const key of Object.keys(flags)) {
+        assert.equal(pick.props[key], true);
+        for (const step of saved.actions.act_save.steps) assert.equal(step[key], true);
     }
 });

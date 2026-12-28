@@ -2,6 +2,7 @@ import type { PDFDocument } from 'pdf-lib';
 import { bitmap, release, withPdf } from './pdf';
 import type { FileItem } from './types';
 import { LocalFileError } from './types';
+import { paint } from './pixels';
 import { approved } from './summary';
 
 const MAX_PDF_BYTES = 192 * 1024 * 1024;
@@ -57,14 +58,15 @@ export async function redact(item: FileItem, signal: AbortSignal) {
     if (!approved(item)) throw new LocalFileError('expired');
     const lib = await import('pdf-lib');
     const output = await lib.PDFDocument.create({ updateMetadata: false });
-    return withPdf(item.file, signal, async doc => {
+    const result = await withPdf(item.file, signal, async doc => {
         if (doc.numPages !== item.pages.length) throw new LocalFileError('expired');
         let total = 0;
         for (const [i, sheet] of item.pages.entries()) {
             signal.throwIfAborted();
             const page = await doc.getPage(i + 1);
-            const canvas = await bitmap(page, signal, 16_000_000, sheet.regions);
+            const canvas = await bitmap(page, signal, 16_000_000);
             try {
+                paint(canvas, sheet.regions, item.plan.drawingDetection);
                 const data = await compress(canvas, signal);
                 total += data.length;
                 if (total > MAX_PDF_BYTES) throw new LocalFileError('large');
@@ -75,4 +77,9 @@ export async function redact(item: FileItem, signal: AbortSignal) {
         const bytes = await output.save({ useObjectStreams: false, addDefaultPage: false });
         return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
     });
+    if (item.plan.drawingDetection) {
+        const { verifyCopy } = await import('./drawing/verifyCopy');
+        await verifyCopy(result, item.pages, signal, MAX_PDF_BYTES);
+    }
+    return result;
 }

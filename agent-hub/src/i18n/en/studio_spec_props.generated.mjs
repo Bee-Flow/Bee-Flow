@@ -15,6 +15,8 @@ export default {
     "studio_spec_props.language": "Recognition language",
     "studio_spec_props.scanMode": "Text recognition",
     "studio_spec_props.contacts": "Detect contact details",
+    "studio_spec_props.drawingDetection": "Detect identifying details in drawings",
+    "studio_spec_props.hideDrawingNumbers": "Also mark drawing numbers",
     "studio_spec_props.terms": "Search terms",
     "studio_spec_props.regions": "Region templates",
     "studio_spec_props.allowRemove": "Allow removal",

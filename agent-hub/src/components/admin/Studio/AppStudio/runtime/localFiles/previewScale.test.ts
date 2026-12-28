@@ -24,3 +24,16 @@ it('filters from a masked original instead of letting the browser skip hairlines
     expect(bounds).toEqual([0, 0, 75, 38]);
     expect(masked.width).toBe(1);
 });
+
+it('includes the export safety pixel at the edges of a drawing mask before scaling', () => {
+    const source = document.createElement('canvas');
+    const copy = document.createElement('canvas');
+    const fillRect = vi.fn();
+    const ctx = stub<CanvasRenderingContext2D>({ drawImage: vi.fn(), fillRect });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    const manual = { kind: 'manual' as const, x: .25, y: .2, width: .5, height: .2 };
+    paintPreview(source, copy, [manual], true);
+    expect(fillRect).toHaveBeenLastCalledWith(74, 29, 152, 32);
+    paintPreview(source, copy, [manual], false);
+    expect(fillRect).toHaveBeenLastCalledWith(75, 30, 150, 30);
+});

@@ -12,7 +12,8 @@ describe('production English fallback', () => {
         expect(output).toBeDefined();
         const rows = (text: string) => text.split('\n').filter(line => line.startsWith('    "'));
         expect(rows(output!).length).toBeLessThan(rows(source).length);
-        for (const ns of ['learn', 'automations', 'compliance', 'cms_site', 'server_settings', 'admin', 'studio_apps_edit']) {
+        for (const ns of ['learn', 'automations', 'compliance', 'cms_site', 'server_settings', 'admin', 'studio_apps_edit',
+        'studio_files', 'studio_tests', 'studio_warehouse', 'studio_workspace', 'studio_apps_panels', 'studio_apps_bi', 'studio_apps_insp', 'studio_apps_runtime']) {
             const path = `./en/${ns}.generated.mjs`;
             const chunk = readFileSync(`${import.meta.dirname}/src/i18n/${path}`, 'utf8');
             expect(output).toContain(`import ${ns} from '${path}'`);
