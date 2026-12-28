@@ -1,17 +1,24 @@
 import type { Block, Worker } from 'tesseract.js';
 import type { Language, Word } from './types';
+import type { TextBox } from './drawing/model';
 import { LocalFileError } from './types';
 import { assets } from './pdf';
 import { rectangle } from './regions';
 
-function wordsOf(blocks: Block[], width: number, height: number) {
+function wordsOf(blocks: Block[], width: number, height: number, details?: TextBox[]) {
     const words: Word[] = [];
     for (const block of blocks) {
         const lines = block.paragraphs.flatMap(p => p.lines);
+        for (const line of lines) {
+            const { x0, y0, x1, y1 } = line.bbox;
+            if (line.text.trim()) details?.push({ text: line.text, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        }
         for (const item of lines.flatMap(line => line.words)) {
             const { x0, y0, x1, y1 } = item.bbox;
             const box = rectangle(x0 / width, y0 / height, x1 / width, y1 / height);
-            if (box && item.text.trim()) words.push({ ...box, text: item.text.trim() });
+            if (!box || !item.text.trim()) continue;
+            words.push({ ...box, text: item.text.trim() });
+            details?.push({ text: item.text, x: x0, y: y0, w: x1 - x0, h: y1 - y0, word: true });
         }
     }
     return words;
@@ -21,10 +28,10 @@ function wordsOf(blocks: Block[], width: number, height: number) {
  * persist its language cache. Cancel also interrupts a stalled recognition. */
 export class LocalOcr {
     private worker?: Promise<Worker>;
-    private language?: Language;
+    private profile?: string;
     private notify?: (fraction: number) => void;
 
-    private async create(language: Language) {
+    private async create(language: Language, drawing: boolean) {
         const { createWorker, OEM, PSM } = await import('tesseract.js');
         const root = assets();
         const worker = await createWorker(language.split('+'), OEM.LSTM_ONLY, {
@@ -34,20 +41,26 @@ export class LocalOcr {
             // The job promise reports the error. Never log document fragments.
             errorHandler: () => undefined,
         });
-        await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, user_defined_dpi: '300' });
+        // Drawings are scaled to pixel and side limits. Let the engine infer
+        // their effective resolution so small captions survive segmentation.
+        await worker.setParameters({
+            tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+            ...(drawing ? {} : { user_defined_dpi: '300' }),
+        });
         return worker;
     }
 
-    private async recognize(canvas: HTMLCanvasElement, language: Language, signal: AbortSignal) {
-        if (this.language !== language) this.dispose();
-        this.language = language;
-        const worker = await (this.worker ??= this.create(language));
+    private async recognize(canvas: HTMLCanvasElement, language: Language, signal: AbortSignal, details?: TextBox[]) {
+        const profile = language + (details ? '-drawing' : '');
+        if (this.profile !== profile) this.dispose();
+        this.profile = profile;
+        const worker = await (this.worker ??= this.create(language, !!details));
         signal.throwIfAborted();
         const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
-        return wordsOf(data.blocks || [], canvas.width, canvas.height);
+        return wordsOf(data.blocks || [], canvas.width, canvas.height, details);
     }
 
-    async read(canvas: HTMLCanvasElement, language: Language, signal: AbortSignal, progress: (fraction: number) => void) {
+    async read(canvas: HTMLCanvasElement, language: Language, signal: AbortSignal, progress: (fraction: number) => void, details?: TextBox[]) {
         signal.throwIfAborted();
         this.notify = progress;
         const deadline = AbortSignal.timeout(90_000);
@@ -58,7 +71,7 @@ export class LocalOcr {
             guard.addEventListener('abort', stop, { once: true });
         });
         try {
-            return await Promise.race([this.recognize(canvas, language, guard), interrupted]);
+            return await Promise.race([this.recognize(canvas, language, guard, details), interrupted]);
         } catch {
             this.dispose();
             signal.throwIfAborted();

@@ -58,6 +58,18 @@ describe('browser-only actions through the Studio sequence runner', () => {
         expect(JSON.stringify({ vars, ui: ui.getUiSnapshot() })).not.toMatch(/private|one.pdf|two.pdf/);
     });
 
+    it.each(['batch_process', 'pdf_detect_regions'])('keeps %s drawing detection local and summaries free of text', async kind => {
+        const flags = { drawingDetection: true, hideDrawingNumbers: true };
+        const { run, read, ui, confirm } = setup([{ kind, ...flags, resultVar: 'analysis' }], false);
+        const { ok, vars } = await run();
+        expect(ok).toBe(true);
+        expect(read).toHaveBeenCalledTimes(kind === 'batch_process' ? 2 : 1);
+        for (const [, plan] of read.mock.calls) expect(plan).toMatchObject({ process: 'review', ...flags });
+        expect(vars.analysis).toBeDefined();
+        expect(JSON.stringify({ vars, ui: ui.getUiSnapshot() })).not.toMatch(/private|one.pdf|two.pdf/);
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
     it('never sends automatic OCR text through a result variable', async () => {
         const { run, confirm } = setup([{ kind: 'pdf_ocr', resultVar: 'reading' }], true);
         const { ok, vars } = await run();

@@ -9,6 +9,7 @@ import { rectangle } from './regions';
 
 export type View = 'regions' | 'copy' | 'original' | 'swipe';
 interface PreviewProps {
+    drawingDetection?: boolean;
     file: File;
     sheet: Sheet;
     index: number;
@@ -28,6 +29,18 @@ type Drag = { x: number; y: number; id: number };
 function point(e: PointerEvent<HTMLDivElement>): Drag {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: (e.clientX - rect.x) / rect.width, y: (e.clientY - rect.y) / rect.height, id: e.pointerId };
+}
+
+// Keep the queue's original indices for removal and undo. A small contact
+// can extend just outside the detected brand panel, so paint it above that
+// larger target. Newly drawn masks stay on top in the order they were added.
+function selectableLayers(regions: readonly Region[]) {
+    const layers = regions.flatMap((r, i) => r.kind === 'cover' ? [] : [{ r, i }]);
+    if (layers.some(({ r }) => r.kind === 'drawing')) {
+        const area = ({ r }: typeof layers[number]) => r.kind === 'manual' ? 0 : r.width * r.height;
+        layers.sort((a, b) => area(b) - area(a));
+    }
+    return layers;
 }
 
 function Drawing({ sheet, edit, showRegions }: Pick<PreviewProps, 'sheet' | 'edit'> & { showRegions: boolean }) {
@@ -55,7 +68,7 @@ function Drawing({ sheet, edit, showRegions }: Pick<PreviewProps, 'sheet' | 'edi
     }
     return <div data-drawing={!!edit} className="absolute inset-0 data-[drawing=true]:cursor-crosshair data-[drawing=true]:touch-none"
         onPointerDown={begin} onPointerMove={e => draw(e, false)} onPointerUp={e => draw(e, true)} onPointerCancel={clear} onLostPointerCapture={clear}>
-        {showRegions && sheet.regions.map((r, i) => r.kind === 'cover' ? null :
+        {showRegions && selectableLayers(sheet.regions).map(({ r, i }) =>
             <button type="button" className="bfa-pdf_redaction_editor__region absolute cursor-pointer border border-[var(--error)] bg-[var(--error)]/25 hover:bg-[var(--error)]/40 focus-visible:outline-2 focus-visible:outline-black"
                 key={i} style={position(r)} disabled={!edit} aria-label={t('studio_files.delete_region', 'Remove region {number}', { number: i + 1 })}
                 onClick={() => edit?.(sheet.regions.filter((_, n) => n !== i))} />)}
@@ -66,6 +79,7 @@ function Drawing({ sheet, edit, showRegions }: Pick<PreviewProps, 'sheet' | 'edi
 const ORIGINAL: readonly Region[] = [];
 
 interface LayerProps {
+    drawingDetection?: boolean;
     width: number;
     canvas: HTMLCanvasElement;
     regions: readonly Region[];
@@ -73,33 +87,33 @@ interface LayerProps {
     onCopyPaint?: PreviewProps['onCopyPaint'];
 }
 
-function PreviewLayer({ canvas, width, regions, split, onCopyPaint }: LayerProps) {
+function PreviewLayer({ canvas, width, regions, split, onCopyPaint, drawingDetection }: LayerProps) {
     const ref = useRef<HTMLCanvasElement>(null);
     useLayoutEffect(() => {
         const copy = ref.current;
         if (!copy) return;
         try {
-            paintPreview(canvas, copy, regions);
+            paintPreview(canvas, copy, regions, drawingDetection);
             onCopyPaint?.(true);
         } catch {
             // Clear any original pixels copied before the mask failed to paint.
             copy.width = width;
             onCopyPaint?.(false);
         }
-    }, [canvas, width, regions, onCopyPaint]);
+    }, [canvas, width, regions, onCopyPaint, drawingDetection]);
     const clipPath = 'inset(0 0 0 ' + split + '%)';
     const height = Math.max(1, Math.round(canvas.height * width / canvas.width));
     return <canvas aria-hidden="true" ref={ref} style={{ clipPath }} width={width} height={height}
         className={onCopyPaint ? 'absolute inset-0 h-full w-full bg-white' : 'absolute inset-0 h-full w-full'} />;
 }
 
-function PreviewLayers({ canvas, regions, split, onCopyPaint }: Omit<LayerProps, 'width'>) {
+function PreviewLayers({ canvas, regions, split, onCopyPaint, drawingDetection }: Omit<LayerProps, 'width'>) {
     const width = usePreviewWidth(canvas);
     if (!width) return null;
     return <>
         {width < canvas.width && (!onCopyPaint || split > 0) &&
             <PreviewLayer canvas={canvas} width={width} regions={ORIGINAL} split={0} />}
-        {onCopyPaint && <PreviewLayer canvas={canvas} width={width} regions={regions} split={split} onCopyPaint={onCopyPaint} />}
+        {onCopyPaint && <PreviewLayer canvas={canvas} width={width} regions={regions} drawingDetection={drawingDetection} split={split} onCopyPaint={onCopyPaint} />}
     </>;
 }
 
@@ -150,7 +164,7 @@ export default function PagePreview(props: PreviewProps) {
         <div className="relative mx-auto bg-white shadow-sm" style={size}>
             <div ref={host} className={showCopy && copySplit === 0 ? 'invisible' : undefined} />
             {canvas && <>
-                <PreviewLayers canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={showCopy ? onCopyPaint : undefined} />
+                <PreviewLayers drawingDetection={props.drawingDetection} canvas={canvas} regions={sheet.regions} split={copySplit} onCopyPaint={showCopy ? onCopyPaint : undefined} />
                 {showDrawing && <Drawing sheet={sheet} edit={edit} showRegions={view === 'regions'} />}
                 {comparison && <SwipeSlider value={split} onChange={setSplit} label={t('studio_files.compare', 'Compare original and copy')} />}
             </>}

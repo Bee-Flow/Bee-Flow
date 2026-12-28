@@ -44,6 +44,12 @@ function Notice({ page, drawing }: { page: Sheet; drawing?: View }) {
     return <div className="bfa-pdf_redaction_editor__notice flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-xs text-[var(--text-secondary)]">
         <span className="font-medium text-[var(--text-primary)]">{t('studio_files.regions', 'Regions · {count}', { count: page.regions.length })}</span>
         <span>{instruction()}</span>
+        {page.mixedContact && <span role="alert">
+            {t('studio_files.mixed_contact', 'Contact details and dimensions share a line. Check both and draw a mask if needed.')}
+        </span>}
+        {page.codesUnavailable && <span role="alert">
+            {t('studio_files.codes_unavailable', 'Barcode detection is unavailable. Check codes and retry before exporting.')}
+        </span>}
         {page.regions.some(r => r.kind === 'cover') && <span>
             {t('studio_files.covered', 'Existing redaction and rectangle annotations stay covered. Check that the copy keeps the details you need.')}
         </span>}
@@ -151,7 +157,7 @@ function ReviewPage(props: EditorProps) {
     const { view, changeView, drawingInCompare, toggleDrawing, zoom, setZoom, loaded, setLoaded, copyFailed, setCopyPainted } = viewport;
     return <>
         <PreviewTools {...props} {...{ view, zoom, setZoom, edit, drawingInCompare, toggleDrawing }} setView={changeView} />
-        <PagePreview file={item.file} loaded={setLoaded} onCopyPaint={setCopyPainted} {...{ sheet, index, view, zoom, edit, drawingInCompare }} />
+        <PagePreview file={item.file} drawingDetection={item.plan.drawingDetection} loaded={setLoaded} onCopyPaint={setCopyPainted} {...{ sheet, index, view, zoom, edit, drawingInCompare }} />
         {copyFailed && <span role="alert" className="px-3 text-xs">{issueText(t, 'render')}</span>}
         {error && <span className="px-3 text-xs" role="alert">{error}</span>}
         <Notice page={sheet} drawing={editable ? viewport.drawing : undefined} />

@@ -1,5 +1,6 @@
 {
     "translations": {
+        "studio_files.access": "De browser kan dit bestand niet openen. Sla het op in een lokale map en kies die kopie.",
         "studio_files.add_region": "Gebied toevoegen",
         "studio_files.again": "Opnieuw zoeken? Dan vervallen de wijzigingen en de goedkeuring van dit bestand.",
         "studio_files.all": "Alle bestanden",
@@ -18,6 +19,7 @@
         "studio_files.choose": "Bestanden kiezen",
         "studio_files.clear": "Wachtrij wissen",
         "studio_files.clear_warning": "Alle bestanden, wijzigingen en goedkeuringen uit deze sessie verwijderen? Je originelen blijven op dit apparaat staan.",
+        "studio_files.codes_unavailable": "Barcodeherkenning is niet beschikbaar. Controleer de codes en probeer het opnieuw voor je exporteert.",
         "studio_files.collected": "Toegevoegd",
         "studio_files.compare": "Origineel en kopie vergelijken",
         "studio_files.confirm": "Bestandsbewerking bevestigen",
@@ -38,6 +40,7 @@
         "studio_files.editor_help": "Controleer en wis gemarkeerde gebieden in PDF’s, ook in scans.",
         "studio_files.empty": "Voeg bestanden toe om hier de voortgang te zien.",
         "studio_files.empty_scan": "Geen tekst herkend. Controleer de afbeelding handmatig.",
+        "studio_files.engine": "De PDF-lezer kon niet starten. Sla je werk op, laad de app opnieuw en probeer het nog eens.",
         "studio_files.expired": "De selectie is gewijzigd of onvolledig. Controleer je bestanden en probeer het opnieuw.",
         "studio_files.export_error": "De bewerking is mislukt. Er is geen gedeeltelijke download opgeslagen.",
         "studio_files.failed": "Mislukt",
@@ -61,6 +64,7 @@
         "studio_files.loss": "De kopie bevat alleen afbeeldingen. Doorzoekbare tekst, annotaties en formulieren verdwijnen.",
         "studio_files.mark": "Tekst markeren",
         "studio_files.markings": "Gebieden",
+        "studio_files.mixed_contact": "Contactgegevens en maten staan op dezelfde regel. Controleer beide en teken zo nodig een masker.",
         "studio_files.more": "Bestanden toevoegen",
         "studio_files.needs_mark": "Markeer ten minste één gebied om een kopie te kunnen maken.",
         "studio_files.next": "Volgende pagina",
@@ -133,6 +137,7 @@
         "studio_files.too_many_pages": "Kies een PDF van maximaal 100 pagina’s.",
         "studio_files.top": "Boven",
         "studio_files.undo": "Laatste gebied verwijderen",
+        "studio_files.verification": "De PDF-kopie kon niet worden gecontroleerd. Controleer de maskers en leesbare barcodes en probeer het opnieuw.",
         "studio_files.verify": "Controleer de pagina op gemiste of overbodige gebieden.",
         "studio_files.waiting": "Verwerk de geselecteerde PDF om de controle te starten.",
         "studio_files.width": "Breedte",

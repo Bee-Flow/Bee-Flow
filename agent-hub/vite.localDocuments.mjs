@@ -7,7 +7,10 @@ import { dirname, join } from 'node:path'
 // core fails the build, instead of failing silently on the first scan.
 const require = createRequire(import.meta.url)
 const prefix = 'studio-documents/'
+const barcodeReader = require.resolve('zxing-wasm/reader/zxing_reader.wasm')
 const staticFiles = new Map([
+    ['zxing_reader.wasm', barcodeReader],
+    ['licenses/zxing-wasm.txt', join(dirname(barcodeReader), '../../LICENSE')],
     ['ocr.worker.js', require.resolve('tesseract.js/dist/worker.min.js')],
     ['ocr.worker.js.LICENSE.txt', require.resolve('tesseract.js/dist/worker.min.js.LICENSE.txt')],
     ['licenses/tesseract.txt', require.resolve('tesseract.js/LICENSE.md')],

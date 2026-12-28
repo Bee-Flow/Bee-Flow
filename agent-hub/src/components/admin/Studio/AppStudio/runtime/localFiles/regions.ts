@@ -1,8 +1,8 @@
+import { commonContacts, normalize, protectedText } from './drawing/contact';
 import type { Box, Plan, Region, Template, Word } from './types';
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
-const normalize = (s: string) => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
 
 export function rectangle(x0: number, y0: number, x1: number, y1: number): Box | null {
     if (![x0, x1, y0, y1].every(Number.isFinite)) return null;
@@ -63,6 +63,8 @@ export function readPlan(input: Record<string, unknown>): Plan {
         language: language === 'nld' || language === 'deu' || language === 'fra' || language === 'nld+eng' ? language : 'eng',
         scanMode: scanMode === 'always' || scanMode === 'never' ? scanMode : 'auto',
         contacts: input.contacts !== false,
+        drawingDetection: process === 'review' && input.drawingDetection === true,
+        hideDrawingNumbers: process === 'review' && input.drawingDetection === true && input.hideDrawingNumbers === true,
         terms: readTerms(input.terms),
         regions: readTemplates(input.regions),
     };
@@ -114,15 +116,30 @@ function marker(offsets: number[], found: Set<number>) {
     };
 }
 
+// A phone match can absorb the numeric part of a dimension from the
+// next box. Respect the same line and column boundaries as contactWords.
+const technicalSpans = new RegExp(protectedText, 'giu');
+
+function technicalBoxes({ text, offsets }: WordIndex) {
+    const found = new Set<number>();
+    const mark = marker(offsets, found);
+    // Word separators stay one character wide. A hard break must never
+    // behave as optional whitespace between a number and its unit.
+    for (const match of text.replaceAll('\n', '\0').matchAll(technicalSpans)) {
+        mark(match.index, match[0].length);
+    }
+    return found;
+}
+
+export function technicalWords(words: readonly Word[]) {
+    return technicalBoxes(indexWords(words));
+}
+
 function contactWords({ text, offsets }: WordIndex) {
     const found = new Set<number>();
-    const email = /\b[\w.+-]{1,64} ?@ ?[\w.-]{1,180} ?\. ?[a-z]{2,20}\b/g;
-    const web = /\b(?:www ?\. ?|https?: ?\/\/ ?)[\w.-]{2,180}(?: ?\. ?[a-z]{2,20})?/g;
-    const phone = /(?:\+ ?[1-9]|\b(?:phone|telephone|telefoon|tel|fax|mob)\b\.? ?:?)[\d+(). -]{5,32}\d\b/g;
-    for (const pattern of [email, web, phone]) {
+    for (const matches of commonContacts(text)) {
         const mark = marker(offsets, found);
-        for (const match of text.matchAll(pattern)) {
-            if (pattern === phone && match[0].replace(/\D/g, '').length < 7) continue;
+        for (const match of matches) {
             mark(match.index, match[0].length);
         }
     }
@@ -145,15 +162,21 @@ function termWords(index: WordIndex, terms: string[]) {
     return found;
 }
 
-export function suggest(words: readonly Word[], page: number, plan: Plan): Region[] {
+export function suggest(words: readonly Word[], page: number, plan: Plan, onMixed?: () => void): Region[] {
     const result = templateRegions(plan.regions, page, words);
     if (plan.process !== 'review') return result;
     const index = indexWords(words);
     const matches = termWords(index, plan.terms);
     const contacts = plan.contacts ? contactWords(index) : undefined;
+    const technical = plan.drawingDetection && contacts?.size ? technicalBoxes(index) : undefined;
     words.forEach((word, i) => {
         if (matches.has(i)) result.push(padded(word, 'term'));
-        else if (contacts?.has(i)) result.push(padded(word, 'contact'));
+        else if (contacts?.has(i)) {
+            // A match may span several boxes, only one of which also holds
+            // dimensions. Never restore a full-width mask over that box.
+            if (technical?.has(i)) onMixed?.();
+            else result.push(padded(word, 'contact'));
+        }
     });
     return uniqueRegions(result);
 }

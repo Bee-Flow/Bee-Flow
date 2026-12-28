@@ -4,13 +4,15 @@ export type Language = 'eng' | 'nld' | 'deu' | 'fra' | 'nld+eng';
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Word extends Box { text: string }
 export interface Region extends Box {
-    kind: 'manual' | 'template' | 'contact' | 'term' | 'cover';
+    kind: 'manual' | 'template' | 'contact' | 'term' | 'cover' | 'drawing';
 }
 export interface Template extends Box { page?: number; anchor?: string }
 export interface Sheet {
     width: number;
     height: number;
     scan: boolean;
+    codesUnavailable?: boolean;
+    mixedContact?: boolean;
     ocr: 'none' | 'read' | 'empty' | 'unavailable';
     words: readonly Word[];
     regions: readonly Region[];
@@ -23,13 +25,15 @@ export interface Plan {
     terms: string[];
     regions: Template[];
     contacts: boolean;
+    drawingDetection?: boolean;
+    hideDrawingNumbers?: boolean;
 }
 export interface Limits {
     maxFiles: number;
     maxBytes: number;
     accept: string;
 }
-export type Issue = 'invalid' | 'locked' | 'large' | 'tooManyPages' | 'render' | 'expired' | 'ocr';
+export type Issue = 'access' | 'engine' | 'verification' | 'invalid' | 'locked' | 'large' | 'tooManyPages' | 'render' | 'expired' | 'ocr';
 export type Stage = 'collected' | 'queued' | 'processing' | 'ready' | 'failed' | 'cancelled' | 'approved';
 export interface FileItem {
     id: string;

@@ -11,6 +11,8 @@ const processing = {
 const detection = {
     ...processing,
     contacts: { type: 'boolean', default: true, description: 'Suggest common contact details such as e-mail addresses, websites and phone numbers.' },
+    drawingDetection: { type: 'boolean', since: 10, default: false, description: 'In review mode, suggest regions for identifying fields, title blocks, logos and barcodes from the drawing itself. Verify each page before export.' },
+    hideDrawingNumbers: { type: 'boolean', since: 10, default: false, description: 'With drawing detection, also suggest general drawing numbers. Customer references remain in scope either way.' },
     terms: { type: 'binding', description: 'Literal words or phrases, as a list or separated by commas or newlines. No regular expressions.' },
     regions: { type: 'binding', description: 'A reusable list of {x,y,width,height,page?,anchor?}. Fractions of the displayed page from its top left. Omit page for all pages. An optional literal anchor must occur on the page.' },
 };
