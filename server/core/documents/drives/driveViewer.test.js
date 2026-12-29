@@ -57,7 +57,9 @@ test('page tokens are sealed and bound to their scope and folder', () => {
     assert.equal(v.openPageToken(token, 'dc_1', '/Clients'), 'https://graph.microsoft.com/v1.0/x?$skiptoken=abc');
     assert.throws(() => v.openPageToken(token, 'dc_2', '/Clients'), (e) => e.code === 'drive_page_invalid');
     assert.throws(() => v.openPageToken(token, 'dc_1', '/Other'), (e) => e.code === 'drive_page_invalid');
-    assert.throws(() => v.openPageToken(`${token.slice(0, -2)}00`, 'dc_1', '/Clients'), (e) => e.code === 'drive_page_invalid');
+    const changed = token.slice(0, -2) + (token.endsWith('00') ? '11' : '00');
+    assert.notEqual(changed, token);
+    assert.throws(() => v.openPageToken(changed, 'dc_1', '/Clients'), (e) => e.code === 'drive_page_invalid');
     assert.throws(() => v.openPageToken('garbage', 'dc_1', '/Clients'), (e) => e.code === 'drive_page_invalid');
 });
 
