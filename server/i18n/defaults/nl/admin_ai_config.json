@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "admin_ai_config.pk_greenpt_desc": "Modellen, chat en tokenprijzen komen van het EU-endpoint van GreenPT. Verzoeken blijven in de EU.",
+    "admin_ai_config.pk_greenpt_placeholder": "Voer je GreenPT-API-sleutel in"
+  },
+  "sameAsEnglish": [
+    "admin_ai_config.pk_greenpt_docs"
+  ]
+}

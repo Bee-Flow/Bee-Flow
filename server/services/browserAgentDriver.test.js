@@ -37,7 +37,8 @@ function stub(relPath, exportsObj) {
     require.cache[p] = { id: p, filename: p, loaded: true, exports: exportsObj };
 }
 
-stub('../core/llm/modelResolver', { resolveModelForTier: async () => 'claude-sonnet-5' });
+let thinkingModel = 'claude-sonnet-5';
+stub('../core/llm/modelResolver', { resolveModelForTier: async () => thinkingModel });
 stub('../core/providers', {
     getAdapter: () => ({
         supportsVision: () => canSee,
@@ -155,6 +156,21 @@ function toolResults() {
     const last = sentMessages[sentMessages.length - 1] || [];
     return Object.fromEntries(last.filter(m => m.role === 'tool').map(m => [m.tool_call_id, JSON.parse(m.content)]));
 }
+
+test('runBrowseTask: a missing GreenPT model stops before navigation without retrying on another host', async t => {
+    resetScript();
+    thinkingModel = 'greenpt/glm-5.4';
+    t.after(() => { thinkingModel = 'claude-sonnet-5'; });
+    const lookup = t.mock.method(require('../core/aiAgent'), 'getProviderForModel', async id => {
+        if (id === thinkingModel) throw new Error('Unavailable on GreenPT EU');
+        return { apiKey: 'k', providerType: 'claude' };
+    });
+    const result = await runBrowseTask({ task: 'Read this page', startUrl: 'https://example.com' });
+    assert.match(result.error, /^no_provider_for_model/);
+    assert.deepStrictEqual(lookup.mock.calls.map(c => c.arguments[0]), [thinkingModel]);
+    assert.deepStrictEqual(navHistory, []);
+    assert.deepStrictEqual(sentMessages, []);
+});
 
 // ── Happy path: navigate (seed) → get_text + extract → done ──────────────────
 

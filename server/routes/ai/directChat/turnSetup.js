@@ -169,13 +169,14 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
 
     if (!modelId) {
         const config = await getAIConfig();
-        modelId = config.model || 'mistral-small-latest';
+        modelId = config.providerType === 'greenpt' ? config.model : config.model || 'mistral-small-latest';
     }
 
     // Resolve provider for this model
     let config;
     let adapter;
     try {
+        if (!modelId) throw new Error('The default provider has no model configured.');
         config = await getProviderForModel(modelId);
         adapter = getAdapter(config.providerType, (config.url || '').replace(/\/+$/, ''));
     } catch (providerErr) {

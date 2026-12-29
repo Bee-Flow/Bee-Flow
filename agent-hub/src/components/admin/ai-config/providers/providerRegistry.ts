@@ -55,6 +55,7 @@ export const PROVIDER_REGISTRY: ProviderEntry[] = [
     keyProvider('scaleway'),
     keyProvider('eugpt'),
     keyProvider('ionos'),
+    keyProvider('greenpt'),
     keyProvider('elevenlabs', 'media'),
     {
         id: 'vertex',

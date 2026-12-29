@@ -1,6 +1,7 @@
 // @typecheck
 const { getProviders, addProvider, updateProvider, deleteProvider, setDefaultProvider, getModelsForProvider, invalidateModelCache } = require('../../core/aiAgent');
 const { getAdapter, baseAdapter } = require('../../core/providers');
+const { GREENPT_BASE_URL, greenptSelection } = require('../../core/providers/greenptModels.mts');
 
 const router = require('express').Router();
 const { z, typeError } = require('../../utils/zod');
@@ -122,10 +123,11 @@ router.get('/providers', requireAuth, async (req, res) => {
 // POST /ai/providers
 router.post('/providers', requireAuth, requireAdmin, validate({ body: CreateProviderBody }), async (/** @type {import('express').Request<{}, any, import('zod').infer<typeof CreateProviderBody>, import('qs').ParsedQs>} */ req, res) => {
     const { name, type, url, model, apiKey, project, location, serviceAccountKey } = /** @type {Record<string, any>} */ (req.body);
-    if (!url && type !== 'google-vertex' && type !== 'azure') {
+    if (!url && type !== 'google-vertex' && type !== 'azure' && type !== 'greenpt') {
         return res.status(400).json({ error: NAME_TEXT });
     }
-    const provider = await addProvider({ name, type, url: url || (type === 'azure' ? '' : 'vertex-ai'), model, apiKey, project, location, serviceAccountKey });
+    const endpoint = type === 'greenpt' ? GREENPT_BASE_URL : url || (type === 'azure' ? '' : 'vertex-ai');
+    const provider = await addProvider({ name, type, url: endpoint, model, apiKey, project, location, serviceAccountKey });
     if (provider) {
         invalidateModelCache(); // Clear all cache since new provider added
         res.status(201).json({
@@ -224,7 +226,11 @@ router.get('/providers/:id/models', requireAuth, validate({ query: ModelsQuery }
     // Each model's output ceiling, so the tier editor can show it and offer
     // "model maximum" (core/llm/outputBudget.mts); null where no catalog knows it.
     const { modelMaxOutput } = require('../../core/llm/outputBudget.mts');
-    const withCeiling = models.map((/** @type {{ id: string, maxOutput?: number | null }} */ m) => ({ ...m, maxOutput: m.maxOutput ?? modelMaxOutput(m.id) }));
+    const withCeiling = models.map((/** @type {{ id: string, maxOutput?: number | null }} */ m) => ({
+        ...m,
+        id: provider.type === 'greenpt' ? greenptSelection(m.id) : m.id,
+        maxOutput: m.maxOutput ?? modelMaxOutput(m.id),
+    }));
     res.json({ models: withCeiling, providerId: provider.id, providerName: provider.name });
 });
 

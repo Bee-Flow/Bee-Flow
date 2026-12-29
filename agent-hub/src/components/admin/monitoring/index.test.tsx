@@ -13,6 +13,24 @@ const summary = (calls: number) => ({ total_calls: calls, total_tokens: 0, total
 
 afterEach(() => { setDemoTransport(null); });
 
+it('includes the recorded GreenPT cost even when only the other host has a current model rate', async () => {
+    setDemoTransport(async (url: unknown) => {
+        const address = String(url);
+        if (address.includes('/api/usage/summary')) return json(summary(2));
+        if (address.includes('/api/usage/by-model')) return json([
+            { model: 'greenpt/glm-5.4', calls: 1, prompt_tokens: 1_000_000, estimated_cost: 1.25 },
+            { model: 'glm-5.4', calls: 1, prompt_tokens: 1_000_000, estimated_cost: 2 },
+        ]);
+        if (address.includes('/model-costs')) return json({ 'glm-5.4': { input: 2, output: 5 } });
+        if (address.includes('/summary')) return json({ total: 0, thumbs_up: 0, thumbs_down: 0, with_comments: 0 });
+        return json([]);
+    });
+    render(withAdvanced(<MonitoringPanel activeSection="overview" />));
+    expect(await screen.findByRole('button', { name: /glm-5.4.*€1\.25/ })).toBeTruthy();
+    expect(screen.getAllByText('€3.25').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/model without cost data/)).toBeNull();
+});
+
 describe('MonitoringPanel range switch', () => {
     it('keeps the selected range when the answer for the previous one arrives late', async () => {
         const user = userEvent.setup();

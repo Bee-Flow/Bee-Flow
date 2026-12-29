@@ -30,7 +30,7 @@
  * non-leading system role.
  */
 
-const LATE_SYSTEM_SAFE_TYPES = new Set(['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral', 'scaleway', 'ionos']);
+const LATE_SYSTEM_SAFE_TYPES = new Set(['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral', 'scaleway', 'ionos', 'greenpt']);
 
 /**
  * May the volatile block be placed after the history for this provider?

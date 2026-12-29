@@ -162,7 +162,7 @@ async function buildRoundRequest({
     // cap, sends the tier's reasoning effort in the model's own vocabulary and
     // folds the per-turn block into the last user turn; the raw body did none
     // of that. The raw path is for untyped OpenAI-compatible endpoints.
-    const NATIVE_TYPES = ['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos'];
+    const NATIVE_TYPES = ['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos', 'greenpt'];
     const _adapterIsLocal = isLocalProviderType(config.providerType) || providerAdapter instanceof LocalProvider;
     const useNativeAdapter = (NATIVE_TYPES.includes(/** @type {string} */ (config.providerType)) || _adapterIsLocal) && typeof providerAdapter?.stream === 'function';
 

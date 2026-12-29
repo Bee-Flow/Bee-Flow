@@ -36,6 +36,16 @@ test('the ladder walks down; pro and smart are aliases', () => {
     assert.equal(canonicalTier('smart'), 'thinking');
 });
 
+test('an unavailable GreenPT role cannot fall through to a different tier or the turn model', async t => {
+    const modelId = 'greenpt/glm-5.4';
+    const { turn, run } = setup({ pro: { modelId }, thinking: { modelId: 'm-thinking' }, swarm: { modelId: 'm-swarm' } });
+    t.after(() => run.release());
+    const d = deps();
+    d.resolveModelProvider = async id => { d.lookups.push(id); throw new Error('no provider'); };
+    await assert.rejects(resolveRoleModel(turn, run, 'deep_thinking', d), /unavailable on GreenPT EU/);
+    assert.deepEqual(d.lookups, [modelId]);
+});
+
 test('deep thinking refused by the groups gives thinking', async () => {
     const { turn, run } = setup();
     const m = await resolveRoleModel(turn, run, 'deep_thinking', deps(['deep_thinking', 'pro']));

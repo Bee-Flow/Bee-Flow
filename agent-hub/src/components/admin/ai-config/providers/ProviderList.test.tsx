@@ -33,6 +33,7 @@ describe('ProviderList', () => {
         expect(within(media).getAllByRole('button')).toHaveLength(1);
         expect(within(media).getByRole('button', { name: /ElevenLabs/ })).toBeTruthy();
         expect(within(language).queryByRole('button', { name: /ElevenLabs/ })).toBeNull();
+        expect(within(language).getByRole('button', { name: /GreenPT EU/ })).toBeTruthy();
         expect(within(language).getAllByRole('button')).toHaveLength(PROVIDER_REGISTRY.length - 1);
         expect(within(local).getByRole('button', { name: /GPU box/ })).toBeTruthy();
     });

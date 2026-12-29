@@ -30,7 +30,7 @@ const DISCOVERY_TIMEOUT_MS = 8000;
  *   describe: (id: string) => { id: string, name: string, vision?: boolean, reasoning?: boolean, [key: string]: unknown },
  *   normalizeReasoningEffort: (model: string, effort: string | undefined) => string | undefined | null,
  *   clampMaxTokens: (model: string, requested: unknown) => number | undefined,
- *   register: (id: string) => void,
+ *   register?: (id: string) => void,
  *   fetch: (url: string, init: { headers: Record<string, string>, signal: AbortSignal }) => Promise<{ ok: boolean, status: number, json(): Promise<unknown> }>,
  * }} CatalogHooks
  */
@@ -132,7 +132,7 @@ class CatalogProvider extends BaseProvider {
             return [];
         }
 
-        const models = (data?.data || [])
+        const models = (Array.isArray(data?.data) ? data.data : [])
             .map(m => m?.id)
             .filter(/** @type {(id: string | undefined) => id is string} */ (id) => typeof id === 'string' && !!id)
             .map(id => this.catalog.describe(id));
@@ -141,7 +141,7 @@ class CatalogProvider extends BaseProvider {
         // endpoint serves. Every model here is open-weight and also sold
         // elsewhere, so without this the fuzzy price match could bill a call at
         // a different host's rate.
-        for (const m of models) this.catalog.register(m.id);
+        for (const m of models) this.catalog.register?.(m.id);
 
         return models;
     }

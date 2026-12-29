@@ -536,6 +536,7 @@ export interface ApiOperations {
         googleVertexLocation?: string | null;
         googleVertexProject?: string | null;
         googleVertexServiceAccountKey?: string | null;
+        greenptApiKey?: string | null;
         ionosApiKey?: string | null;
         kbProvider?: string | null;
         lakeraApiKey?: string | null;

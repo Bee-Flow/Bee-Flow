@@ -4,7 +4,8 @@
  * call was made.
  *
  * Pricing sources (in priority order):
- * 1. Custom admin overrides (persisted via configStore)
+ * 1. Custom admin overrides (persisted via configStore). GreenPT uses only
+ *    its scoped override or EU feed, never a price inferred from a bare id.
  * 2. Self-hosted models (Ollama / vLLM / llama.cpp / …) — always €0, strictly
  *    before any price lookup
  * 3. The price catalogue (table `model_price_catalog`, in-memory index in
@@ -27,7 +28,7 @@
  * model never gets there: it is priced at zero at step 2.
  *
  * Prices are per 1 million tokens, in the currency of the source (USD, except
- * Scaleway which quotes EUR). `rateUsage` is the one function that rates a call
+ * Scaleway, IONOS and GreenPT which quote EUR). `rateUsage` is the one function that rates a call
  * and returns the evidence (rates used, source, catalogue version, cost basis);
  * `computeCost` and `computeCostSplit` are thin number-only wrappers over it.
  *
@@ -57,6 +58,7 @@ const {
     getScalewayListPrice,
 } = require('../providers/scalewayModels');
 const { isIonosServedModel, ionosPricingKey, getIonosListPrice } = require('../providers/ionosModels');
+const { greenptModelId, greenptSelection, getGreenptPrice, isGreenptSelection } = require('../providers/greenptModels.mts');
 const {
     isMistralServedModel,
     mistralPricingKey,
@@ -65,7 +67,7 @@ const {
 const log = require('../../telemetry/log');
 const {
     cacheWriteSplit, inputTokens, listRates, longContextRates, tierFactors,
-    geoFactor, regionalFactor, tieredRates, costOf, costBasis,
+    geoFactor, regionalFactor, tieredRates, costOf, costBasis, noPriceRow,
 } = require('./rateUsageSteps.mts');
 
 // Self-hosted inference has no per-token price. The rates below are the
@@ -150,6 +152,7 @@ function _estimateUnknown(model, vendor, atMs) {
  */
 function inferProviderType(model) {
     if (!model) return null;
+    if (isGreenptSelection(model)) return 'greenpt';
     const m = String(model).toLowerCase();
     if (isScalewayServedModel(model)) return 'scaleway';
     if (isIonosServedModel(model)) return 'ionos';
@@ -266,11 +269,20 @@ function _communityCard(model) {
 function _resolveCard(modelName, ctx = {}) {
     if (!modelName) return null;
 
-    // 1. Custom override (exact match)
+    // The qualified choice and the raw id on a GreenPT completion are the
+    // same tariff. A bare override/alias/local registration may be for a
+    // different host. Only a scoped override applies here.
+    const provider = priceCatalog.normalizeProvider(ctx.provider);
+    const greenpt = provider === 'greenpt' || (!provider && isGreenptSelection(modelName));
+    const key = greenpt ? greenptSelection(greenptModelId(modelName)) : modelName;
     const custom = getCustomOverrides();
-    if (custom[modelName]) {
-        const o = custom[modelName];
+    if (custom[key]) {
+        const o = custom[key];
         return _simpleCard('override', 'override', 'USD', 'exact', o, { legacy: o });
+    }
+    if (greenpt) {
+        const rates = getGreenptPrice(modelName);
+        return rates && _simpleCard('greenpt', 'greenpt:eu', 'EUR', 'list', rates);
     }
 
     // 1b. A custom-named Azure deployment (`prod-chat=gpt-6-astra`) is priced
@@ -429,13 +441,13 @@ function rateUsage(entry = {}) {
 
     const card = _usableCard(_resolveCard(model, { provider: providerHint, at: atMs, tier }), model, notes)
         || _estimatedCard(model, base, atMs, notes);
-    if (!card) return { ...base, ..._noPriceRow(notes) };
+    if (!card) return { ...base, ...noPriceRow(notes, base.provider === 'greenpt' ? 'EUR' : 'USD') };
 
     const { uncachedInput, totalInput } = inputTokens(entry, model, prompt, cached, creation);
     const { rates, longContext } = longContextRates(card, listRates(card, model), totalInput);
     const factors = tierFactors(card, tier, tierUnrecognised, notes);
     const geoMult = geoFactor(card, geo, notes);
-    const regional = regionalFactor(card, model);
+    const regional = base.provider === 'greenpt' ? 1 : regionalFactor(card, model);
     const total = geoMult * regional;
     const r = tieredRates(rates, factors, card, tier, longContext);
     const { cost, inputCost, outputCost } = costOf({ uncachedInput, cached, n5, n1, completion }, r, total);
@@ -485,10 +497,10 @@ function _usableCard(card, model, notes) {
  * @param {string | undefined} model @param {{ provider: string | null }} base @param {number} atMs @param {string[]} notes
  */
 function _estimatedCard(model, base, atMs, notes) {
-    const resolvedModel = azureModelFor(model);
+    const resolvedModel = base.provider === 'greenpt' ? model : azureModelFor(model);
     const vendor = base.provider || inferProviderType(resolvedModel);
     const unmapped = vendor === 'azure' && resolvedModel === model;
-    const est = _estimateUnknown(resolvedModel, vendor, atMs);
+    const est = vendor === 'greenpt' ? null : _estimateUnknown(resolvedModel, vendor, atMs);
     notes.push('unknown_model');
     if (unmapped) notes.push('unmapped_azure_deployment');
     recordUnknownModel({
@@ -501,24 +513,6 @@ function _estimatedCard(model, base, atMs, notes) {
     if (!est) return null;
     notes.push(est.level === 'family' ? 'estimate_family' : 'estimate_provider');
     return _simpleCard('estimate', est.source, est.currency, 'unknown', est);
-}
-
-/**
- * The row of a model nothing prices and nothing can be borrowed for. No
- * number is invented: the row is flagged and costs 0 until the model is
- * priced or mapped.
- * @param {string[]} notes
- */
-function _noPriceRow(notes) {
-    notes.push('no_price_data');
-    return {
-        cost: 0, input_cost: 0, output_cost: 0, currency: 'USD', long_context: false,
-        source: 'none', catalog_version: null, valid_from: null, cost_basis: /** @type {'unknown'} */ ('unknown'),
-        rates: { input: 0, output: 0, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0 },
-        multiplier: { tier_input: 1, tier_output: 1, geo: 1, regional: 1, total: 1 },
-        price_input: 0, price_output: 0, price_cache_read: 0, price_cache_write: 0,
-        notes,
-    };
 }
 
 /**

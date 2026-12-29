@@ -49,6 +49,21 @@ function turnFor(stageTier, usage, loaded = 'deep_thinking') {
     });
 }
 
+test('a stage requesting GreenPT stops on provider failure even with a warm prefix on another host', async t => {
+    const modelId = 'greenpt/glm-5.4';
+    const turn = turnFor('fast', { prompt_tokens: 12000 });
+    turn.tiers.fast = { modelId };
+    const lookup = t.mock.fn(async (/** @type {string} */ id) => {
+        assert.equal(id, modelId);
+        throw new Error('Unavailable');
+    });
+    await assert.rejects(swapModelForActiveStage(turn, {
+        ...DEPS, resolveModelForTier: async () => modelId, getProviderForModel: lookup,
+    }), /unavailable on GreenPT EU/);
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.deepEqual(turn.sent, []);
+});
+
 test('a lighter stage stays on the loaded model once the prefix is large', async () => {
     const turn = turnFor('fast', { prompt_tokens: 200, cached_tokens: 12_000, cache_creation_tokens: 300 });
     await swap(turn);

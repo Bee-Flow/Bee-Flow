@@ -18,8 +18,9 @@ const log = require('../../telemetry/log');
 const { LOCAL_RUNTIMES, isLocalProviderType } = require('../providers/localModels');
 const { SCALEWAY_BASE_URL } = require('../providers/scalewayModels');
 const { IONOS_BASE_URL } = require('../providers/ionosModels');
+const { GREENPT_BASE_URL, GREENPT_DEFAULT_ID, greenptSelection } = require('../providers/greenptModels.mts');
 const { ensureIonosProvider } = require('./ionosProvider');
-const { loadAiForWrite } = require('./aiRecord');
+const { loadAiForWrite, getFullConfig } = require('./aiRecord');
 const { EUGPT_BASE_URL, EUGPT_LEGACY_BASE_URL } = require('../providers/eugptModels');
 
 // Self-hosted runtimes are presets too — same shape, derived from the single
@@ -46,6 +47,7 @@ const PROVIDER_PRESETS = {
     azure: { name: 'Azure AI', url: 'https://your-resource.openai.azure.com', needsApiKey: true },
     scaleway: { name: 'Scaleway Generative APIs', url: SCALEWAY_BASE_URL, needsApiKey: true },
     ionos: { name: 'IONOS AI Model Hub', url: IONOS_BASE_URL, needsApiKey: true },
+    greenpt: { name: 'GreenPT EU', url: GREENPT_BASE_URL, needsApiKey: true },
     eugpt: { name: 'EU GPT', url: EUGPT_BASE_URL, needsApiKey: true },
     ...LOCAL_PRESETS,
 };
@@ -64,15 +66,10 @@ const DEFAULT_CONFIG = {
     defaultProviderId: null
 };
 
-// Get full config from configStore
-async function getFullConfig() {
-    return await configStore.getConfig('ai') || {};
-}
-
 /** Get AI config (the default/active provider config, for backward compatibility). @returns {Promise<import('./modelCache').AIConfig>} */
 async function getAIConfig() {
     try {
-        const ai = await configStore.getConfig('ai') || {};
+        const ai = await getFullConfig();
         const mistralSecret = await configStore.getSecret('mistral_api_key');
         const _isMistral = (p) => (p.type ? p.type === 'mistral' : /(^|\/\/|\.)mistral\.ai(:|\/|$)/i.test(p.url || DEFAULT_CONFIG.url)); // the saved secret is Mistral's key: it goes with a Mistral url only (callers send `apiKey` to `url`)
         // If we have providers, return the default one
@@ -84,7 +81,8 @@ async function getAIConfig() {
                     // The default provider's type, so a caller that needs a key for ONE
                     // vendor (Mistral OCR) can tell whether `apiKey` is that vendor's.
                     providerType: defaultProvider.type || null,
-                    model: defaultProvider.model || DEFAULT_CONFIG.model,
+                    model: defaultProvider.type === 'greenpt'
+                        ? greenptSelection(defaultProvider.model || '') : defaultProvider.model || DEFAULT_CONFIG.model,
                     apiKey: (_isMistral(defaultProvider) ? mistralSecret : null) || defaultProvider.apiKey || DEFAULT_CONFIG.apiKey,
                     // The Mistral secret on its own, whatever the default provider is
                     // (Mistral OCR may use it next to a Claude/OpenAI default).
@@ -125,46 +123,22 @@ async function getAIConfig() {
     }
 }
 
-// Save AI config to configStore (backward compatible)
+// Preserve the write order. The named Mistral field supersedes legacy apiKey.
+const PROVIDER_KEY_FIELDS = {
+    apiKey: 'mistral_api_key',
+    mistralApiKey: 'mistral_api_key',
+    openaiApiKey: 'openai_api_key',
+    claudeApiKey: 'claude_api_key',
+    googleApiKey: 'google_api_key',
+    eugptApiKey: 'eugpt_api_key',
+    ionosApiKey: 'ionos_api_key',
+    elevenlabsApiKey: 'elevenlabs_api_key',
+};
+
 async function saveAIConfig(aiConfig) {
     try {
-        // Save Mistral API key to database (legacy field)
-        if (aiConfig.apiKey !== undefined) {
-            await configStore.setSecret('mistral_api_key', aiConfig.apiKey || '');
-        }
-        // Save Mistral API key via named field (new card format)
-        if (aiConfig.mistralApiKey !== undefined) {
-            await configStore.setSecret('mistral_api_key', aiConfig.mistralApiKey || '');
-        }
-
-        // Save OpenAI API key to database
-        if (aiConfig.openaiApiKey !== undefined) {
-            await configStore.setSecret('openai_api_key', aiConfig.openaiApiKey || '');
-        }
-
-        // Save Claude API key to database
-        if (aiConfig.claudeApiKey !== undefined) {
-            await configStore.setSecret('claude_api_key', aiConfig.claudeApiKey || '');
-        }
-
-        // Save Google API key to database
-        if (aiConfig.googleApiKey !== undefined) {
-            await configStore.setSecret('google_api_key', aiConfig.googleApiKey || '');
-        }
-
-        // Save EU GPT API key to database
-        if (aiConfig.eugptApiKey !== undefined) {
-            await configStore.setSecret('eugpt_api_key', aiConfig.eugptApiKey || '');
-        }
-
-        // Save IONOS AI Model Hub API key to database
-        if (aiConfig.ionosApiKey !== undefined) {
-            await configStore.setSecret('ionos_api_key', aiConfig.ionosApiKey || '');
-        }
-
-        // Save ElevenLabs API key to database
-        if (aiConfig.elevenlabsApiKey !== undefined) {
-            await configStore.setSecret('elevenlabs_api_key', aiConfig.elevenlabsApiKey || '');
+        for (const [field, key] of Object.entries(PROVIDER_KEY_FIELDS)) {
+            if (aiConfig[field] !== undefined) await configStore.setSecret(key, aiConfig[field] || '');
         }
 
         // Save Google Vertex AI config to database
@@ -205,6 +179,20 @@ async function saveAIConfig(aiConfig) {
             ...(aiConfig.embeddingOutput !== undefined ? { embeddingOutput: aiConfig.embeddingOutput } : {}), // set only when the model is chosen (embeddingChoice.mts)
         };
 
+        if (aiConfig.greenptApiKey !== undefined) {
+            const key = aiConfig.greenptApiKey?.trim() || '';
+            await configStore.setSecret('greenpt_api_key', key);
+            const providers = ai.providers || [];
+            if (!key) {
+                updatedAi.providers = providers.filter(p => p.id !== GREENPT_DEFAULT_ID);
+                if (ai.defaultProviderId === GREENPT_DEFAULT_ID) updatedAi.defaultProviderId = updatedAi.providers[0]?.id || null;
+            } else if (!providers.some(p => p.id === GREENPT_DEFAULT_ID)) {
+                updatedAi.providers = [...providers, {
+                    id: GREENPT_DEFAULT_ID, type: 'greenpt', name: PROVIDER_PRESETS.greenpt.name,
+                    url: GREENPT_BASE_URL, model: '',
+                }];
+            }
+        }
         await configStore.setConfig('ai', updatedAi);
 
         // Ensure default providers exist after saving
@@ -612,8 +600,8 @@ async function addProvider(provider) {
             id,
             name: provider.name,
             type: provider.type || 'openai-compatible',
-            url: provider.url,
-            model: provider.model || '',
+            url: provider.type === 'greenpt' ? GREENPT_BASE_URL : provider.url,
+            model: provider.type === 'greenpt' ? greenptSelection(provider.model || '') : provider.model || '',
             apiKey: provider.apiKey || '',
         };
         // Vertex AI specific fields
@@ -643,16 +631,23 @@ async function updateProvider(providerId, updates) {
 
         // Update provider fields (don't overwrite apiKey if empty)
         const existing = ai.providers[index];
+        const value = (/** @type {string} */ key) => updates[key] !== undefined ? updates[key] : existing[key];
+        const type = value('type');
+        // Never carry a stored key across the GreenPT EU boundary.
+        if ((type === 'greenpt') !== (existing.type === 'greenpt')) return false;
+        if (providerId === GREENPT_DEFAULT_ID && updates.apiKey) {
+            await configStore.setSecret('greenpt_api_key', updates.apiKey);
+        }
         ai.providers[index] = {
             ...existing,
-            name: updates.name !== undefined ? updates.name : existing.name,
-            type: updates.type !== undefined ? updates.type : existing.type,
-            url: updates.url !== undefined ? updates.url : existing.url,
-            model: updates.model !== undefined ? updates.model : existing.model,
-            apiKey: updates.apiKey || existing.apiKey,
-            project: updates.project !== undefined ? updates.project : existing.project,
-            location: updates.location !== undefined ? updates.location : existing.location,
-            serviceAccountKey: updates.serviceAccountKey !== undefined ? updates.serviceAccountKey : existing.serviceAccountKey,
+            name: value('name'),
+            type,
+            url: type === 'greenpt' ? GREENPT_BASE_URL : value('url'),
+            model: type === 'greenpt' ? greenptSelection(value('model') || '') : value('model'),
+            apiKey: providerId === GREENPT_DEFAULT_ID ? undefined : (updates.apiKey || existing.apiKey),
+            project: value('project'),
+            location: value('location'),
+            serviceAccountKey: value('serviceAccountKey'),
         };
 
         await configStore.setConfig('ai', ai);
@@ -673,6 +668,7 @@ async function deleteProvider(providerId) {
         // as removed while it stays. Nothing is written either.
         const remaining = ai.providers.filter(p => p.id !== providerId);
         if (remaining.length === ai.providers.length) return false;
+        if (providerId === GREENPT_DEFAULT_ID) await configStore.deleteConfig('greenpt_api_key');
         ai.providers = remaining;
 
         // If we deleted the default, set a new default

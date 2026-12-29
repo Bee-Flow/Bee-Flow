@@ -23,6 +23,7 @@ const EXTERNAL_TYPES = new Set([
     'google-vertex',
     'azure',
     'mistral',
+    'greenpt',
     'cohere',
     'groq',
     'together',

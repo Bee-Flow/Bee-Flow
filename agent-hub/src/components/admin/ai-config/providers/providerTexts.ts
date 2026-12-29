@@ -54,6 +54,12 @@ export function providerTexts(t: TranslateFn, id: string): ProviderTexts {
                 placeholder: t('admin_ai_config.pk_ionos_placeholder', 'Enter your IONOS AI Model Hub API token'),
                 docsLabel: t('admin_ai_config.pk_ionos_docs', 'docs.ionos.com'),
             };
+        case 'greenpt':
+            return {
+                description: t('admin_ai_config.pk_greenpt_desc', 'Models, chat and token prices come from the GreenPT EU endpoint. Requests stay in the EU.'),
+                placeholder: t('admin_ai_config.pk_greenpt_placeholder', 'Enter your GreenPT API key'),
+                docsLabel: t('admin_ai_config.pk_greenpt_docs', 'account.greenpt.ai'),
+            };
         case 'elevenlabs':
             return {
                 description: t('admin_ai_config.pk_elevenlabs_desc', 'Required for Music (with vocals), TTS & Sound Effects'),

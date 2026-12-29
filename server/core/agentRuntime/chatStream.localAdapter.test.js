@@ -47,7 +47,7 @@ test('the typed hosts all take the adapter branch; the raw path is for untyped e
     // path could never reach it. 'scaleway' / 'ionos': the raw body dropped the
     // tier's max_tokens and reasoning effort and joined the per-turn block into
     // the system prompt, so the history was never a prefix-cache hit.
-    assert.match(SRC, /const NATIVE_TYPES = \['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos'\]/);
+    assert.match(SRC, /const NATIVE_TYPES = \['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos', 'greenpt'\]/);
     assert.match(SRC, /Raw fetch SSE streaming/, 'the raw path stays for untyped endpoints');
 });
 

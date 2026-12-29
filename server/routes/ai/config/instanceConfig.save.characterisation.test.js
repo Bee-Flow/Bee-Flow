@@ -81,7 +81,7 @@ swaps.swap(embeddingMigration, 'ensureKbEmbeddingsCurrent', (/** @type {unknown}
 test.after(() => swaps.restore());
 
 const TEXT_SETTINGS = [
-    'url', 'model', 'apiKey', 'mistralApiKey', 'openaiApiKey', 'claudeApiKey', 'googleApiKey', 'eugptApiKey', 'ionosApiKey',
+    'url', 'model', 'apiKey', 'mistralApiKey', 'openaiApiKey', 'claudeApiKey', 'googleApiKey', 'eugptApiKey', 'ionosApiKey', 'greenptApiKey',
     'elevenlabsApiKey', 'googleVertexProject', 'googleVertexLocation', 'googleVertexServiceAccountKey', 'azureEndpoint',
     'azureApiKey', 'azureApiVersion', 'agentSearchUrl', 'lakeraApiKey', 'embeddingModel', 'embeddingProviderId',
     'googleMapsApiKey', 'serperApiKey', 'azureDocIntelligenceEndpoint', 'azureDocIntelligenceKey',
