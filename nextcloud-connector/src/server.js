@@ -69,8 +69,8 @@ require('./ncProxy').mount(app);
 // automationEventsWebhook.js and webhookListeners.js.
 app.use('/', require('./automationEventsWebhook'));
 
-// Nextcloud Talk calls the bot route with no user session and its own
-// signature scheme, so it too sits before the AppAPI gate.
+// AppAPI verifies Talk and forwards internally without a user session.
+// The bot router checks the service identity before parsing the delivery.
 app.use('/', require('./talkBot'));
 
 // The Bee Flow SaaS pushes "re-sync the app menu now" here the moment an owner
@@ -327,7 +327,7 @@ studioAppMenus.startPolling();
 
 for (const name of ['app.svg', 'app-dark.svg']) {
     app.get('/img/' + name, (_req, res) => {
-        res.sendFile(path.join(__dirname, '..', 'img', name));
+        res.sendFile(name, { root: path.join(__dirname, '..', 'img') });
     });
 }
 

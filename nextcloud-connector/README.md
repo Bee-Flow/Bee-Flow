@@ -144,7 +144,8 @@ sits in front of Nextcloud must not cut them shorter:
   (`HP_BLACKLIST_WINDOW`). Failures are the requests HaRP refuses itself (wrong
   shared key, unknown app, no matching route, access denied) and, only on
   routes that declare it in `info.xml`, the answers of the app with a listed
-  status: for this connector `/hooks/` with 401 and 403. The `/nc/*` route
+  status: for this connector the three public hooks (Nextcloud events,
+  Studio menus and Windmill inventory) with 401 and 403. The `/nc/*` route
   declares none, so a rejected signature there does not count. The connector
   counts signature rejections itself and shows them in
   `GET /setup/diagnostics` (`callbackSignatures`). Behind a reverse proxy HaRP
@@ -161,6 +162,17 @@ The mutual-TLS certificates HaRP generates for the tunnel are valid for
 `HP_FRP_CERT_VALIDITY_DAYS` (default 5000 ≈ 13 years) and are **not
 auto-renewed**. Regenerating them requires removing and re-installing every
 ExApp — a restart is not enough.
+
+## Updating the Talk bot
+
+Update the connector through Nextcloud Apps. AppAPI installs the proxy rules
+and initializes the matching connector image. Keep the data volume and the bot
+registration so the bot stays in its conversations. The connector remembers
+initialization across restarts in `talk-route-init` on that volume.
+
+On a manual deployment, [start the AppAPI update before the new container](https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/connector/troubleshooting.md#manual-install).
+An image-only upgrade leaves Talk delivery disabled. Keep the existing app
+secret, set `APP_VERSION` to the release version and use that release's manifest.
 
 ## Building the container
 

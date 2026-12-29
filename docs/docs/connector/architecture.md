@@ -29,11 +29,13 @@ The connector serves a strict allow-list of paths declared in [`appinfo/info.xml
 | `^enabled$` | PUT | ADMIN | AppAPI lifecycle enable/disable hook |
 | `^setup/?$` | GET / POST | ADMIN | The setup page and its save: where Bee Flow runs (Bee Flow Cloud or your own server). See [Choose where Bee Flow runs](setup-picker.md). |
 | `^setup/(status\|test\|diagnostics\|…)$` | GET / POST | ADMIN | Status, connection test, diagnostics and the administrator actions of the setup page. |
-| `^hooks/` | POST | PUBLIC (brute-force protected) | Deliveries from Nextcloud's `webhook_listeners` app and from Talk. No user session; the connector checks a secret on each delivery. |
+| `/hooks/nextcloud` | POST | PUBLIC | Nextcloud webhook deliveries require the registered hook secret. |
+| `/hooks/studio-menus`, `/hooks/windmill-inventory` | POST | PUBLIC | Bee Flow signs these calls with the tenant key. |
+| `/hooks/talk` | POST | ADMIN on the browser proxy | AppAPI delivers Talk events internally. The connector refuses all user sessions, including administrators. |
 | `^webhook/` | POST | ADMIN | Legacy user/group sync bridge. Nothing in Nextcloud delivers to it today. |
 | `^nc/` | GET / POST / PUT / DELETE / PATCH / PROPFIND / REPORT / MKCOL / MOVE / COPY | PUBLIC | HMAC-signed reverse proxy back to NC. Nextcloud's PHP proxy only forwards GET, POST, PUT and DELETE, so the Bee Flow service sends every verb except GET and POST as `POST` with `X-HTTP-Method-Override`; the connector restores the real verb. |
 
-AppAPI adds its shared secret to every call it forwards, regardless of access level. The level controls what user attribution AppAPI injects: `USER` makes AppAPI forward the NC userId, `ADMIN` additionally requires the caller to hold the admin role, and `PUBLIC` skips the user-id requirement entirely (static assets, `/heartbeat`, and the routes that bring their own authentication: `/hooks/*` and `/nc/*`).
+AppAPI adds its shared secret to every call it forwards, regardless of access level. The level controls what user attribution AppAPI injects: `USER` makes AppAPI forward the NC userId, `ADMIN` additionally requires the caller to hold the admin role, and `PUBLIC` skips the user-id requirement entirely (static assets, `/heartbeat`, the three public hooks and `/nc/*`).
 
 ## Lifecycle
 
@@ -179,7 +181,13 @@ Nextcloud dispatches these deliveries from background jobs, so out of the box th
 occ background-job:worker -t 60 'OCA\WebhookListeners\BackgroundJobs\WebhookCall'
 ```
 
-Not every Nextcloud event can be delivered this way. User, group and share events are not webhook-compatible, so user and group changes reach Bee Flow through the periodic sync and the manual "Sync now" action. Talk messages arrive through the Talk bot (`/hooks/talk`), not through an event subscription.
+Not every Nextcloud event can be delivered this way. User, group and share events are not webhook-compatible, so user and group changes reach Bee Flow through the periodic sync and the manual "Sync now" action. Talk uses a separate bot registration.
+
+### Talk deliveries
+
+[AppAPI's Talk bot controller](https://github.com/nextcloud/app_api/blob/stable35/lib/Controller/TalkBotController.php) checks the Talk signature and sends the parsed event directly to the registered connector route. The connector requires the AppAPI service identity, the matching app ID and the installed build's version. Only a Talk user can supply a Nextcloud user ID for an automation or an agent turn. Guest and bot events retain their actor type for automation filters.
+
+AppAPI installs the [proxy rules](https://docs.nextcloud.com/server/stable/developer_manual/exapp_development/tech_details/api/routes.html) before calling `/init`. The connector records that initialization on its volume in `talk-route-init`, bound to the app ID, installation secret and build version. Ordinary startup cannot create that record. This keeps Talk disabled on an image-only upgrade, even if AppAPI has already learned the new version number. See [manual updates](troubleshooting.md#manual-install).
 
 ## Webhook `/webhook/nc-events`
 

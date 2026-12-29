@@ -171,7 +171,7 @@ sudo -u www-data php occ app_api:app:register \
   --info-xml https://raw.githubusercontent.com/Bee-Flow/connector/main/appinfo/info.xml
 ```
 
-AppAPI pulls the connector image from `ghcr.io/bee-flow/connector:latest` and starts a container next to your Nextcloud. The first install typically takes **30–60 seconds** end-to-end on a stock VPS.
+AppAPI pulls the matching version of `ghcr.io/bee-flow/connector` from the release manifest and starts a container next to your Nextcloud. The first install typically takes **30–60 seconds** end-to-end on a stock VPS.
 
 The install connects to nothing. The deploy options have a field **Bee Flow server (optional)**: leave it empty, and an administrator chooses after installing (step 5). Fill it in only to fix the server at install time: the URL of your own Bee Flow server, or the word `cloud` for Bee Flow Cloud (on the command line: `--env BEEFLOW_API_BASE_URL=cloud`). A value given there cannot be changed from inside Nextcloud.
 

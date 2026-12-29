@@ -32,7 +32,8 @@ this *before* the connector sees a request:
 | `^/?heartbeat$`, static shell | `PUBLIC` | Lifecycle and assets; no user session exists. |
 | `^/?init$`, `^/?enabled$`, `^/?setup/...` | `ADMIN` | Anything that could disrupt the whole organisation (rotate the tenant key, repoint the server, redeem a pairing code). |
 | `^/?setup/diagnostics$` (GET) | `USER` | The web app asks it for every signed-in user. The connector itself checks for a Nextcloud administrator: an administrator gets the diagnosis, anybody else `{"canConfigure":false}`. |
-| `^/?hooks/.*` | `PUBLIC` + brute-force protection | Delivered by a Nextcloud background job with no session; authenticated by a static header secret, so Nextcloud throttles repeated rejections. |
+| `/hooks/nextcloud`, `/hooks/studio-menus`, `/hooks/windmill-inventory` | `PUBLIC` + brute-force protection | The connector checks the Nextcloud hook secret or the Bee Flow server's tenant signature. |
+| `/hooks/talk` | `ADMIN` on the proxy | The connector refuses requests with a user session. [AppAPI forwards verified Talk deliveries internally](architecture.md#talk-deliveries). |
 | `^/?nc/.*` | `PUBLIC` | The Bee Flow server calling back into Nextcloud; authenticated by HMAC (below), not by a session. |
 
 A request below the level of its route does not reach the connector. Through HaRP the answer is
