@@ -8,7 +8,7 @@ transformers==5.27.1
 huggingface_hub==2.8.0
 httpx2==2.18.4
 httpcore2==2.18.4
-gliner2[local]==2.2.0
+gliner2[local]==2.2.2
 # Keep the optional local model loader and its CA bundle on fixed releases.
 accelerate==1.16.0
 certifi==2026.11.20

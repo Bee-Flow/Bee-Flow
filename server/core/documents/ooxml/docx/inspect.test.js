@@ -34,7 +34,8 @@ test('overview: headings, tables, headers and footers with ids, fields, comments
     assert.deepEqual(o.contentControls, { count: 1, items: [{ alias: 'Client', tag: 'client' }] });
     assert.equal(o.footnotes, 1);
     assert.equal(o.trackRevisions, false);
-    assert.ok(o.paragraphStyles.some((s) => s.id === 'Heading2' && s.name === 'Heading 2'));
+    // docx 9.21 stores Word's lowercase display name alongside the mixed-case style ID.
+    assert.ok(o.paragraphStyles.some((s) => s.id === 'Heading2' && s.name === 'heading 2'));
     assert.deepEqual(pkg.changes(), { touched: [], added: [], removed: [] });
 });
 
