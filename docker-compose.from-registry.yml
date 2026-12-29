@@ -618,7 +618,7 @@ services:
 
   # ── Guard Redis ────────────────────────────────────────────────
   guard-redis:
-    image: redis:7.4.11-alpine
+    image: redis:7.4.12-alpine
     container_name: ${STACK_NAME:-beeflow}-guard-redis
     profiles: [ "guard" ]
     # Not persisted (no RDB snapshots, no AOF, no volume): it holds caches only.

@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -91,10 +91,12 @@ jobs:
       # no packages) is a scan that did not happen and stops the job here.
       # The `|| code=$?` keeps bash -e from ending the step before the check.
       # Lockfiles only: the scan reads them, it does not install anything.
+      # Keep the package inventory even when no dependency has an advisory.
+      # Otherwise a clean report is indistinguishable from an empty scan.
       - name: Scan every lockfile
         run: |
           code=0
-          "$RUNNER_TEMP/osv-scanner" scan source -r --format json --output-file "$RUNNER_TEMP/osv.json" . || code=$?
+          "$RUNNER_TEMP/osv-scanner" scan source -r --all-packages --format json --output-file "$RUNNER_TEMP/osv.json" . || code=$?
           if [[ "$code" != 0 && "$code" != 1 ]]; then
             echo "::error::OSV-Scanner exited with $code: the scan did not complete"
             exit 1
@@ -145,7 +147,7 @@ jobs:
       # The gate writes the SARIF before it decides, so a red gate has one.
       - name: Upload to the Security tab
         if: always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/vuln-watch.sarif
           category: vuln-watch

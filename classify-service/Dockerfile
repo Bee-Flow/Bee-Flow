@@ -1,4 +1,4 @@
-FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 WORKDIR /app
 
@@ -71,6 +71,15 @@ RUN echo "os patch ${OS_PATCH_DATE}" && apt-get update && apt-get upgrade -y \
     && find /usr -type f -path '*/Archive/Tar*' -delete \
     && find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec chmod a-s {} + \
     && python -m pip uninstall -y pip
+
+# Like Guard, inference needs neither SQLite nor the Transformers CLI.
+# liblastlog2 keeps Debian's SQLite library installed. Remove its CLI consumer
+# and CPython binding, plus the unused GLIBC-SA-2026-0036 converters, after
+# the last OS upgrade. The release gate also checks the running model stack.
+RUN rm -f /usr/bin/lslogins /usr/lib/*/gconv/CP1255.so /usr/lib/*/gconv/CP1258.so \
+    && rm /usr/local/lib/python3.12/lib-dynload/_sqlite3*.so \
+    && rm /usr/local/bin/transformers \
+    && rm -r /usr/local/lib/python3.12/site-packages/transformers/cli
 
 COPY . .
 

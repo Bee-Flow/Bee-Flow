@@ -37,7 +37,7 @@ services:
 
   # ── Redis (PII cache) ──────────────────────────────────────────────
   guard-redis:
-    image: redis:7.4.11-alpine
+    image: redis:7.4.12-alpine
     container_name: guard-redis
     # Not persisted (no RDB snapshots, no AOF, no volume): a cache only.
     command: [ "redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no" ]

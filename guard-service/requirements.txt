@@ -6,12 +6,12 @@
 # different and far larger image — and the CPU wheel index that would keep it
 # honest is not readable from the pinning box. This service waits for a box
 # that can read download.pytorch.org.
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 httpx==0.29.0
-redis==8.2.0
+redis==8.2.1
 # certifi: GHSA-6q48-6c7w-9gw2 (compromised emSign intermediates), fixed in 2026.10.19.
 certifi==2026.11.20
 # anyio (via starlette and httpx): GHSA-82r6-8w77-94w6, fixed in 4.14.2.
@@ -31,17 +31,20 @@ torch==2.15.0
 # eval/MODEL-DECISIONS.md). A bare version bump does NOT work: 0.2.29 rejects
 # low_cpu_mem_usage with an ONNX runtime, see model_loading.py.
 # The [onnx] extra: since 0.2.29 gliner no longer pulls onnxruntime in itself.
-gliner[onnx]==0.2.30
+gliner[onnx]==0.2.31
 # gliner's own dependencies that decide what the model sees, pinned for the
 # same reason. They floated before 2026-09-26 and drifted under the baselines
 # (measured on transformers 5.6.2; the image shipped 5.13.1 ungated). The
 # per-thread tokenizer fix (_ThreadLocalTokenizer) leans on transformers and
 # tokenizers internals, so these move only with a gate run too. torch is
 # installed by the Dockerfile (CPU build) and mirrored above.
-transformers==5.16.1
+transformers==5.27.1
 tokenizers==0.23.3
-huggingface_hub==1.33.0
+huggingface_hub==2.8.0
+# Keep the Hub transport on the patched pair (GHSA-7mj9-2mp8-4m2p and GHSA-8xx6-hgc6-gc2m).
+httpx2==2.18.4
+httpcore2==2.18.4
 # ONNX runtime for fp32 CPU inference (much faster than fp32 PyTorch; we do
 # NOT INT8-quantize — that collapsed person-name recall, BFSF-269)
-onnx==1.23.2
+onnx==1.24.0
 onnxruntime==1.32.0

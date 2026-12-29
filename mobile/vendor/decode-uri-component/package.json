@@ -1,6 +1,6 @@
 {
     "name": "decode-uri-component",
-    "version": "0.5.1-cjs.0",
+    "version": "0.5.1+cjs.0",
     "description": "CommonJS port of decode-uri-component 0.5.1 (the release that fixes GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f), for query-string 7 under expo-router 57",
     "license": "MIT",
     "private": true,

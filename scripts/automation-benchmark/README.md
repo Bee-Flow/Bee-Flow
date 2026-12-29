@@ -34,7 +34,7 @@ workers. Use `--two-servers --smoke` for a short check.
 ## Check live progress across servers
 
 Use this scenario when requests and long-lived responses can reach different
-servers. It starts two APIs, PostgreSQL and a disposable `redis:7.4.11-alpine`
+servers. It starts two APIs, PostgreSQL and a disposable `redis:7.4.12-alpine`
 on the isolated loopback network. It accepts no external Redis address.
 
 ```bash
