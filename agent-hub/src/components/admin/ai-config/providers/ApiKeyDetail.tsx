@@ -17,10 +17,11 @@ import { useTranslation } from '@/hooks/useTranslation';
 interface ApiKeyDetailProps extends ProviderPaneProps {
     provider: ProviderKeyConfig;
     texts: ProviderTexts;
+    onChanged?: () => void;
     children?: React.ReactNode;
 }
 
-export default function ApiKeyDetail({ provider, texts, onMessage, children }: ApiKeyDetailProps) {
+export default function ApiKeyDetail({ provider, texts, onMessage, onChanged, children }: ApiKeyDetailProps) {
     const { t } = useTranslation();
     const { name, statusField, bodyField, deleteSlug } = provider;
     const [apiKey, setApiKey] = useState('');
@@ -39,6 +40,7 @@ export default function ApiKeyDetail({ provider, texts, onMessage, children }: A
             patchConfig({ [statusField]: true });
             setApiKey('');
             setShowKey(false);
+            onChanged?.();
         }
     };
 
@@ -51,6 +53,7 @@ export default function ApiKeyDetail({ provider, texts, onMessage, children }: A
         if (ok) {
             patchConfig({ [statusField]: false });
             setApiKey('');
+            onChanged?.();
         }
     };
 

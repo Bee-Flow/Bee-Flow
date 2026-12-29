@@ -78,6 +78,14 @@ export const PROVIDER_KEY_CONFIGS: Record<string, ProviderKeyConfig> = {
         icon: '🇪🇺',
         docsUrl: 'https://docs.ionos.com/cloud/ai/ai-model-hub',
     },
+    greenpt: {
+        name: 'GreenPT EU',
+        statusField: 'hasGreenptKey',
+        bodyField: 'greenptApiKey',
+        deleteSlug: 'greenpt_api_key',
+        icon: '🇪🇺',
+        docsUrl: 'https://account.greenpt.ai/api/keys',
+    },
     elevenlabs: {
         name: 'ElevenLabs',
         statusField: 'hasElevenLabsKey',

@@ -21,6 +21,7 @@ export interface ModelEntry {
     scaleway?: boolean;
     eugpt?: boolean;
     ionos?: boolean;
+    greenpt?: boolean;
 }
 
 /** `allowedModelsByAgentType` from `GET /ai/config`: agent type → allowed model ids. */
@@ -210,9 +211,9 @@ const formatModelId = (id: string): string => {
 };
 
 // Models whose label the server already produced: self-hosted tags, Scaleway,
-// IONOS and EU GPT catalog entries.
-const hasServerLabel = (model: string | ModelEntry): model is ModelEntry =>
-    typeof model === 'object' && !!(model?.local || model?.scaleway || model?.eugpt || model?.ionos);
+// IONOS, GreenPT and EU GPT catalog entries.
+const hasServerLabel = (model: ModelEntry): boolean =>
+    !!(model.local || model.scaleway || model.eugpt || model.ionos || model.greenpt);
 
 // A server-provided name that adds something over the raw id (object form only).
 const distinctServerName = (model: string | ModelEntry, id: string): string | undefined =>
@@ -232,7 +233,7 @@ export const getModelDisplayName = (model: string | ModelEntry): string => {
     // and the tag itself — `qwen3:30b-a3b` — is what the admin recognises.
     // formatModelId would mangle it into "Qwen3:30b A3b", so never apply it.
     // Scaleway and EU GPT models come from the server's own catalog for the same reason.
-    if (hasServerLabel(model)) return model.name || id;
+    if (typeof model === 'object' && hasServerLabel(model)) return model.name || id;
     const meta = getModelMeta(id);
     if (meta?.name) return meta.name;
     return distinctServerName(model, id) || formatModelId(id);
@@ -340,7 +341,7 @@ export const filterVisibleModels = (models: ModelEntry[], agentType: string | nu
     // frontend would hide every new model until the next release. EU GPT's
     // single routed model is admitted on its `eugpt` flag for the same reason.
     let filtered = models
-        .filter((m: ModelEntry) => !hiddenModels[m.id] && (m.local || m.scaleway || m.eugpt || m.ionos || VISIBLE_MODELS.has(m.id)));
+        .filter((m: ModelEntry) => !hiddenModels[m.id] && (VISIBLE_MODELS.has(m.id) || hasServerLabel(m)));
 
     // Apply per-agent-type restrictions if provided
     if (agentType && allowedConfig) {
@@ -355,7 +356,7 @@ export const filterVisibleModels = (models: ModelEntry[], agentType: string | nu
         // metadata and must not be re-labelled by getModelMeta's fuzzy prefix
         // match — "mistral-medium-3.5-128b" starts with "mistral-medium" and
         // would come back named after a different, Mistral-hosted model.
-        const serverDescribed = !!(m.local || m.scaleway || m.eugpt || m.ionos);
+        const serverDescribed = hasServerLabel(m);
         const meta = serverDescribed ? null : (MISTRAL_MODEL_META[m.id] || getModelMeta(m.id));
         // Pass the model object (not the bare id) so a self-hosted model keeps
         // the label and category the server derived for it.

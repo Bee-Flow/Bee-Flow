@@ -22,6 +22,7 @@ const { describeStepMachineState } = require('../../../core/tools/sessionSkillRu
 const { resolveModelForTier } = require('../../../core/llm/modelResolver');
 const { getProviderForModel } = require('../../../core/aiAgent');
 const { getAdapter } = require('../../../core/providers');
+const { GreenptUnavailableError, isGreenptSelection } = require('../../../core/providers/greenptModels.mts');
 const log = require('../../../telemetry/log');
 const { envInt } = require('../../../utils/envNumber.mts');
 const { isDowngrade, promptPrefixTokens } = require('../../../core/llm/tierStickiness.mts');
@@ -90,7 +91,8 @@ async function swapModelForActiveStage(turn, deps = {}) {
     }
     const loadedTier = turn.activeStageTier || turn.resolvedTier;
     const prefix = promptPrefixTokens(turn.streamUsage);
-    if (STAGE_SWAP_MIN_PREFIX > 0 && isDowngrade(loadedTier, targetTier) && prefix > STAGE_SWAP_MIN_PREFIX) {
+    const target = turn.tiers?.[targetTier];
+    if (!isGreenptSelection(target?.modelId) && STAGE_SWAP_MIN_PREFIX > 0 && isDowngrade(loadedTier, targetTier) && prefix > STAGE_SWAP_MIN_PREFIX) {
         log.info(`[DirectChat] Stage "${stage.name}" asks for ${targetTier}; staying on ${loadedTier}: its cache holds ${prefix} prompt tokens`);
         return;
     }
@@ -101,11 +103,12 @@ async function swapModelForActiveStage(turn, deps = {}) {
             userOrgId: turn.userOrgForTiers, userId, fallbackTier: turn.resolvedTier,
         });
     } catch (e) {
+        if (isGreenptSelection(target?.modelId)) throw new GreenptUnavailableError(target.modelId);
         log.warn(`[DirectChat] Stage tier "${stageTier}" resolution failed for "${stage.name}": ${/** @type {Error} */ (e).message}`);
         return;
     }
+    if (isGreenptSelection(target?.modelId) && stageModelId !== target.modelId) throw new GreenptUnavailableError(target.modelId);
     if (!stageModelId) return;
-    const target = turn.tiers?.[targetTier];
     const speed = target?.modelId === stageModelId ? target.serviceTier : undefined;
     if (stageModelId === turn.modelId) {
         if (turn.chatOptions) turn.chatOptions.serviceTier = speed;
@@ -119,6 +122,7 @@ async function swapModelForActiveStage(turn, deps = {}) {
         log.info(`[DirectChat] Stage "${stage.name}" → ${stageTier}${stageTier !== targetTier ? `→${targetTier}` : ''} tier (${turn.modelId})`);
         send('stage_model_swapped', { stageId, stageName: stage.name, tier: targetTier, modelId: turn.modelId });
     } catch (e) {
+        if (isGreenptSelection(stageModelId)) throw new GreenptUnavailableError(stageModelId);
         log.warn(`[DirectChat] Stage model swap to "${stageModelId}" failed: ${/** @type {Error} */ (e).message}`);
     }
 }

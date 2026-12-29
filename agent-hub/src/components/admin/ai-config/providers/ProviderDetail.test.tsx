@@ -27,6 +27,27 @@ const renderDetail = (id: string, config: Record<string, unknown>, onMessage = v
 };
 
 describe('ProviderDetail', () => {
+    it('saves and removes the GreenPT EU key, refreshing the model catalogue after each change', async () => {
+        const user = userEvent.setup();
+        const onChanged = vi.fn();
+        stubApi({ '/ai/config': { hasGreenptKey: false } });
+        const entry = findProvider('greenpt')!;
+        expect(entry.isConnected({ hasGreenptKey: true })).toBe(true);
+        render(withQueryClient(<ProviderDetail entry={entry} config={{}} allModels={[]} onChanged={onChanged} />));
+        expect(screen.getByRole('heading', { name: 'GreenPT EU' })).toBeTruthy();
+        await user.type(screen.getByPlaceholderText('Enter your GreenPT API key'), 'fixture');
+        await user.tab();
+        await user.tab();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }));
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+        expect(JSON.parse(callsTo('/ai/config', 'POST')[0][1].body)).toEqual({ greenptApiKey: 'fixture' });
+        await user.click(screen.getByRole('button', { name: 'Delete API key' }));
+        await user.click(screen.getByRole('button', { name: 'Confirm' }));
+        await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+        expect(callsTo('/ai/config/key/greenpt_api_key', 'DELETE')).toHaveLength(1);
+    });
+
     it('saves the typed key to POST /ai/config and reports it', async () => {
         const user = userEvent.setup();
         stubApi({ '/ai/config': { hasClaudeKey: false }, '/ai/providers': { providers: [] } });

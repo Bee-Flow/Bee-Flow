@@ -20,7 +20,14 @@ export type { UsageRecord, ModelUsage, AgentUsage, ToolUsage, UsageSummary, Char
 
 // ── Formatters ──────────────────────────────────────────────────────────────
 
-// Cache-aware provider cost (USD) for a usage row, given its rate entry `c`
+// The GreenPT feed is in EUR. The ledger already applied the host's
+// cache rate and currency conversion at the time of each call.
+function recordedGreenptCost(row: UsageRow) {
+    if (!row?.model?.startsWith('greenpt/')) return undefined;
+    return Number.isFinite(row.estimated_cost) ? row.estimated_cost : undefined;
+}
+
+// Cache-aware provider cost for a usage row, given its rate entry `c`
 // ({ input, output, cacheRead } per 1M tokens from the model-costs map).
 // Cached input tokens are billed at the cached rate, not the full input rate —
 // matches the backend computeCost. Falls back gracefully when cacheRead or
@@ -28,6 +35,8 @@ export type { UsageRecord, ModelUsage, AgentUsage, ToolUsage, UsageSummary, Char
 export function rowCost(row: UsageRow, c: ModelRate): number;
 export function rowCost(row: UsageRow, c: ModelRate | undefined): number | null;
 export function rowCost(row: UsageRow, c: ModelRate | undefined) {
+    const recorded = recordedGreenptCost(row);
+    if (recorded !== undefined) return recorded;
     if (!c) return null;
     const prompt = row?.prompt_tokens || 0;
     const completion = row?.completion_tokens || 0;

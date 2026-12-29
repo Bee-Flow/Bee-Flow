@@ -84,6 +84,12 @@ describe('getModelFamily', () => {
     });
 });
 
+it('keeps a GreenPT EU choice separate from the same raw id and respects agent restrictions', () => {
+    const model = { id: 'greenpt/glm-5.4', name: 'glm-5.4', greenpt: true };
+    expect(filterVisibleModels([model])[0]).toMatchObject({ id: model.id, displayName: model.name });
+    expect(filterVisibleModels([model], 'chat', { chat: ['glm-5.4'] })).toEqual([]);
+});
+
 describe('IONOS models', () => {
     it('are admitted on the ionos flag and keep the server label', () => {
         const models = [{ id: 'meta-llama/Llama-3.3-70B-Instruct', name: 'Llama 3.3 70B Instruct', ionos: true, cat: 'General' }];

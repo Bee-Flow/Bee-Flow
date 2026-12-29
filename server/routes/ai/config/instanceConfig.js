@@ -13,7 +13,8 @@
 const express = require('express');
 const log = require('../../../telemetry/log');
 const router = express.Router();
-const { getAIConfig, saveAIConfig } = require('../../../core/aiAgent');
+const { getAIConfig, saveAIConfig, deleteProvider, invalidateModelCache } = require('../../../core/aiAgent');
+const { GREENPT_DEFAULT_ID } = require('../../../core/providers/greenptModels.mts');
 const configStore = require('../../../stores/configStore');
 const { isAdminUser } = require('./shared');
 const { requireAdminUser } = require('../requireAdminUser');
@@ -26,7 +27,7 @@ const { HttpError } = require('../../../core/http/errors');
 const { embeddingChoice, savedDimensions } = require('../../../core/embed/embeddingChoice.mts');
 const { z, worded, bodyOf, flag } = require('../../../core/http/schemaParts');
 const { parseAzureImageModels, AZURE_IMAGE_MODELS_KEY } = require('../../../core/media/imageModels.mts');
-const { SETTING_STEPS, aiConfigToSave } = require('../../../usecases/ai/config/instanceSettingSteps');
+const { SETTING_STEPS, aiConfigToSave, DELETABLE_KEYS } = require('../../../usecases/ai/config/instanceSettingSteps');
 const { AzureImageModelsBody } = require('../../../core/media/imageModelsBody');
 const { TOOL_ROUND_DEFAULTS } = require('../../../core/llm/toolRoundDefaults.mts');
 
@@ -44,7 +45,7 @@ const cfgText = worded('A setting is text.').max(100_000, 'A setting is at most 
 const cfgFlag = flag('An on/off setting is true or false.').nullish();
 const ConfigBody = bodyOf({
     url: cfgText, model: cfgText, apiKey: cfgText, mistralApiKey: cfgText, openaiApiKey: cfgText,
-    claudeApiKey: cfgText, googleApiKey: cfgText, eugptApiKey: cfgText, ionosApiKey: cfgText, elevenlabsApiKey: cfgText, googleVertexProject: cfgText,
+    claudeApiKey: cfgText, googleApiKey: cfgText, eugptApiKey: cfgText, ionosApiKey: cfgText, greenptApiKey: cfgText, elevenlabsApiKey: cfgText, googleVertexProject: cfgText,
     googleVertexLocation: cfgText, googleVertexServiceAccountKey: cfgText, azureEndpoint: cfgText,
     // azureApiVersion: accepted and ignored (Azure runs on v1 GA; old clients send it).
     azureApiKey: cfgText, azureApiVersion: cfgText, agentSearchUrl: cfgText, lakeraApiKey: cfgText,
@@ -106,6 +107,7 @@ router.get('/config', requireAuth, async (req, res) => {
         hasGoogleKey: !!(await configStore.getSecret('google_api_key')),
         hasEuGptKey: !!(await configStore.getSecret('eugpt_api_key')),
         hasIonosKey: !!(await configStore.getSecret('ionos_api_key')),
+        hasGreenptKey: !!(await configStore.getSecret('greenpt_api_key')),
         hasElevenLabsKey: !!(await configStore.getSecret('elevenlabs_api_key')),
         hasGoogleVertexProject: !!(await configStore.getConfig('google_vertex_project')),
         googleVertexLocation: await configStore.getConfig('google_vertex_location') || 'eu',
@@ -273,6 +275,7 @@ router.post('/config', requireAuth, requireAdmin, validate({ body: ConfigBody })
     // The vector length is decided only when the embedding model changes (core/embed/embeddingChoice.mts).
     const embedding = await embeddingChoice(existing, { embeddingModel, embeddingProviderId });
     const success = await saveAIConfig(aiConfigToSave(req.body, existing, embedding));
+    if (success && req.body.greenptApiKey !== undefined) invalidateModelCache(GREENPT_DEFAULT_ID);
     if (!success) throw new Error('Failed to save configuration');
     // A new embedding model re-embeds the stored knowledge in the
     // background; the admin does not have to know the column exists.
@@ -284,26 +287,18 @@ router.post('/config', requireAuth, requireAdmin, validate({ body: ConfigBody })
 
 // ─── Delete API Key ──────────────────────────────────────────────
 
-// Whitelist of keys that can be deleted via this endpoint
-const DELETABLE_KEYS = [
-    'openai_api_key', 'claude_api_key', 'google_api_key', 'mistral_api_key', 'eugpt_api_key', 'ionos_api_key',
-    'elevenlabs_api_key', 'serper_api_key', 'google_maps_api_key',
-    'google_vertex_service_account_key', 'azure_api_key', 'azure_content_safety_key',
-    'azure_doc_intelligence_key', 'azure_openai_embedding_key', 'azure_speech_key',
-    'linkedin_client_id', 'linkedin_client_secret',
-    'withings_client_id', 'withings_client_secret',
-    'service_email_password', 'service_email_oauth_tokens', 'whisperx_url', 'whisperx_token',
-    'scaleway_api_key', 'pyannote_api_key',
-    'azure_reranker_key', 'stripe_secret_key', 'stripe_webhook_secret',
-];
-
 router.delete('/config/key/:keyName', requireAuth, requireAdmin, async (/** @type {import('express').Request<{ keyName: string }>} */ req, res) => {
     const { keyName } = req.params;
     if (!DELETABLE_KEYS.includes(keyName)) {
         return res.status(400).json({ error: `Key "${keyName}" cannot be deleted via this endpoint` });
     }
 
-    await configStore.deleteConfig(keyName);
+    if (keyName === 'greenpt_api_key') {
+        if (!await deleteProvider(GREENPT_DEFAULT_ID)) await configStore.deleteConfig(keyName);
+        invalidateModelCache(GREENPT_DEFAULT_ID);
+    } else {
+        await configStore.deleteConfig(keyName);
+    }
     log.info(`[Config] Admin deleted key: ${keyName}`);
     res.json({ success: true, deleted: keyName });
 });

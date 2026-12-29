@@ -78,6 +78,16 @@ class BaseProvider {
         return '/chat/completions';
     }
 
+    /** One transport for ordinary and streamed completions. A regional
+     * adapter can pin the destination and refuse redirects in one place. */
+    _postCompletion(baseUrl, headers, body, signal) {
+        const root = baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`;
+        return fetch(`${root}${this.getChatCompletionsPath()}`, {
+            method: 'POST', headers, body: JSON.stringify(body),
+            ...(signal ? { signal } : {}),
+        });
+    }
+
     // ─── Model capabilities ──────────────────────────────────────────
 
     isRestrictedModel(_modelId) { return false; }
@@ -115,8 +125,6 @@ class BaseProvider {
     async chat(apiKey, baseUrl, model, messages, options = {}) {
         const headers = this.getHeaders(apiKey);
         const body = this.buildRequestBody(model, messages, { ...options, stream: false });
-        const normalizedUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-        const url = `${normalizedUrl}${this.getChatCompletionsPath()}`;
 
         // Honor options.timeoutMs — without it a stalled connection to a
         // generic OpenAI-compatible endpoint hangs the await forever, which in
@@ -126,12 +134,7 @@ class BaseProvider {
         const fetchSignal = this._combineSignals(timeout.controller?.signal, options.signal);
 
         try {
-            const response = await fetch(url, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify(body),
-                ...(fetchSignal ? { signal: fetchSignal } : {}),
-            });
+            const response = await this._postCompletion(baseUrl, headers, body, fetchSignal);
 
             if (!response.ok) {
                 const errorText = await response.text();
@@ -276,8 +279,6 @@ class BaseProvider {
     async stream(apiKey, baseUrl, model, messages, options = {}, onEvent) {
         const headers = this.getHeaders(apiKey);
         const body = this.buildRequestBody(model, messages, { ...options, stream: true });
-        const normalizedUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-        const url = `${normalizedUrl}${this.getChatCompletionsPath()}`;
 
         // Honor options.timeoutMs as a body-stall watchdog: the timer re-arms
         // on every received chunk, so a slow-but-alive stream is never cut off
@@ -291,12 +292,7 @@ class BaseProvider {
         const fetchSignal = this._combineSignals(watchdog.controller?.signal, options.signal);
 
         try {
-            const response = await fetch(url, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify(body),
-                ...(fetchSignal ? { signal: fetchSignal } : {}),
-            });
+            const response = await this._postCompletion(baseUrl, headers, body, fetchSignal);
 
             if (!response.ok) {
                 const errorText = await response.text();

@@ -282,6 +282,7 @@ No request schema.
 | `googleApiKey` | string or null |  |  |
 | `eugptApiKey` | string or null |  |  |
 | `ionosApiKey` | string or null |  |  |
+| `greenptApiKey` | string or null |  |  |
 | `elevenlabsApiKey` | string or null |  |  |
 | `googleVertexProject` | string or null |  |  |
 | `googleVertexLocation` | string or null |  |  |
@@ -332,9 +333,8 @@ No request schema.
 | `notebooksEnabled` | boolean or null |  |  |
 | `projectsEnabled` | boolean or null |  |  |
 | `askAiEnabled` | boolean or null |  |  |
-| `exportEnabled` | boolean or null |  |  |
 
-21 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
+22 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ### `GET /ai/config/ai-step-model`
 

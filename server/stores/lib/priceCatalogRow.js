@@ -41,6 +41,7 @@ const PROVIDER_ALIASES = Object.freeze({
     mistral: 'mistral',
     scaleway: 'scaleway',
     ionos: 'ionos',
+    greenpt: 'greenpt',
     eugpt: 'eugpt',
     elevenlabs: 'elevenlabs',
 });

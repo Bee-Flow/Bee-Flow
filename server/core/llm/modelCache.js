@@ -30,6 +30,7 @@ const log = require('../../telemetry/log');
 const { isLocalProviderType, registerLocalModel } = require('../providers/localModels');
 const { registerScalewayModel } = require('../providers/scalewayModels');
 const { registerIonosModel } = require('../providers/ionosModels');
+const { GreenptUnavailableError, greenptModelId, greenptSelection, isGreenptSelection, registerGreenptModels } = require('../providers/greenptModels.mts');
 const { registerMistralModel, setMistralRegionalModel, isMistralRegionalUrl } = require('../providers/mistralModels');
 const { isEuResidencyUrl, registerEuServedModel, unregisterEuServedModel } = require('../providers/openaiModels');
 const { getProviders, getAIConfig } = require('./providerConfig');
@@ -79,6 +80,7 @@ async function getModelsForProvider(providerId, forceRefresh = false) {
      * @param {{ id: string; name: string; }[]} models
      */
     const registerIfLocal = (models) => {
+        if (provider.type === 'greenpt') registerGreenptModels(models);
         if (isLocal) {
             for (const m of models) registerLocalModel(m?.id);
         }
@@ -135,7 +137,7 @@ async function getModelsForProvider(providerId, forceRefresh = false) {
         if (!r && cached && (now - cached.timestamp) < MODEL_CACHE_TTL * 1000) {
             return registerIfLocal(cached.models);
         }
-        if (cached && (now - cached.timestamp) < MODEL_CACHE_STALE_MAX_MS) {
+        if (provider.type !== 'greenpt' && cached && (now - cached.timestamp) < MODEL_CACHE_STALE_MAX_MS) {
             _refreshInBackground(provider);
             return registerIfLocal(cached.models);
         }
@@ -188,6 +190,9 @@ async function _discover(provider) {
         }
         log.info(`[ModelCache] Cached ${models.length} models for ${provider.name}`);
     } else {
+        // An empty regional catalogue supersedes the last successful list,
+        // including on a forced refresh inside its TTL.
+        if (provider.type === 'greenpt') invalidateModelCache(providerId);
         _emptyUntil.set(providerId, Date.now() + EMPTY_CACHE_TTL_MS);
         log.info(`[ModelCache] ${provider.name} has no models; not asking again for ${EMPTY_CACHE_TTL_MS / 1000}s`);
     }
@@ -236,11 +241,12 @@ async function getAllCachedModelIds() {
     for (const [providerId, entry] of _modelCache) {
         const prov = providerMap[providerId] || { name: 'Unknown', type: 'unknown' };
         for (const m of entry.models) {
-            const key = `${prov.name}::${m.id}`;
+            const id = prov.type === 'greenpt' ? greenptSelection(m.id) : m.id;
+            const key = `${prov.name}::${id}`;
             if (seen.has(key)) continue;
             seen.add(key);
             result.push({
-                id: m.id,
+                id,
                 providerName: prov.name,
                 providerType: prov.type,
             });
@@ -273,18 +279,22 @@ async function getAllCachedModelIds() {
 async function getProviderForModel(modelId) {
     // Resolve display names to model IDs
     modelId = resolveModelId(modelId) || modelId;
-    const providerData = await getProviders();
-
-    if (!providerData.providers || providerData.providers.length === 0) {
+    const { providers = [] } = await getProviders();
+    const greenpt = isGreenptSelection(modelId);
+    if (!greenpt && !providers.length) {
         return getAIConfig(); // Fallback to default config
     }
+    // Keep the two catalogues separate in both directions. An existing bare
+    // selection must never fail over to a newly connected external provider.
+    const candidates = providers.filter(p => (p.type === 'greenpt') === greenpt);
+    if (greenpt) modelId = greenptModelId(modelId);
 
     // Try to find the model in each provider's model list. Providers whose
     // cached list already holds it go first, so the usual turn needs no
     // network call at all; the rest keep their configured order.
     const holds = (p) => !!_modelCache.get(p.id)?.models?.some((m) => m?.id === modelId);
-    const holders = providerData.providers.filter(holds);
-    const rest = providerData.providers.filter((p) => !holds(p));
+    const holders = candidates.filter(holds);
+    const rest = candidates.filter((p) => !holds(p));
     let prefetched = false;
     for (const provider of [...holders, ...rest]) {
         // Past the providers known to hold it: fetch every remaining list at
@@ -334,7 +344,7 @@ async function getProviderForModel(modelId) {
                 }
                 return {
                     url: (provider.url || '').replace(/\/$/, ''),
-                    model: modelId,
+                    model: greenpt ? greenptSelection(modelId) : modelId,
                     apiKey: provider.apiKey || '',
                     providerId: provider.id,
                     providerName: provider.name,
@@ -349,6 +359,7 @@ async function getProviderForModel(modelId) {
         }
     }
 
+    if (greenpt) throw new GreenptUnavailableError(modelId);
     // Model not found in any provider — fail instead of silently falling back
     log.error(`[AIAgent] Model ${modelId} not found in any configured provider`);
     throw new Error(`Model "${modelId}" not found in any configured provider. Check your model tier configuration.`);

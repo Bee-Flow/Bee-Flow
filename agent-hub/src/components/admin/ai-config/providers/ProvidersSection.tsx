@@ -103,7 +103,7 @@ export default function ProvidersSection({ selectedId: urlId, onSelect, allModel
     let detail: React.ReactNode;
     const entry = findProvider(selectedId);
     if (entry) {
-        detail = <ProviderDetail entry={entry} config={config} allModels={allModels} loadingModels={loadingModels} onMessage={onMessage} />;
+        detail = <ProviderDetail entry={entry} config={config} allModels={allModels} loadingModels={loadingModels} onMessage={onMessage} onChanged={onProvidersChanged} />;
     } else if (selectedId === ADD_LOCAL_ID) {
         detail = <AddRuntimePane runtimes={local.runtimes} unsupported={local.unsupported} connectedCount={local.localProviders.length} onMessage={onMessage} onChanged={() => { watchForNewRuntime(); changed(); }} />;
     } else if (localProvider) {

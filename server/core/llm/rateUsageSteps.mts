@@ -21,7 +21,7 @@ const rateRules = nodeRequire('./rateRules') as {
 };
 
 /** The card kinds priced flat: no tier, geo or default multipliers apply to them. */
-export const FLAT_CARDS = ['override', 'local', 'estimate'];
+export const FLAT_CARDS = ['override', 'local', 'estimate', 'greenpt'];
 
 export type CostBasis = 'exact' | 'list' | 'estimated' | 'unknown' | 'local';
 
@@ -96,7 +96,10 @@ export function listRates(card: RateCard, model: string | undefined): Rates {
     return {
         input,
         output: card.output,
-        cacheRead: Number.isFinite(card.cacheRead) && (card.cacheRead as number) > 0 ? card.cacheRead as number : input * rateRules.getCacheDiscount(model),
+        // A published GreenPT cache rate can explicitly be zero. Legacy
+        // community rows use zero to mean no rate was supplied.
+        cacheRead: card.cacheRead != null && Number.isFinite(card.cacheRead) && (card.cacheRead > 0 || card.kind === 'greenpt')
+            ? card.cacheRead : input * rateRules.getCacheDiscount(model),
         w5: Number.isFinite(card.cacheWrite5m) ? card.cacheWrite5m as number : input * rateRules.getCacheWriteMultiplier(model, '5m'),
         w1: Number.isFinite(card.cacheWrite1h) ? card.cacheWrite1h as number : input * rateRules.getCacheWriteMultiplier(model, '1h'),
     };
@@ -214,4 +217,21 @@ export function costBasis(cardBasis: CostBasis, notes: string[], creation: numbe
     if (creation > 0 && facts.cache_creation_ttl_assumed && r.w5 !== r.w1) notes.push('cache_ttl_assumed');
     const lessCertain = notes.some((n) => n === 'tier_unrecognised' || n.endsWith('_default_multiplier') || n.endsWith('_multiplier_unknown') || n === 'cache_ttl_assumed');
     return (cardBasis === 'exact' || cardBasis === 'list') && lessCertain ? 'estimated' : cardBasis;
+}
+
+/**
+ * The row of a model nothing prices and nothing can be borrowed for. No
+ * number is invented: the row is flagged and costs 0 until the model is
+ * priced or mapped.
+ */
+export function noPriceRow(notes: string[], currency = 'USD') {
+    notes.push('no_price_data');
+    return {
+        cost: 0, input_cost: 0, output_cost: 0, currency, long_context: false,
+        source: 'none', catalog_version: null, valid_from: null, cost_basis: 'unknown' as const,
+        rates: { input: 0, output: 0, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0 },
+        multiplier: { tier_input: 1, tier_output: 1, geo: 1, regional: 1, total: 1 },
+        price_input: 0, price_output: 0, price_cache_read: 0, price_cache_write: 0,
+        notes,
+    };
 }

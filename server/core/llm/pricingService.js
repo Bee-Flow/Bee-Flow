@@ -5,6 +5,7 @@
  * Cached in memory with a 24-hour TTL.
  */
 const { fetchFixedEndpoint } = require('../../utils/fixedEndpointFetch.mts');
+const { getGreenptPrice, isGreenptSelection } = require('../providers/greenptModels.mts');
 const log = require('../../telemetry/log');
 
 const PRICING_URL =
@@ -113,6 +114,7 @@ const FALLBACK_PRICING = {
  */
 function getModelPricing(modelId, providerType) {
     if (!modelId) return null;
+    if (providerType === 'greenpt' || (!providerType && isGreenptSelection(modelId))) return getGreenptPrice(modelId);
     if (!_cachedPricing) return _staticFallback(modelId);
     const hit = _findEntry(modelId, providerType);
     return hit ? _extract(hit.entry) : _staticFallback(modelId);
@@ -232,6 +234,10 @@ function _extras(entry) {
  */
 function getModelPricingDetail(modelId, providerType) {
     if (!modelId) return null;
+    if (providerType === 'greenpt' || (!providerType && isGreenptSelection(modelId))) {
+        const price = getGreenptPrice(modelId);
+        return price && { ...price, source: 'greenpt:eu', key: modelId, tiers: {}, longCtx: null };
+    }
     const hit = _cachedPricing ? _findEntry(modelId, providerType) : null;
     if (hit) return { ..._extract(hit.entry), source: 'community', key: hit.key, ..._extras(hit.entry) };
     const fallback = _staticFallback(modelId);

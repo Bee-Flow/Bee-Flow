@@ -40,7 +40,7 @@ const TIERS = {
 
 const restoreStubs = installResolveStub({
     '../../../core/aiAgent': {
-        getAIConfig: async () => ({ model: 'model-default' }),
+        getAIConfig: async () => fx.defaultConfig,
         getProviderForModel: async (modelId) => {
             if (fx.noProvider) throw new Error(`Model ${modelId} not found in any configured provider`);
             fx.models.push(modelId);
@@ -104,6 +104,7 @@ function eventsOf(res) {
 }
 
 beforeEach(() => {
+    fx.defaultConfig = { model: 'model-default' };
     fx.models = [];
     fx.shield = null;
     fx.groups = [];
@@ -231,6 +232,17 @@ test('a model no provider serves ends the open stream with an error event, not a
     assert.equal(res.writableEnded, true);
     const err = eventsOf(res).find(e => e.event === 'error');
     assert.equal(err?.data?.code, 'provider_unavailable');
+});
+
+test('a GreenPT default with no selected model cannot fall back to Mistral', async t => {
+    const saved = TIERS.fast;
+    t.after(() => { TIERS.fast = saved; });
+    TIERS.fast = { modelId: '' };
+    fx.defaultConfig = { providerType: 'greenpt', model: '' };
+    const { res, setup } = await turn('fast');
+    assert.equal(setup, null);
+    assert.equal(eventsOf(res).find(e => e.event === 'error')?.data?.code, 'provider_unavailable');
+    assert.deepEqual(fx.models, []);
 });
 
 test('Investigate with its beta but outside the groups is refused', async () => {

@@ -63,10 +63,10 @@ function useModelCosts({ byModel, modelCosts }: MonitoringData) {
         const costPerModel: Record<string, number> = {};
         let totalCost = 0;
         byModel.forEach(m => {
-            const c = modelCosts[m.model];
-            if (!c) return;
-            costPerModel[m.model] = rowCost(m, c);
-            totalCost += costPerModel[m.model];
+            const cost = rowCost(m, modelCosts[m.model]);
+            if (cost == null) return;
+            costPerModel[m.model] = cost;
+            totalCost += cost;
         });
         return { costPerModel, totalCost };
     }, [byModel, modelCosts]);

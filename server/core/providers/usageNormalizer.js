@@ -84,7 +84,7 @@ const TOOL_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 // Which adapter produced the usage, when the adapter says so (today: Azure, whose
 // deployment names carry no model). Closed list: a provider cannot name itself
 // anything else, and the value only steers which price card is looked up.
-const PROVIDER_TYPES = new Set(['claude', 'openai', 'azure', 'google', 'google-vertex', 'mistral', 'scaleway', 'ionos', 'eugpt']);
+const PROVIDER_TYPES = new Set(['claude', 'openai', 'azure', 'google', 'google-vertex', 'mistral', 'scaleway', 'ionos', 'eugpt', 'greenpt']);
 
 /** Non-negative integer (at most MAX_COUNT) from anything numeric, else 0. */
 function num(v) {
@@ -325,8 +325,6 @@ function fromGeneric(raw, hint, meta) {
     out.inference_geo = str(raw.inference_geo ?? raw.inferenceGeo) ?? str(meta?.inference_geo);
     out.traffic_type = str(raw.traffic_type ?? raw.trafficType) ?? str(meta?.traffic_type);
     out.tool_use = mergeToolUse(raw.server_tool_use, raw.tool_use, meta?.tool_use);
-    const providerType = str(raw.provider_type);
-    if (providerType && PROVIDER_TYPES.has(providerType)) out.provider_type = providerType;
     out.modality = {
         prompt: pickModality(detailModalities(promptDetails), passModality(raw.modality?.prompt)),
         completion: pickModality(detailModalities(completionDetails), passModality(raw.modality?.completion)),
@@ -353,6 +351,8 @@ function normalizeUsage(providerType, raw, meta) {
     if (!raw || typeof raw !== 'object') return null;
     const gemini = isGeminiShape(raw);
     const out = gemini ? fromGemini(raw, meta) : fromGeneric(raw, providerType, meta);
+    const host = providerType === 'greenpt' ? providerType : str(raw.provider_type);
+    if (host && PROVIDER_TYPES.has(host) && (host !== 'greenpt' || !providerType || host === providerType)) out.provider_type = host;
     out.cache_ttl = dominantTtl(out.cache_creation_5m_tokens, out.cache_creation_1h_tokens);
     return recordCacheRead(out, raw, gemini);
 }

@@ -362,3 +362,39 @@ test('an ensure* whose write fails does not leave its row in the in-memory confi
     await assert.rejects(() => ensureEuGptProvider());
     assert.deepStrictEqual(ai(), SEEDED());
 });
+
+test('the managed GreenPT EU provider reads its current key only from the secret store', async () => {
+    assert.strictEqual(await saveAIConfig({ greenptApiKey: 'fixture-one' }), true);
+    const [p] = (await getProviders()).providers;
+    assert.strictEqual(p.type, 'greenpt');
+    assert.strictEqual(p.url, 'https://api.greenpt.ai/v1');
+    assert.strictEqual(p.apiKey, 'fixture-one');
+    assert.ok(!JSON.stringify(ai()).includes('fixture-one'));
+    await setDefaultProvider(p.id);
+    assert.strictEqual((await getAIConfig()).model, '');
+    await saveAIConfig({ greenptApiKey: 'fixture-two' });
+    assert.strictEqual((await getAIConfig()).apiKey, 'fixture-two');
+    assert.strictEqual((await getProviders()).providers.length, 1);
+    assert.strictEqual(await updateProvider(p.id, { type: 'openai' }), false);
+    await updateProvider(p.id, { url: 'https://api.us.greenpt.ai/v1' });
+    assert.strictEqual(ai().providers[0].url, p.url);
+    await saveAIConfig({ greenptApiKey: null });
+    assert.deepStrictEqual((await getProviders()).providers, []);
+    assert.strictEqual(ai().defaultProviderId, null);
+});
+
+test('a GreenPT default stays scoped on creation, on update and when reading a bare saved id', async () => {
+    const model = 'glm-5.4';
+    const eu = await addProvider({ id: 'eu', type: 'greenpt', name: 'GreenPT EU', model });
+    await addProvider({ id: 'local', type: 'ollama', name: 'Local', model });
+    assert.strictEqual(eu.model, 'greenpt/glm-5.4');
+    assert.strictEqual((await getAIConfig()).model, 'greenpt/glm-5.4');
+    await updateProvider(eu.id, { model: 'greenpt/glm-5.4' });
+    assert.strictEqual(ai().providers[0].model, 'greenpt/glm-5.4');
+    await updateProvider(eu.id, { model: 'deepseek-v4.1-flash-1214' });
+    assert.strictEqual(ai().providers[0].model, 'greenpt/deepseek-v4.1-flash-1214');
+    ai().providers[0].model = model;
+    assert.strictEqual((await getAIConfig()).model, 'greenpt/glm-5.4');
+    await setDefaultProvider('local');
+    assert.strictEqual((await getAIConfig()).model, model);
+});

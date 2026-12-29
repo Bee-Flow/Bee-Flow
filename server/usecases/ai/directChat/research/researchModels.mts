@@ -24,6 +24,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { GreenptUnavailableError, isGreenptSelection } from '../../../../core/providers/greenptModels.mts';
 import type { ResearchRun, ResearchTurn } from './researchRun.mts';
 import { loadRoutingFacts, makeRoutingGuard, type RoutingFacts, type RoutingGuard } from './researchRouting.mts';
 
@@ -133,6 +134,7 @@ async function tryTier(turn: ResearchTurn, run: ResearchRun, tier: string, deps:
     try {
         provider = await deps.resolveModelProvider(modelId);
     } catch (e) {
+        if (isGreenptSelection(modelId)) throw new GreenptUnavailableError(modelId);
         log.warn(`[Research] no provider for the ${key} tier model; trying the next tier: ${(e as Error).message}`);
         return null;
     }
@@ -159,6 +161,7 @@ export function resolveRoleModel(turn: ResearchTurn, run: ResearchRun, wanted: s
     const cached = run.models.get(key);
     if (cached) return cached;
     const resolved = walkLadder(turn, run, key, deps ?? defaultDeps()).catch((e: unknown) => {
+        if (e instanceof GreenptUnavailableError) throw e;
         log.warn(`[Research] model routing for ${key} failed; using the turn's model: ${(e as Error).message}`);
         return turnModel(turn, run);
     });

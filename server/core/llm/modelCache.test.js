@@ -304,3 +304,38 @@ test('an OpenAI provider on the EU endpoint marks its models EU-served, and unma
     await getProviderForModel('gpt-4o');
     assert.strictEqual(isEuServedModel('gpt-4o'), false);
 });
+
+test('a GreenPT selection stays on the EU catalogue even when another host has the same id', async () => {
+    const id = 'glm-5.4';
+    const selection = 'greenpt/' + id;
+    store.ai = { providers: [provider(), provider({ id: 'eu', type: 'greenpt', name: 'GreenPT EU', url: 'https://api.greenpt.ai/v1' })] };
+    adapter.models = [{ id }];
+    await getModelsForProvider('p1');
+    adapter.models = [{ id, greenptPrice: { input: 1, output: 2, cacheRead: 0.1 } }];
+    assert.strictEqual((await getProviderForModel(selection)).providerId, 'eu');
+    assert.strictEqual((await getProviderForModel(id)).providerId, 'p1');
+    assert.deepStrictEqual(ids(await getAllCachedModelIds()), [id, selection]);
+    const { registerGreenptModels, getGreenptPrice } = require('../providers/greenptModels.mts');
+    registerGreenptModels([{ id }]); // fresh process
+    assert.strictEqual(getGreenptPrice(id), null);
+    await getModelsForProvider('eu');
+    assert.strictEqual(getGreenptPrice(id).input, 1);
+    adapter.models = [];
+    await getModelsForProvider('eu', true);
+    await assert.rejects(getProviderForModel(selection), /unavailable on GreenPT EU/);
+    store.ai = { providers: [], url: 'https://legacy.example' };
+    await assert.rejects(getProviderForModel(selection), /unavailable on GreenPT EU/);
+});
+
+test('a bare choice cannot move to GreenPT when its original provider loses the model', async () => {
+    const id = 'glm-5.4';
+    const eu = provider({ id: 'eu', type: 'greenpt', name: 'GreenPT EU', url: 'https://api.greenpt.ai/v1' });
+    store.ai = { providers: [provider({ type: 'ollama' }), eu] };
+    adapter.models = [{ id }];
+    await getModelsForProvider('eu');
+    adapter.models = [];
+    await assert.rejects(getProviderForModel(id), /not found/);
+    assert.strictEqual((await getProviderForModel('greenpt/' + id)).providerId, 'eu');
+    store.ai = { providers: [eu] };
+    await assert.rejects(getProviderForModel(id), /not found/);
+});

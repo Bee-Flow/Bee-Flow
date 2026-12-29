@@ -20,16 +20,17 @@ interface ProviderDetailProps extends ProviderPaneProps {
     /** Every model of every provider; the detail keeps the ones of this provider. */
     allModels: ModelRow[];
     loadingModels?: boolean;
+    onChanged?: () => void;
 }
 
-function ProviderBody({ entry, onMessage }: { entry: ProviderEntry } & ProviderPaneProps) {
+function ProviderBody({ entry, onMessage, onChanged }: Pick<ProviderDetailProps, 'entry' | 'onMessage' | 'onChanged'>) {
     const { t } = useTranslation();
     if (entry.kind === 'custom') {
         return entry.id === 'azure' ? <AzureForm onMessage={onMessage} /> : <VertexForm onMessage={onMessage} />;
     }
     if (!entry.keyConfig) return null;
     return (
-        <ApiKeyDetail provider={entry.keyConfig} texts={providerTexts(t, entry.id)} onMessage={onMessage}>
+        <ApiKeyDetail key={entry.id} provider={entry.keyConfig} texts={providerTexts(t, entry.id)} onMessage={onMessage} onChanged={onChanged}>
             {entry.id === 'openai' && <OpenAIRegionToggle onMessage={onMessage} />}
             {entry.id === 'scaleway' && (
                 // One Scaleway secret key opens every Scaleway API, so this is the same key the
@@ -48,7 +49,7 @@ function ProviderBody({ entry, onMessage }: { entry: ProviderEntry } & ProviderP
     );
 }
 
-export default function ProviderDetail({ entry, config, allModels, loadingModels, onMessage }: ProviderDetailProps) {
+export default function ProviderDetail({ entry, config, allModels, loadingModels, onMessage, onChanged }: ProviderDetailProps) {
     const { t } = useTranslation();
     const texts = providerTexts(t, entry.id);
     const models = allModels.filter(m => m.providerName === entry.name);
@@ -63,7 +64,7 @@ export default function ProviderDetail({ entry, config, allModels, loadingModels
                 docsUrl={entry.keyConfig?.docsUrl}
                 docsLabel={entry.keyConfig ? texts.docsLabel : undefined}
             />
-            <ProviderBody entry={entry} onMessage={onMessage} />
+            <ProviderBody entry={entry} onMessage={onMessage} onChanged={onChanged} />
             <ProviderModels models={models} loading={loadingModels} />
         </div>
     );

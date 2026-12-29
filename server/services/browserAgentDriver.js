@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { resolveModelForTier } = require('../core/llm/modelResolver');
+const { isGreenptSelection } = require('../core/providers/greenptModels.mts');
 const { bestEffort, ignoreGone } = require('../utils/bestEffort');
 const { envInt } = require('../utils/envNumber.mts');
 const { normalizeAllowedHosts, hostAllowed, screenContextRequests, keepInOneTab } = require('../core/browser/pageGuard');
@@ -58,6 +59,7 @@ const PDF_FETCH_TIMEOUT_MS = envInt('BROWSER_AGENT_PDF_FETCH_TIMEOUT_MS', 20000,
 const MAX_ANSWER_CHARS = 60000;
 const TOOL_RESULT_CHARS = 14000;
 const FALLBACK_MODEL = 'claude-sonnet-4-6';
+const NO_PROVIDER = 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI configuration → Providers).';
 
 function _loadPrompt() {
     try { return fs.readFileSync(PROMPT_PATH, 'utf-8'); }
@@ -179,9 +181,11 @@ async function _resolveModel({ orgId, userId }) {
     try {
         provider = await getProviderForModel(modelId);
     } catch (_) {
+        // Never send a task or its page content outside the selected EU host.
+        if (isGreenptSelection(modelId)) return { error: NO_PROVIDER };
         modelId = FALLBACK_MODEL;
         try { provider = await getProviderForModel(modelId); }
-        catch (_2) { return { error: 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI configuration → Providers).' }; }
+        catch (_2) { return { error: NO_PROVIDER }; }
     }
     if (!provider || (!provider.apiKey && !provider.serviceAccountKey)) {
         return { error: 'provider_api_key_not_configured: browse_web requires a model provider with credentials.' };

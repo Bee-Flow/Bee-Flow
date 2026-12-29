@@ -197,7 +197,7 @@ const SETTING_STEPS = [
 
 /** The settings saveAIConfig stores when sent and leaves alone otherwise. */
 const SAVED_WHEN_SENT = [
-    'apiKey', 'mistralApiKey', 'openaiApiKey', 'claudeApiKey', 'googleApiKey', 'eugptApiKey', 'ionosApiKey', 'elevenlabsApiKey',
+    'apiKey', 'mistralApiKey', 'openaiApiKey', 'claudeApiKey', 'googleApiKey', 'eugptApiKey', 'ionosApiKey', 'greenptApiKey', 'elevenlabsApiKey',
     'googleVertexProject', 'googleVertexLocation', 'googleVertexServiceAccountKey', 'azureEndpoint', 'azureApiKey', 'lakeraApiKey',
 ];
 
@@ -217,8 +217,10 @@ const KEPT_WHEN_NOT_SENT = [
 function aiConfigToSave(body, existing, embedding) {
     const sentOrStored = (/** @type {string} */ field) => (body[field] !== undefined ? body[field] : existing[field]);
     return {
-        url: sentOrStored('url'),
-        model: sentOrStored('model'),
+        // A managed GreenPT default is a view over a separate provider.
+        // Omitted fields must preserve the legacy endpoint and its own key.
+        url: existing.providerType === 'greenpt' ? body.url : sentOrStored('url'),
+        model: existing.providerType === 'greenpt' ? body.model : sentOrStored('model'),
         ...Object.fromEntries(SAVED_WHEN_SENT.map((field) => [field, body[field]])),
         ...Object.fromEntries(KEPT_WHEN_NOT_SENT.map((field) => [field, sentOrStored(field)])),
         embeddingModel: embedding.modelId,
@@ -227,4 +229,17 @@ function aiConfigToSave(body, existing, embedding) {
     };
 }
 
-module.exports = { SETTING_STEPS, aiConfigToSave };
+// Secrets the platform administrator can remove through DELETE /ai/config/key/:keyName.
+const DELETABLE_KEYS = [
+    'openai_api_key', 'claude_api_key', 'google_api_key', 'mistral_api_key', 'eugpt_api_key', 'ionos_api_key', 'greenpt_api_key',
+    'elevenlabs_api_key', 'serper_api_key', 'google_maps_api_key',
+    'google_vertex_service_account_key', 'azure_api_key', 'azure_content_safety_key',
+    'azure_doc_intelligence_key', 'azure_openai_embedding_key', 'azure_speech_key',
+    'linkedin_client_id', 'linkedin_client_secret',
+    'withings_client_id', 'withings_client_secret',
+    'service_email_password', 'service_email_oauth_tokens', 'whisperx_url', 'whisperx_token',
+    'scaleway_api_key', 'pyannote_api_key',
+    'azure_reranker_key', 'stripe_secret_key', 'stripe_webhook_secret',
+];
+
+module.exports = { SETTING_STEPS, aiConfigToSave, DELETABLE_KEYS };
