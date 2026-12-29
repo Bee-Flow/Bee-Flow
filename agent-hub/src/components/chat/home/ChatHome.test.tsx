@@ -35,6 +35,34 @@ describe('ChatHome', () => {
         expect(screen.getByTestId('starter-chip-document')).toBeDisabled();
     });
 
+    it('preserves keyboard focus and the visit greeting when the available actions change', async () => {
+        const user = userEvent.setup();
+        const before = vi.fn();
+        const after = vi.fn();
+        const { rerender } = render(
+            <ChatHome onChip={before} now={at(9)} disabledChips={['document']} disabledReason="Files unavailable">
+                <textarea aria-label="Draft" />
+            </ChatHome>,
+        );
+        expect(screen.getByTestId('starter-chip-document')).toHaveAttribute('title', 'Files unavailable');
+        await user.tab();
+        expect(screen.getByRole('textbox')).toHaveFocus();
+        await user.tab();
+        const meeting = screen.getByTestId('starter-chip-meeting');
+        expect(meeting).toHaveFocus();
+        rerender(
+            <ChatHome onChip={after} now={at(18)} userName="Riley Example" canCreateImage={false}>
+                <textarea aria-label="Draft" />
+            </ChatHome>,
+        );
+        expect(meeting).toHaveFocus();
+        expect(screen.getByRole('heading')).toHaveTextContent('Good morning, Riley.');
+        expect(screen.queryByTestId('starter-chip-image')).toBeNull();
+        await user.keyboard('{Enter}');
+        expect(after).toHaveBeenCalledExactlyOnceWith('meeting');
+        expect(before).not.toHaveBeenCalled();
+    });
+
     it('hides "Waiting for you" while it is empty, and shows it when something waits', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();

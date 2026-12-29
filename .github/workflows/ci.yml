@@ -1170,6 +1170,16 @@ jobs:
       # JS), against agent-hub/.entry-budget.json. Reads the same build.
       - name: Entry budget (render-blocking CSS, entry JS)
         run: node ../scripts/entry-budget.mjs agent-hub
+      - name: Test Vue and the Studio renderer with product bindings
+        run: npm run test:vue
+      - uses: ./.github/actions/npm-install
+        with:
+          directory: nextcloud-workspace
+      - name: Check the compiled web client with offline browser fixtures
+        working-directory: nextcloud-workspace
+        run: |
+          npx --no-install playwright install --with-deps chromium --only-shell
+          npm run test:frontend
 
   # The vitest suite (~21,000 tests, 1,749 files) in six shards plus one small
   # job, each writing a blob report with its coverage; frontend-coverage merges

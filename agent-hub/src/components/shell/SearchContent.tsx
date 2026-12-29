@@ -4,7 +4,7 @@ import type { useSearch } from './useSearch';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchModel } from './SearchViews';
 
-// Keep Vue and its icons off the startup path, including in the Nextcloud build.
+// Load the search-specific views and symbols only when needed.
 export const SearchHostContext = createContext(preloadableLazy<SearchModel>(() => import('./SearchHost')));
 
 export function usePreloadSearchContent(isOpen: boolean) {

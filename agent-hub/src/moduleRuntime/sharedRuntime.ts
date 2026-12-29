@@ -1,15 +1,6 @@
-// Single-React contract — step 1 of 3.
-//
-// Runtime-loaded module bundles (installed remote modules) externalize the
-// React family so they don't ship a second copy of React. A second React
-// instance would break hooks and context the moment a module renders inside the
-// host tree. To guarantee ONE React, we publish the host's React family to a
-// global here; the static shims in public/module-shims/ (step 2) re-export from
-// this global, and the inline import map in index.html (step 3) points every
-// bare `react*` specifier a module bundle imports at those shims.
-//
-// This module MUST be imported first in main.jsx so the global exists before
-// any module bundle is dynamically imported.
+// Existing installed modules resolve their JSX, hooks and portal imports via
+// public/module-shims and the import map. Bundle their published ABI separately.
+// Only opening an installed module loads this code, before its first import.
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
@@ -29,7 +20,7 @@ const shared = {
 };
 
 if (typeof window !== 'undefined') {
-    // Assigned unconditionally: main.jsx is the single entry, so this runs once.
+    // Assigned unconditionally: the browser caches the module runtime by URL.
     window.__BEEFLOW_SHARED__ = shared;
 }
 

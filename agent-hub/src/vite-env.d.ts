@@ -46,3 +46,5 @@ declare module 'virtual:app-code-runtime' {
     const runtime: string;
     export default runtime;
 }
+
+declare module 'virtual:installed-module-runtime'

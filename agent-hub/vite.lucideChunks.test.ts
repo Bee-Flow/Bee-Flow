@@ -22,13 +22,13 @@ export { default as Check } from './icons/check.mjs';`;
 
 describe('lucideEntryTest', () => {
     // The real source tree and the installed lucide: the registry's icons are in, a stray one is out.
-    const test = lucideEntryTest(`${import.meta.dirname}/src`, `${import.meta.dirname}/node_modules/lucide-react/dist/esm`);
-    const esm = '/x/node_modules/lucide-react/dist/esm';
+    const test = lucideEntryTest(`${import.meta.dirname}/src`, `${import.meta.dirname}/node_modules/@lucide/vue/dist/esm`);
+    const esm = '/x/node_modules/@lucide/vue/dist/esm';
     it('keeps the base modules and the entry icons, not the barrel or other icons', () => {
         expect(test(`${esm}/createLucideIcon.mjs`)).toBe(true);
         expect(test(`${esm}/icons/arrow-right.mjs`)).toBe(true);
         expect(test(`${esm}/icons/zap-off.mjs`)).toBe(false);
-        expect(test(`${esm}/lucide-react.mjs`)).toBe(false);
+        expect(test(`${esm}/lucide-vue.mjs`)).toBe(false);
         expect(test('/x/node_modules/react/index.js')).toBe(false);
     });
 });

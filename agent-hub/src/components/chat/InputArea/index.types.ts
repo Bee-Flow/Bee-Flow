@@ -79,6 +79,7 @@ export interface InputAreaProps {
     oneSpacePageVersion?: number;
     /** The verified, compact OneSpace host provides the source and permission controls. */
     oneSpaceCompact?: boolean;
+    panelGreeting?: React.ReactNode;
     oneSpaceScreenOnly?: boolean;
     oneSpaceFlow?: boolean;
     oneSpaceFiles?: DocumentPanel | null;

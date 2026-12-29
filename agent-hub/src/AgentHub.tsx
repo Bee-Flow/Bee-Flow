@@ -45,7 +45,7 @@ import { logger } from './utils/logger';
 import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
 import { sidebarConversations } from './components/shell/sidebar/sidebarConversations';
 import { ShellSearchContext } from './ui/shellChrome';
-import { MAIN_ID, SkipLink } from './ui/SkipLink';
+import Workspace from './AgentHub/Workspace';
 import { useHubPageTitle } from './authedApp/pageTitle';
 import { useSearchPlaces } from './components/shell/useSearchPlaces';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
@@ -548,10 +548,9 @@ const AgentHub = ({
     return (
         <Suspense fallback={<LazyFallback />}>
         <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}><AdminMenuSlotProvider afterSelect={() => { if (isMobile) setSidebarOpen(false); }}>
-        <div className="flex h-full bg-[var(--bg-primary)] overflow-hidden">
-            <SkipLink />
-            <Sidebar
-                key={JSON.stringify([user?.id, user?.organizationId])}
+        <Workspace
+            key={JSON.stringify([user?.id, user?.organizationId])}
+            navigation={<Sidebar
                 isOpen={sidebarOpen}
                 isMobile={isMobile}
                 onClose={() => setSidebarOpen(false)}
@@ -606,9 +605,27 @@ const AgentHub = ({
                 allAgentConversations={allAgentConversations}
                 chatsLoading={chatsLoading}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
-            />
-            {/* The page: the one main landmark, and where "Skip to content" lands. */}
-            <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none focus-visible:[outline:var(--ui-focus-width)_solid_var(--ui-focus)] focus-visible:[outline-offset:calc(-1*var(--ui-focus-width))]">
+            />}
+            overlays={<>
+                {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
+                <SearchOverlay
+                    isOpen={showSearch} onClose={() => setShowSearch(false)}
+                    onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
+                    onOpenThread={openProjectThread} onNavigate={onNavigate}
+                    toolbox={toolboxSearch} places={searchPlaces}
+                />
+                {/* Memory Panel */}
+                {
+                    showMemoryPanel && (
+                        <MemoryPanel
+                            agentId={selectedAgent?.id}
+                            onClose={() => setShowMemoryPanel(false)}
+                        />
+                    )
+                }
+                {confirmDialog}
+            </>}
+        >
                 <PhoneMenuContext.Provider value={openPhoneMenu}>
                 <ShellSearchContext.Provider value={openSearch}>
                 {/* The page's own boundary: a page still loading never takes the sidebar with it. */}
@@ -652,25 +669,7 @@ const AgentHub = ({
                 </Suspense>
                 </ShellSearchContext.Provider>
                 </PhoneMenuContext.Provider>
-            </main>
-            {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
-            <SearchOverlay
-                isOpen={showSearch} onClose={() => setShowSearch(false)}
-                onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
-                onOpenThread={openProjectThread} onNavigate={onNavigate}
-                toolbox={toolboxSearch} places={searchPlaces}
-            />
-            {/* Memory Panel */}
-            {
-                showMemoryPanel && (
-                    <MemoryPanel
-                        agentId={selectedAgent?.id}
-                        onClose={() => setShowMemoryPanel(false)}
-                    />
-                )
-            }
-            {confirmDialog}
-        </div >
+        </Workspace>
         </AdminMenuSlotProvider></ProjectLiveProvider>
         </Suspense>
     );

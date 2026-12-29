@@ -8034,11 +8034,6 @@
       "count": 1
     }
   },
-  "src/components/shell/WelcomeScreen.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/shell/notifications/NotificationChrome.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 2

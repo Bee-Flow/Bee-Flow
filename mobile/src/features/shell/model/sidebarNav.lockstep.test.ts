@@ -1,8 +1,8 @@
 /**
  * The drawer's fixed rows, held to the web sidebar (textual lockstep).
  *
- * agent-hub/src/components/shell/sidebar/SidebarChrome.tsx draws New chat and
- * Search (SidebarActions); sidebar/sidebarNav.tsx builds the places
+ * agent-hub/src/components/shell/sidebar/SidebarNavigation.tsx draws New chat and
+ * Search using icons from SidebarChrome.tsx; sidebar/sidebarNav.tsx builds the places
  * (`buildPlaces`: Agents, Cowork, Documents, Projects). The drawer's spec has
  * the same rows in the same order with the same keys and glyphs (model/nav.ts).
  * The files are read as TEXT.
@@ -21,6 +21,8 @@ import { CORE_NAV, SECONDARY_NAV } from './nav';
 const SIDEBAR = path.resolve(__dirname, '../../../../../agent-hub/src/components/shell/sidebar');
 const navSrc = fs.readFileSync(path.join(SIDEBAR, 'sidebarNav.tsx'), 'utf8');
 const chromeSrc = fs.readFileSync(path.join(SIDEBAR, 'SidebarChrome.tsx'), 'utf8');
+
+const navigationSrc = fs.readFileSync(path.join(SIDEBAR, 'SidebarNavigation.tsx'), 'utf8');
 
 interface WebRow {
     key: string;
@@ -44,17 +46,20 @@ const secondary: WebRow[] = [...bodyOf(navSrc, 'buildPlaces').matchAll(/place\('
 }));
 
 /** SidebarActions' two rows: New chat (`newChat`, the pen) and Search (`search`, the glass), in the order drawn. */
-const actions = bodyOf(chromeSrc, 'SidebarActions');
+const icons = bodyOf(chromeSrc, 'SidebarActions');
+const actions = bodyOf(navigationSrc, 'actionButtons');
 const label = (name: string) => new RegExp(`const ${name} = t\\('([^']+)'`).exec(actions)?.[1] ?? '';
 const core: WebRow[] = [
     { key: 'new-chat', labelKey: label('newChat'), icon: 'PenLine' },
     { key: 'search', labelKey: label('search'), icon: 'Search' },
-].filter((row) => row.labelKey && actions.includes(`<${row.icon} `));
+].filter((row) => row.labelKey && icons.includes(`<${row.icon} id={prefix + '${row.key}'}`)
+    && actions.includes(`IconUse({ id: prefix + '${row.key}'`));
 
 describe('the web sidebar is readable at all', () => {
     it('found both lists', () => {
         expect(core.length).toBe(2);
-        expect(actions.indexOf('<PenLine ')).toBeLessThan(actions.indexOf('<Search '));
+        expect(icons).toContain('actionButtons(');
+        expect([...actions.matchAll(/data-testid="sidebar-([a-z-]+)"/g)].map((match) => match[1])).toEqual(['new-chat', 'search']);
         expect(secondary.length).toBe(4);
     });
 });

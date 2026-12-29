@@ -1,5 +1,5 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useTranslation from '../hooks/useTranslation';
 
 // Per-module host boundary for a runtime-loaded Studio app.
@@ -29,9 +29,40 @@ function injectCss(urls: string[] = []) {
 
 // The single dynamic-import site. `@vite-ignore` keeps Vite from trying to
 // analyse/pre-bundle the (runtime-only, same-origin) module URL.
-function importRemoteEntry(entryUrl: string, cssUrls: string[] = []) {
+async function importRemoteEntry(entryUrl: string, cssUrls: string[] = []) {
+    await import('virtual:installed-module-runtime');
+    const sdk = window.__BEEFLOW_SHARED__;
+    if (!sdk) throw new Error('The Studio module runtime failed to load.');
     injectCss(cssUrls);
-    return import(/* @vite-ignore */ entryUrl);
+    const entry = await import(/* @vite-ignore */ entryUrl);
+    const View: React.ComponentType = entry.default;
+
+    // Installed modules own only this element. All host UI, including the
+    // loading state, errors and retry, remains in the Vue component tree.
+    function InstalledView(props: Record<string, unknown>) {
+        const node = useRef<HTMLDivElement>(null);
+        const root = useRef<ReturnType<typeof sdkClient.createRoot> | null>(null);
+        const [failure, setFailure] = useState<Error | null>(null);
+        useLayoutEffect(() => {
+            if (!node.current) return;
+            const mounted = sdkClient.createRoot(node.current, {
+                onUncaughtError: cause => setFailure(cause instanceof Error ? cause : new Error(String(cause))),
+            });
+            root.current = mounted;
+            return () => {
+                root.current = null;
+                mounted.unmount();
+            };
+        }, []);
+        useLayoutEffect(() => {
+            root.current?.render(createElement(View, props));
+        }, [props]);
+        if (failure) throw failure;
+        return <div ref={node} className="h-full min-h-0 w-full" />;
+    }
+    const sdkClient = sdk['react-dom/client'];
+    const { createElement } = sdk.react;
+    return { default: InstalledView };
 }
 
 interface ModuleErrorBoundaryProps {

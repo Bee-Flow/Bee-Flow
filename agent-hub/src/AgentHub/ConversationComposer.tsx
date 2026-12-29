@@ -5,6 +5,7 @@
 // selected there, moves the cursor here (sideFileEvents.ts COMPOSER_FOCUS_EVENT).
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import InputArea from '../components/chat/InputArea';
+import ChatGreeting from '../components/chat/home/ChatGreeting';
 import SelectionChips from '../components/chat/SelectionChips';
 import { selectionChips } from '../components/chat/sideFile/selectionChips';
 import { besideFilePlaceholder } from './sideFileTurn';
@@ -39,6 +40,7 @@ export default function ConversationComposer({
     const deckLabel = deck ? deckSelectionLabel(deck.selection, t) : '';
     const deckChip = deck ? [{ id: 'deck', label: deckLabel, removeLabel: t('chat_file_viewer.chip_remove', 'Remove {label}', { label: deckLabel }) }] : [];
     const input = composerProps.input;
+    const { user, oneSpaceCompact } = composerProps;
     const seed = useEffectEvent((typed: string) => composerRef.current?.seed(`${input ?? ''}${typed}`));
     useEffect(() => {
         const onFocus = (e: CustomEvent<{ typed?: string } | null>) => seed(e?.detail?.typed ?? '');
@@ -58,6 +60,7 @@ export default function ConversationComposer({
             <SelectionChips chips={deckChip} onRemove={() => clearDeckSelection()} className="mx-4 mb-2" />
             <InputArea
                 {...composerProps}
+                panelGreeting={oneSpaceCompact ? <ChatGreeting compact name={user?.displayName ?? user?.name} /> : null}
                 placeholder={besideFilePlaceholder(t, sideFile, fileChips.length > 0 || deckChip.length > 0, composerProps.placeholder)}
                 onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                     onSend(text, attachments);

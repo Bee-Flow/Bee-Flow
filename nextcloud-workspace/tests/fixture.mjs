@@ -15,7 +15,7 @@ async function listen(server) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-function answer(claims, pathname, res) {
+export function answer(claims, pathname, res) {
   // The example organisation stores Bee Flow roles separately from Nextcloud.
   const isOrgAdmin = claims.sub === 'ada'
   const permissions = isOrgAdmin ? ['all'] : []
@@ -53,6 +53,7 @@ function answer(claims, pathname, res) {
     '/api/webpages': { webpages: [] },
     '/api/studio/attention': { rows: [], total: 0, unavailable: [], gated: [], capped: [], complete: true },
     '/ai/user-settings': {},
+    '/api/projects/p1/pins': { items: [] },
     '/api/projects': [
       { id: 'p1', name: 'Onboarding', permission: 'owner', kind: 'workspace', color: '#22c55e' },
     ],

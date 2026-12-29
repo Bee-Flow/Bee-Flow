@@ -43,10 +43,11 @@ function useModelsSave(parts: readonly DraftPart[], custom: CustomSave) {
     const [saving, setSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState<ModelsSaveMessage | null>(null);
 
-    const say = (message: ModelsSaveMessage) => {
-        setSaveMessage(message);
-        setTimeout(() => setSaveMessage(curr => (curr === message ? null : curr)), 4000);
-    };
+    useEffect(() => {
+        if (!saveMessage) return;
+        const timer = setTimeout(() => setSaveMessage(current => current === saveMessage ? null : current), 4000);
+        return () => clearTimeout(timer);
+    }, [saveMessage]);
 
     const saveAll = async () => {
         setSaving(true);
@@ -56,11 +57,11 @@ function useModelsSave(parts: readonly DraftPart[], custom: CustomSave) {
             if (customOutcome.error !== null) errors.push(customOutcome.error);
             if (errors.length > 0) {
                 const reasons = errors.filter(Boolean).join('; ');
-                say({ type: 'error', text: reasons
+                setSaveMessage({ type: 'error', text: reasons
                     ? t('ai_model_setup.models_save_failed_reason', 'Not everything was saved: {reason}', { reason: reasons })
                     : t('ai_model_setup.models_save_failed', 'Not everything was saved. The changes that failed are still here: try again.') });
             } else {
-                say({ type: 'success', text: customOutcome.warning
+                setSaveMessage({ type: 'success', text: customOutcome.warning
                     ? t('ai_model_setup.models_saved_warning', 'Saved{warning}', { warning: customOutcome.warning })
                     : t('ai_model_setup.models_saved', 'Saved') });
             }
