@@ -83,7 +83,7 @@ services:
   # Only the guard talks to it: it is on the sidecars' own network and on
   # none of the per-stack ones.
   guard-redis:
-    image: redis:7.4.11-alpine
+    image: redis:7.4.12-alpine
     container_name: ${SIDECARS_NAME:-beeflow-sidecars}-guard-redis
     profiles: [ "guard" ]
     command: [ "redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no" ]

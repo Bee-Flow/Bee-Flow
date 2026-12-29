@@ -46,10 +46,13 @@ function run(dir, extra = []) {
 
 const budgetOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, '.version-drift-ratchet.json'), 'utf8')).count;
 
-const YJS = { yjs: '13.6.33', 'y-protocols': '1.0.7', lib0: '0.2.119' };
+const SHARED = {
+    yjs: '13.6.33', 'y-protocols': '1.0.7', lib0: '0.2.119',
+    '@tanstack/react-virtual': '3.14.31', '@types/react': '19.3.3',
+};
 const TWO_DRIFTS = {
-    server: { dependencies: { ...YJS, x: '^1.2.0', y: '~1.0.0', same: '^3.0.0' } },
-    'agent-hub': { devDependencies: { x: '^2.0.0', y: '2.9.1', same: '^3.4.0' }, dependencies: YJS },
+    server: { dependencies: { ...SHARED, x: '^1.2.0', y: '~1.0.0', same: '^3.0.0' } },
+    'agent-hub': { devDependencies: { x: '^2.0.0', y: '2.9.1', same: '^3.4.0' }, dependencies: SHARED },
 };
 
 test('majorOf reads the major of a range and nothing else', () => {
@@ -126,14 +129,26 @@ test('a missing budget file is written from the first measurement', () => {
 test('a lockstep difference fails even when the count is under budget', () => {
     const dir = sandbox({
         pkgs: {
-            server: { dependencies: { yjs: '13.6.33', 'y-protocols': '1.0.7', lib0: '0.2.119' } },
-            'agent-hub': { dependencies: { yjs: '13.7.0', 'y-protocols': '1.0.7', lib0: '0.2.119' } },
+            server: { dependencies: SHARED },
+            'agent-hub': { dependencies: { ...SHARED, yjs: '13.7.0' } },
         },
         budget: 5,
     });
     const r = run(dir);
     assert.strictEqual(r.code, 1);
     assert.match(r.stderr, /lockstep: yjs differs: server 13\.6\.33 vs agent-hub 13\.7\.0/);
+});
+
+test('the Studio frame cannot drift from the reviewed server release', () => {
+    for (const name of ['@tanstack/react-virtual', '@types/react']) {
+        const decl = declared([
+            { dir: 'server', json: { dependencies: SHARED } },
+            { dir: 'agent-hub', json: { dependencies: { ...SHARED, [name]: '^' + SHARED[name] } } },
+        ]);
+        const errors = lockstepViolations(decl);
+        assert.equal(errors.length, 1);
+        assert.ok(errors[0].startsWith(name + ' differs'));
+    }
 });
 
 test('--list names who is on which major', () => {

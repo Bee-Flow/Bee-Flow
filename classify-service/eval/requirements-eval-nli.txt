@@ -1,5 +1,9 @@
 # Eval-only environment for MoritzLaurer/bge-m3-zeroshot-v2.0-c
 # (transformers' zero-shot-classification pipeline, NLI entailment).
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.15.0+cpu
-transformers==5.24.1
+# Install the CPU wheel first from the PyTorch index (README.md), as in
+# the service image. This public version also matches 2.15.0+cpu (PEP 440).
+torch==2.15.0
+transformers==5.27.1
+huggingface_hub==2.8.0
+httpx2==2.18.4
+httpcore2==2.18.4

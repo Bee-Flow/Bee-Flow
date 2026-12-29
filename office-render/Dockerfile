@@ -13,7 +13,7 @@
 # security fixes there that trixie does not ship, and Trivy has advisory data for it (Debian testing has none, so a
 # scan of it would pass blind). Node comes from the pinned Node image (one static binary that
 # needs only glibc and libstdc++), so the Node version stays the one every other service runs.
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS node
+FROM node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS node
 
 # raptor2 parses the RDF metadata of every ODF file (META-INF/manifest.rdf), and librdf is linked into soffice
 # itself, so it cannot be left out. No Ubuntu or Debian release fixes CVE-2025-71436 yet: this stage rebuilds the
@@ -65,7 +65,8 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
         /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/locale/* /usr/share/lintian \
-    && rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp \
+    # Node is the only service. Drop Ubuntu's unused Pebble supervisor and its bundled Go runtime.
+    && rm -f /usr/bin/pebble /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp \
     && find /usr -type f -path '*/Archive/Tar*' -delete \
     && find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec chmod a-s {} +
 

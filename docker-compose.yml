@@ -372,7 +372,7 @@ services:
   # Redis for Guard Service decision caching (db 1) and the server's session
   # cache (db 0)
   guard-redis:
-    image: redis:7.4.11-alpine
+    image: redis:7.4.12-alpine
     container_name: beeflow-guard-redis
     # Not persisted (no RDB snapshots, no AOF, no volume): it holds caches only.
     # The guard's PII result cache (db 1) and the server's session cache and

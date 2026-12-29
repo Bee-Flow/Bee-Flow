@@ -11,13 +11,14 @@ name = "beeflow-guard-service"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.165.0",
-  "uvicorn[standard]==0.55.0",
+  "fastapi==0.168.3",
+  "uvicorn[standard]==0.58.0",
   "pydantic==2.14.4",
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   "httpx==0.29.0",
-  "redis==8.2.0",
+  "redis==8.2.1",
   "certifi==2026.11.20",
+  "anyio==4.16.0",
   # GLiNER multilingual PII NER (Apache 2.0) — CPU PII detection backend.
   # PINNED: every eval baseline records the library version in its provenance;
   # a floating floor let a rebuild silently drift the engine underneath the
@@ -28,15 +29,17 @@ dependencies = [
   # eval/MODEL-DECISIONS.md). A bare version bump does NOT work: 0.2.29 rejects
   # low_cpu_mem_usage with an ONNX runtime, see model_loading.py.
   # The [onnx] extra: since 0.2.29 gliner no longer pulls onnxruntime in itself.
-  "gliner[onnx]==0.2.30",
+  "gliner[onnx]==0.2.31",
   # gliner's own dependencies that decide what the model sees, pinned for the
   # same reason (see requirements.txt, the pin of record).
-  "transformers==5.16.1",
+  "transformers==5.27.1",
   "tokenizers==0.23.3",
-  "huggingface_hub==1.33.0",
+  "huggingface_hub==2.8.0",
+  "httpx2==2.18.4",
+  "httpcore2==2.18.4",
   # ONNX runtime for fp32 CPU inference (much faster than fp32 PyTorch; we do
   # NOT INT8-quantize — that collapsed person-name recall, BFSF-269)
-  "onnx==1.23.2",
+  "onnx==1.24.0",
   "onnxruntime==1.32.0",
   # Declared even though nothing here imports it directly: gliner requires it,
   # and leaving it implicit means the resolver picks the default PyPI build
@@ -52,7 +55,7 @@ dev = [
 
 # The CPU-only torch build lives on PyTorch's own index; PyPI carries only the
 # CUDA one. This mirrors what the Dockerfile does today
-# (`pip install torch --extra-index-url https://download.pytorch.org/whl/cpu`).
+# (`pip install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu`).
 # Locking therefore needs egress to download.pytorch.org:443, which this
 # repo's build/agent environment answers with 403 at CONNECT. Open that host
 # and `uv lock` here completes; until then requirements.txt stays the pin of

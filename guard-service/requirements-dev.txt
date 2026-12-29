@@ -4,9 +4,11 @@
 # the same pins as requirements.txt, so the tests import the versions the
 # image ships; the classes that read app/config.py need pydantic-settings.
 coverage==7.18.0
-fastapi==0.165.0
+fastapi==0.168.3
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 httpx==0.29.0
+# Patched IDNA dependency of the HTTP test client (GHSA-65pc-fj4g-8rjx).
+idna==3.22
 certifi==2026.11.20
 anyio==4.16.0

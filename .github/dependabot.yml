@@ -459,13 +459,6 @@ updates:
       # Every major waits for a deliberate move (header, MAJORS).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # gliner 0.2.29 (pinned, newest) requires transformers<5.17.0 (#14). Lift
-      # when a gliner release admits it; bump both together with a gate run.
-      - dependency-name: transformers
-        versions: [">=5.17.0"]
-      # transformers 5.x and tokenizers 0.23 require huggingface-hub<2.0 (#15).
-      - dependency-name: huggingface-hub
-        update-types: ["version-update:semver-major"]
     labels: [dependencies, security]
 
   # classify-service reads customer text too (it scores it against labels),
@@ -487,9 +480,6 @@ updates:
       # Every major waits for a deliberate move (header, MAJORS).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # transformers 5.17 and tokenizers 0.23 require huggingface-hub<2.0 (#13).
-      - dependency-name: huggingface-hub
-        update-types: ["version-update:semver-major"]
     labels: [dependencies, security]
 
   # ── The supply chain of the build itself ──────────────────────────
@@ -504,13 +494,13 @@ updates:
   # security-update PR exists for a pinned action, an action major is only
   # ever moved by hand: GitHub announces the runtime deprecations that force
   # one (node20 -> node24) in the workflow run annotations months ahead.
-  # This entry only scans .github/workflows. The connector's own workflows
+  # This entry scans .github/workflows and local actions. The connector's own workflows
   # (nextcloud-connector/.github/workflows, mirrored to Bee-Flow/connector) are
   # not scanned: bump their pins by hand to the versions used here.
   - package-ecosystem: github-actions
-    # The composite action pins setup-node itself; Dependabot reads
+    # Both composite actions pin setup-node themselves. Dependabot reads
     # .github/workflows from "/" and a local action only by its own directory.
-    directories: ["/", "/.github/actions/npm-install"]
+    directories: ["/", "/.github/actions/npm-install", "/.github/actions/container-gate"]
     schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
     open-pull-requests-limit: 2
     rebase-strategy: disabled

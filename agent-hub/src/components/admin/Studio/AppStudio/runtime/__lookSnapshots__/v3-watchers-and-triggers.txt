@@ -77,7 +77,7 @@
                         <button class="[border-radius:var(--app-radius)] [color:var(--text-secondary)] h-7 inline-flex items-center justify-center w-7" aria-label="Numbered list" title="Numbered list" type="button">
                           <svg class="h-3.5 lucide lucide-list-ordered w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                         <button class="[border-radius:var(--app-radius)] [color:var(--text-secondary)] h-7 inline-flex items-center justify-center w-7" aria-label="Link" title="Link" type="button">
-                          <svg class="h-3.5 lucide lucide-link-2 w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                          <svg class="h-3.5 lucide lucide-link-2 lucide-link-horizontal w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                       <div class="app-richtext min-h-[6rem] outline-none overflow-auto px-2.5 py-2 text-[var(--text-primary)] text-sm w-full" aria-label="Notes" aria-multiline="true" contenteditable="true" data-app-richtext="true" data-placeholder="Write here…" id="cmp_rich0001-input" role="textbox">
                         <div>
                           <br>
@@ -99,7 +99,7 @@
                         <button class="[border-radius:var(--app-radius)] [color:var(--text-secondary)] h-7 inline-flex items-center justify-center w-7" aria-label="Numbered list" title="Numbered list" type="button">
                           <svg class="h-3.5 lucide lucide-list-ordered w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                         <button class="[border-radius:var(--app-radius)] [color:var(--text-secondary)] h-7 inline-flex items-center justify-center w-7" aria-label="Link" title="Link" type="button">
-                          <svg class="h-3.5 lucide lucide-link-2 w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                          <svg class="h-3.5 lucide lucide-link-2 lucide-link-horizontal w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                         <span class="[background:var(--border-default)] h-4 mx-1 w-px" aria-hidden="true">
                         <select class="[background:transparent] [border-radius:var(--app-radius)] [color:var(--text-secondary)]! h-7 outline-none px-1 text-xs" aria-label="Font" title="Font">
                           <option selected="" value="">

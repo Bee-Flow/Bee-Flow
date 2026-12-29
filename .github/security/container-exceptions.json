@@ -244,46 +244,6 @@
       ]
     },
     {
-      "images": [
-        "server"
-      ],
-      "reviewedAt": "2026-11-30",
-      "expires": "2026-12-30",
-      "requiredUser": "node",
-      "runtimeCheck": "scripts/check-release-container.sh",
-      "id": "CVE-2026-41567",
-      "package": "github.com/docker/docker",
-      "versions": [
-        "v28.5.2+incompatible"
-      ],
-      "scanTarget": "usr/libexec/docker/cli-plugins/docker-buildx",
-      "reason": "The flagged Go module is embedded in the Buildx client, while the affected implementation is the Docker daemon archive API.",
-      "reachability": "The image runs the Docker CLI/Buildx client and contains no dockerd. The runtime check verifies daemon absence. Staging acceptance separately requires dockerHostPatched: the actual deployment Docker Engine must be 29.5.1 or newer. This client-only exception does not approve an old host daemon.",
-      "references": [
-        "https://github.com/moby/moby/security/advisories/GHSA-x86f-5xw2-fm2r"
-      ]
-    },
-    {
-      "images": [
-        "server"
-      ],
-      "reviewedAt": "2026-11-30",
-      "expires": "2026-12-30",
-      "requiredUser": "node",
-      "runtimeCheck": "scripts/check-release-container.sh",
-      "id": "CVE-2026-42306",
-      "package": "github.com/docker/docker",
-      "versions": [
-        "v28.5.2+incompatible"
-      ],
-      "scanTarget": "usr/libexec/docker/cli-plugins/docker-buildx",
-      "reason": "The flagged Go module is embedded in the Buildx client, while the affected implementation is the Docker daemon archive API.",
-      "reachability": "The image runs the Docker CLI/Buildx client and contains no dockerd. The runtime check verifies daemon absence. Staging acceptance separately requires dockerHostPatched: the actual deployment Docker Engine must be 29.5.1 or newer. This client-only exception does not approve an old host daemon.",
-      "references": [
-        "https://github.com/moby/moby/security/advisories/GHSA-rg2x-37c3-w2rh"
-      ]
-    },
-    {
       "id": "CVE-2026-93687",
       "images": [
         "server",
@@ -1560,27 +1520,6 @@
     },
     {
       "images": [
-        "server"
-      ],
-      "reviewedAt": "2026-12-22",
-      "expires": "2026-12-30",
-      "requiredUser": "node",
-      "runtimeCheck": "scripts/check-release-container.sh",
-      "id": "CVE-2026-92543",
-      "package": "github.com/docker/docker",
-      "versions": [
-        "v28.5.2+incompatible"
-      ],
-      "scanTarget": "usr/libexec/docker/cli-plugins/docker-buildx",
-      "reason": "The advisory concerns Docker Engine registry connections. The pinned Buildx client uses only the random name generator from the flagged module.",
-      "reachability": "After resolving all module overrides, the server build requires exactly github.com/docker/docker/pkg/namesgenerator from that module in the Buildx dependency graph. The runtime check verifies that list, the Buildx revision and the absence of dockerd. The separate host daemon must run Docker Engine 29.8.2 or later.",
-      "references": [
-        "https://github.com/moby/moby/security/advisories/GHSA-7cfq-22r6-qp73",
-        "https://github.com/docker/buildx/blob/0dbe87f36ed472fe36b6796c3f70b4210a731fc5/vendor/modules.txt"
-      ]
-    },
-    {
-      "images": [
         "guard"
       ],
       "reviewedAt": "2026-12-22",
@@ -1685,24 +1624,79 @@
     },
     {
       "images": [
-        "guard"
+        "classify"
       ],
-      "reviewedAt": "2026-12-22",
+      "reviewedAt": "2026-12-29",
       "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
       "requiredUser": "app",
       "runtimeCheck": "scripts/check-release-container.sh",
-      "id": "CVE-2026-145808",
+      "id": "CVE-2026-154739",
       "packages": [
-        "transformers"
+        "libsqlite3-0"
       ],
       "versions": [
-        "5.16.1"
+        "3.46.1-7+deb13u2"
       ],
-      "reason": "The advisory concerns the Transformers serve command. The first fixed release is 5.25.0. GLiNER 0.2.30 requires Transformers below 5.23.0. Upgrade the model stack together once a compatible GLiNER is available.",
-      "reachability": "Guard uses its own uvicorn application. After model export the image removes the transformers launcher and the entire transformers.cli package, including serve and serving. The gate rejects a remaining command or importable CLI and requires the inference libraries to load.",
+      "reason": "Debian trixie has no fixed build or DSA for FTS5 position lists on large pages. Classify has no SQLite storage or full-text search.",
+      "reachability": "Debian retains the library for liblastlog2. The image removes lslogins and the CPython SQLite extension after the model bake. The runtime check requires an unprivileged user, no SQLite CLI, no lslogins and no _sqlite3 extension. It imports the model stack and rejects a mapped libsqlite3.",
       "references": [
-        "https://github.com/advisories/GHSA-p9cj-vqc4-6qf6",
-        "https://pypi.org/pypi/gliner/0.2.30/json"
+        "https://security-tracker.debian.org/tracker/CVE-2026-154739"
+      ]
+    },
+    {
+      "images": [
+        "classify"
+      ],
+      "reviewedAt": "2026-12-29",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-154740",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build or DSA for FTS5 prefix index merging. Classify has no SQLite storage or full-text search.",
+      "reachability": "Debian retains the library for liblastlog2. The image removes lslogins and the CPython SQLite extension after the model bake. The runtime check requires an unprivileged user, no SQLite CLI, no lslogins and no _sqlite3 extension. It imports the model stack and rejects a mapped libsqlite3.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-154740"
+      ]
+    },
+    {
+      "images": [
+        "classify"
+      ],
+      "reviewedAt": "2026-12-29",
+      "expires": "2027-01-03",
+      "debianTracker": {
+        "source": "glibc",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-146838",
+      "packages": [
+        "libc-bin",
+        "libc6"
+      ],
+      "versions": [
+        "2.41-12+deb13u6"
+      ],
+      "reason": "Debian trixie lists no fixed glibc build or DSA. GLIBC-SA-2026-0036 concerns conversions into CP1255 and CP1258. The only affected locale is yi_US.",
+      "reachability": "The Classify image removes both gconv modules after the last OS upgrade. The gate requires UTF-8 conversion to work and rejects the yi_US locale, either module on disk or a working converter for either encoding.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-146838",
+        "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=advisories/GLIBC-SA-2026-0036"
       ]
     }
   ]

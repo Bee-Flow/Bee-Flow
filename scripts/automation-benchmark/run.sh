@@ -50,7 +50,7 @@ cleanup() {
 }
 trap cleanup EXIT
 if (( cross )); then
-    redis=$(docker run --rm -d --network "container:$db" redis:7.4.11-alpine \
+    redis=$(docker run --rm -d --network "container:$db" redis:7.4.12-alpine \
         redis-server --bind 127.0.0.1 --save '' --appendonly no)
     for ((i=0; i<30; i++)); do
         if docker exec "$redis" redis-cli ping 2>/dev/null | grep -q PONG; then break; fi

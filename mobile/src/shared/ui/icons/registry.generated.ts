@@ -159,7 +159,8 @@ import Library from 'lucide-react-native/icons/library';
 import LifeBuoy from 'lucide-react-native/icons/life-buoy';
 import Lightbulb from 'lucide-react-native/icons/lightbulb';
 import Link from 'lucide-react-native/icons/link';
-import Link2 from 'lucide-react-native/icons/link-2';
+import LinkBroken from 'lucide-react-native/icons/link-broken';
+import LinkHorizontal from 'lucide-react-native/icons/link-horizontal';
 import List from 'lucide-react-native/icons/list';
 import ListChecks from 'lucide-react-native/icons/list-checks';
 import ListFilter from 'lucide-react-native/icons/list-filter';
@@ -283,7 +284,6 @@ import TriangleExclamationPoint from 'lucide-react-native/icons/triangle-exclama
 import Truck from 'lucide-react-native/icons/truck';
 import Type from 'lucide-react-native/icons/type';
 import Undo2 from 'lucide-react-native/icons/undo-2';
-import Unlink from 'lucide-react-native/icons/unlink';
 import Unplug from 'lucide-react-native/icons/unplug';
 import Upload from 'lucide-react-native/icons/upload';
 import User from 'lucide-react-native/icons/user';
@@ -468,7 +468,7 @@ export const ICON_REGISTRY = {
     LifeBuoy,
     Lightbulb,
     Link,
-    Link2,
+    Link2: LinkHorizontal,
     Linkedin,
     List,
     ListChecks,
@@ -595,7 +595,7 @@ export const ICON_REGISTRY = {
     Truck,
     Type,
     Undo2,
-    Unlink,
+    Unlink: LinkBroken,
     Unplug,
     Upload,
     User,

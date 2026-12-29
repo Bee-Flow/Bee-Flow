@@ -10,7 +10,7 @@
 # or against BROWSER_WS_ENDPOINT, so `playwright` stays a thin client.
 
 # ── deps ─────────────────────────────────────────────────────────────────────
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:22.24.0-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS deps
 
 WORKDIR /app
 
@@ -65,7 +65,7 @@ CMD ["node_modules/.bin/nodemon", "--ignore", "data/", "--ignore", "components/"
 # metadata marker with its database_type. A failed download FAILS THE BUILD,
 # because an image without it records every call as "unknown location";
 # GEO_DB_OPTIONAL=1 builds without it for a hotfix when download.db-ip.com is down.
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS geo
+FROM node:22.24.0-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS geo
 
 ARG GEO_DB_MONTH=""
 ARG GEO_DB_OPTIONAL=0
@@ -110,37 +110,45 @@ RUN set -eu; \
 
 # Buildx 0.38.0 with patched archive handling and x/net (GO-2026-7051/7052).
 # Compile both Go binaries with the same patched standard library.
-# CVE-2026-92543: the legacy Docker module may supply only its name
-# generator. Record the packages actually used after all Go overrides.
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS buildx-build
+# Buildx imports the old Docker Engine module solely for default builder
+# names. Use Go's random text with a valid letter prefix, retaining the six
+# collision retries. Drop this edit when Buildx drops namesgenerator.
+# Record the linked modules so the release checks can reject a regression.
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS buildx-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
     && git remote add origin https://github.com/docker/buildx.git \
     && git fetch --depth=1 origin 0dbe87f36ed472fe36b6796c3f70b4210a731fc5 \
     && git checkout -q FETCH_HEAD \
+    && sed -i \
+        -e 's|"github.com/docker/docker/pkg/namesgenerator"|"crypto/rand"|' \
+        -e 's|for i := range 6 {|for range 6 {|' \
+        -e 's|namesgenerator.GetRandomName(i)|"builder-" + strings.ToLower(rand.Text())|' store/util.go \
     && go get github.com/moby/go-archive@v0.3.0 \
     && go get golang.org/x/net@v0.64.0 \
     && go get github.com/containerd/containerd/v2@v2.4.2 \
     && go get github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
-    && CGO_ENABLED=0 go list -mod=mod -deps ./cmd/buildx > /tmp/buildx-packages \
-    && grep -E '^github[.]com/docker/docker(/|$)' /tmp/buildx-packages > /tmp/buildx-docker-imports \
-    && test "$(cat /tmp/buildx-docker-imports)" = github.com/docker/docker/pkg/namesgenerator \
-    && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.38.0 -X github.com/docker/buildx/version.Revision=0dbe87f36ed472fe36b6796c3f70b4210a731fc5' -o /out/docker-buildx ./cmd/buildx
+    && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.38.0 -X github.com/docker/buildx/version.Revision=0dbe87f36ed472fe36b6796c3f70b4210a731fc5' -o /out/docker-buildx ./cmd/buildx \
+    && go version -m /out/docker-buildx > /tmp/buildx-modules \
+    && grep -Fq 'github.com/docker/buildx/cmd/buildx' /tmp/buildx-modules \
+    && if grep -Eq '[[:space:]]github[.]com/docker/docker[[:space:]]' /tmp/buildx-modules; then exit 1; fi
 
-# TypeScript 7.0.2's npm binary embeds Go 1.26.4 and x/text 0.38.0.
-# Build its exact source revision with patched dependencies. Keep the npm
+# TypeScript 7.1 moved the Go compiler into the TypeScript repo's tsc module.
+# Rebuild the npm package's gitHead with patched Go and x/text. Keep the npm
 # package's external declaration files (-tags=noembed) and executable path.
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS tsc-build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tsc-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
-    && git remote add origin https://github.com/microsoft/typescript-go.git \
-    && git fetch --depth=1 origin 2bd066d87f5bafd315be9f40889d0a60b9e58e0b \
+    && git remote add origin https://github.com/microsoft/TypeScript.git \
+    && git fetch --depth=1 origin 715a8bf8d11b6ffac48be74167ea8caefa09e7a7 \
     && git checkout -q FETCH_HEAD \
+    && cd tsc && export GOWORK=off \
     && go get golang.org/x/text@v0.45.0 \
-    && CGO_ENABLED=0 go build -tags=noembed -trimpath -ldflags='-s -w' -o /out/tsc ./cmd/tsgo
+    && CGO_ENABLED=0 go build -tags=noembed -trimpath -ldflags='-s -w' -o /out/tsc ./cmd/tsc \
+    && git rev-parse HEAD > /out/revision
 
 # Replace before the final COPY so the original binary is absent from every
 # published layer. Fail the build if npm and the pinned source drift apart.
@@ -159,11 +167,12 @@ RUN --mount=type=bind,from=tsc-build,source=/out,target=/out \
     set -eu; \
     compiler="node_modules/@typescript/typescript-linux-$(node -p process.arch)/lib/tsc"; \
     test -x "$compiler"; \
+    test "$(cat /out/revision)" = "$(node -p "require('./node_modules/typescript/package.json').gitHead")"; \
     cp /out/tsc "$compiler"; \
     test "$("$compiler" --version)" = "Version $(node -p "require('./node_modules/typescript/package.json').version")"
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS runtime
+FROM node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS runtime
 
 # The gid that owns /var/run/docker.sock on the host. The server runs as `node`
 # and still shells out to `docker build` / `docker run` (services/pwtRunner.js,
@@ -197,7 +206,7 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=buildx-build /out/docker-buildx /usr/libexec/docker/cli-plugins/docker-buildx
-COPY --from=buildx-build /tmp/buildx-docker-imports /usr/local/share/buildx-docker-imports
+COPY --from=buildx-build /tmp/buildx-modules /usr/local/share/buildx-modules
 
 # The runtime uses npm for administrator-authorized component installs.
 # Update its bundled dependency tree independently of the pinned Node runtime.

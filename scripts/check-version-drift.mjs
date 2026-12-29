@@ -24,7 +24,8 @@
  *           packages, whatever the budget says: the editor's collaboration code
  *           is bundled from agent-hub into the server (server/package.json
  *           build:editor-collab) and both must run the same yjs, y-protocols
- *           and lib0. Playwright has its own lockstep check
+ *           and lib0. The Studio frame runtime must match the server
+ *           catalogue as well. Playwright has its own lockstep check
  *           (scripts/check-playwright-lockstep.mjs) and is not listed here.
  *
  * Node base images in the Dockerfiles are deliberately not compared: they move
@@ -48,6 +49,7 @@ const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'];
 
 /** Dependencies that must be declared identically in each of these packages. */
 export const LOCKSTEP = [
+    { names: ['@tanstack/react-virtual', '@types/react'], dirs: ['server', 'agent-hub'], why: 'the Studio frame must match the package revision reviewed by the server' },
     { names: ['yjs', 'y-protocols', 'lib0'], dirs: ['server', 'agent-hub'], why: 'the editor collaboration code is bundled from agent-hub into the server' },
 ];
 

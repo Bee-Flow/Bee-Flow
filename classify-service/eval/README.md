@@ -24,7 +24,7 @@ first run.
 | `common.py` | Truncation at token edges (`head`, `head_tail`, `full`), provenance, and `/proc` memory readings |
 | `run_eval.py` | Scores one model on one split, writing `results/<model>.<split>.json` |
 | `bench.py` | CPU latency, throughput, load time and peak RSS, writing `results/<model>.bench.json` (and `.memory.json`) |
-| `requirements-eval-{gliclass,gliner2,nli}.txt` | One environment per package. gliclass needs transformers 5; gliner2 needs transformers <5 |
+| `requirements-eval-{gliclass,gliner2,nli}.txt` | Separate candidate environments using the same CPU build of PyTorch and Transformers 5 |
 | `../tests/test_eval_metrics.py` | Unit tests for `metrics.py`. No model, no torch |
 
 Candidates on the command line: `gliclass` (gliclass-multilang-mini),
@@ -43,6 +43,7 @@ MODEL=gliclass ENV=gliclass     # or: gliclass-edge/gliclass, gliner2/gliner2, n
 docker run --rm --cpus 3 --memory 4g \
   -v "$PWD":/eval -v "$HOME/.cache/huggingface":/root/.cache/huggingface \
   -w /eval python:3.12-slim sh -c "
+    pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu &&
     pip install -q -r requirements-eval-$ENV.txt &&
     python run_eval.py --model $MODEL --split dev &&
     python bench.py --model $MODEL &&
@@ -52,8 +53,8 @@ docker run --rm --cpus 3 --memory 4g \
 On a host where the root filesystem is tight, keep everything off it. Mount a
 tmpfs-backed venv at `/venv`, set `HF_HOME`, `PIP_CACHE_DIR` and `TMPDIR` to
 mounted tmpfs paths, and add `--read-only --tmpfs /tmp`. Then run
-`python -m venv /venv && /venv/bin/pip install --no-cache-dir -r ...` once
-and `/venv/bin/python ...` after that. That is how the committed results were
+`python -m venv /venv` and use `/venv/bin/pip install --no-cache-dir` for both
+installs above. Run the scripts with `/venv/bin/python`. That is how the committed results were
 produced.
 
 Every model is loaded from `snapshot_download(id, revision=<sha>)`, so a

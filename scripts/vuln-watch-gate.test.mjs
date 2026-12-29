@@ -48,6 +48,16 @@ const vuln = (dir, name, score, id = 'GHSA-aaaa-bbbb-cccc') => ({
     }],
 });
 
+test('a clean --all-packages inventory passes without opening an alert', () => {
+    const clean = {
+        source: { path: 'server/package-lock.json' },
+        packages: [{ package: { name: 'prod-pkg', version: '1.0.0', ecosystem: 'npm' } }],
+    };
+    const { code, sarif } = sandbox({ results: [clean] });
+    assert.equal(code, 0);
+    assert.deepEqual(sarif.runs[0].results, []);
+});
+
 test('a new HIGH in a shipping package fails', () => {
     assert.equal(sandbox({ results: [vuln('server', 'prod-pkg', 8.1)] }).code, 1);
 });
