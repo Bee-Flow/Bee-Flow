@@ -335,7 +335,7 @@ test('tier: community data with its own flex rate uses it; batch/priority withou
 });
 
 test('tier: Fast aliases Priority and Ultrafast keeps its catalog or community rates', () => {
-    const usage = { model: 'gpt-6.2-sol', prompt_tokens: 1_000_000, completion_tokens: 1_000_000 };
+    const usage = { model: 'gpt-6.2-sol', prompt_tokens: 1_000_000, completion_tokens: 1_000_000, timestamp: iso(NOW) };
     const rate = (service_tier) => costs.rateUsage({ ...usage, service_tier });
     assert.strictEqual(rate('default').cost, 12);
     assert.strictEqual(rate('fast').cost, 24);
