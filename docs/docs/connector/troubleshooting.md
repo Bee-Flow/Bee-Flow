@@ -218,7 +218,7 @@ A failure that can pass by itself (no answer, a server error) is tried again aut
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| AppAPI deploy log shows `Image pull failed` | Daemon can't reach `ghcr.io` | `docker pull ghcr.io/bee-flow/connector:latest` from the host running the daemon. Whitelist `ghcr.io` + `pkg-containers.githubusercontent.com` in your egress firewall. |
+| AppAPI deploy log shows `Image pull failed` | Daemon can't reach `ghcr.io` | Run `docker pull ghcr.io/bee-flow/connector:<version>` on the daemon host, replacing `<version>` with the image tag from the release manifest. Whitelist `ghcr.io` + `pkg-containers.githubusercontent.com` in your egress firewall. |
 | HaRP deploy returns `500 Internal Server Error` on `images/create` from a local registry | HaRP's Docker daemon doesn't trust HTTP registries | Add `{"insecure-registries":["registry:5000"]}` to the HaRP daemon's `/etc/docker/daemon.json` and restart, **or** switch to the `manual-install` daemon for local dev. |
 | Deploy succeeds but the heartbeat check fails, HaRP daemon | `/exapps/` of your Nextcloud address is not forwarded to HaRP, or HaRP is in its temporary block after earlier failures | Add the [`/exapps/` rule](deploy-daemon.md#exapps-rule); then wait five minutes or restart HaRP before you test again ([why](deploy-daemon.md#harp-block)). |
 | Deploy succeeds but the heartbeat check fails, other daemon | Nextcloud cannot reach the connector container | See ["Heartbeat failed"](#heartbeat-failed) below. |
@@ -276,15 +276,18 @@ A restart of the connector does not connect again when it holds a key. To connec
 
 On a `manual-install` daemon Nextcloud neither starts nor stops the connector container; you do. Two things then have an order. On a Docker deploy daemon (HaRP, Docker Socket Proxy) Nextcloud starts and stops the container itself and this section does not apply.
 
-**Updating.** Stop the old container, run the update, start the new container:
+**Updating.** Choose the published connector version and use it for the manifest, image tag and `APP_VERSION`. Stop the old container first. Start the new one while AppAPI waits for it.
 
 ```bash
+version=2.1.2  # replace with the release you are installing
 docker stop <connector container>
 sudo -u www-data php occ app_api:app:update bee_flow \
-  --info-xml https://raw.githubusercontent.com/Bee-Flow/connector/main/appinfo/info.xml --wait-finish
+  --info-xml "https://raw.githubusercontent.com/Bee-Flow/connector/v${version}/appinfo/info.xml" --wait-finish
 # while that command waits, in a second terminal: start the container of the new version,
 # with the same data volume, the same APP_SECRET and the same install-time values
 ```
+
+**Talk after an update.** From connector 2.1.2, Talk accepts deliveries only after AppAPI initializes the matching version. Keep the data volume writable. The initialization record survives normal restarts alongside the bot registration. If the connector log says Talk delivery is disabled, check that the AppAPI update completed with the matching manifest. An in-place update preserves the bot's conversations.
 
 The update command reads the routes of the new version, with their access levels, and then waits for the new container. When a newer container reaches Nextcloud before the command has run, Nextcloud notes the new version by itself, the command answers `already updated`, and the routes of the previous version stay. After an update from 1.x that shows as follows: somebody who is not an administrator gets Nextcloud's "Page not found" for `setup/diagnostics`, where this version answers `{"canConfigure":false}`. The connection is not affected: the tenant key and the organisation stay. To get the routes of the new version, register the app again as below.
 

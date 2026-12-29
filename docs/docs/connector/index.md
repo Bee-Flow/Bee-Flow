@@ -12,7 +12,7 @@ It requires AppAPI with a Docker deploy daemon; [HaRP](../getting-started/nextcl
 
 - **Source**: [github.com/Bee-Flow/connector](https://github.com/Bee-Flow/connector)
 - **License**: AGPL-3.0-or-later
-- **Image**: `ghcr.io/bee-flow/connector:latest` (multi-arch: amd64, arm64)
+- **Image**: `ghcr.io/bee-flow/connector:<version>` (the release in the AppAPI manifest, for amd64 and arm64)
 - **App ID**: `bee_flow`
 - **Port**: a TCP port AppAPI assigns (from 23000 up); with HaRP's tunnel a Unix socket and no published port
 

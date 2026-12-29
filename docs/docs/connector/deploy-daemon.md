@@ -166,7 +166,8 @@ HaRP stops answering an address that fails too often. What its source (0.4.8) do
   an over-long path; an access denial (`403`), which includes a visitor who is not signed in on a
   route that needs a user or an administrator; and no matching route (`404`).
 - **What counts, from the ExApp's answer:** only on routes that declare it in the app's manifest,
-  and only for the statuses listed there. For Bee Flow that is `/hooks/` with `401` and `403`. An
+  and only for the statuses listed there. For Bee Flow this applies to `401` and `403` on
+  `/hooks/nextcloud`, `/hooks/studio-menus` and `/hooks/windmill-inventory`. An
   error answer of the connector on any other route does not count.
 - **What does not count:** a wrong method (`405`), an error of Nextcloud's own lookup, an ExApp host
   that does not resolve, and requests AppAPI signs itself.

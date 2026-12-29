@@ -91,7 +91,7 @@ ARG BEEFLOW_SLIM_IMAGE
 ENV BEEFLOW_SLIM_IMAGE=${BEEFLOW_SLIM_IMAGE}
 # A restrictive checkout umask must not prevent the unprivileged process
 # from reading packaged code, translations or static assets.
-RUN chmod -R a+rX ./src ./appinfo ./l10n ./img ./public \
+RUN chmod -R a+rX ./package.json ./src ./appinfo ./l10n ./img ./public \
     && case "$BEEFLOW_SLIM_IMAGE" in 0) test -s ./public/index.html ;; 1) test ! -f ./public/index.html ;; *) exit 1 ;; esac
 
 # HaRP integration: install the runtime deps. ca-certificates is needed for

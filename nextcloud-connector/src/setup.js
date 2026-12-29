@@ -284,7 +284,7 @@ router.get('/', (req, res) => {
         return res.status(500).type('text/plain').send('setup.html missing — connector packaging error');
     }
     res.set('Cache-Control', 'no-store');
-    res.sendFile(HTML_PATH);
+    res.sendFile(path.basename(HTML_PATH), { root: __dirname });
 });
 
 router.get('/status', firstRunStatusForNonAdmin, requireNcAdmin, (req, res) => {
