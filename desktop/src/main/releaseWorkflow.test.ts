@@ -269,16 +269,13 @@ describe('desktop-release.yml public-repository fences', () => {
     });
 });
 
-/**
- * The `run:` script of the `pick` step, dedented. It has to be runnable
- * outside Actions, so an expression spliced into it fails here.
- */
-function pickScript(): string {
+/** Read the real shell block so tests exercise the same logic as Actions. */
+function stepScript(header: string): string {
     const lines = workflow.split('\n');
-    const step = lines.findIndex((l) => /^\s+- id: pick$/.test(l));
-    assert.ok(step > -1, 'no `- id: pick` step in desktop-release.yml');
+    const step = lines.findIndex((l) => l.trim() === header);
+    assert.ok(step > -1, `missing ${header} in desktop-release.yml`);
     const run = lines.findIndex((l, i) => i > step && /^\s+run: \|$/.test(l));
-    assert.ok(run > -1, 'the pick step has no `run: |` block');
+    assert.ok(run > -1, `missing shell block for ${header}`);
     const body: string[] = [];
     let indent = -1;
     for (const line of lines.slice(run + 1)) {
@@ -291,7 +288,11 @@ function pickScript(): string {
         if (own < indent) break;
         body.push(line.slice(indent));
     }
-    const script = body.join('\n');
+    return body.join('\n');
+}
+
+function pickScript(): string {
+    const script = stepScript('- id: pick');
     assert.ok(!script.includes('${{'), 'the pick script splices a ${{ }} expression; pass it through env instead');
     return script;
 }
@@ -381,6 +382,32 @@ const noShell =
     process.env.CI === undefined &&
     (process.platform === 'win32' || spawnSync('bash', ['-c', 'command -v jq']).status !== 0) &&
     'needs bash and jq';
+
+it('omits empty certificate variables for ad-hoc macOS packaging and preserves configured signing', { skip: noShell }, () => {
+    const script = stepScript('- name: Package')
+        .replaceAll('${{ matrix.platform }}', 'macos')
+        .replaceAll('${{ matrix.flag }}', '--mac');
+    assert.ok(!script.includes('${{'));
+    // Intercept the builder invocation with a shell function. Only use fixture values.
+    const stub = 'npx() { echo "link=${CSC_LINK-unset} key=${CSC_KEY_PASSWORD-unset} args=$*"; }';
+    for (const signed of [false, true]) {
+        const result = spawnSync('bash', ['-c', stub + '\n' + script], {
+            encoding: 'utf8',
+            env: {
+                SIGNED: String(signed),
+                CHANNEL: 'dev',
+                UPDATE_CHANNEL: 'beta',
+                CSC_LINK: signed ? 'fixture.p12' : '',
+                CSC_KEY_PASSWORD: signed ? 'fixture' : '',
+            },
+        });
+        assert.equal(result.status, 0, result.stderr);
+        const signing = signed ? 'link=fixture.p12 key=fixture' : 'link=unset key=unset';
+        assert.ok(result.stdout.includes(`${signing} args=electron-builder --mac`));
+        assert.equal(result.stdout.includes('-c.mac.identity=-'), !signed);
+        assert.ok(result.stdout.includes('--publish never'));
+    }
+});
 
 describe('desktop-release.yml plan, run for real', { skip: noShell }, () => {
     it('builds and launches everything on a push to main, without asking GitHub', () => {

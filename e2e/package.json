@@ -15,7 +15,7 @@
     "smoke": "node runner/smoke.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@playwright/test": "1.66.1",
     "gray-matter": "^4.0.3",
     "playwright": "1.66.1"

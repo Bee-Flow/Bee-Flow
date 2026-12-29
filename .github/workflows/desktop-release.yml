@@ -419,8 +419,8 @@ jobs:
       - name: Package
         shell: bash
         env:
-          # electron-builder reads these itself. Empty = absent = an unsigned
-          # build, which is what every value here is unless SIGNING_ALLOWED.
+          # electron-builder reads these itself. The package step below
+          # removes the empty certificate settings before invoking it.
           # Each secret goes only to the platform that uses it: the certificate
           # used to fall through, handing a macOS build with no Mac certificate
           # the Windows one, and the Linux build the Windows one too.
@@ -439,6 +439,11 @@ jobs:
           # upload anything. The release job attaches the files, so a build can
           # never create or modify a GitHub Release as a side effect.
           ARGS=(--publish never "-c.publish.channel=$UPDATE_CHANNEL")
+          # electron-builder 26 resolves an empty CSC_LINK to the project
+          # directory and tries to import it as a certificate.
+          if [[ -z "${CSC_LINK:-}" ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
           # Notarisation is the slow part of a macOS build (minutes at Apple's
           # end) and only means anything on a signed prod build.
           if [[ "${{ matrix.platform }}" == "macos" && "$SIGNED" == "true" && "$CHANNEL" == "prod" && -n "${APPLE_ID:-}" ]]; then
@@ -927,7 +932,7 @@ jobs:
 
       - name: Publish the dev release
         if: ${{ env.CHANNEL == 'dev' }}
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ env.TAG }}
           name: Bee Flow Desktop — development build
@@ -962,7 +967,7 @@ jobs:
 
       - name: Publish the production release
         if: ${{ env.CHANNEL == 'prod' }}
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ env.TAG }}
           name: Bee Flow Desktop ${{ env.VERSION }}
