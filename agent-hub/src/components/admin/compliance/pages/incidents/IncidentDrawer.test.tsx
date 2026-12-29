@@ -37,6 +37,8 @@ function drawer(over = {}) {
 }
 
 describe('IncidentDrawer — the GDPR breach row', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
     it('heads the drawer with INC-{id}, the severity in incident words and the status; ONE Reporting list', () => {
         drawer({ incident: { ...BREACH, severity: 'medium' } });
         const header = screen.getByTestId('inc-drawer-header');
@@ -51,7 +53,22 @@ describe('IncidentDrawer — the GDPR breach row', () => {
         const stages = within(reporting).getAllByRole('listitem');
         expect(stages.map(li => li.getAttribute('data-stage'))).toEqual(['recipients', 'notification', 'subjects']);
         expect(stages[1].getAttribute('data-filed')).toBe('false');
-        expect(stages[1].textContent).toMatch(/Authority notification \(72 h\)due \d+ \w+ \d{2}:\d{2}/);
+    });
+
+    it.each([
+        [28, '31 Dec 10:15'],
+        [29, '1 Jan 2027 10:15'],
+    ] as const)('shows the 72-hour authority deadline for a breach detected on %i December', (day, expected) => {
+        const detected = new Date(2026, 11, day, 10, 15);
+        vi.useFakeTimers({ now: detected, toFake: ['Date'] });
+        drawer({ incident: {
+            ...BREACH,
+            detected_at: detected.toISOString(),
+            deadline_at: new Date(detected.getTime() + 72 * H).toISOString(),
+        } });
+        const reporting = screen.getByTestId('inc-drawer-reporting');
+        const authority = within(reporting).getByText('Authority notification (72 h)').closest('li');
+        expect(authority).toHaveTextContent(`due ${expected}`);
     });
 
     it('the next filing step is the primary, directly under the clock; the assessment and the e-mail are secondary', async () => {
