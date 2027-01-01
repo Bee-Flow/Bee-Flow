@@ -121,7 +121,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "concurrently": "^10.1.0",
-    "jscpd": "^5.4.4",
+    "jscpd": "^5.5.0",
     "typescript-api": "npm:typescript@^6.0.3",
     "typescript-native": "npm:typescript@7.0.2"
   },
